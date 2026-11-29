@@ -6647,242 +6647,266 @@ function BroadcastCenter() {
   const totalUsersCount = Array.isArray(botStats?.users) ? botStats.users.filter(u => u.id !== '12345' && u.id !== '123456789').length : 0;
   const withBalanceUsersCount = Array.isArray(botStats?.users) ? botStats.users.filter(u => (parseFloat(u.balance) || 0) > 0).length : 0;
 
+  const [templateDrawerOpen, setTemplateDrawerOpen] = useState(false);
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <Toast show={toast.show} type={toast.type} message={toast.message} onClose={() => setToast({ ...toast, show: false })} />
 
-      {/* Top Executive Header */}
-      <div className={`rounded-3xl p-6 border flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 ${
+      {/* 1. Compact Header + Quick Template Selector Bar */}
+      <div className={`rounded-3xl p-4 sm:p-5 border space-y-3.5 ${
         isDark
-          ? 'bg-gradient-to-r from-[#130d2e] via-[#171136] to-[#0f0c24] border-purple-500/30 shadow-2xl shadow-purple-950/30'
-          : 'bg-white border-slate-200 shadow-md'
+          ? 'bg-gradient-to-r from-[#130d2e] via-[#171136] to-[#0f0c24] border-purple-500/30 shadow-xl'
+          : 'bg-white border-slate-200 shadow-sm'
       }`}>
-        <div className="flex items-start gap-4">
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-purple-600 to-indigo-600 flex items-center justify-center text-white shadow-lg shadow-purple-600/30 shrink-0">
-            <Send size={26} />
-          </div>
-          <div>
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <h1 className={`text-2xl font-black tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                Telegram Bot Broadcast Studio
-              </h1>
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-gradient-to-r from-purple-600 to-indigo-600 text-white uppercase tracking-wider flex items-center gap-1">
-                <Sparkles size={12} /> Premium Animated Emojis
-              </span>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-purple-600 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-purple-600/30 shrink-0">
+              <Send size={20} />
             </div>
-            <p className="text-xs text-slate-400 mt-1 font-medium">
-              ২০টি রেডি কাস্টম মেসেজ টেমপ্লেট (এডিটযোগ্য) — যেকোনো ইমোজি দিলেই বট স্বয়ংক্রিয়ভাবে Telegram Premium Animated Emoji সহ ইউজারদের মেসেজ পাঠাবে!
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3 flex-wrap">
-          <div className={`px-4 py-2.5 rounded-2xl border flex items-center gap-2.5 ${
-            isDark ? 'bg-purple-950/40 border-purple-500/30' : 'bg-indigo-50 border-indigo-200'
-          }`}>
-            <Users size={18} className="text-purple-400" />
             <div>
-              <div className="text-[10px] font-bold text-slate-400 uppercase">Total Bot Users</div>
-              <div className={`text-sm font-black ${isDark ? 'text-white' : 'text-slate-900'}`}>{totalUsersCount} Users</div>
-            </div>
-          </div>
-
-          <div className={`px-4 py-2.5 rounded-2xl border flex items-center gap-2.5 ${
-            isDark ? 'bg-emerald-950/40 border-emerald-500/30' : 'bg-emerald-50 border-emerald-200'
-          }`}>
-            <Sparkles size={18} className="text-emerald-400" />
-            <div>
-              <div className="text-[10px] font-bold text-slate-400 uppercase">Animated Emojis in Msg</div>
-              <div className="text-sm font-black text-emerald-400">{animatedEmojiCount} Active Emojis</div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Main 2-Column Studio Grid */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-        
-        {/* LEFT COLUMN (5 Cols): 20 Custom Templates Library */}
-        <div className={`xl:col-span-5 rounded-3xl border p-5 flex flex-col ${
-          isDark ? 'bg-[#0f0c22] border-purple-900/30 shadow-xl' : 'bg-white border-slate-200 shadow-md'
-        }`}>
-          <div className={`flex items-center justify-between gap-2 pb-4 border-b mb-4 ${isDark ? 'border-purple-900/20' : 'border-slate-200'}`}>
-            <div>
-              <h2 className={`font-black text-base flex items-center gap-2 ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                <Sparkles size={17} className="text-purple-400" />
-                <span>২০টি রেডি কাস্টম মেসেজ (20 Templates)</span>
-              </h2>
-              <p className="text-[11px] text-slate-400 mt-0.5">
-                যেকোনো মেসেজে ক্লিক করে ডানপাশে এডিট করুন এবং সেন্ড করুন
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1 className={`text-lg sm:text-xl font-black tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                  Telegram Bot Broadcast Studio
+                </h1>
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-gradient-to-r from-purple-600 to-indigo-600 text-white uppercase tracking-wider flex items-center gap-1">
+                  <Sparkles size={11} /> Animated &lt;tg-emoji&gt;
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-400 font-medium">
+                বাম পাশে মেসেজ ও ছবি সাজান এবং ডান পাশে লাইভ টেলিগ্রাম প্রিভিউ দেখে ১ ক্লিকেই ব্রডকাস্ট করুন (স্ক্রল করার ঝামেলা নেই!)
               </p>
             </div>
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap">
+            <div className={`px-3 py-1.5 rounded-xl border flex items-center gap-2 ${
+              isDark ? 'bg-purple-950/40 border-purple-500/30' : 'bg-indigo-50 border-indigo-200'
+            }`}>
+              <Users size={15} className="text-purple-400" />
+              <span className={`text-xs font-black ${isDark ? 'text-white' : 'text-slate-900'}`}>{totalUsersCount} Users</span>
+            </div>
+
+            <div className={`px-3 py-1.5 rounded-xl border flex items-center gap-2 ${
+              isDark ? 'bg-emerald-950/40 border-emerald-500/30' : 'bg-emerald-50 border-emerald-200'
+            }`}>
+              <Sparkles size={15} className="text-emerald-400" />
+              <span className="text-xs font-black text-emerald-500">{animatedEmojiCount} Emojis</span>
+            </div>
+
             <button
-              onClick={handleResetTemplates}
-              disabled={savingTemplate}
-              className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer flex items-center gap-1.5 ${
-                isDark
-                  ? 'bg-purple-950/40 border-purple-800/40 text-purple-300 hover:bg-purple-900/50'
-                  : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'
+              type="button"
+              onClick={() => setTemplateDrawerOpen(prev => !prev)}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-black border transition-all cursor-pointer flex items-center gap-1.5 ${
+                templateDrawerOpen
+                  ? 'bg-purple-600 text-white border-purple-500 shadow-md'
+                  : isDark
+                    ? 'bg-[#1a1438] border-purple-700/50 text-purple-200 hover:bg-purple-900/50'
+                    : 'bg-purple-50 border-purple-200 text-purple-800 hover:bg-purple-100'
               }`}
-              title="Reset all 20 templates to default"
             >
-              <RefreshCw size={12} />
-              <span>Reset Default</span>
+              <Sparkles size={13} />
+              <span>{templateDrawerOpen ? '▲ টেমপ্লেট লিস্ট লুকান' : '📚 সব ২০টি টেমপ্লেট দেখুন'}</span>
             </button>
-          </div>
-
-          {/* Search & Category Filter */}
-          <div className="space-y-3 mb-4">
-            <div className="relative">
-              <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="টেমপ্লেট খুঁজুন (যেমন: রেট, উইথড্র, বোনাস, মেইনটেন্যান্স)..."
-                className={`w-full pl-9 pr-4 py-2.5 rounded-xl text-xs font-bold border focus:outline-none transition-colors ${
-                  isDark
-                    ? 'bg-[#161230] border-purple-800/40 text-white placeholder-slate-500 focus:border-purple-500'
-                    : 'bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400 focus:border-indigo-500'
-                }`}
-              />
-            </div>
-
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 custom-scrollbar">
-              {categories.map(cat => (
-                <button
-                  key={cat}
-                  onClick={() => setSelectedCategory(cat)}
-                  className={`px-3 py-1.5 rounded-xl text-[11px] font-bold whitespace-nowrap transition-all cursor-pointer ${
-                    selectedCategory === cat
-                      ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-md shadow-purple-600/20'
-                      : isDark
-                        ? 'bg-[#161230] text-slate-400 hover:text-white border border-purple-900/30'
-                        : 'bg-slate-100 text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {cat}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Scrollable List of 20 Templates */}
-          <div className="space-y-2.5 max-h-[680px] overflow-y-auto pr-1 custom-scrollbar">
-            {filteredTemplates.map((tpl) => {
-              const isSelected = tpl.id === selectedId;
-              const cleanPreview = tpl.message.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').slice(0, 125);
-              return (
-                <div
-                  key={tpl.id}
-                  onClick={() => handleSelectTemplate(tpl)}
-                  className={`p-3.5 rounded-2xl border transition-all cursor-pointer ${
-                    isSelected
-                      ? isDark
-                        ? 'bg-gradient-to-r from-purple-900/45 to-indigo-900/35 border-purple-500 shadow-lg shadow-purple-950/40'
-                        : 'bg-indigo-50 border-indigo-500 shadow-sm'
-                      : isDark
-                        ? 'bg-[#14102a]/90 border-purple-900/25 hover:border-purple-600/40 hover:bg-[#191436]'
-                        : 'bg-slate-50/80 border-slate-200 hover:border-indigo-300 hover:bg-slate-100/70'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2 mb-1.5">
-                    <span className={`px-2 py-0.5 rounded-md text-[10px] font-black ${
-                      isSelected
-                        ? 'bg-purple-600 text-white'
-                        : isDark
-                          ? 'bg-purple-950/70 text-purple-300 border border-purple-700/30'
-                          : 'bg-indigo-100 text-indigo-700'
-                    }`}>
-                      Template #{tpl.number} • {tpl.badge}
-                    </span>
-                    <span className="text-[10px] font-bold text-slate-400">{tpl.category}</span>
-                  </div>
-                  <h4 className={`font-black text-xs mb-1 ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                    {tpl.title}
-                  </h4>
-                  <p className="text-[11px] text-slate-400 line-clamp-2 leading-relaxed">
-                    {cleanPreview}...
-                  </p>
-                </div>
-              );
-            })}
           </div>
         </div>
 
-        {/* RIGHT COLUMN (7 Cols): Message Editor, Animated Emoji Bar, Target Controls & Live Preview */}
-        <div className="xl:col-span-7 space-y-6">
-          
-          {/* Composer Card */}
-          <div className={`rounded-3xl border p-6 space-y-5 ${
-            isDark ? 'bg-[#0f0c22] border-purple-900/30 shadow-xl' : 'bg-white border-slate-200 shadow-md'
+        {/* Horizontal Quick-Select Pills for all 20 Templates (1-Click Switch without vertical page bloat!) */}
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 custom-scrollbar">
+          <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 shrink-0 mr-1">
+            Quick Templates:
+          </span>
+          {templates.map((tpl) => {
+            const isSelected = tpl.id === selectedId;
+            return (
+              <button
+                key={tpl.id}
+                type="button"
+                onClick={() => handleSelectTemplate(tpl)}
+                className={`px-2.5 py-1.5 rounded-xl text-[11px] font-black whitespace-nowrap transition-all cursor-pointer shrink-0 border flex items-center gap-1.5 ${
+                  isSelected
+                    ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white border-purple-500 shadow-md shadow-purple-600/20'
+                    : isDark
+                      ? 'bg-[#161230] border-purple-900/40 text-slate-300 hover:text-white hover:border-purple-500/50'
+                      : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-indigo-50 hover:text-indigo-700'
+                }`}
+              >
+                <span>#{tpl.number}</span>
+                <span>{tpl.badge}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Collapsible Full 20-Template Drawer (only opens when user clicks 'সব ২০টি টেমপ্লেট দেখুন') */}
+        {templateDrawerOpen && (
+          <div className={`p-4 rounded-2xl border space-y-3 animate-in fade-in duration-200 ${
+            isDark ? 'bg-[#0b091a] border-purple-800/40' : 'bg-slate-50 border-slate-200'
           }`}>
-            <div className={`flex flex-wrap items-center justify-between gap-3 pb-4 border-b ${isDark ? 'border-purple-900/20' : 'border-slate-200'}`}>
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="px-2.5 py-0.5 rounded-lg text-[10px] font-black bg-purple-600 text-white">
-                    Editing #{templates.find(t => t.id === selectedId)?.number || 1}
-                  </span>
-                  <h3 className={`font-black text-base ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                    কাস্টম মেসেজ এডিটর ও অ্যানিমেটেড ইমোজি স্টুডিও
-                  </h3>
-                </div>
-                <p className="text-[11px] text-slate-400 mt-0.5">
-                  মেসেজের যেকোনো লেখা বা রেট পরিবর্তন করুন — নিচের ইমোজিগুলোতে ক্লিক করলে মেসেজে যুক্ত হবে এবং বটে অ্যানিমেটেড দেখাবে
-                </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                {categories.map(cat => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setSelectedCategory(cat)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap cursor-pointer ${
+                      selectedCategory === cat
+                        ? 'bg-purple-600 text-white'
+                        : isDark ? 'bg-[#161230] text-slate-400 hover:text-white' : 'bg-white text-slate-600 border border-slate-200'
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="টেমপ্লেট খুঁজুন..."
+                  className={`px-3 py-1 rounded-lg text-xs font-bold border outline-none ${
+                    isDark ? 'bg-[#161230] border-purple-800/40 text-white' : 'bg-white border-slate-300 text-slate-900'
+                  }`}
+                />
+                <button
+                  type="button"
+                  onClick={handleResetTemplates}
+                  disabled={savingTemplate}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer flex items-center gap-1 ${
+                    isDark ? 'bg-purple-950/50 border-purple-800/40 text-purple-300' : 'bg-white border-slate-300 text-slate-700'
+                  }`}
+                >
+                  <RefreshCw size={11} /> Reset All
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 max-h-60 overflow-y-auto pr-1 custom-scrollbar">
+              {filteredTemplates.map((tpl) => {
+                const isSelected = tpl.id === selectedId;
+                return (
+                  <div
+                    key={tpl.id}
+                    onClick={() => { handleSelectTemplate(tpl); setTemplateDrawerOpen(false); }}
+                    className={`p-3 rounded-xl border transition-all cursor-pointer ${
+                      isSelected
+                        ? isDark ? 'bg-purple-900/40 border-purple-500' : 'bg-indigo-50 border-indigo-500'
+                        : isDark ? 'bg-[#14102a] border-purple-900/30 hover:border-purple-500/50' : 'bg-white border-slate-200 hover:border-indigo-300'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between text-[10px] font-black text-purple-400 mb-1">
+                      <span>#{tpl.number} • {tpl.badge}</span>
+                      <span className="text-slate-400">{tpl.category}</span>
+                    </div>
+                    <div className={`text-xs font-black line-clamp-1 ${isDark ? 'text-white' : 'text-slate-900'}`}>{tpl.title}</div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* 2. Balanced Side-by-Side Workspace: LEFT (7 Cols) = Composer & Controls | RIGHT (5 Cols) = Live Telegram Preview + Send + Logs */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        
+        {/* LEFT COLUMN (7 Cols): Compact All-In-One Message & Image Composer */}
+        <div className={`lg:col-span-7 rounded-3xl border p-5 flex flex-col justify-between space-y-4 ${
+          isDark ? 'bg-[#0f0c22] border-purple-900/30 shadow-xl' : 'bg-white border-slate-200 shadow-md'
+        }`}>
+          <div className="space-y-3.5">
+            {/* Title + Save Template Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 flex-1 min-w-[220px]">
+                <span className="px-2.5 py-1 rounded-lg text-[10px] font-black bg-purple-600 text-white shrink-0">
+                  #{templates.find(t => t.id === selectedId)?.number || 1}
+                </span>
+                <input
+                  type="text"
+                  value={editorTitle}
+                  onChange={(e) => setEditorTitle(e.target.value)}
+                  placeholder="Template Title..."
+                  className={`flex-1 px-3 py-1.5 rounded-xl text-xs font-black border focus:outline-none ${
+                    isDark
+                      ? 'bg-[#161230] border-purple-800/40 text-white focus:border-purple-500'
+                      : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-indigo-500'
+                  }`}
+                />
               </div>
 
               <button
+                type="button"
                 onClick={handleSaveCurrentTemplate}
                 disabled={savingTemplate}
-                className="px-3.5 py-2 rounded-xl text-xs font-black bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-600/20 flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
+                className="px-3 py-1.5 rounded-xl text-[11px] font-black bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50 shrink-0"
               >
-                <Check size={14} />
-                <span>{savingTemplate ? 'Saving...' : 'Save Template Edit'}</span>
+                <Check size={13} />
+                <span>{savingTemplate ? 'Saving...' : 'Save Template'}</span>
               </button>
             </div>
 
-            {/* Template Title Input */}
-            <div>
-              <label className="block text-[11px] font-black uppercase tracking-wider text-slate-400 mb-1.5">
-                Template Title (For Admin Reference)
-              </label>
-              <input
-                type="text"
-                value={editorTitle}
-                onChange={(e) => setEditorTitle(e.target.value)}
-                className={`w-full px-4 py-2.5 rounded-xl text-xs font-bold border focus:outline-none ${
-                  isDark
-                    ? 'bg-[#161230] border-purple-800/40 text-white focus:border-purple-500'
-                    : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-indigo-500'
-                }`}
-              />
-            </div>
-
-            {/* Official Telegram Premium Animated Emoji Picker Bar */}
-            <div className={`p-3.5 rounded-2xl border ${
+            {/* Compact Single-Card Emoji Bar + HTML Formatting Toolbar */}
+            <div className={`p-2.5 rounded-2xl border space-y-2 ${
               isDark ? 'bg-[#15102c] border-purple-800/30' : 'bg-slate-50 border-slate-200'
             }`}>
-              <div className="flex items-center justify-between mb-2">
-                <span className={`text-[11px] font-black flex items-center gap-1.5 ${isDark ? "text-purple-300" : "text-purple-800"}`}>
-                  <Sparkles size={13} className="text-yellow-400 animate-spin" />
-                  <span>Click to Insert Official Telegram Premium Animated Emoji:</span>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className={`text-[10.5px] font-black flex items-center gap-1 ${isDark ? "text-purple-300" : "text-purple-800"}`}>
+                  <Sparkles size={12} className="text-amber-400" />
+                  <span>ক্লিক করলেই অ্যানিমেটেড ইমোজি যুক্ত হবে:</span>
                 </span>
-                <span className="text-[10px] font-bold text-emerald-400">
-                  Auto-Upgrades to &lt;tg-emoji&gt;
-                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => handleWrapTag('<b>', '</b>')}
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-black border cursor-pointer ${
+                      isDark ? 'bg-purple-950/60 border-purple-700/40 text-purple-200 hover:bg-purple-900' : 'bg-white border-slate-300 text-slate-800'
+                    }`}
+                  >
+                    <b>B</b> Bold
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleWrapTag('<blockquote>', '</blockquote>')}
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold border cursor-pointer ${
+                      isDark ? 'bg-purple-950/60 border-purple-700/40 text-purple-200 hover:bg-purple-900' : 'bg-white border-slate-300 text-slate-800'
+                    }`}
+                  >
+                    ❝ Box
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleWrapTag('<code>', '</code>')}
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold border cursor-pointer ${
+                      isDark ? 'bg-purple-950/60 border-purple-700/40 text-purple-200 hover:bg-purple-900' : 'bg-white border-slate-300 text-slate-800'
+                    }`}
+                  >
+                    &lt;/&gt; Code
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleWrapTag('<i>', '</i>')}
+                    className={`px-2 py-0.5 rounded-md text-[10px] italic font-bold border cursor-pointer ${
+                      isDark ? 'bg-purple-950/60 border-purple-700/40 text-purple-200 hover:bg-purple-900' : 'bg-white border-slate-300 text-slate-800'
+                    }`}
+                  >
+                    I Italic
+                  </button>
+                </div>
               </div>
-              <div className="flex flex-wrap gap-1.5">
+
+              <div className="flex flex-wrap gap-1">
                 {ANIMATED_EMOJI_PALETTE.map((item) => (
                   <button
                     key={item.char}
                     type="button"
                     onClick={() => handleInsertEmoji(item.char)}
                     title={`Insert Animated ${item.label} (${item.char})`}
-                    className={`px-2.5 py-1.5 rounded-xl text-sm border transition-all hover:scale-110 active:scale-95 cursor-pointer flex items-center gap-1 ${
+                    className={`w-7 h-7 rounded-lg text-sm border transition-all hover:scale-110 active:scale-95 cursor-pointer flex items-center justify-center ${
                       isDark
-                        ? 'bg-[#1d173b] border-purple-700/30 hover:border-purple-400 hover:bg-purple-900/50'
-                        : 'bg-white border-slate-200 hover:border-indigo-400 shadow-xs'
+                        ? 'bg-[#1d173b] border-purple-700/30 hover:border-purple-400'
+                        : 'bg-white border-slate-200 hover:border-indigo-400 shadow-2xs'
                     }`}
                   >
                     <span>{item.char}</span>
@@ -6891,100 +6915,53 @@ function BroadcastCenter() {
               </div>
             </div>
 
-            {/* HTML Formatting Toolbar + Message Textarea */}
-            <div>
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                <label className="text-[11px] font-black uppercase tracking-wider text-slate-400">
-                  Broadcast Message Content (Supports Telegram HTML &amp; Emojis)
-                </label>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => handleWrapTag('<b>', '</b>')}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-black border cursor-pointer ${
-                      isDark ? 'bg-purple-950/50 border-purple-700/40 text-purple-200 hover:bg-purple-900/60' : 'bg-slate-100 border-slate-300 text-slate-800'
-                    }`}
-                  >
-                    <b>B</b> Bold
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleWrapTag('<blockquote>', '</blockquote>')}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
-                      isDark ? 'bg-purple-950/50 border-purple-700/40 text-purple-200 hover:bg-purple-900/60' : 'bg-slate-100 border-slate-300 text-slate-800'
-                    }`}
-                  >
-                    ❝ Card Box
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleWrapTag('<code>', '</code>')}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold border cursor-pointer ${
-                      isDark ? 'bg-purple-950/50 border-purple-700/40 text-purple-200 hover:bg-purple-900/60' : 'bg-slate-100 border-slate-300 text-slate-800'
-                    }`}
-                  >
-                    &lt;/&gt; Mono
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleWrapTag('<i>', '</i>')}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] italic font-bold border cursor-pointer ${
-                      isDark ? 'bg-purple-950/50 border-purple-700/40 text-purple-200 hover:bg-purple-900/60' : 'bg-slate-100 border-slate-300 text-slate-800'
-                    }`}
-                  >
-                    I Italic
-                  </button>
-                </div>
-              </div>
-
-              <textarea
-                id="broadcast-msg-editor"
-                rows={8}
-                value={editorMessage}
-                onChange={(e) => setEditorMessage(e.target.value)}
-                placeholder="আপনার ব্রডকাস্ট মেসেজ এখানে লিখুন অথবা বাম পাশ থেকে যেকোনো রেডি মেসেজ সিলেক্ট করুন..."
-                className={`w-full p-4 rounded-2xl text-xs font-semibold leading-relaxed border focus:outline-none font-mono ${
-                  isDark
-                    ? 'bg-[#14102a] border-purple-800/40 text-slate-100 focus:border-purple-500'
-                    : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-indigo-500'
-                }`}
-              />
-            </div>
+            {/* Message Editor Textarea */}
+            <textarea
+              id="broadcast-msg-editor"
+              rows={6}
+              value={editorMessage}
+              onChange={(e) => setEditorMessage(e.target.value)}
+              placeholder="আপনার ব্রডকাস্ট মেসেজ এখানে লিখুন অথবা উপর থেকে যেকোনো রেডি মেসেজ সিলেক্ট করুন..."
+              className={`w-full p-3.5 rounded-2xl text-xs font-semibold leading-relaxed border focus:outline-none font-mono ${
+                isDark
+                  ? 'bg-[#14102a] border-purple-800/40 text-slate-100 focus:border-purple-500'
+                  : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-indigo-500'
+              }`}
+            />
 
             {/* Dual Image Attachment Section: Image URL Link OR Direct Image File Upload */}
-            <div className={`p-4 rounded-2xl border space-y-3 ${
+            <div className={`p-3.5 rounded-2xl border space-y-2.5 ${
               isDark ? 'bg-[#14102a] border-purple-900/30' : 'bg-slate-50 border-slate-200'
             }`}>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-xs font-black uppercase tracking-wider text-purple-400 flex items-center gap-1.5">
-                  <Sparkles size={14} /> ব্রডকাস্ট ইমেজ / ব্যানার যুক্ত করুন (Image Link অথবা Image Upload)
+                <div className="text-[11px] font-black uppercase tracking-wider text-purple-500 flex items-center gap-1.5">
+                  <Sparkles size={13} /> ব্রডকাস্ট ছবি / ব্যানার (Image Link অথবা Upload)
                 </div>
 
-                {/* Mode Switcher Pills */}
-                <div className={`flex items-center gap-1 p-1 rounded-xl border ${
+                <div className={`flex items-center gap-1 p-0.5 rounded-xl border ${
                   isDark ? 'bg-[#0b091a] border-purple-800/40' : 'bg-white border-slate-200'
                 }`}>
                   <button
                     type="button"
                     onClick={() => setImageMode('url')}
-                    className={`px-3 py-1 rounded-lg text-[11px] font-black transition-all cursor-pointer ${
+                    className={`px-2.5 py-1 rounded-lg text-[10.5px] font-black transition-all cursor-pointer ${
                       imageMode === 'url'
-                        ? 'bg-purple-600 text-white shadow-sm'
+                        ? 'bg-purple-600 text-white shadow-xs'
                         : isDark ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
-                    🔗 ১. Image Link (URL)
+                    🔗 ১. Image Link
                   </button>
                   <button
                     type="button"
                     onClick={() => setImageMode('upload')}
-                    className={`px-3 py-1 rounded-lg text-[11px] font-black transition-all cursor-pointer ${
+                    className={`px-2.5 py-1 rounded-lg text-[10.5px] font-black transition-all cursor-pointer ${
                       imageMode === 'upload'
-                        ? 'bg-emerald-600 text-white shadow-sm'
+                        ? 'bg-emerald-600 text-white shadow-xs'
                         : isDark ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
-                    📤 ২. Image Upload (গ্যালারি/ফাইল)
+                    📤 ২. Image Upload
                   </button>
                 </div>
               </div>
@@ -6995,8 +6972,8 @@ function BroadcastCenter() {
                     type="url"
                     value={broadcastImageUrl}
                     onChange={(e) => setBroadcastImageUrl(e.target.value)}
-                    placeholder="যেকোনো ছবির সরাসরি লিংক পেস্ট করুন (যেমন: https://.../banner.jpg বা .png)..."
-                    className={`flex-1 px-3.5 py-2.5 rounded-xl text-xs font-bold border focus:outline-none ${
+                    placeholder="ছবির সরাসরি লিংক পেস্ট করুন (https://.../banner.jpg বা .png)..."
+                    className={`flex-1 px-3 py-2 rounded-xl text-xs font-bold border focus:outline-none ${
                       isDark
                         ? 'bg-[#0b091a] border-purple-700/50 text-white placeholder-slate-500 focus:border-purple-500'
                         : 'bg-white border-slate-300 text-slate-900 placeholder-slate-400 focus:border-indigo-500'
@@ -7006,21 +6983,21 @@ function BroadcastCenter() {
                     <button
                       type="button"
                       onClick={() => setBroadcastImageUrl('')}
-                      className="px-3 py-2.5 rounded-xl text-xs font-black bg-rose-500/20 text-rose-400 border border-rose-500/30 hover:bg-rose-500/30 cursor-pointer"
+                      className="px-2.5 py-2 rounded-xl text-xs font-black bg-rose-500/20 text-rose-500 border border-rose-500/30 cursor-pointer"
                     >
-                      ✕ মুছুন
+                      ✕
                     </button>
                   )}
                 </div>
               ) : (
-                <div className="flex flex-wrap items-center gap-3">
-                  <label className={`flex-1 min-w-[220px] px-4 py-3 rounded-xl border-2 border-dashed text-xs font-black flex items-center justify-center gap-2 cursor-pointer transition-all ${
+                <div className="flex items-center gap-2">
+                  <label className={`flex-1 px-3 py-2 rounded-xl border-2 border-dashed text-xs font-black flex items-center justify-center gap-2 cursor-pointer transition-all ${
                     isDark
-                      ? 'bg-[#0b091a] border-emerald-500/40 text-emerald-300 hover:border-emerald-400 hover:bg-emerald-950/20'
+                      ? 'bg-[#0b091a] border-emerald-500/40 text-emerald-300 hover:border-emerald-400'
                       : 'bg-white border-emerald-400 text-emerald-700 hover:bg-emerald-50'
                   }`}>
-                    <ArrowDownToLine size={15} />
-                    <span>{uploadedFileName ? `সিলেক্টেড: ${uploadedFileName} (পরিবর্তন করতে ক্লিক করুন)` : 'কম্পিউটার বা গ্যালারি থেকে ছবি আপলোড করতে এখানে ক্লিক করুন'}</span>
+                    <ArrowDownToLine size={14} />
+                    <span className="truncate">{uploadedFileName ? `সিলেক্টেড: ${uploadedFileName}` : 'কম্পিউটার বা গ্যালারি থেকে ছবি আপলোড করুন'}</span>
                     <input
                       type="file"
                       accept="image/*"
@@ -7032,41 +7009,27 @@ function BroadcastCenter() {
                     <button
                       type="button"
                       onClick={() => { setBroadcastImageBase64(''); setUploadedFileName(''); }}
-                      className="px-3.5 py-3 rounded-xl text-xs font-black bg-rose-500/20 text-rose-400 border border-rose-500/30 hover:bg-rose-500/30 cursor-pointer"
+                      className="px-3 py-2 rounded-xl text-xs font-black bg-rose-500/20 text-rose-500 border border-rose-500/30 cursor-pointer shrink-0"
                     >
-                      ✕ ছবি সরান
+                      ✕ সরান
                     </button>
                   )}
                 </div>
               )}
-
-              {activeImagePreviewSrc && (
-                <div className="flex items-center gap-3 pt-1">
-                  <img
-                    src={activeImagePreviewSrc}
-                    alt="Broadcast Banner Preview"
-                    className="w-24 h-16 object-cover rounded-xl border border-purple-500/40 shadow-md"
-                    onError={(e) => { e.currentTarget.style.display = 'none'; }}
-                  />
-                  <div className="text-[11px] text-emerald-400 font-bold">
-                    ✅ ছবি যুক্ত হয়েছে! ব্রডকাস্ট পাঠালে এই ছবির নিচে আপনার মেসেজ ও বাটন একসাথে ইউজারদের কাছে যাবে।
-                  </div>
-                </div>
-              )}
             </div>
 
-            {/* Audience & Inline Buttons Configuration */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+            {/* Target Audience & Buttons Configuration (Compact 2-Column Grid) */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {/* Target Audience */}
-              <div className={`p-4 rounded-2xl border space-y-3 ${
+              <div className={`p-3.5 rounded-2xl border space-y-2 ${
                 isDark ? 'bg-[#14102a] border-purple-900/30' : 'bg-slate-50 border-slate-200'
               }`}>
-                <div className="text-xs font-black uppercase tracking-wider text-purple-400 flex items-center gap-1.5">
-                  <Users size={14} /> Target Audience
+                <div className="text-[11px] font-black uppercase tracking-wider text-purple-500 flex items-center gap-1.5">
+                  <Users size={13} /> কাদের পাঠাবেন (Target Audience)
                 </div>
 
-                <div className="space-y-2">
-                  <label className="flex items-center gap-2.5 text-xs font-bold cursor-pointer">
+                <div className="space-y-1.5">
+                  <label className="flex items-center gap-2 text-xs font-bold cursor-pointer">
                     <input
                       type="radio"
                       name="bc_target"
@@ -7074,10 +7037,10 @@ function BroadcastCenter() {
                       onChange={() => setTarget('all')}
                       className="accent-purple-600"
                     />
-                    <span>All Registered Bot Users ({totalUsersCount} Users)</span>
+                    <span>সকল ইউজার ({totalUsersCount} Users)</span>
                   </label>
 
-                  <label className="flex items-center gap-2.5 text-xs font-bold cursor-pointer">
+                  <label className="flex items-center gap-2 text-xs font-bold cursor-pointer">
                     <input
                       type="radio"
                       name="bc_target"
@@ -7085,10 +7048,10 @@ function BroadcastCenter() {
                       onChange={() => setTarget('with_balance')}
                       className="accent-purple-600"
                     />
-                    <span>Users With Balance &gt; ৳0 ({withBalanceUsersCount} Users)</span>
+                    <span>ব্যালেন্স থাকা ইউজার ({withBalanceUsersCount} Users)</span>
                   </label>
 
-                  <label className="flex items-center gap-2.5 text-xs font-bold cursor-pointer">
+                  <label className="flex items-center gap-2 text-xs font-bold cursor-pointer">
                     <input
                       type="radio"
                       name="bc_target"
@@ -7096,7 +7059,7 @@ function BroadcastCenter() {
                       onChange={() => setTarget('single')}
                       className="accent-purple-600"
                     />
-                    <span>Single User ID (Test / Direct DM)</span>
+                    <span>সিঙ্গেল ইউজার আইডি (Test DM)</span>
                   </label>
                 </div>
 
@@ -7105,8 +7068,8 @@ function BroadcastCenter() {
                     type="text"
                     value={targetUserId}
                     onChange={(e) => setTargetUserId(e.target.value)}
-                    placeholder="Enter Telegram User ID (e.g. 684291042)"
-                    className={`w-full px-3 py-2 rounded-xl text-xs font-bold border ${
+                    placeholder="User ID (e.g. 8799135330)"
+                    className={`w-full px-2.5 py-1.5 rounded-xl text-xs font-bold border ${
                       isDark ? 'bg-[#0b091a] border-purple-700/50 text-white' : 'bg-white border-slate-300 text-slate-900'
                     }`}
                   />
@@ -7114,50 +7077,50 @@ function BroadcastCenter() {
               </div>
 
               {/* Inline Buttons & Channel Options */}
-              <div className={`p-4 rounded-2xl border space-y-2.5 ${
+              <div className={`p-3.5 rounded-2xl border space-y-2 ${
                 isDark ? 'bg-[#14102a] border-purple-900/30' : 'bg-slate-50 border-slate-200'
               }`}>
-                <div className="text-xs font-black uppercase tracking-wider text-purple-400 flex items-center gap-1.5">
-                  <Zap size={14} /> Inline Buttons &amp; Channel Post
+                <div className="text-[11px] font-black uppercase tracking-wider text-purple-500 flex items-center gap-1.5">
+                  <Zap size={13} /> মেসেজের নিচের বাটন (Inline Buttons)
                 </div>
 
-                <label className="flex items-center gap-2.5 text-xs font-bold cursor-pointer">
+                <label className="flex items-center gap-2 text-xs font-bold cursor-pointer">
                   <input
                     type="checkbox"
                     checked={includeWebAppButton}
                     onChange={(e) => setIncludeWebAppButton(e.target.checked)}
-                    className="accent-purple-600 w-4 h-4 rounded"
+                    className="accent-purple-600 w-3.5 h-3.5 rounded"
                   />
-                  <span>Add &ldquo;🚀 Trust Pay ওপেন করুন&rdquo; Button</span>
+                  <span>&ldquo;🚀 Trust Pay ওপেন করুন&rdquo; বাটন</span>
                 </label>
 
-                <label className="flex items-center gap-2.5 text-xs font-bold cursor-pointer">
+                <label className="flex items-center gap-2 text-xs font-bold cursor-pointer">
                   <input
                     type="checkbox"
                     checked={includePayoutButton}
                     onChange={(e) => setIncludePayoutButton(e.target.checked)}
-                    className="accent-purple-600 w-4 h-4 rounded"
+                    className="accent-purple-600 w-3.5 h-3.5 rounded"
                   />
-                  <span>Add &ldquo;📢 পেআউট চ্যানেল&rdquo; Button</span>
+                  <span>&ldquo;📢 পেআউট চ্যানেল&rdquo; বাটন</span>
                 </label>
 
-                <label className="flex items-center gap-2.5 text-xs font-bold text-emerald-400 cursor-pointer pt-1">
+                <label className="flex items-center gap-2 text-xs font-bold text-emerald-500 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={alsoSendToPayoutChannel}
                     onChange={(e) => setAlsoSendToPayoutChannel(e.target.checked)}
-                    className="accent-emerald-500 w-4 h-4 rounded"
+                    className="accent-emerald-500 w-3.5 h-3.5 rounded"
                   />
-                  <span>Also Post to Payout Channel (@bd_trust_pay_payout)</span>
+                  <span>পেআউট চ্যানেলেও পোস্ট করুন</span>
                 </label>
 
-                <div className="grid grid-cols-2 gap-2 pt-1">
+                <div className="grid grid-cols-2 gap-1.5 pt-0.5">
                   <input
                     type="text"
                     value={customButtonText}
                     onChange={(e) => setCustomButtonText(e.target.value)}
-                    placeholder="Custom Btn Text (Optional)"
-                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border ${
+                    placeholder="কাস্টম বাটন নাম"
+                    className={`px-2 py-1.5 rounded-lg text-[11px] font-bold border ${
                       isDark ? 'bg-[#0b091a] border-purple-800/40 text-white' : 'bg-white border-slate-300 text-slate-900'
                     }`}
                   />
@@ -7166,25 +7129,33 @@ function BroadcastCenter() {
                     value={customButtonUrl}
                     onChange={(e) => setCustomButtonUrl(e.target.value)}
                     placeholder="https://t.me/..."
-                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border ${
+                    className={`px-2 py-1.5 rounded-lg text-[11px] font-bold border ${
                       isDark ? 'bg-[#0b091a] border-purple-800/40 text-white' : 'bg-white border-slate-300 text-slate-900'
                     }`}
                   />
                 </div>
               </div>
             </div>
+          </div>
+        </div>
 
-            {/* Live Telegram Bot Dark Preview + Send Button */}
-            <div className="p-5 rounded-2xl bg-[#0e1621] border border-sky-500/30 text-white space-y-3 shadow-inner">
-              <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+        {/* RIGHT COLUMN (5 Cols): Sticky Live Telegram Preview + Send Action + Compact Delivery History */}
+        <div className="lg:col-span-5 flex flex-col justify-between space-y-4">
+          
+          {/* Live Telegram Bot Phone-Style Preview + Instant Broadcast Button */}
+          <div className={`rounded-3xl border p-5 space-y-4 ${
+            isDark ? 'bg-[#0f0c22] border-purple-900/30 shadow-xl' : 'bg-white border-slate-200 shadow-md'
+          }`}>
+            <div className="p-4 rounded-2xl bg-[#0e1621] border border-sky-500/30 text-white space-y-3 shadow-inner">
+              <div className="flex items-center justify-between border-b border-slate-800 pb-2">
                 <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping" />
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
                   <span className="text-xs font-black text-sky-400">
-                    Live Telegram Bot Preview (Shards Style + Premium Animated Emojis)
+                    📱 Live Telegram Bot Preview
                   </span>
                 </div>
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-sky-500/20 text-sky-300">
-                  {animatedEmojiCount} Animated &lt;tg-emoji&gt; Ready
+                  {animatedEmojiCount} Animated &lt;tg-emoji&gt;
                 </span>
               </div>
 
@@ -7205,39 +7176,39 @@ function BroadcastCenter() {
                 }
               `}</style>
 
-              <div className="max-w-lg bg-[#182533] border border-slate-700/60 rounded-2xl overflow-hidden shadow-lg">
+              <div className="bg-[#182533] border border-slate-700/60 rounded-2xl overflow-hidden shadow-lg max-h-[340px] overflow-y-auto custom-scrollbar">
                 {activeImagePreviewSrc && (
                   <img
                     src={activeImagePreviewSrc}
                     alt="Telegram Photo Preview"
-                    className="w-full max-h-60 object-cover border-b border-slate-700/60"
+                    className="w-full max-h-48 object-cover border-b border-slate-700/60"
                   />
                 )}
                 <div
-                  className="tg-preview-bubble p-4 text-xs leading-relaxed whitespace-pre-wrap break-words text-slate-100"
+                  className="tg-preview-bubble p-3.5 text-xs leading-relaxed whitespace-pre-wrap break-words text-slate-100"
                   dangerouslySetInnerHTML={{ __html: editorMessage }}
                 />
               </div>
 
               {/* Inline Keyboard Preview */}
               {(includeWebAppButton || includePayoutButton || (customButtonText && customButtonUrl)) && (
-                <div className="max-w-lg space-y-1.5">
+                <div className="space-y-1.5">
                   {(includeWebAppButton || includePayoutButton) && (
                     <div className="grid grid-cols-2 gap-1.5">
                       {includeWebAppButton && (
-                        <div className="py-2 px-3 rounded-xl bg-[#2b5278]/80 text-center text-xs font-bold text-white border border-sky-400/20">
+                        <div className="py-2 px-3 rounded-xl bg-[#2b5278]/85 text-center text-xs font-bold text-white border border-sky-400/20">
                           🚀 Trust Pay ওপেন করুন
                         </div>
                       )}
                       {includePayoutButton && (
-                        <div className="py-2 px-3 rounded-xl bg-[#2b5278]/80 text-center text-xs font-bold text-white border border-sky-400/20">
+                        <div className="py-2 px-3 rounded-xl bg-[#2b5278]/85 text-center text-xs font-bold text-white border border-sky-400/20">
                           📢 পেআউট চ্যানেল
                         </div>
                       )}
                     </div>
                   )}
                   {customButtonText && customButtonUrl && (
-                    <div className="py-2 px-3 rounded-xl bg-[#2b5278]/80 text-center text-xs font-bold text-white border border-sky-400/20">
+                    <div className="py-2 px-3 rounded-xl bg-[#2b5278]/85 text-center text-xs font-bold text-white border border-sky-400/20">
                       {customButtonText}
                     </div>
                   )}
@@ -7247,16 +7218,16 @@ function BroadcastCenter() {
 
             {/* Broadcast Status Banner */}
             {broadcastResult && (
-              <div className={`p-4 rounded-2xl border flex items-center justify-between flex-wrap gap-3 ${
+              <div className={`p-3.5 rounded-2xl border flex items-center justify-between gap-2 ${
                 isDark ? 'bg-emerald-950/70 border-emerald-500/40 text-emerald-200' : 'bg-emerald-50 border-emerald-300 text-emerald-900'
               }`}>
-                <div className="flex items-center gap-3">
-                  <CheckCircle2 size={22} className="text-emerald-500 shrink-0" />
+                <div className="flex items-center gap-2.5">
+                  <CheckCircle2 size={20} className="text-emerald-500 shrink-0" />
                   <div>
                     <div className={`text-xs font-black ${isDark ? 'text-white' : 'text-emerald-950'}`}>{broadcastResult.message}</div>
-                    <div className="text-[11px] text-emerald-300 mt-0.5">
-                      Targeted: <b>{broadcastResult.totalTargeted}</b> • Delivered: <b>{broadcastResult.sentCount}</b> • Unreachable/Blocked: <b>{broadcastResult.failedCount}</b>
-                      {broadcastResult.payoutChannelSent ? ' • Posted to Payout Channel ✅' : ''}
+                    <div className="text-[10.5px] text-emerald-500 font-bold mt-0.5">
+                      Targeted: <b>{broadcastResult.totalTargeted}</b> • Delivered: <b>{broadcastResult.sentCount}</b> • Unreachable: <b>{broadcastResult.failedCount}</b>
+                      {broadcastResult.payoutChannelSent ? ' • Channel ✅' : ''}
                     </div>
                   </div>
                 </div>
@@ -7268,55 +7239,55 @@ function BroadcastCenter() {
               type="button"
               onClick={handleSendBroadcast}
               disabled={sending}
-              className="w-full py-4 px-6 rounded-2xl font-black text-sm uppercase tracking-wider bg-gradient-to-r from-purple-600 via-indigo-600 to-sky-600 hover:from-purple-500 hover:to-sky-500 text-white shadow-xl shadow-purple-600/30 flex items-center justify-center gap-2.5 transition-all active:scale-98 cursor-pointer disabled:opacity-50"
+              className="w-full py-3.5 px-5 rounded-2xl font-black text-xs sm:text-sm uppercase tracking-wider bg-gradient-to-r from-purple-600 via-indigo-600 to-sky-600 hover:from-purple-500 hover:to-sky-500 text-white shadow-xl shadow-purple-600/30 flex items-center justify-center gap-2 transition-all active:scale-98 cursor-pointer disabled:opacity-50"
             >
               {sending ? (
                 <>
-                  <RefreshCw size={18} className="animate-spin" />
-                  <span>Broadcasting Animated Message to Bot Users...</span>
+                  <RefreshCw size={16} className="animate-spin" />
+                  <span>Broadcasting Animated Message...</span>
                 </>
               ) : (
                 <>
-                  <Send size={18} />
+                  <Send size={16} />
                   <span>
                     {target === 'single'
-                      ? `Send Animated Test Message to User (${targetUserId || '...'})`
+                      ? `Send Test Message to User (${targetUserId || '...'})`
                       : target === 'with_balance'
-                        ? `Broadcast Animated Message to ${withBalanceUsersCount} Users With Balance`
-                        : `Broadcast Animated Message to All ${totalUsersCount} Bot Users`}
+                        ? `Broadcast to ${withBalanceUsersCount} Users With Balance`
+                        : `Broadcast Animated Message to All ${totalUsersCount} Users`}
                   </span>
                 </>
               )}
             </button>
           </div>
 
-          {/* Broadcast History Log Card */}
-          <div className={`rounded-3xl border p-6 ${
+          {/* Compact Recent Broadcast Delivery Logs (Right below Preview so both columns align nicely!) */}
+          <div className={`rounded-3xl border p-5 flex-1 ${
             isDark ? 'bg-[#0f0c22] border-purple-900/30 shadow-xl' : 'bg-white border-slate-200 shadow-md'
           }`}>
-            <h3 className={`font-black text-sm mb-3 flex items-center gap-2 ${isDark ? 'text-white' : 'text-slate-900'}`}>
-              <Clock size={16} className="text-purple-400" />
+            <h3 className={`font-black text-xs uppercase tracking-wider mb-2.5 flex items-center gap-2 ${isDark ? 'text-white' : 'text-slate-900'}`}>
+              <Clock size={14} className="text-purple-400" />
               <span>Recent Broadcast Delivery Logs</span>
             </h3>
             {logs.length === 0 ? (
-              <p className="text-xs text-slate-400 py-4 text-center">No broadcasts sent in this session yet.</p>
+              <p className="text-xs text-slate-400 py-3 text-center">No broadcasts sent in this session yet.</p>
             ) : (
-              <div className="space-y-2 max-h-60 overflow-y-auto pr-1 custom-scrollbar">
+              <div className="space-y-2 max-h-44 overflow-y-auto pr-1 custom-scrollbar">
                 {logs.map((item) => (
                   <div
                     key={item.id}
-                    className={`p-3 rounded-xl border flex items-center justify-between gap-3 text-xs ${
+                    className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 text-xs ${
                       isDark ? 'bg-[#14102a] border-purple-900/30' : 'bg-slate-50 border-slate-200'
                     }`}
                   >
-                    <div>
-                      <div className={`font-black ${isDark ? 'text-white' : 'text-slate-900'}`}>{item.templateTitle}</div>
-                      <div className="text-[11px] text-slate-400">
-                        Target: <span className="text-purple-400 font-bold uppercase">{item.target}</span> • Delivered: <b className="text-emerald-400">{item.sentCount}</b> / {item.totalTargeted}
+                    <div className="min-w-0">
+                      <div className={`font-black truncate ${isDark ? 'text-white' : 'text-slate-900'}`}>{item.templateTitle}</div>
+                      <div className="text-[10.5px] text-slate-400">
+                        Target: <span className="text-purple-500 font-bold uppercase">{item.target}</span> • Delivered: <b className="text-emerald-500">{item.sentCount}</b>/{item.totalTargeted}
                         {item.payoutChannelSent ? ' • Channel ✅' : ''}
                       </div>
                     </div>
-                    <span className="text-[10px] font-bold text-slate-400 whitespace-nowrap">
+                    <span className="text-[10px] font-bold text-slate-400 whitespace-nowrap shrink-0">
                       {formatTimestamp(item.timestamp)}
                     </span>
                   </div>
