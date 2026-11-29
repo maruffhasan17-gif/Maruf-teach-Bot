@@ -813,13 +813,17 @@ function LiveOrderFeed({ title, asset, icon, items, isDark, onApprove, onReject 
                 )}
               </div>
 
-              {/* Amount Info (Compact & Clean) */}
+                {/* Amount Info (Compact & Clean: Minus for User Buy outflow, Plus for User Sell inflow) */}
               <div className="flex items-baseline justify-between mb-1.5">
-                <span className={`text-base font-black ${isGram ? (isDark ? "text-purple-400" : "text-purple-700") : (isDark ? "text-emerald-400" : "text-emerald-700")}`}>
-                  +{order.amount} {asset}
+                <span className={`text-base font-black ${
+                  order.txKind === 'sell' || order.sellCode
+                    ? 'text-emerald-400'
+                    : (isGram ? (isDark ? "text-rose-400" : "text-rose-600") : (isDark ? "text-amber-400" : "text-amber-600"))
+                }`}>
+                  {(order.txKind === 'sell' || order.sellCode) ? '+' : '−'}{order.amount || order.cryptoAmount} {asset}
                 </span>
                 <span className={`text-xs font-mono font-black ${isDark ? 'text-slate-300' : 'text-slate-800'}`}>
-                  ৳{order.totalBdt || order.amountBdt || 0} <span className={`text-[10px] font-normal ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>BDT</span>
+                  ৳{order.totalBdt || order.amountBdt || order.estimatedTk || 0} <span className={`text-[10px] font-normal ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>BDT</span>
                 </span>
               </div>
 
@@ -892,25 +896,25 @@ function Dashboard() {
   const [toast, setToast] = useState({ show: false, message: '', type: 'success' });
 
   // Live Buy Rates & Profit Margins for Admin Dashboard (Dynamic from User Buy Rates)
-  const liveGramBdt = parseFloat(data.buyRates?.GRAM || data.realGramBdt || (data.marketRates?.buyRates?.GRAM) || 160.00);
+  const liveGramBdt = parseFloat(data.buyRates?.GRAM || data.realGramBdt || (data.marketRates?.buyRates?.GRAM) || 150.00);
   const liveUsdtBdt = parseFloat(data.buyRates?.USDT || data.realUsdtBdt || (data.marketRates?.buyRates?.USDT) || 130.00);
-  const liveGramSellBdt = parseFloat(data.sellRates?.GRAM || (data.marketRates?.sellRates?.GRAM) || 120.00);
-  const liveUsdtSellBdt = parseFloat(data.sellRates?.USDT || (data.marketRates?.sellRates?.USDT) || 118.00);
+  const liveGramSellBdt = parseFloat(data.sellRates?.GRAM || (data.marketRates?.sellRates?.GRAM) || 110.00);
+  const liveUsdtSellBdt = parseFloat(data.sellRates?.USDT || (data.marketRates?.sellRates?.USDT) || 115.00);
   const gramProfitMargin = Math.max(0, parseFloat(data.profitMargins?.GRAM || (liveGramBdt - liveGramSellBdt) || 40.00));
-  const usdtProfitMargin = Math.max(0, parseFloat(data.profitMargins?.USDT || (liveUsdtBdt - liveUsdtSellBdt) || 12.00));
+  const usdtProfitMargin = Math.max(0, parseFloat(data.profitMargins?.USDT || (liveUsdtBdt - liveUsdtSellBdt) || 15.00));
 
   // Combined real-time activities for the top-right live ticker
   const recentActivities = useMemo(() => {
     const list = [];
-    (orders.buys || []).slice(0, 15).forEach(b => {
+    (orders.buys || []).filter(b => b.type !== 'add_money' && (b.asset || '').toUpperCase() !== 'BDT').slice(0, 15).forEach(b => {
       list.push({
         id: b.id || b.trxId,
         type: 'buy',
-        title: `Buy ${b.asset || 'GRAM'}`,
-        color: 'text-purple-400',
-        badgeBg: isDark ? 'bg-purple-500/15 border-purple-500/30 text-purple-300' : 'bg-purple-100 border-purple-200 text-purple-700',
-        amount: `+${b.amount || b.cryptoAmount} ${b.asset || 'GRAM'}`,
-        bdt: `৳${b.totalBdt || b.amountBdt || 0}`,
+        title: `User Buy ${b.asset || 'GRAM'}`,
+        color: 'text-rose-400',
+        badgeBg: isDark ? 'bg-rose-500/15 border-rose-500/30 text-rose-300' : 'bg-rose-100 border-rose-200 text-rose-700',
+        amount: `−${b.amount || b.cryptoAmount} ${b.asset || 'GRAM'}`,
+        bdt: `+৳${b.totalBdt || b.amountBdt || 0}`,
         user: b.userId,
         status: b.status || 'completed',
         ts: b.timestamp
@@ -920,11 +924,11 @@ function Dashboard() {
       list.push({
         id: s.id || Math.random(),
         type: 'sell',
-        title: `Sell ${s.asset || 'GRAM'}`,
-        color: 'text-cyan-400',
-        badgeBg: isDark ? 'bg-cyan-500/15 border-cyan-500/30 text-cyan-300' : 'bg-cyan-100 border-cyan-200 text-cyan-700',
-        amount: `${s.cryptoAmount || s.amount} ${s.asset || 'GRAM'}`,
-        bdt: `৳${s.bdtAmount || s.totalBdt || s.estimatedTk || 0}`,
+        title: `User Sell ${s.asset || 'GRAM'}`,
+        color: 'text-emerald-400',
+        badgeBg: isDark ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300' : 'bg-emerald-100 border-emerald-200 text-emerald-700',
+        amount: `+${s.cryptoAmount || s.amount} ${s.asset || 'GRAM'}`,
+        bdt: `−৳${s.bdtAmount || s.totalBdt || s.estimatedTk || 0}`,
         user: s.userId,
         status: s.status || 'completed',
         ts: s.timestamp
@@ -971,15 +975,24 @@ function Dashboard() {
   }, [recentActivities]);
 
   const gramBuys = useMemo(() => {
-    return orders.buys.filter(b => {
+    const getMs = (ts) => ts?._seconds ? ts._seconds * 1000 : (typeof ts === 'number' ? ts : (ts ? new Date(ts).getTime() : 0));
+    const buys = (orders.buys || []).filter(b => {
       const a = (b.asset || '').toUpperCase();
+      return b.type !== 'add_money' && (a === 'GRAM' || a === 'TON');
+    }).map(b => ({ ...b, txKind: 'buy' }));
+    const sells = (orders.sells || []).filter(s => {
+      const a = (s.asset || 'GRAM').toUpperCase();
       return a === 'GRAM' || a === 'TON';
-    });
-  }, [orders.buys]);
+    }).map(s => ({ ...s, txKind: 'sell', trxId: s.sellCode || s.id }));
+    return [...buys, ...sells].sort((a, b) => getMs(b.timestamp) - getMs(a.timestamp));
+  }, [orders.buys, orders.sells]);
 
   const usdtBuys = useMemo(() => {
-    return orders.buys.filter(b => (b.asset || '').toUpperCase() === 'USDT');
-  }, [orders.buys]);
+    const getMs = (ts) => ts?._seconds ? ts._seconds * 1000 : (typeof ts === 'number' ? ts : (ts ? new Date(ts).getTime() : 0));
+    const buys = (orders.buys || []).filter(b => (b.asset || '').toUpperCase() === 'USDT').map(b => ({ ...b, txKind: 'buy' }));
+    const sells = (orders.sells || []).filter(s => (s.asset || '').toUpperCase() === 'USDT').map(s => ({ ...s, txKind: 'sell', trxId: s.sellCode || s.id }));
+    return [...buys, ...sells].sort((a, b) => getMs(b.timestamp) - getMs(a.timestamp));
+  }, [orders.buys, orders.sells]);
 
   const pendingBuys = orders.buys.filter(b => b.status === 'pending' || b.status === 'verified').length;
   const pendingWithdrawals = orders.withdrawals.filter(w => w.status === 'pending' || !w.status).length;
@@ -1548,7 +1561,7 @@ function Dashboard() {
 // =========================================================================
 function BotWallet() {
   const { data, refresh, refreshing, lastUpdated } = useBotData();
-  const { orders, refresh: refreshOrders, refreshing: ordersRefreshing } = useOrdersData('buys');
+  const { orders, refresh: refreshOrders, refreshing: ordersRefreshing } = useOrdersData();
   const { theme } = useTheme();
   const isDark = theme === 'dark';
   const navigate = useNavigate();
@@ -1693,20 +1706,59 @@ function BotWallet() {
     ];
   }, [data]);
 
+  // Combine all on-chain crypto transactions (User Buys = '-' Treasury Outflow, User Sells = '+' Treasury Inflow)
+  // and exclude plain BDT add_money records so "+20 BDT" never pollutes the crypto cards!
+  const allTreasuryTxs = useMemo(() => {
+    const getMs = (ts) => ts?._seconds ? ts._seconds * 1000 : (typeof ts === 'number' ? ts : (ts ? new Date(ts).getTime() : 0));
+    const buyTxs = (orders.buys || [])
+      .filter(b => {
+        const a = (b.asset || '').toUpperCase();
+        return b.type !== 'add_money' && (a === 'GRAM' || a === 'TON' || a === 'USDT');
+      })
+      .map(b => ({
+        ...b,
+        txKind: 'buy',
+        asset: ((b.asset || 'GRAM').toUpperCase() === 'TON') ? 'GRAM' : (b.asset || 'GRAM').toUpperCase(),
+        cryptoVal: parseFloat(b.amount || b.cryptoAmount || 0) || 0,
+        bdtVal: parseFloat(b.totalBdt || b.amountBdt || 0) || 0
+      }));
+
+    const sellTxs = (orders.sells || [])
+      .filter(s => {
+        const a = (s.asset || 'GRAM').toUpperCase();
+        return a === 'GRAM' || a === 'TON' || a === 'USDT';
+      })
+      .map(s => ({
+        ...s,
+        txKind: 'sell',
+        asset: ((s.asset || 'GRAM').toUpperCase() === 'TON') ? 'GRAM' : (s.asset || 'GRAM').toUpperCase(),
+        cryptoVal: parseFloat(s.amount || s.cryptoAmount || 0) || 0,
+        bdtVal: parseFloat(s.estimatedTk || s.bdtAmount || s.totalBdt || 0) || 0,
+        trxId: s.sellCode || s.id
+      }));
+
+    return [...buyTxs, ...sellTxs].sort((a, b) => getMs(b.timestamp) - getMs(a.timestamp));
+  }, [orders.buys, orders.sells]);
+
   const gramBuys = useMemo(() => {
-    return orders.buys.filter(b => {
-      const a = (b.asset || '').toUpperCase();
-      return a === 'GRAM' || a === 'TON';
-    });
-  }, [orders.buys]);
+    return allTreasuryTxs.filter(b => b.asset === 'GRAM' || b.asset === 'TON');
+  }, [allTreasuryTxs]);
 
   const usdtBuys = useMemo(() => {
-    return orders.buys.filter(b => (b.asset || '').toUpperCase() === 'USDT');
-  }, [orders.buys]);
+    return allTreasuryTxs.filter(b => b.asset === 'USDT');
+  }, [allTreasuryTxs]);
 
-  const pendingBuys = orders.buys.filter(b => b.status === 'pending' || b.status === 'verified').length;
-  const completedBuys = orders.buys.filter(b => b.status === 'completed').length;
-  const totalBuys = orders.buys.length;
+  const sellTransactionsCount = useMemo(() => {
+    return allTreasuryTxs.filter(b => b.txKind === 'sell').length;
+  }, [allTreasuryTxs]);
+
+  const buyTransactionsCount = useMemo(() => {
+    return allTreasuryTxs.filter(b => b.txKind === 'buy').length;
+  }, [allTreasuryTxs]);
+
+  const pendingBuys = allTreasuryTxs.filter(b => b.status === 'pending' || b.status === 'verified').length;
+  const completedBuys = allTreasuryTxs.filter(b => b.status === 'completed').length;
+  const totalBuys = allTreasuryTxs.length;
 
   const gramBalanceVal = parseFloat(data.tonNativeBalance || data.gramBalance || 0);
   const tonUsdtVal = parseFloat(data.tonUsdtBalance || 0);
@@ -1716,12 +1768,12 @@ function BotWallet() {
   const liveTonUsdtRate = parseFloat(data.liveTonUsdtRate || data.realGramUsdt || 1.2365);
 
   // Live market rates for Admin Treasury valuation (Dynamically synced from User Panel Buy Rates)
-  const liveGramBdt = parseFloat(data.buyRates?.GRAM || data.realGramBdt || (data.marketRates?.buyRates?.GRAM) || 160.00);
+  const liveGramBdt = parseFloat(data.buyRates?.GRAM || data.realGramBdt || (data.marketRates?.buyRates?.GRAM) || 150.00);
   const liveUsdtBdt = parseFloat(data.buyRates?.USDT || data.realUsdtBdt || (data.marketRates?.buyRates?.USDT) || 130.00);
-  const liveGramSellBdt = parseFloat(data.sellRates?.GRAM || (data.marketRates?.sellRates?.GRAM) || 120.00);
-  const liveUsdtSellBdt = parseFloat(data.sellRates?.USDT || (data.marketRates?.sellRates?.USDT) || 118.00);
+  const liveGramSellBdt = parseFloat(data.sellRates?.GRAM || (data.marketRates?.sellRates?.GRAM) || 110.00);
+  const liveUsdtSellBdt = parseFloat(data.sellRates?.USDT || (data.marketRates?.sellRates?.USDT) || 115.00);
   const gramProfitMargin = Math.max(0, parseFloat(data.profitMargins?.GRAM || (liveGramBdt - liveGramSellBdt) || 40.00));
-  const usdtProfitMargin = Math.max(0, parseFloat(data.profitMargins?.USDT || (liveUsdtBdt - liveUsdtSellBdt) || 12.00));
+  const usdtProfitMargin = Math.max(0, parseFloat(data.profitMargins?.USDT || (liveUsdtBdt - liveUsdtSellBdt) || 15.00));
 
   const gramBdtVal = gramBalanceVal * liveGramBdt;
   const usdtBdtVal = usdtBalanceVal * liveUsdtBdt;
@@ -1740,37 +1792,40 @@ function BotWallet() {
 
   // Inflow vs Outflow metrics
   const totalBdtInflow = useMemo(() => {
-    return orders.buys.reduce((sum, b) => sum + (parseFloat(b.totalBdt || b.amountBdt || 0) || 0), 0);
-  }, [orders.buys]);
+    return allTreasuryTxs.filter(b => b.txKind === 'buy').reduce((sum, b) => sum + (b.bdtVal || 0), 0);
+  }, [allTreasuryTxs]);
 
   const totalBdtDispatched = useMemo(() => {
-    return orders.buys
-      .filter(b => b.status === 'completed')
-      .reduce((sum, b) => sum + (parseFloat(b.totalBdt || b.amountBdt || 0) || 0), 0);
-  }, [orders.buys]);
+    return allTreasuryTxs
+      .filter(b => b.txKind === 'buy' && b.status === 'completed')
+      .reduce((sum, b) => sum + (b.bdtVal || 0), 0);
+  }, [allTreasuryTxs]);
 
   const fulfillmentRate = totalBdtInflow > 0 
     ? Math.min(100, Math.round((totalBdtDispatched / totalBdtInflow) * 100)) 
     : 100;
 
   const filteredHistory = useMemo(() => {
-    return orders.buys.filter(b => {
+    return allTreasuryTxs.filter(b => {
       const a = (b.asset || '').toUpperCase();
       const matchTab = 
         historyTab === 'all' ? true :
         historyTab === 'gram' ? (a === 'GRAM' || a === 'TON') :
         historyTab === 'usdt' ? a === 'USDT' :
+        historyTab === 'sells' ? b.txKind === 'sell' :
+        historyTab === 'buys' ? b.txKind === 'buy' :
         historyTab === 'pending' ? (b.status === 'pending' || b.status === 'verified') :
         historyTab === 'completed' ? b.status === 'completed' : true;
 
       const matchSearch = !search ? true :
         (b.trxId || '').toLowerCase().includes(search.toLowerCase()) ||
+        (b.sellCode || '').toLowerCase().includes(search.toLowerCase()) ||
         (b.userId || '').toString().includes(search) ||
         (b.senderNumber || '').toString().includes(search);
 
       return matchTab && matchSearch;
     });
-  }, [orders.buys, historyTab, search]);
+  }, [allTreasuryTxs, historyTab, search]);
 
   // Dedicated Deposit Page & Withdraw Modal Handlers
   const handleOpenDeposit = (asset = 'USDT', preferredMode = 'exchange', preferredNetwork = 'TON') => {
@@ -3043,9 +3098,11 @@ function BotWallet() {
           {/* Filter Tabs & Search */}
           <div className="flex flex-wrap items-center gap-2">
             {[
-              { id: 'all', label: `All (${orders.buys.length})` },
+              { id: 'all', label: `All (${allTreasuryTxs.length})` },
               { id: 'gram', label: `GRAM (${gramBuys.length})` },
               { id: 'usdt', label: `USDT (${usdtBuys.length})` },
+              { id: 'sells', label: `+ User Sell (${sellTransactionsCount})` },
+              { id: 'buys', label: `− User Buy (${buyTransactionsCount})` },
               { id: 'pending', label: `Pending (${pendingBuys})` },
               { id: 'completed', label: `Completed (${completedBuys})` }
             ].map(tab => (
@@ -3090,26 +3147,33 @@ function BotWallet() {
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6 gap-3.5">
             {filteredHistory.map((b) => {
+              const isSellTx = b.txKind === 'sell';
               const isPending = b.status === 'pending' || b.status === 'verified';
               const isCompleted = b.status === 'completed';
               const isRejected = b.status === 'rejected';
-              const method = (b.method || 'bKash').toLowerCase();
+              const badgeText = isSellTx ? 'USER SELL (+)' : 'USER BUY (−)';
 
               return (
                 <div 
                   key={b.id || b.trxId || Math.random()}
                   className={`p-4 rounded-3xl border transition-all duration-300 relative overflow-hidden flex flex-col justify-between gap-3 hover:-translate-y-1.5 hover:shadow-xl ${
                     isDark 
-                      ? 'bg-[#101438]/90 border-[#262f6b]/70 hover:border-cyan-400/50 shadow-lg' 
-                      : 'bg-white border-slate-200 shadow-sm'
+                      ? (isSellTx
+                          ? 'bg-gradient-to-br from-[#0d2420]/95 to-[#09191b]/95 border-emerald-500/40 hover:border-emerald-400 shadow-lg'
+                          : 'bg-[#101438]/90 border-[#262f6b]/70 hover:border-rose-400/50 shadow-lg')
+                      : (isSellTx
+                          ? 'bg-emerald-50/50 border-emerald-200 shadow-sm'
+                          : 'bg-white border-slate-200 shadow-sm')
                   }`}
                 >
-                  {/* Top: Method & Status */}
+                  {/* Top: Transaction Type (USER SELL + vs USER BUY -) & Status */}
                   <div className="flex items-center justify-between gap-1">
                     <span className={`px-2 py-0.5 rounded-md text-[9px] font-black uppercase ${
-                      method === 'nagad' ? 'bg-orange-500/15 text-orange-400 border border-orange-500/30' : 'bg-pink-500/15 text-pink-400 border border-pink-500/30'
+                      isSellTx
+                        ? 'bg-emerald-500/15 text-emerald-500 border border-emerald-500/30'
+                        : 'bg-rose-500/15 text-rose-500 border border-rose-500/30'
                     }`}>
-                      {method}
+                      {badgeText}
                     </span>
 
                     {isCompleted && (
@@ -3129,14 +3193,21 @@ function BotWallet() {
                     )}
                   </div>
 
-                  {/* Center: Amount */}
+                  {/* Center: Amount (Minus '-' when User Buys from Treasury, Plus '+' when User Sells to Treasury!) */}
                   <div className="text-center py-1">
                     <div className="text-[10px] font-mono text-slate-400">User: <strong className={isDark ? "text-purple-300" : "text-purple-700"}>{b.userId}</strong></div>
-                    <div className={`text-xl font-black font-mono tracking-tight my-1 ${b.asset === 'USDT' ? 'text-emerald-400' : 'text-purple-400'}`}>
-                      +{b.amount} {b.asset}
+                    <div className={`text-xl font-black font-mono tracking-tight my-1 ${
+                      isSellTx
+                        ? 'text-emerald-500'
+                        : 'text-rose-500'
+                    }`}>
+                      {isSellTx ? '+' : '−'}{b.cryptoVal || b.amount} {b.asset}
                     </div>
                     <div className={`text-xs font-black ${isDark ? 'text-slate-300' : 'text-slate-800'}`}>
-                      Paid: <span className="text-emerald-400">৳{b.totalBdt || b.amountBdt || 0}</span>
+                      {isSellTx ? 'Credited:' : 'Paid:'}{' '}
+                      <span className={isSellTx ? 'text-amber-500' : 'text-emerald-500'}>
+                        ৳{b.bdtVal || b.totalBdt || b.amountBdt || b.estimatedTk || 0}
+                      </span>
                     </div>
                   </div>
 
@@ -6340,6 +6411,36 @@ function BroadcastCenter() {
   const [customButtonText, setCustomButtonText] = useState('');
   const [customButtonUrl, setCustomButtonUrl] = useState('');
 
+  // Dual Image Broadcast Attachment States (Method 1: Image URL Link | Method 2: Direct Image File Upload)
+  const [imageMode, setImageMode] = useState('url'); // 'url' | 'upload'
+  const [broadcastImageUrl, setBroadcastImageUrl] = useState('');
+  const [broadcastImageBase64, setBroadcastImageBase64] = useState('');
+  const [uploadedFileName, setUploadedFileName] = useState('');
+
+  const handleImageFileUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      showToast('error', 'দয়া করে একটি সঠিক ছবি (PNG, JPG, WEBP বা GIF) সিলেক্ট করুন!');
+      return;
+    }
+    if (file.size > 7 * 1024 * 1024) {
+      showToast('error', 'ছবির সাইজ ৭ MB এর কম হতে হবে!');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      setBroadcastImageBase64(String(ev.target?.result || ''));
+      setUploadedFileName(file.name);
+      showToast('success', `ছবি আপলোড প্রস্তুত: ${file.name}`);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const activeImagePreviewSrc = imageMode === 'upload'
+    ? broadcastImageBase64
+    : (broadcastImageUrl.trim() && /^https?:\/\//i.test(broadcastImageUrl.trim()) ? broadcastImageUrl.trim() : '');
+
   const [sending, setSending] = useState(false);
   const [savingTemplate, setSavingTemplate] = useState(false);
   const [broadcastResult, setBroadcastResult] = useState(null);
@@ -6500,7 +6601,9 @@ function BroadcastCenter() {
           customButtonText: customButtonText.trim(),
           customButtonUrl: customButtonUrl.trim(),
           alsoSendToPayoutChannel,
-          templateTitle: editorTitle
+          templateTitle: editorTitle,
+          imageUrl: imageMode === 'url' ? broadcastImageUrl.trim() : '',
+          imageBase64: imageMode === 'upload' ? broadcastImageBase64 : ''
         })
       });
       const json = await res.json();
@@ -6848,6 +6951,110 @@ function BroadcastCenter() {
               />
             </div>
 
+            {/* Dual Image Attachment Section: Image URL Link OR Direct Image File Upload */}
+            <div className={`p-4 rounded-2xl border space-y-3 ${
+              isDark ? 'bg-[#14102a] border-purple-900/30' : 'bg-slate-50 border-slate-200'
+            }`}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-black uppercase tracking-wider text-purple-400 flex items-center gap-1.5">
+                  <Sparkles size={14} /> ব্রডকাস্ট ইমেজ / ব্যানার যুক্ত করুন (Image Link অথবা Image Upload)
+                </div>
+
+                {/* Mode Switcher Pills */}
+                <div className={`flex items-center gap-1 p-1 rounded-xl border ${
+                  isDark ? 'bg-[#0b091a] border-purple-800/40' : 'bg-white border-slate-200'
+                }`}>
+                  <button
+                    type="button"
+                    onClick={() => setImageMode('url')}
+                    className={`px-3 py-1 rounded-lg text-[11px] font-black transition-all cursor-pointer ${
+                      imageMode === 'url'
+                        ? 'bg-purple-600 text-white shadow-sm'
+                        : isDark ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    🔗 ১. Image Link (URL)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setImageMode('upload')}
+                    className={`px-3 py-1 rounded-lg text-[11px] font-black transition-all cursor-pointer ${
+                      imageMode === 'upload'
+                        ? 'bg-emerald-600 text-white shadow-sm'
+                        : isDark ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    📤 ২. Image Upload (গ্যালারি/ফাইল)
+                  </button>
+                </div>
+              </div>
+
+              {imageMode === 'url' ? (
+                <div className="flex items-center gap-2">
+                  <input
+                    type="url"
+                    value={broadcastImageUrl}
+                    onChange={(e) => setBroadcastImageUrl(e.target.value)}
+                    placeholder="যেকোনো ছবির সরাসরি লিংক পেস্ট করুন (যেমন: https://.../banner.jpg বা .png)..."
+                    className={`flex-1 px-3.5 py-2.5 rounded-xl text-xs font-bold border focus:outline-none ${
+                      isDark
+                        ? 'bg-[#0b091a] border-purple-700/50 text-white placeholder-slate-500 focus:border-purple-500'
+                        : 'bg-white border-slate-300 text-slate-900 placeholder-slate-400 focus:border-indigo-500'
+                    }`}
+                  />
+                  {broadcastImageUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setBroadcastImageUrl('')}
+                      className="px-3 py-2.5 rounded-xl text-xs font-black bg-rose-500/20 text-rose-400 border border-rose-500/30 hover:bg-rose-500/30 cursor-pointer"
+                    >
+                      ✕ মুছুন
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className={`flex-1 min-w-[220px] px-4 py-3 rounded-xl border-2 border-dashed text-xs font-black flex items-center justify-center gap-2 cursor-pointer transition-all ${
+                    isDark
+                      ? 'bg-[#0b091a] border-emerald-500/40 text-emerald-300 hover:border-emerald-400 hover:bg-emerald-950/20'
+                      : 'bg-white border-emerald-400 text-emerald-700 hover:bg-emerald-50'
+                  }`}>
+                    <ArrowDownToLine size={15} />
+                    <span>{uploadedFileName ? `সিলেক্টেড: ${uploadedFileName} (পরিবর্তন করতে ক্লিক করুন)` : 'কম্পিউটার বা গ্যালারি থেকে ছবি আপলোড করতে এখানে ক্লিক করুন'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleImageFileUpload}
+                      className="hidden"
+                    />
+                  </label>
+                  {broadcastImageBase64 && (
+                    <button
+                      type="button"
+                      onClick={() => { setBroadcastImageBase64(''); setUploadedFileName(''); }}
+                      className="px-3.5 py-3 rounded-xl text-xs font-black bg-rose-500/20 text-rose-400 border border-rose-500/30 hover:bg-rose-500/30 cursor-pointer"
+                    >
+                      ✕ ছবি সরান
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {activeImagePreviewSrc && (
+                <div className="flex items-center gap-3 pt-1">
+                  <img
+                    src={activeImagePreviewSrc}
+                    alt="Broadcast Banner Preview"
+                    className="w-24 h-16 object-cover rounded-xl border border-purple-500/40 shadow-md"
+                    onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                  />
+                  <div className="text-[11px] text-emerald-400 font-bold">
+                    ✅ ছবি যুক্ত হয়েছে! ব্রডকাস্ট পাঠালে এই ছবির নিচে আপনার মেসেজ ও বাটন একসাথে ইউজারদের কাছে যাবে।
+                  </div>
+                </div>
+              )}
+            </div>
+
             {/* Audience & Inline Buttons Configuration */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
               {/* Target Audience */}
@@ -6998,9 +7205,16 @@ function BroadcastCenter() {
                 }
               `}</style>
 
-              <div className="max-w-lg bg-[#182533] border border-slate-700/60 rounded-2xl p-4 shadow-lg">
+              <div className="max-w-lg bg-[#182533] border border-slate-700/60 rounded-2xl overflow-hidden shadow-lg">
+                {activeImagePreviewSrc && (
+                  <img
+                    src={activeImagePreviewSrc}
+                    alt="Telegram Photo Preview"
+                    className="w-full max-h-60 object-cover border-b border-slate-700/60"
+                  />
+                )}
                 <div
-                  className="tg-preview-bubble text-xs leading-relaxed whitespace-pre-wrap break-words text-slate-100"
+                  className="tg-preview-bubble p-4 text-xs leading-relaxed whitespace-pre-wrap break-words text-slate-100"
                   dangerouslySetInnerHTML={{ __html: editorMessage }}
                 />
               </div>

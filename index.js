@@ -3111,7 +3111,7 @@ async function getDailyProfitAudit(targetDateStr = null) {
     const endMs = new Date(dateKey + 'T23:59:59.999+06:00').getTime();
 
     // Dynamically retrieve current settings rates
-    const buyRates = cachedMarketRates?.buyRates || { USDT: 130, GRAM: 140, TON: 140 };
+    const buyRates = cachedMarketRates?.buyRates || { USDT: 130, GRAM: 150, TON: 150 };
     const sellRates = cachedMarketRates?.sellRates || { USDT: 115, GRAM: 110, TON: 110 };
 
     let depositOrdersCount = 0;
@@ -3217,7 +3217,7 @@ async function getDailyProfitAudit(targetDateStr = null) {
                     const crypto = parseFloat(b.amount || b.cryptoAmount || 0) || 0;
                     buyVolumeBdt += bdt;
 
-                    const bRate = Number(buyRates[asset]) || (asset === 'USDT' ? 130 : 140);
+                    const bRate = Number(buyRates[asset]) || (asset === 'USDT' ? 130 : 150);
                     const sRate = Number(sellRates[asset]) || (asset === 'USDT' ? 115 : 110);
                     const spread = Math.max(0, bRate - sRate);
 
@@ -3371,9 +3371,9 @@ async function getDailyProfitAudit(targetDateStr = null) {
         referralBonusesCount,
         gasFeeAdminPocket: 0,
         ratesApplied: {
-            GRAM_BUY: buyRates.GRAM || 140,
+            GRAM_BUY: buyRates.GRAM || 150,
             GRAM_SELL: sellRates.GRAM || 110,
-            GRAM_SPREAD: (buyRates.GRAM || 140) - (sellRates.GRAM || 110),
+            GRAM_SPREAD: (buyRates.GRAM || 150) - (sellRates.GRAM || 110),
             USDT_BUY: buyRates.USDT || 130,
             USDT_SELL: sellRates.USDT || 115,
             USDT_SPREAD: (buyRates.USDT || 130) - (sellRates.USDT || 115)
@@ -4238,11 +4238,11 @@ const { ethers } = require('ethers');
 let cachedMarketRates = {
     realUsdtBdt: 130, // Fixed Buy Rate per Admin (130 BDT)
     realGramUsdt: 1.25,
-    realGramBdt: 140, // Fixed Buy Rate per Admin (140 BDT)
+    realGramBdt: 150, // Fixed Buy Rate per Admin (150 BDT)
     buyRates: {
         USDT: 130, // Fixed 130 BDT
-        GRAM: 140, // Fixed 140 BDT
-        TON: 140
+        GRAM: 150, // Fixed 150 BDT
+        TON: 150
     },
     sellRates: {
         USDT: 115, // Fixed 115 BDT
@@ -4250,9 +4250,9 @@ let cachedMarketRates = {
         TON: 110
     },
     profitMargins: {
-        GRAM: 30, // 140 - 110 = ৳30 TK Profit
+        GRAM: 40, // 150 - 110 = ৳40 TK Profit
         USDT: 15, // 130 - 115 = ৳15 TK Profit
-        TON: 30
+        TON: 40
     },
     lastUpdated: Date.now()
 };
@@ -4261,11 +4261,11 @@ async function updateMarketRates() {
     try {
         // PERMANENTLY FIXED RATES PER ADMIN SPECIFICATION (NO FLUCTUATION):
         // Sell Rates: GRAM = 110 TK, USDT = 115 TK, TON = 110 TK
-        // Buy Rates:  GRAM = 140 TK, USDT = 130 TK, TON = 140 TK
+        // Buy Rates:  GRAM = 150 TK, USDT = 130 TK, TON = 150 TK
         const sellUsdt = 115;
         const sellGram = 110;
         const buyUsdt = 130;
-        const buyGram = 140;
+        const buyGram = 150;
 
         let tonUsdt = 1.25;
         try {
@@ -4277,7 +4277,7 @@ async function updateMarketRates() {
 
         const realGramUsdt = Number(tonUsdt.toFixed(4));
         const liveUsdToBdt = 130.0; // Valuation at Fixed Buy Rate per Admin
-        const realLiveGramBdt = 140.0; // Valuation at Fixed Buy Rate per Admin
+        const realLiveGramBdt = 150.0; // Valuation at Fixed Buy Rate per Admin
 
         cachedMarketRates = {
             realUsdtBdt: liveUsdToBdt,
@@ -4285,7 +4285,7 @@ async function updateMarketRates() {
             realGramBdt: realLiveGramBdt,
             buyRates: {
                 USDT: buyUsdt, // Fixed 130 TK
-                GRAM: buyGram, // Fixed 140 TK
+                GRAM: buyGram, // Fixed 150 TK
                 TON: buyGram
             },
             sellRates: {
@@ -4295,7 +4295,7 @@ async function updateMarketRates() {
             },
             profitMargins: {
                 GRAM: buyGram - sellGram, // 40 TK
-                USDT: buyUsdt - sellUsdt, // 12 TK
+                USDT: buyUsdt - sellUsdt, // 15 TK
                 TON: buyGram - sellGram
             },
             lastUpdated: Date.now()
@@ -7954,14 +7954,14 @@ app.get('/api/stats', async (req, res) => {
             evmAddress: evmAddr,
             tonAddress: tonAddr,
             liveTonUsdtRate: cachedMarketRates?.realGramUsdt || 1.25,
-            realGramBdt: Number(cachedMarketRates?.buyRates?.GRAM) || 140.00,
+            realGramBdt: Number(cachedMarketRates?.buyRates?.GRAM) || 150.00,
             realUsdtBdt: Number(cachedMarketRates?.buyRates?.USDT) || 130.00,
             realGramUsdt: cachedMarketRates?.realGramUsdt || 1.25,
             marketRates: cachedMarketRates,
-            rates: cachedMarketRates?.buyRates || { USDT: 130, GRAM: 140, TON: 140 },
-            buyRates: cachedMarketRates?.buyRates || { USDT: 130, GRAM: 140, TON: 140 },
+            rates: cachedMarketRates?.buyRates || { USDT: 130, GRAM: 150, TON: 150 },
+            buyRates: cachedMarketRates?.buyRates || { USDT: 130, GRAM: 150, TON: 150 },
             sellRates: cachedMarketRates?.sellRates || { USDT: 115, GRAM: 110, TON: 110 },
-            profitMargins: cachedMarketRates?.profitMargins || { GRAM: 30, USDT: 15, TON: 30 }
+            profitMargins: cachedMarketRates?.profitMargins || { GRAM: 40, USDT: 15, TON: 40 }
         };
 
         statsCache = { data: resultData, timestamp: now };
@@ -8945,7 +8945,7 @@ app.post('/api/miniapp/buy-crypto', async (req, res) => {
         // Calculate cryptoAmount with ±3% rate lock protection for instant clicks
         const serverBuyRate = asset === 'USDT'
             ? (Number(cachedMarketRates?.buyRates?.USDT) || 130)
-            : (Number(cachedMarketRates?.buyRates?.GRAM) || 140);
+            : (Number(cachedMarketRates?.buyRates?.GRAM) || 150);
 
         let effectiveRate = serverBuyRate;
         const clientExpectedRate = parseFloat(req.body.expectedRate);
@@ -11489,7 +11489,9 @@ app.post('/api/admin/broadcast/send', requireAdminAuth, async (req, res) => {
             customButtonText = '',
             customButtonUrl = '',
             alsoSendToPayoutChannel = false,
-            templateTitle = 'Custom Broadcast'
+            templateTitle = 'Custom Broadcast',
+            imageUrl = '',
+            imageBase64 = ''
         } = req.body || {};
 
         if (!message || !String(message).trim()) {
@@ -11499,6 +11501,21 @@ app.post('/api/admin/broadcast/send', requireAdminAuth, async (req, res) => {
         const rawMessage = String(message).trim();
         // Upgrade all standard emojis in the message to Telegram Premium Animated <tg-emoji> tags!
         const finalHtmlMessage = upgradeToPremiumEmojis(rawMessage);
+
+        // Process optional broadcast image (either direct Image URL or Uploaded Base64 Data URL)
+        const cleanImageUrl = String(imageUrl || '').trim();
+        const cleanImageBase64 = String(imageBase64 || '').trim();
+        let photoUploadBuffer = null;
+        let photoUploadMime = 'image/jpeg';
+        if (cleanImageBase64 && cleanImageBase64.startsWith('data:image/')) {
+            const match = cleanImageBase64.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/);
+            if (match && match[2]) {
+                photoUploadMime = match[1];
+                photoUploadBuffer = Buffer.from(match[2], 'base64');
+            }
+        }
+        const hasPhotoAttachment = Boolean(photoUploadBuffer || (cleanImageUrl && /^https?:\/\//i.test(cleanImageUrl)));
+        let cachedTelegramPhotoFileId = null;
 
         // Build inline keyboard markup
         const inlineKeyboard = [];
@@ -11515,10 +11532,11 @@ app.post('/api/admin/broadcast/send', requireAdminAuth, async (req, res) => {
             inlineKeyboard.push([{ text: customButtonText.trim(), url: customButtonUrl.trim() }]);
         }
 
+        const replyMarkupObj = inlineKeyboard.length > 0 ? { reply_markup: { inline_keyboard: inlineKeyboard } } : {};
         const sendOpts = {
             parse_mode: 'HTML',
             disable_web_page_preview: true,
-            ...(inlineKeyboard.length > 0 ? { reply_markup: { inline_keyboard: inlineKeyboard } } : {})
+            ...replyMarkupObj
         };
 
         // Determine recipient chatIds
@@ -11568,15 +11586,50 @@ app.post('/api/admin/broadcast/send', requireAdminAuth, async (req, res) => {
 
         const sendToSingleChat = async (chatId) => {
             try {
-                await bot.sendMessage(chatId, finalHtmlMessage, sendOpts);
-                return true;
+                if (hasPhotoAttachment) {
+                    const photoSource = cachedTelegramPhotoFileId || photoUploadBuffer || cleanImageUrl;
+                    const fileOpts = (!cachedTelegramPhotoFileId && photoUploadBuffer)
+                        ? { filename: 'broadcast-banner.jpg', contentType: photoUploadMime }
+                        : undefined;
+                    // Telegram photo caption limit is 1024 visible chars; if message fits, send as single photo+caption
+                    if (rawMessage.length <= 980) {
+                        const sentMsg = await bot.sendPhoto(chatId, photoSource, {
+                            caption: finalHtmlMessage,
+                            parse_mode: 'HTML',
+                            ...replyMarkupObj
+                        }, fileOpts);
+                        if (!cachedTelegramPhotoFileId && sentMsg?.photo?.length > 0) {
+                            cachedTelegramPhotoFileId = sentMsg.photo[sentMsg.photo.length - 1].file_id;
+                        }
+                        return true;
+                    } else {
+                        // Message exceeds 1024 caption limit -> send photo first, then full formatted message
+                        const sentPhoto = await bot.sendPhoto(chatId, photoSource, {}, fileOpts);
+                        if (!cachedTelegramPhotoFileId && sentPhoto?.photo?.length > 0) {
+                            cachedTelegramPhotoFileId = sentPhoto.photo[sentPhoto.photo.length - 1].file_id;
+                        }
+                        await bot.sendMessage(chatId, finalHtmlMessage, sendOpts);
+                        return true;
+                    }
+                } else {
+                    await bot.sendMessage(chatId, finalHtmlMessage, sendOpts);
+                    return true;
+                }
             } catch (err) {
-                // Fallback if admin wrote unclosed HTML tags: strip <tg-emoji> and send plain/safe HTML
-                if (err.message && err.message.includes('can\'t parse entities')) {
+                // Fallback if admin wrote unclosed HTML tags or photo caption failed
+                if (err.message && (err.message.includes('can\'t parse entities') || err.message.includes('caption is too long'))) {
                     try {
-                        await bot.sendMessage(chatId, rawMessage.replace(/<[^>]+>/g, ''), {
-                            ...(inlineKeyboard.length > 0 ? { reply_markup: { inline_keyboard: inlineKeyboard } } : {})
-                        });
+                        if (hasPhotoAttachment) {
+                            const photoSource = cachedTelegramPhotoFileId || photoUploadBuffer || cleanImageUrl;
+                            await bot.sendPhoto(chatId, photoSource, {
+                                caption: rawMessage.replace(/<[^>]+>/g, '').slice(0, 950),
+                                ...replyMarkupObj
+                            }).catch(async () => {
+                                await bot.sendMessage(chatId, rawMessage.replace(/<[^>]+>/g, ''), replyMarkupObj);
+                            });
+                        } else {
+                            await bot.sendMessage(chatId, rawMessage.replace(/<[^>]+>/g, ''), replyMarkupObj);
+                        }
                         return true;
                     } catch (_) {
                         return false;
@@ -13563,26 +13616,31 @@ bot.onText(/\/wallet/, async (msg) => {
 
 // ============================================================
 // WITHDRAW MANAGER BOT  (Dedicated Admin Helper Bot)
-// Token: 8965853759:AAHdAas87oEfVY_fbqAdb9KXF3vHj6ECLGY
-// ============================================================
-// Features:
-// 1. Presents pending cashout requests one-by-one in serial order
-// 2. Exact format: "<number> <receiveAmount>" (e.g. 01752561935 490)
-// 3. One-tap copyable text block and copy button
-// 4. When Confirm is clicked:
-//    - Previous message is DELETED immediately
-//    - Request is marked completed in Firestore
-//    - User is notified in Telegram
-//    - Proof receipt is posted to payout channel (@bd_trust_pay_payout)
-//    - Next pending request automatically appears
-// 5. When Reject is clicked:
-//    - Previous message is DELETED immediately
-//    - User is refunded their BDT balance in Firestore
-//    - Next pending request automatically appears
-// 6. Fee Policy: 20-30 BDT has 0 fee; >30 BDT has tiered fee
+// Zero-Hardcoded-Token Architecture: Token is NEVER stored in git-tracked code!
+// Loaded strictly from process.env.WITHDRAW_BOT_TOKEN or AES-256 encrypted Supabase settings/secure_secrets
 // ============================================================
 
-const WITHDRAW_BOT_TOKEN = process.env.WITHDRAW_BOT_TOKEN || '8965853759:AAFMVp7RDZVyCF_iE-hNroxxJ9jRihQiuGM';
+const SECRET_VAULT_KEY = crypto.createHash('sha256').update(String(serviceAccount?.private_key || 'trustpay-vault-salt-2026')).digest();
+
+function encryptVaultSecret(plainText) {
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv('aes-256-gcm', SECRET_VAULT_KEY, iv);
+    const enc = Buffer.concat([cipher.update(String(plainText), 'utf8'), cipher.final()]);
+    const tag = cipher.getAuthTag();
+    return `${iv.toString('hex')}:${tag.toString('hex')}:${enc.toString('hex')}`;
+}
+
+function decryptVaultSecret(cipherPayload) {
+    if (!cipherPayload || typeof cipherPayload !== 'string') return '';
+    const parts = cipherPayload.split(':');
+    if (parts.length !== 3) return '';
+    const iv = Buffer.from(parts[0], 'hex');
+    const tag = Buffer.from(parts[1], 'hex');
+    const enc = Buffer.from(parts[2], 'hex');
+    const decipher = crypto.createDecipheriv('aes-256-gcm', SECRET_VAULT_KEY, iv);
+    decipher.setAuthTag(tag);
+    return Buffer.concat([decipher.update(enc), decipher.final()]).toString('utf8');
+}
 
 // Fee calculator: 25-100 TK = 5 TK | 101-500 TK = 10 TK | 501-1000 TK = 15 TK | 1001-5000 TK = 20 TK
 const calcWithdrawFee = (amt) => {
@@ -13615,24 +13673,7 @@ const formatBdPhone = (num) => {
     return s;
 };
 
-let withdrawBot;
-try {
-    withdrawBot = new TelegramBot(WITHDRAW_BOT_TOKEN, { polling: ENABLE_BOT_POLLING });
-    console.log('[WithdrawBot] ✓ Withdraw Manager Bot started successfully' + (ENABLE_BOT_POLLING ? '' : ' (polling disabled for local mode)'));
-
-    registerMasterSecurityCommands(withdrawBot);
-    if (ENABLE_BOT_POLLING) {
-        withdrawBot.setMyCommands([
-            { command: 'withdraw', description: 'ক্যাশআউট সিরিয়াল অনুযায়ী শুরু করুন' },
-            { command: 'list', description: 'সকল পেন্ডিং রিকোয়েস্টের তালিকা' },
-            { command: 'getadmincreds', description: 'বর্তমান অ্যাডমিন ইমেইল ও পাসওয়ার্ড দেখুন' },
-            { command: 'securitystatus', description: 'ফায়ারওয়াল ও নিরাপত্তা স্ট্যাটাস' },
-            { command: 'help', description: 'সাহায্য ও নিয়মাবলী' }
-        ]).catch(() => {});
-    }
-} catch(e) {
-    console.error('[WithdrawBot] ✗ Failed to start Withdraw Bot:', e.message);
-}
+let withdrawBot = null;
 
 // In-memory navigation index
 let withdrawQueueIndex = 0;
@@ -14014,11 +14055,23 @@ const sendNextWithdrawal = async (chatId, targetIndex = 0) => {
     }).catch(e => console.error('[WithdrawBot] send error:', e.message));
 };
 
-if (withdrawBot) {
+function attachWithdrawBotHandlers(wb) {
+    if (!wb) return;
+    registerMasterSecurityCommands(wb);
+    if (ENABLE_BOT_POLLING) {
+        wb.setMyCommands([
+            { command: 'withdraw', description: 'ক্যাশআউট সিরিয়াল অনুযায়ী শুরু করুন' },
+            { command: 'list', description: 'সকল পেন্ডিং রিকোয়েস্টের তালিকা' },
+            { command: 'getadmincreds', description: 'বর্তমান অ্যাডমিন ইমেইল ও পাসওয়ার্ড দেখুন' },
+            { command: 'securitystatus', description: 'ফায়ারওয়াল ও নিরাপত্তা স্ট্যাটাস' },
+            { command: 'help', description: 'সাহায্য ও নিয়মাবলী' }
+        ]).catch(() => {});
+    }
+
     // ─────────────────────────────────────────────────────────
     // Incoming Message Handler (/start, /withdraw, /w, button)
     // ─────────────────────────────────────────────────────────
-    withdrawBot.on('message', async (msg) => {
+    wb.on('message', async (msg) => {
         const text = (msg.text || '').trim();
         const chatId = msg.chat.id;
         if (!isAuthorizedWithdrawBotCaller(chatId, msg.from?.id)) {
@@ -14028,7 +14081,7 @@ if (withdrawBot) {
         if (text.startsWith('/list')) {
             const pending = await fetchPendingWithdrawals();
             if (pending.length === 0) {
-                withdrawBot.sendMessage(chatId, '✓ কোনো পেন্ডিং ক্যাশআউট রিকোয়েস্ট নেই।', { reply_markup: adminReplyKeyboard }).catch(() => {});
+                wb.sendMessage(chatId, '✓ কোনো পেন্ডিং ক্যাশআউট রিকোয়েস্ট নেই।', { reply_markup: adminReplyKeyboard }).catch(() => {});
                 return;
             }
             let listMsg = `<b>📋 পেন্ডিং ক্যাশআউট তালিকা (${pending.length}টি):</b>\n\n`;
@@ -14038,12 +14091,12 @@ if (withdrawBot) {
                            `    👤 ${w.name} (ID: <code>${w.userId}</code>)\n\n`;
             });
             listMsg += `👇 নিচে <b>"Withdraw Requests"</b> বাটনে চাপুন অথবা /w লিখে শুরু করুন।`;
-            withdrawBot.sendMessage(chatId, listMsg, { parse_mode: 'HTML', reply_markup: adminReplyKeyboard }).catch(() => {});
+            wb.sendMessage(chatId, listMsg, { parse_mode: 'HTML', reply_markup: adminReplyKeyboard }).catch(() => {});
             return;
         }
 
         if (text.startsWith('/help')) {
-            withdrawBot.sendMessage(chatId,
+            wb.sendMessage(chatId,
 `<b>📌 Trust Pay Withdraw Bot — সাহায্য:</b>
 
 ১. <b>"Withdraw Requests"</b> বাটনে চাপুন অথবা /w কমান্ড দিন।
@@ -14068,13 +14121,13 @@ if (withdrawBot) {
     // Callback Query Handler: Confirm / Reject / Next / Refresh
     // When completed: DELETES current message, sends the next one automatically!
     // ─────────────────────────────────────────────────────────
-    withdrawBot.on('callback_query', async (query) => {
+    wb.on('callback_query', async (query) => {
         const chatId = query.message?.chat?.id;
         const messageId = query.message?.message_id;
         const data = query.data;
         if (!chatId || !data) return;
         if (!isAuthorizedWithdrawBotCaller(chatId, query.from?.id)) {
-            await withdrawBot.answerCallbackQuery(query.id, { text: '⛔ শুধুমাত্র অ্যাডমিন এই বট ব্যবহার করতে পারবেন।', show_alert: true }).catch(() => {});
+            await wb.answerCallbackQuery(query.id, { text: '⛔ শুধুমাত্র অ্যাডমিন এই বট ব্যবহার করতে পারবেন।', show_alert: true }).catch(() => {});
             return;
         }
 
@@ -14085,16 +14138,16 @@ if (withdrawBot) {
             const userId = parts[2];
 
             if (processingWithdraws.has(docId)) {
-                await withdrawBot.answerCallbackQuery(query.id, { text: 'ইতিমধ্যে প্রক্রিয়াধীন...', show_alert: false }).catch(() => {});
+                await wb.answerCallbackQuery(query.id, { text: 'ইতিমধ্যে প্রক্রিয়াধীন...', show_alert: false }).catch(() => {});
                 return;
             }
             processingWithdraws.add(docId);
 
-            await withdrawBot.answerCallbackQuery(query.id, { text: '✓ Confirming...', show_alert: false }).catch(() => {});
+            await wb.answerCallbackQuery(query.id, { text: '✓ Confirming...', show_alert: false }).catch(() => {});
 
             // DELETE the current withdrawal message immediately
             if (messageId) {
-                await withdrawBot.deleteMessage(chatId, messageId).catch(() => {});
+                await wb.deleteMessage(chatId, messageId).catch(() => {});
             }
 
             try {
@@ -14118,16 +14171,16 @@ if (withdrawBot) {
             const refundAmt = parseFloat(parts[3]) || 0;
 
             if (processingWithdraws.has(docId)) {
-                await withdrawBot.answerCallbackQuery(query.id, { text: 'ইতিমধ্যে প্রক্রিয়াধীন...', show_alert: false }).catch(() => {});
+                await wb.answerCallbackQuery(query.id, { text: 'ইতিমধ্যে প্রক্রিয়াধীন...', show_alert: false }).catch(() => {});
                 return;
             }
             processingWithdraws.add(docId);
 
-            await withdrawBot.answerCallbackQuery(query.id, { text: '✕ Rejecting...', show_alert: false }).catch(() => {});
+            await wb.answerCallbackQuery(query.id, { text: '✕ Rejecting...', show_alert: false }).catch(() => {});
 
             // DELETE the current withdrawal message immediately
             if (messageId) {
-                await withdrawBot.deleteMessage(chatId, messageId).catch(() => {});
+                await wb.deleteMessage(chatId, messageId).catch(() => {});
             }
 
             try {
@@ -14145,13 +14198,13 @@ if (withdrawBot) {
 
         // ─── 3. NEXT / SKIP ──────────────────────────────────────
         if (data === 'wd_next') {
-            await withdrawBot.answerCallbackQuery(query.id).catch(() => {});
+            await wb.answerCallbackQuery(query.id).catch(() => {});
             if (messageId) {
-                await withdrawBot.deleteMessage(chatId, messageId).catch(() => {});
+                await wb.deleteMessage(chatId, messageId).catch(() => {});
             }
             const pending = await fetchPendingWithdrawals();
             if (pending.length === 0) {
-                await withdrawBot.sendMessage(chatId,
+                await wb.sendMessage(chatId,
                     `<blockquote><b>✓ সকল ক্যাশআউট রিকোয়েস্ট সম্পন্ন!</b></blockquote>`,
                     { parse_mode: 'HTML', reply_markup: adminReplyKeyboard }
                 ).catch(() => {});
@@ -14164,9 +14217,9 @@ if (withdrawBot) {
 
         // ─── 4. REFRESH ──────────────────────────────────────────
         if (data === 'wd_refresh') {
-            await withdrawBot.answerCallbackQuery(query.id, { text: '⟳ Refreshing...' }).catch(() => {});
+            await wb.answerCallbackQuery(query.id, { text: '⟳ Refreshing...' }).catch(() => {});
             if (messageId) {
-                await withdrawBot.deleteMessage(chatId, messageId).catch(() => {});
+                await wb.deleteMessage(chatId, messageId).catch(() => {});
             }
             withdrawQueueIndex = 0;
             await sendNextWithdrawal(chatId, 0);
@@ -14176,5 +14229,61 @@ if (withdrawBot) {
 
     console.log('[WithdrawBot] 📋 All handlers registered successfully.');
 }
+
+async function initSecureWithdrawBot(overrideToken = null) {
+    try {
+        let resolvedToken = overrideToken || '';
+        if (!resolvedToken) {
+            try {
+                const secDoc = await db.collection('settings').doc('secure_secrets').get();
+                if (secDoc.exists && secDoc.data()?.encWithdrawBotToken) {
+                    resolvedToken = decryptVaultSecret(secDoc.data().encWithdrawBotToken);
+                }
+            } catch (_) {}
+        }
+        if (!resolvedToken && process.env.WITHDRAW_BOT_TOKEN) {
+            resolvedToken = process.env.WITHDRAW_BOT_TOKEN.trim();
+        }
+        if (!resolvedToken) {
+            console.warn('[WithdrawBot] ⚠️ No withdraw bot token found in encrypted vault or env.');
+            return false;
+        }
+
+        if (withdrawBot) {
+            try { await withdrawBot.stopPolling(); } catch (_) {}
+        }
+
+        withdrawBot = new TelegramBot(resolvedToken, { polling: ENABLE_BOT_POLLING });
+        attachWithdrawBotHandlers(withdrawBot);
+        console.log('[WithdrawBot] ✓ Secure Withdraw Manager Bot initialized from encrypted vault' + (ENABLE_BOT_POLLING ? '' : ' (polling disabled)'));
+        return true;
+    } catch (e) {
+        console.error('[WithdrawBot] ✗ Failed to initialize Withdraw Bot:', e.message);
+        return false;
+    }
+}
+initSecureWithdrawBot();
+
+// Owner-only command to rotate the Withdraw Bot Token live without ever committing it to GitHub!
+bot.onText(/\/setwithdrawtoken(?:\s+(.+))?/, async (msg, match) => {
+    if (String(msg.from?.id) !== MASTER_ADMIN_ID && String(msg.chat?.id) !== MASTER_ADMIN_ID) return;
+    const newTok = (match[1] || '').trim();
+    if (!newTok || !/^\d+:[A-Za-z0-9_-]{25,}$/.test(newTok)) {
+        return bot.sendMessage(msg.chat.id, '⚠️ সঠিক বট টোকেন দিন। যেমন:\n<code>/setwithdrawtoken YOUR_NEW_BOT_TOKEN</code>', { parse_mode: 'HTML' });
+    }
+    try {
+        const enc = encryptVaultSecret(newTok);
+        await db.collection('settings').doc('secure_secrets').set({
+            encWithdrawBotToken: enc,
+            updatedAt: Date.now()
+        }, { merge: true });
+        await initSecureWithdrawBot(newTok);
+        // Delete the message containing the token from chat history for extra security
+        bot.deleteMessage(msg.chat.id, msg.message_id).catch(() => {});
+        bot.sendMessage(msg.chat.id, '✅ <b>Withdraw Bot Token সফলভাবে AES-256 এনক্রিপ্টেড ভল্টে সেভ ও রিস্টার্ট হয়েছে!</b>\n<i>(নিরাপত্তার স্বার্থে আপনার টোকেন মেসেজটি চ্যাট থেকে মুছে দেওয়া হয়েছে এবং এটি কখনোই GitHub-এ যাবে না)</i>', { parse_mode: 'HTML' });
+    } catch (e) {
+        bot.sendMessage(msg.chat.id, '❌ Error saving token: ' + e.message);
+    }
+});
 // END OF WITHDRAW MANAGER BOT
 // ============================================================
