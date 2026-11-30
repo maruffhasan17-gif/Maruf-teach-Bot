@@ -896,11 +896,11 @@ function Dashboard() {
   const [toast, setToast] = useState({ show: false, message: '', type: 'success' });
 
   // Live Buy Rates & Profit Margins for Admin Dashboard (Dynamic from User Buy Rates)
-  const liveGramBdt = parseFloat(data.buyRates?.GRAM || data.realGramBdt || (data.marketRates?.buyRates?.GRAM) || 150.00);
+  const liveGramBdt = parseFloat(data.buyRates?.GRAM || data.realGramBdt || (data.marketRates?.buyRates?.GRAM) || 160.00);
   const liveUsdtBdt = parseFloat(data.buyRates?.USDT || data.realUsdtBdt || (data.marketRates?.buyRates?.USDT) || 130.00);
   const liveGramSellBdt = parseFloat(data.sellRates?.GRAM || (data.marketRates?.sellRates?.GRAM) || 110.00);
   const liveUsdtSellBdt = parseFloat(data.sellRates?.USDT || (data.marketRates?.sellRates?.USDT) || 115.00);
-  const gramProfitMargin = Math.max(0, parseFloat(data.profitMargins?.GRAM || (liveGramBdt - liveGramSellBdt) || 40.00));
+  const gramProfitMargin = Math.max(0, parseFloat(data.profitMargins?.GRAM || (liveGramBdt - liveGramSellBdt) || 50.00));
   const usdtProfitMargin = Math.max(0, parseFloat(data.profitMargins?.USDT || (liveUsdtBdt - liveUsdtSellBdt) || 15.00));
 
   // Combined real-time activities for the top-right live ticker
@@ -1768,11 +1768,11 @@ function BotWallet() {
   const liveTonUsdtRate = parseFloat(data.liveTonUsdtRate || data.realGramUsdt || 1.2365);
 
   // Live market rates for Admin Treasury valuation (Dynamically synced from User Panel Buy Rates)
-  const liveGramBdt = parseFloat(data.buyRates?.GRAM || data.realGramBdt || (data.marketRates?.buyRates?.GRAM) || 150.00);
+  const liveGramBdt = parseFloat(data.buyRates?.GRAM || data.realGramBdt || (data.marketRates?.buyRates?.GRAM) || 160.00);
   const liveUsdtBdt = parseFloat(data.buyRates?.USDT || data.realUsdtBdt || (data.marketRates?.buyRates?.USDT) || 130.00);
   const liveGramSellBdt = parseFloat(data.sellRates?.GRAM || (data.marketRates?.sellRates?.GRAM) || 110.00);
   const liveUsdtSellBdt = parseFloat(data.sellRates?.USDT || (data.marketRates?.sellRates?.USDT) || 115.00);
-  const gramProfitMargin = Math.max(0, parseFloat(data.profitMargins?.GRAM || (liveGramBdt - liveGramSellBdt) || 40.00));
+  const gramProfitMargin = Math.max(0, parseFloat(data.profitMargins?.GRAM || (liveGramBdt - liveGramSellBdt) || 50.00));
   const usdtProfitMargin = Math.max(0, parseFloat(data.profitMargins?.USDT || (liveUsdtBdt - liveUsdtSellBdt) || 15.00));
 
   const gramBdtVal = gramBalanceVal * liveGramBdt;
