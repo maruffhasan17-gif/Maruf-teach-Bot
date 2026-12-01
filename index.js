@@ -13642,6 +13642,11 @@ app.post('/api/admin/giveaway/finalize', requireAdminAuth, async (req, res) => {
     }
 });
 
+// Redirect root domain (https://trustpay-bot.com/) cleanly to MiniApp so it never returns 404 during moderation
+app.get('/', (req, res) => {
+    res.redirect(302, '/app/');
+});
+
 app.use('/app', (req, res) => {
     const p = path.join(__dirname, 'miniapp/dist/index.html');
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0');
