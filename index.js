@@ -11031,7 +11031,7 @@ app.get('/api/miniapp/ads-config', async (req, res) => {
     }
 });
 
-// 2. Public Live Payment Proofs Feed (60s Cached, Masked IDs, Real Completed Payouts)
+// 2. Public Live GRAM Payment Proofs Feed (60s Cached, Masked IDs, Real Completed GRAM Transactions Only)
 app.get('/api/miniapp/public-payouts', async (req, res) => {
     try {
         const now = Date.now();
@@ -11043,42 +11043,31 @@ app.get('/api/miniapp/public-payouts', async (req, res) => {
             });
         }
 
-        const [wdSnap, sellSnap, buySnap] = await Promise.all([
-            db.collection('fiat_withdrawals').orderBy('timestamp', 'desc').limit(12).get().catch(() => ({ docs: [] })),
-            db.collection('miniapp_sells').orderBy('timestamp', 'desc').limit(12).get().catch(() => ({ docs: [] })),
-            db.collection('miniapp_buys').orderBy('timestamp', 'desc').limit(12).get().catch(() => ({ docs: [] }))
+        const [sellSnap, buySnap] = await Promise.all([
+            db.collection('miniapp_sells').orderBy('timestamp', 'desc').limit(30).get().catch(() => ({ docs: [] })),
+            db.collection('miniapp_buys').orderBy('timestamp', 'desc').limit(30).get().catch(() => ({ docs: [] }))
         ]);
 
         const combined = [];
 
-        for (const doc of (wdSnap?.docs || [])) {
-            const d = doc.data() || {};
-            const st = String(d.status || '').toLowerCase();
-            if (st === 'completed' || st === 'paid' || st === 'approved') {
-                combined.push({
-                    id: `wd_${doc.id}`,
-                    type: 'withdraw',
-                    label: `${(d.method || 'bKash').toUpperCase()} Cashout`,
-                    maskedUser: maskPublicUserId(d.userId),
-                    amountBdt: roundBdt(parseFloat(d.amount) || 0),
-                    assetText: d.method || 'bKash',
-                    ts: extractTxMs(d.completedAt || d.timestamp)
-                });
-            }
-        }
-
         for (const doc of (sellSnap?.docs || [])) {
             const d = doc.data() || {};
             const st = String(d.status || '').toLowerCase();
+            const asset = String(d.asset || '').toUpperCase();
+            if (asset !== 'GRAM') continue;
             if (st === 'completed' || st === 'paid' || st === 'verified') {
-                const asset = String(d.asset || 'GRAM').toUpperCase();
+                const gramVal = Number(d.amount || 0);
+                const bdtVal = roundBdt(parseFloat(d.estimatedTk || d.totalBdt || d.bdtAmount) || 0);
+                if (gramVal <= 0 || bdtVal <= 0) continue;
                 combined.push({
                     id: `sell_${doc.id}`,
                     type: 'sell',
-                    label: `${asset} Sell Payout`,
+                    asset: 'GRAM',
+                    label: 'GRAM Sell Payout',
                     maskedUser: maskPublicUserId(d.userId),
-                    amountBdt: roundBdt(parseFloat(d.estimatedTk || d.totalBdt || d.bdtAmount) || 0),
-                    assetText: `${Number(d.amount || 0).toFixed(2)} ${asset}`,
+                    gramAmount: Number(gramVal.toFixed(4)),
+                    amountBdt: bdtVal,
+                    assetText: `${Number(gramVal.toFixed(2))} GRAM`,
                     ts: extractTxMs(d.timestamp)
                 });
             }
@@ -11087,25 +11076,29 @@ app.get('/api/miniapp/public-payouts', async (req, res) => {
         for (const doc of (buySnap?.docs || [])) {
             const d = doc.data() || {};
             const st = String(d.status || '').toLowerCase();
+            const asset = String(d.asset || '').toUpperCase();
+            if (asset !== 'GRAM') continue;
             if (st === 'completed' || st === 'paid' || st === 'verified') {
-                const asset = String(d.asset || 'GRAM').toUpperCase();
-                if (asset === 'BDT') continue;
+                const gramVal = Number(d.amount || 0);
+                const bdtVal = roundBdt(parseFloat(d.totalBdt || d.bdtAmount) || 0);
+                if (gramVal <= 0 || bdtVal <= 0) continue;
                 combined.push({
                     id: `buy_${doc.id}`,
                     type: 'buy',
-                    label: `${asset} Instant Buy`,
+                    asset: 'GRAM',
+                    label: 'GRAM Instant Buy',
                     maskedUser: maskPublicUserId(d.userId),
-                    amountBdt: roundBdt(parseFloat(d.totalBdt || d.bdtAmount) || 0),
-                    assetText: `${Number(d.amount || 0).toFixed(2)} ${asset}`,
+                    gramAmount: Number(gramVal.toFixed(4)),
+                    amountBdt: bdtVal,
+                    assetText: `${Number(gramVal.toFixed(2))} GRAM`,
                     ts: extractTxMs(d.timestamp)
                 });
             }
         }
 
         const sorted = combined
-            .filter(item => item.amountBdt > 0)
             .sort((a, b) => (b.ts || 0) - (a.ts || 0))
-            .slice(0, 8);
+            .slice(0, 6);
 
         publicPayoutsCache = { ts: now, items: sorted };
         res.json({

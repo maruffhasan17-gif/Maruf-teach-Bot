@@ -7368,9 +7368,7 @@ function HomePage({
     };
   }, [historyUserId]);
 
-  // AdsGram Production Config & Live Payment Proofs Feed (Step #5 Compliance)
-  const [publicPayouts, setPublicPayouts] = useState([]);
-  const [payoutChannelUrl, setPayoutChannelUrl] = useState('https://t.me/bd_trust_pay_payout');
+  // AdsGram Production Config (Voluntary Rewarded Bonus)
   const [adsConfig, setAdsConfig] = useState({
     adsgramBlockId: '',
     enabled: false,
@@ -7384,15 +7382,8 @@ function HomePage({
 
   useEffect(() => {
     let mounted = true;
-    fetchPublicPayouts().then(res => {
-      if (!mounted || !res) return;
-      if (res.payoutChannelUrl) setPayoutChannelUrl(res.payoutChannelUrl);
-      if (Array.isArray(res.payouts)) setPublicPayouts(res.payouts);
-    }).catch(() => {});
-
     fetchAdsConfig(historyUserId).then(cfg => {
       if (!mounted || !cfg) return;
-      if (cfg.payoutChannelUrl) setPayoutChannelUrl(cfg.payoutChannelUrl);
       setAdsConfig({
         adsgramBlockId: String(cfg.adsgramBlockId || '').trim(),
         enabled: Boolean(cfg.enabled && cfg.adsgramBlockId),
@@ -7405,20 +7396,6 @@ function HomePage({
 
     return () => { mounted = false; };
   }, [historyUserId]);
-
-  const handleOpenLiveProofs = () => {
-    const targetUrl = payoutChannelUrl || 'https://t.me/bd_trust_pay_payout';
-    try {
-      if (window.Telegram?.WebApp?.HapticFeedback) {
-        window.Telegram.WebApp.HapticFeedback.impactOccurred('light');
-      }
-      if (window.Telegram?.WebApp?.openTelegramLink) {
-        window.Telegram.WebApp.openTelegramLink(targetUrl);
-        return;
-      }
-    } catch (_) {}
-    window.open(targetUrl, '_blank', 'noopener,noreferrer');
-  };
 
   const handleWatchAdsgramAd = async () => {
     if (watchingAd) return;
@@ -7805,60 +7782,6 @@ function HomePage({
               <span className="text-[11px] font-medium">{qa.label}</span>
             </button>
           ))}
-        </div>
-
-        {/* Live Payment Proofs Card (AdsGram Moderation Step #5 — Prominent & Transparent) */}
-        <div className={`mt-4 rounded-2xl p-3 border transition-all ${
-          darkMode
-            ? 'bg-emerald-950/25 border-emerald-500/20'
-            : 'bg-gradient-to-br from-emerald-50/90 via-white to-teal-50/70 border-emerald-200/80'
-        }`}>
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="relative flex h-2.5 w-2.5 shrink-0">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
-              </span>
-              <div className="min-w-0">
-                <p className={`text-[12.5px] font-extrabold leading-tight truncate ${darkMode ? 'text-emerald-300' : 'text-emerald-900'}`}>
-                  {lang === 'bn' ? 'লাইভ পেমেন্ট প্রুফ' : 'Live Payment Proofs'}
-                </p>
-                <p className={`text-[10px] font-medium truncate ${darkMode ? 'text-emerald-400/75' : 'text-emerald-700/80'}`}>
-                  @bd_trust_pay_payout • {lang === 'bn' ? 'ভেরিফায়েড পে-আউট চ্যানেল' : 'Verified Payout Channel'}
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={handleOpenLiveProofs}
-              className="shrink-0 h-8 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold flex items-center gap-1.5 shadow-sm active:scale-95 transition cursor-pointer"
-            >
-              <CheckCircle2 size={13} strokeWidth={2.4} />
-              <span>{lang === 'bn' ? 'প্রুফ দেখুন' : 'View Proofs'}</span>
-              <ExternalLink size={11} />
-            </button>
-          </div>
-
-          {publicPayouts.length > 0 && (
-            <div className={`mt-2.5 pt-2 border-t space-y-1.5 ${darkMode ? 'border-emerald-500/15' : 'border-emerald-200/60'}`}>
-              {publicPayouts.slice(0, 3).map((p) => (
-                <div key={p.id} className="flex items-center justify-between text-[11px] gap-2">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <ShieldCheck size={12} className="text-emerald-500 shrink-0" />
-                    <span className={`font-semibold truncate ${darkMode ? 'text-slate-200' : 'text-slate-700'}`}>
-                      ID {p.maskedUser}
-                    </span>
-                    <span className={`text-[10px] truncate ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                      • {p.label}
-                    </span>
-                  </div>
-                  <span className={`font-extrabold shrink-0 ${darkMode ? 'text-emerald-400' : 'text-emerald-700'}`}>
-                    ৳{Number(p.amountBdt || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
         </div>
 
         {/* Voluntary AdsGram Rewarded Bonus (Production Mode — Auto-visible once Block ID is configured) */}
@@ -11518,6 +11441,34 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'bn', t, 
   const [withdrawing, setWithdrawing] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
   const [showLanguageModal, setShowLanguageModal] = useState(false);
+  const [gramProofs, setGramProofs] = useState([]);
+  const [payoutChannelUrl, setPayoutChannelUrl] = useState('https://t.me/bd_trust_pay_payout');
+
+  useEffect(() => {
+    let mounted = true;
+    fetchPublicPayouts().then(res => {
+      if (!mounted || !res) return;
+      if (res.payoutChannelUrl) setPayoutChannelUrl(res.payoutChannelUrl);
+      if (Array.isArray(res.payouts)) {
+        setGramProofs(res.payouts.filter(p => String(p.asset || 'GRAM').toUpperCase() === 'GRAM'));
+      }
+    }).catch(() => {});
+    return () => { mounted = false; };
+  }, []);
+
+  const handleOpenLiveProofs = () => {
+    const url = payoutChannelUrl || 'https://t.me/bd_trust_pay_payout';
+    try {
+      if (window.Telegram?.WebApp?.HapticFeedback) {
+        window.Telegram.WebApp.HapticFeedback.impactOccurred('light');
+      }
+      if (window.Telegram?.WebApp?.openTelegramLink) {
+        window.Telegram.WebApp.openTelegramLink(url);
+        return;
+      }
+    } catch (_) {}
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
   const displayId = mbsId || user?.mbsId || (user?.id ? 'MBS' + String(user.id).slice(-5) : 'MBS00000');
 
   const isWithdrawGloballyEnabled = withdrawConfig?.withdrawEnabled !== false;
@@ -12135,40 +12086,6 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'bn', t, 
 
         <div className="h-px bg-slate-100 dark:bg-slate-800/80 w-full" />
 
-        {/* 4.5 Live Payment Proofs Row (AdsGram Step #5) */}
-        <div
-          onClick={() => {
-            if (window.Telegram?.WebApp?.openTelegramLink) {
-              window.Telegram.WebApp.openTelegramLink('https://t.me/bd_trust_pay_payout');
-            } else {
-              window.open('https://t.me/bd_trust_pay_payout', '_blank', 'noopener,noreferrer');
-            }
-          }}
-          className="p-3 rounded-2xl hover:bg-slate-50 dark:hover:bg-slate-800/60 flex items-center justify-between cursor-pointer active:scale-[0.99] transition-all group"
-        >
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 flex items-center justify-center text-emerald-600 dark:text-emerald-400 group-hover:scale-105 transition-transform shrink-0 border border-emerald-100 dark:border-emerald-800/60 shadow-2xs">
-              <ShieldCheck size={17} />
-            </div>
-            <div>
-              <div className="flex items-center gap-1.5">
-                <span className="font-black text-slate-900 dark:text-white text-xs leading-tight">
-                  {lang === 'bn' ? 'লাইভ পেমেন্ট প্রুফ' : 'Live Payment Proofs'}
-                </span>
-                <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-[9px] font-extrabold uppercase tracking-wide">
-                  LIVE
-                </span>
-              </div>
-              <span className="text-[10.5px] text-slate-400 dark:text-slate-500 font-medium">
-                {lang === 'bn' ? '@bd_trust_pay_payout • রিয়েল-টাইম পে-আউট প্রমাণ' : '@bd_trust_pay_payout • Real-time payout channel'}
-              </span>
-            </div>
-          </div>
-          <ExternalLink size={15} className="text-slate-400 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors" />
-        </div>
-
-        <div className="h-px bg-slate-100 dark:bg-slate-800/80 w-full" />
-
         {/* 5. Customer Support Row */}
         <div
           onClick={onGoToSupport}
@@ -12218,6 +12135,104 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'bn', t, 
           </div>
           <ChevronRight size={16} className="text-slate-400 group-hover:text-rose-500 dark:group-hover:text-rose-400 transition-colors" />
         </div>
+      </div>
+
+      {/* Live GRAM Payment Proofs Section (Profile Bottom — Prominent Button on Top + GRAM-Only Live Proofs Below) */}
+      <div className={`rounded-[26px] p-4 border transition-all ${
+        darkMode
+          ? 'bg-[#0D1322] border-emerald-500/20 shadow-[0_10px_28px_rgba(0,0,0,0.32)]'
+          : 'bg-white border-emerald-200/80 shadow-[0_10px_28px_-12px_rgba(16,185,129,0.18)]'
+      }`}>
+        {/* Header */}
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${
+              darkMode ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400' : 'bg-emerald-50 border-emerald-200/80 text-emerald-600'
+            }`}>
+              <ShieldCheck size={18} />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <h4 className={`text-[13px] font-black leading-tight truncate ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+                  {lang === 'bn' ? 'লাইভ পেমেন্ট প্রুফ (GRAM)' : 'Live Payment Proofs (GRAM)'}
+                </h4>
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-[9px] font-extrabold uppercase tracking-wider shrink-0">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  LIVE
+                </span>
+              </div>
+              <p className="text-[10.5px] text-slate-400 dark:text-slate-500 font-medium truncate">
+                {lang === 'bn' ? 'সাম্প্রতিক ভেরিফায়েড GRAM লেনদেন' : 'Recent verified GRAM payouts'}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Prominent Live Payment Proofs Button (On Top) */}
+        <button
+          type="button"
+          onClick={handleOpenLiveProofs}
+          className="w-full h-11 rounded-2xl bg-gradient-to-r from-emerald-500 via-emerald-600 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white font-extrabold text-[12.5px] flex items-center justify-center gap-2 shadow-[0_8px_20px_-6px_rgba(16,185,129,0.55)] active:scale-[0.98] transition-all cursor-pointer mb-3.5"
+        >
+          <CheckCircle2 size={16} strokeWidth={2.4} />
+          <span>{lang === 'bn' ? 'লাইভ পেমেন্ট প্রুফ চ্যানেল দেখুন' : 'View Live Payment Proofs'}</span>
+          <ExternalLink size={13} />
+        </button>
+
+        {/* GRAM-Only Live Payment Proofs List */}
+        {gramProofs.length > 0 ? (
+          <div className="space-y-2">
+            {gramProofs.slice(0, 5).map((p) => {
+              const isSell = p.type === 'sell';
+              const timeStr = p.ts
+                ? new Date(p.ts).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+                : '';
+              return (
+                <div
+                  key={p.id}
+                  className={`flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-2xl border ${
+                    darkMode
+                      ? 'bg-white/[0.03] border-white/[0.06]'
+                      : 'bg-slate-50/80 border-slate-100'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <GramTokenLogo size={30} />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className={`text-[12px] font-bold truncate ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+                          {isSell
+                            ? (lang === 'bn' ? 'GRAM বিক্রয় পে-আউট' : 'GRAM Sell Payout')
+                            : (lang === 'bn' ? 'GRAM ইনস্ট্যান্ট ক্রয়' : 'GRAM Instant Buy')}
+                        </span>
+                        <CheckCircle2 size={12} className="text-emerald-500 shrink-0" />
+                      </div>
+                      <p className="text-[10px] text-slate-400 dark:text-slate-500 font-medium truncate">
+                        ID {p.maskedUser}{timeStr ? ` • ${timeStr}` : ''}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <p className={`text-[12px] font-extrabold leading-tight ${darkMode ? 'text-violet-300' : 'text-violet-700'}`}>
+                      {p.assetText || `${Number(p.gramAmount || 0).toFixed(2)} GRAM`}
+                    </p>
+                    <p className="text-[10.5px] font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
+                      ৳{Number(p.amountBdt || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className={`text-center py-3 px-2 rounded-2xl text-[11px] font-medium ${
+            darkMode ? 'bg-white/[0.03] text-slate-400' : 'bg-slate-50 text-slate-500'
+          }`}>
+            {lang === 'bn'
+              ? 'সকল লাইভ GRAM পেমেন্ট প্রুফ দেখতে উপরের বাটনে ক্লিক করুন (@bd_trust_pay_payout)'
+              : 'Tap the button above to view all live GRAM payment proofs (@bd_trust_pay_payout)'}
+          </div>
+        )}
       </div>
 
       {/* Interactive Language Selector Popup Modal (Portal to document.body for edge-to-edge full screen backdrop) */}
