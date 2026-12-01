@@ -8286,15 +8286,15 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
           })}
         </div>
 
-        {/* Signature TrustPay 3D Glossy Primary Action Button */}
-        <div className="relative z-10 flex items-center gap-2.5 mt-4 pb-1">
+        {/* Signature TrustPay 3D Glossy Primary Action Button (Sleek Compact Height) */}
+        <div className="relative z-10 flex items-center gap-2 mt-4 pb-1">
           {adsConfig.remainingToday <= 0 ? (
-            <div className={`flex-1 h-[52px] rounded-[20px] flex items-center justify-center gap-2 text-[13.5px] font-extrabold border ${
+            <div className={`flex-1 h-[44px] rounded-2xl flex items-center justify-center gap-2 text-[12.5px] font-extrabold border ${
               darkMode
                 ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
                 : 'bg-emerald-50 border-emerald-200 text-emerald-700'
             }`}>
-              <CheckCircle2 size={17} />
+              <CheckCircle2 size={16} />
               <span>{lang === 'bn' ? 'আজকের ৫টি অ্যাড সম্পন্ন হয়েছে ✓' : 'All 5 Daily Ads Completed ✓'}</span>
             </div>
           ) : (
@@ -8302,25 +8302,25 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
               type="button"
               disabled={watchingAd || cooldownSec > 0}
               onClick={handleWatchAdsgramAd}
-              className="tp-btn-3d relative overflow-hidden flex-1 h-[54px] rounded-[20px] text-white cursor-pointer select-none disabled:opacity-65"
+              className="tp-btn-3d relative overflow-hidden flex-1 h-[44px] rounded-2xl text-white cursor-pointer select-none disabled:opacity-65"
               style={{
                 background: 'linear-gradient(135deg, #7C3AED 0%, #6366F1 50%, #4338CA 100%)',
                 '--tp-3d-edge': '#312E81',
-                '--tp-3d-glow': 'rgba(99, 102, 241, 0.5)'
+                '--tp-3d-glow': 'rgba(99, 102, 241, 0.45)'
               }}
             >
               {!watchingAd && cooldownSec <= 0 && <span className="tp-sweep-beam" />}
-              <span className="relative z-10 flex items-center justify-center gap-2.5 px-4">
-                <span className="w-8 h-8 rounded-xl bg-gradient-to-b from-white/35 to-white/10 backdrop-blur-md border border-white/50 shadow-[inset_0_1.5px_1px_rgba(255,255,255,0.7),0_2px_5px_rgba(0,0,0,0.2)] flex items-center justify-center shrink-0">
+              <span className="relative z-10 flex items-center justify-center gap-2 px-3.5">
+                <span className="w-6 h-6 rounded-lg bg-gradient-to-b from-white/35 to-white/10 backdrop-blur-md border border-white/50 shadow-[inset_0_1px_1px_rgba(255,255,255,0.7),0_1.5px_4px_rgba(0,0,0,0.18)] flex items-center justify-center shrink-0">
                   {watchingAd ? (
-                    <Loader2 size={16} className="animate-spin text-white" />
+                    <Loader2 size={13} className="animate-spin text-white" />
                   ) : cooldownSec > 0 ? (
-                    <Clock size={15} className="text-white" />
+                    <Clock size={13} className="text-white" />
                   ) : (
-                    <PlayCircle size={16} strokeWidth={2.5} className="text-white drop-shadow-[0_1px_1.5px_rgba(0,0,0,0.3)]" />
+                    <PlayCircle size={13} strokeWidth={2.5} className="text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.3)]" />
                   )}
                 </span>
-                <span className="tp-shine-text text-[14.5px] font-extrabold tracking-wide">
+                <span className="tp-shine-text text-[13px] font-extrabold tracking-wide">
                   {watchingAd
                     ? (lang === 'bn' ? 'অ্যাড লোড হচ্ছে...' : 'Loading Ad...')
                     : cooldownSec > 0
@@ -8334,14 +8334,14 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
           <button
             type="button"
             onClick={() => loadTasksAndAds(true)}
-            className={`w-[52px] h-[52px] rounded-[20px] flex items-center justify-center border transition active:scale-95 shrink-0 cursor-pointer ${
+            className={`w-[44px] h-[44px] rounded-2xl flex items-center justify-center border transition active:scale-95 shrink-0 cursor-pointer ${
               darkMode
                 ? 'bg-[#0D1322] border-white/[0.08] text-slate-300 hover:bg-white/[0.08]'
-                : 'bg-white border-slate-200/80 text-slate-600 hover:bg-slate-50 shadow-[0_6px_16px_-6px_rgba(15,23,42,0.12)]'
+                : 'bg-white border-slate-200/80 text-slate-600 hover:bg-slate-50 shadow-[0_6px_14px_-6px_rgba(15,23,42,0.12)]'
             }`}
             title="Refresh"
           >
-            <RefreshCw size={17} className={loadingTasks ? 'animate-spin text-violet-500' : ''} />
+            <RefreshCw size={15} className={loadingTasks ? 'animate-spin text-violet-500' : ''} />
           </button>
         </div>
 
