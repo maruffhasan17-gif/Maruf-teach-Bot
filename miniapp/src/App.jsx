@@ -8190,9 +8190,15 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
   const sortedTasks = [...filteredTasks].sort((a, b) => Number(Boolean(a.completed)) - Number(Boolean(b.completed)));
   const pendingCount = tasks.filter(t => !t.completed).length;
   const totalSlots = Math.max(1, Math.min(10, adsConfig.dailyLimit || 5));
+  const dailyMaxBdt = roundBdt((adsConfig.rewardBdt || 0.25) * totalSlots);
+  const earnedTodayBdt = roundBdt((adsConfig.rewardBdt || 0.25) * Math.min(adsConfig.todayCount, totalSlots));
+  const progressPct = Math.min(100, Math.round((Math.min(adsConfig.todayCount, totalSlots) / totalSlots) * 100));
+  const ringRadius = 21;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const ringDashOffset = ringCircumference * (1 - progressPct / 100);
 
   return (
-    <div className="space-y-4 pb-8 animate-in fade-in duration-300">
+    <div className="space-y-4 pb-28 animate-in fade-in duration-300">
       {/* Page Header */}
       <div className="flex items-center justify-between pt-1 px-0.5">
         <div>
@@ -8218,137 +8224,218 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
       </div>
 
       {/* =========================================================================
-          TOP HERO CARD: DAILY ADSGRAM REWARDED ADS (5 ADS / DAY — CLEAN EXECUTIVE)
+          TOP HERO CARD: LUXURY FINTECH DAILY ADSGRAM REWARD CARD (5 ADS / DAY)
           ========================================================================= */}
-      <div className={`relative overflow-hidden rounded-[26px] p-4 border transition-all ${
-        darkMode
-          ? 'bg-gradient-to-br from-[#131932] via-[#10162B] to-[#0D1322] border-violet-500/25 shadow-[0_12px_32px_rgba(0,0,0,0.4)]'
-          : 'bg-gradient-to-br from-white via-violet-50/40 to-indigo-50/60 border-violet-200/80 shadow-[0_12px_30px_-12px_rgba(124,58,237,0.18)]'
-      }`}>
-        {/* Subtle ambient glow */}
+      <div
+        className="relative overflow-hidden rounded-[28px] p-5 text-white border border-white/15 select-none"
+        style={{
+          background: 'linear-gradient(135deg, #160E36 0%, #2B176D 44%, #4C1D95 78%, #1E1B4B 100%)',
+          boxShadow: darkMode
+            ? '0 20px 44px -14px rgba(0, 0, 0, 0.72), inset 0 1px 1px rgba(255, 255, 255, 0.2)'
+            : '0 20px 42px -14px rgba(76, 29, 149, 0.48), 0 6px 18px -6px rgba(99, 102, 241, 0.28), inset 0 1px 1px rgba(255, 255, 255, 0.25)'
+        }}
+      >
+        {/* Top specular glass sheen */}
         <div
-          className="absolute -right-10 -top-10 w-36 h-36 rounded-full pointer-events-none opacity-40"
-          style={{ background: 'radial-gradient(circle, rgba(124,58,237,0.32), transparent 70%)' }}
+          className="absolute inset-x-0 top-0 h-28 pointer-events-none"
+          style={{ background: 'linear-gradient(180deg, rgba(255,255,255,0.14) 0%, rgba(255,255,255,0) 100%)' }}
+        />
+        {/* Ambient violet-fuchsia orb (top-right) */}
+        <div
+          className="absolute -right-12 -top-12 w-48 h-48 rounded-full pointer-events-none"
+          style={{ background: 'radial-gradient(circle, rgba(217,70,239,0.42) 0%, rgba(139,92,246,0.14) 50%, transparent 72%)' }}
+        />
+        {/* Ambient cyan-emerald orb (bottom-left) */}
+        <div
+          className="absolute -left-12 -bottom-14 w-44 h-44 rounded-full pointer-events-none"
+          style={{ background: 'radial-gradient(circle, rgba(56,189,248,0.28) 0%, rgba(16,185,129,0.1) 52%, transparent 74%)' }}
+        />
+        {/* Subtle luxury diagonal mesh pattern */}
+        <div
+          className="absolute inset-0 pointer-events-none opacity-[0.07]"
+          style={{
+            backgroundImage: 'radial-gradient(rgba(255,255,255,0.9) 1px, transparent 1px)',
+            backgroundSize: '18px 18px'
+          }}
         />
 
-        <div className="relative z-10 flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 shadow-sm ${
-              darkMode
-                ? 'bg-gradient-to-br from-violet-600 to-indigo-600 text-white'
-                : 'bg-gradient-to-br from-violet-600 to-indigo-600 text-white'
-            }`}>
-              <PlayCircle size={22} strokeWidth={2.2} />
+        {/* Row 1: Brand Badge + Title + Circular Progress Ring */}
+        <div className="relative z-10 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/15 mb-2">
+              <span className={`w-1.5 h-1.5 rounded-full ${adsConfig.enabled ? 'bg-emerald-400 animate-pulse shadow-[0_0_8px_#34d399]' : 'bg-amber-300'}`} />
+              <span className="text-[9.5px] font-extrabold uppercase tracking-[0.14em] text-violet-100">
+                AdsGram • {lang === 'bn' ? 'দৈনিক বোনাস' : 'Daily Rewards'}
+              </span>
             </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <h3 className={`text-[14.5px] font-black leading-tight ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-                  {lang === 'bn' ? 'দৈনিক অ্যাডস রিওয়ার্ড' : 'Daily Ads Reward'}
-                </h3>
-                <span className={`px-2 py-0.5 rounded-full text-[9.5px] font-extrabold uppercase tracking-wider border ${
-                  darkMode
-                    ? 'bg-violet-500/20 text-violet-300 border-violet-400/30'
-                    : 'bg-violet-100 text-violet-700 border-violet-200'
-                }`}>
-                  AdsGram
+            <h3 className="text-[19px] font-black tracking-tight leading-tight text-white drop-shadow-xs">
+              {lang === 'bn' ? 'অ্যাড দেখে বোনাস নিন' : 'Watch & Earn Bonus'}
+            </h3>
+            <div className="flex items-center gap-2 mt-1.5 flex-wrap">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-400/20 border border-emerald-300/30 text-emerald-200 text-[11px] font-extrabold">
+                <Sparkles size={11} className="text-emerald-300" />
+                +৳{adsConfig.rewardBdt} / {lang === 'bn' ? 'অ্যাড' : 'ad'}
+              </span>
+              <span className="text-[11px] font-semibold text-violet-200/80">
+                {lang === 'bn'
+                  ? `আজকে আয়: ৳${earnedTodayBdt} / ৳${dailyMaxBdt}`
+                  : `Earned: ৳${earnedTodayBdt} / ৳${dailyMaxBdt}`}
+              </span>
+            </div>
+          </div>
+
+          {/* Circular SVG Progress Ring */}
+          <div className="relative w-[56px] h-[56px] shrink-0 flex items-center justify-center rounded-full bg-white/[0.08] backdrop-blur-md border border-white/15 shadow-inner">
+            <svg width="52" height="52" className="-rotate-90">
+              <circle
+                cx="26"
+                cy="26"
+                r={ringRadius}
+                fill="none"
+                stroke="rgba(255,255,255,0.14)"
+                strokeWidth="4"
+              />
+              <circle
+                cx="26"
+                cy="26"
+                r={ringRadius}
+                fill="none"
+                stroke="url(#adsRingGrad)"
+                strokeWidth="4"
+                strokeLinecap="round"
+                strokeDasharray={ringCircumference}
+                strokeDashoffset={ringDashOffset}
+                style={{ transition: 'stroke-dashoffset 0.5s ease' }}
+              />
+              <defs>
+                <linearGradient id="adsRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#34D399" />
+                  <stop offset="100%" stopColor="#38BDF8" />
+                </linearGradient>
+              </defs>
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center leading-none">
+              <span className="text-[13.5px] font-black text-white">{adsConfig.todayCount}/{totalSlots}</span>
+              <span className="text-[8px] font-bold uppercase tracking-wider text-violet-200/75 mt-0.5">
+                {lang === 'bn' ? 'অ্যাড' : 'ADS'}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Row 2: Connected 5-Milestone Reward Stepper */}
+        <div className="relative z-10 mt-5 px-1">
+          {/* Background track bar */}
+          <div className="absolute left-5 right-5 top-[15px] h-[3px] rounded-full bg-white/15 overflow-hidden">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-emerald-400 via-teal-300 to-cyan-300 transition-all duration-500"
+              style={{ width: `${totalSlots > 1 ? Math.min(100, (Math.max(0, adsConfig.todayCount - 1) / (totalSlots - 1)) * 100) : progressPct}%` }}
+            />
+          </div>
+
+          <div className="relative flex items-center justify-between">
+            {Array.from({ length: totalSlots }).map((_, idx) => {
+              const done = idx < adsConfig.todayCount;
+              const isNext = idx === adsConfig.todayCount && adsConfig.remainingToday > 0;
+              return (
+                <div key={idx} className="flex flex-col items-center gap-1.5">
+                  <div
+                    className={`w-8 h-8 rounded-full flex items-center justify-center text-[11px] font-black transition-all duration-300 ${
+                      done
+                        ? 'bg-gradient-to-br from-emerald-400 to-teal-500 text-slate-950 shadow-[0_0_16px_rgba(52,211,153,0.65)] scale-105'
+                        : isNext
+                          ? 'bg-white text-violet-900 ring-4 ring-violet-300/35 shadow-[0_0_18px_rgba(255,255,255,0.45)] scale-110'
+                          : 'bg-[#1D1442]/90 border border-white/20 text-violet-200/70'
+                    }`}
+                  >
+                    {done ? <Check size={14} strokeWidth={3.2} /> : <span>{idx + 1}</span>}
+                  </div>
+                  <span className={`text-[9.5px] font-extrabold tracking-tight ${
+                    done
+                      ? 'text-emerald-300'
+                      : isNext
+                        ? 'text-white'
+                        : 'text-violet-200/55'
+                  }`}>
+                    +৳{adsConfig.rewardBdt}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Row 3: Signature 3D Glossy CTA Button */}
+        <div className="relative z-10 mt-5">
+          {adsConfig.remainingToday <= 0 ? (
+            <div className="w-full h-12 rounded-2xl bg-emerald-400/20 backdrop-blur-md border border-emerald-300/35 text-emerald-200 font-black text-[13px] flex items-center justify-center gap-2 shadow-inner">
+              <CheckCircle2 size={17} className="text-emerald-300" />
+              <span>{lang === 'bn' ? 'আজকের ৫টি অ্যাড সম্পন্ন হয়েছে ✓' : 'All Daily Ads Completed ✓'}</span>
+            </div>
+          ) : !adsConfig.enabled ? (
+            <div className="w-full h-12 px-4 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-7 h-7 rounded-xl bg-amber-400/20 border border-amber-300/30 flex items-center justify-center shrink-0">
+                  <Clock size={14} className="text-amber-300" />
+                </div>
+                <span className="text-[12px] font-bold text-violet-100 truncate">
+                  {lang === 'bn' ? 'অ্যাডসগ্রাম ব্লক প্রস্তুত হচ্ছে...' : 'AdsGram Block Activating Soon'}
                 </span>
               </div>
-              <p className="text-[11px] text-slate-400 dark:text-slate-400 font-medium mt-0.5">
-                {lang === 'bn'
-                  ? `প্রতিদিন সর্বোচ্চ ${adsConfig.dailyLimit}টি অ্যাড • প্রতি অ্যাডে +৳${adsConfig.rewardBdt}`
-                  : `Up to ${adsConfig.dailyLimit} ads/day • +৳${adsConfig.rewardBdt} per ad`}
-              </p>
-            </div>
-          </div>
-
-          <div className={`shrink-0 px-2.5 py-1 rounded-xl text-center border ${
-            adsConfig.remainingToday === 0
-              ? (darkMode ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-700')
-              : (darkMode ? 'bg-white/[0.05] border-white/10 text-violet-200' : 'bg-white border-violet-200/80 text-violet-700')
-          }`}>
-            <span className="text-[13px] font-black leading-none block">{adsConfig.todayCount}/{adsConfig.dailyLimit}</span>
-            <span className="text-[9px] font-bold opacity-75 uppercase tracking-wide">
-              {lang === 'bn' ? 'আজকের' : 'Today'}
-            </span>
-          </div>
-        </div>
-
-        {/* 5-Slot Clean Step Progress Bar */}
-        <div className="relative z-10 grid gap-1.5 mt-3.5" style={{ gridTemplateColumns: `repeat(${totalSlots}, minmax(0, 1fr))` }}>
-          {Array.from({ length: totalSlots }).map((_, idx) => {
-            const done = idx < adsConfig.todayCount;
-            const isNext = idx === adsConfig.todayCount && adsConfig.remainingToday > 0;
-            return (
-              <div
-                key={idx}
-                className={`h-8 rounded-xl flex items-center justify-center gap-1 text-[10.5px] font-extrabold border transition-all ${
-                  done
-                    ? 'bg-emerald-500 border-emerald-500 text-white shadow-2xs'
-                    : isNext
-                      ? (darkMode ? 'bg-violet-500/20 border-violet-400/50 text-violet-200' : 'bg-violet-100/80 border-violet-300 text-violet-700')
-                      : (darkMode ? 'bg-white/[0.04] border-white/[0.07] text-slate-500' : 'bg-white/80 border-slate-200/70 text-slate-400')
-                }`}
-              >
-                {done ? <Check size={13} strokeWidth={3} /> : <span>#{idx + 1}</span>}
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Primary Action Button */}
-        <div className="relative z-10 mt-3.5">
-          {adsConfig.remainingToday <= 0 ? (
-            <div className={`w-full h-11 rounded-2xl flex items-center justify-center gap-2 text-[12.5px] font-extrabold border ${
-              darkMode
-                ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
-                : 'bg-emerald-50 border-emerald-200 text-emerald-700'
-            }`}>
-              <CheckCircle2 size={16} />
-              <span>{lang === 'bn' ? 'আজকের ৫টি অ্যাড সম্পন্ন হয়েছে ✓' : 'All Daily Ads Completed ✓'}</span>
+              <span className="shrink-0 px-2.5 py-1 rounded-full bg-white/12 text-[10px] font-extrabold text-amber-200 uppercase tracking-wider">
+                {lang === 'bn' ? 'শীঘ্রই' : 'Soon'}
+              </span>
             </div>
           ) : (
             <button
               type="button"
-              disabled={watchingAd || cooldownSec > 0 || !adsConfig.enabled}
+              disabled={watchingAd || cooldownSec > 0}
               onClick={handleWatchAdsgramAd}
-              className="w-full h-11 rounded-2xl bg-gradient-to-r from-violet-600 via-indigo-600 to-purple-600 hover:from-violet-700 hover:to-purple-700 text-white font-extrabold text-[13px] flex items-center justify-center gap-2 shadow-[0_8px_22px_-6px_rgba(124,58,237,0.55)] active:scale-[0.98] transition-all disabled:opacity-55 cursor-pointer"
+              className="tp-btn-3d relative overflow-hidden w-full h-[50px] rounded-2xl text-slate-950 font-black text-[13.5px] cursor-pointer select-none disabled:opacity-65"
+              style={{
+                background: cooldownSec > 0
+                  ? 'linear-gradient(135deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.14) 100%)'
+                  : 'linear-gradient(135deg, #FFFFFF 0%, #F5F3FF 52%, #DDD6FE 100%)',
+                '--tp-3d-edge': cooldownSec > 0 ? 'rgba(15,23,42,0.4)' : '#A78BFA',
+                '--tp-3d-glow': 'rgba(255, 255, 255, 0.35)'
+              }}
             >
-              {watchingAd ? (
-                <>
-                  <Loader2 size={16} className="animate-spin" />
-                  <span>{lang === 'bn' ? 'অ্যাড লোড হচ্ছে...' : 'Loading Ad...'}</span>
-                </>
-              ) : cooldownSec > 0 ? (
-                <>
-                  <Clock size={15} />
-                  <span>{lang === 'bn' ? `পরবর্তী অ্যাড ${cooldownSec} সেকেন্ড পর` : `Next ad in ${cooldownSec}s`}</span>
-                </>
-              ) : !adsConfig.enabled ? (
-                <>
-                  <Clock size={15} />
-                  <span>{lang === 'bn' ? 'অ্যাড ব্লক সেটআপ অপেক্ষমান' : 'Ad Block Pending Setup'}</span>
-                </>
-              ) : (
-                <>
-                  <PlayCircle size={16} strokeWidth={2.4} />
-                  <span>
-                    {lang === 'bn'
-                      ? `অ্যাড দেখুন (+৳${adsConfig.rewardBdt} বোনাস)`
-                      : `Watch Ad (+৳${adsConfig.rewardBdt} Bonus)`}
-                  </span>
-                </>
-              )}
+              {cooldownSec <= 0 && !watchingAd && <span className="tp-sweep-beam" />}
+              <span className={`relative z-10 flex items-center justify-center gap-2.5 ${cooldownSec > 0 ? 'text-white' : 'text-[#2E1065]'}`}>
+                {watchingAd ? (
+                  <>
+                    <Loader2 size={17} className="animate-spin text-violet-700" />
+                    <span>{lang === 'bn' ? 'অ্যাড লোড হচ্ছে...' : 'Loading Sponsored Ad...'}</span>
+                  </>
+                ) : cooldownSec > 0 ? (
+                  <>
+                    <Clock size={16} className="text-violet-200" />
+                    <span>{lang === 'bn' ? `পরবর্তী অ্যাড ${cooldownSec} সেকেন্ড পর` : `Next Ad Ready in ${cooldownSec}s`}</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="w-7 h-7 rounded-xl bg-gradient-to-br from-violet-600 to-indigo-600 text-white flex items-center justify-center shadow-sm">
+                      <PlayCircle size={15} strokeWidth={2.5} />
+                    </span>
+                    <span>
+                      {lang === 'bn'
+                        ? `অ্যাড দেখুন • +৳${adsConfig.rewardBdt} নিন`
+                        : `Watch Ad • Earn +৳${adsConfig.rewardBdt}`}
+                    </span>
+                  </>
+                )}
+              </span>
             </button>
           )}
         </div>
 
         {adFeedback && (
-          <div className={`relative z-10 mt-2.5 px-3 py-2 rounded-xl text-[11px] font-bold flex items-center gap-1.5 ${
+          <div className={`relative z-10 mt-3 px-3 py-2 rounded-xl text-[11px] font-bold flex items-center gap-2 backdrop-blur-md ${
             adFeedback.type === 'success'
-              ? (darkMode ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/25' : 'bg-emerald-50 text-emerald-700 border border-emerald-200')
-              : (darkMode ? 'bg-white/[0.06] text-slate-300 border border-white/10' : 'bg-white/90 text-slate-600 border border-slate-200/80')
+              ? 'bg-emerald-400/20 text-emerald-100 border border-emerald-300/35'
+              : 'bg-white/12 text-violet-100 border border-white/15'
           }`}>
-            {adFeedback.type === 'success' ? <CheckCircle2 size={14} className="shrink-0" /> : <Info size={14} className="shrink-0" />}
+            {adFeedback.type === 'success' ? <CheckCircle2 size={14} className="shrink-0 text-emerald-300" /> : <Info size={14} className="shrink-0 text-violet-200" />}
             <span>{adFeedback.text}</span>
           </div>
         )}
