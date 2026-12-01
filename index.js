@@ -10939,7 +10939,9 @@ async function getOrInitSpinEventConfig(forceFresh = false) {
         totalGlobalAdsWatched: d.totalGlobalAdsWatched || 0,
         milestoneTarget: d.milestoneTarget || SPIN_MILESTONE_TARGET,
         monetagZoneId: d.monetagZoneId || process.env.MONETAG_ZONE_ID || '12077323',
-        adsgramBlockId: d.adsgramBlockId || process.env.ADSGRAM_BLOCK_ID || ''
+        adsgramBlockId: d.adsgramBlockId || process.env.ADSGRAM_BLOCK_ID || '',
+        adsgramRewardBdt: Number.isFinite(Number(d.adsgramRewardBdt)) && Number(d.adsgramRewardBdt) >= 0 ? Number(d.adsgramRewardBdt) : 0.25,
+        adsgramDailyLimit: Number.isFinite(Number(d.adsgramDailyLimit)) && Number(d.adsgramDailyLimit) > 0 ? Math.min(20, Math.floor(Number(d.adsgramDailyLimit))) : 5
     };
     cachedSpinEventConfig = resolvedSpinConfig;
     cachedSpinEventConfigTs = Date.now();
@@ -10976,11 +10978,13 @@ function extractTxMs(ts) {
     return 0;
 }
 
-// 1. AdsGram Production Config Endpoint (NO debug mode, dynamically reads /setadsgram Block ID)
+// 1. AdsGram Production Config Endpoint (NO debug mode, dynamically reads /setadsgram Block ID & Admin config)
 app.get('/api/miniapp/ads-config', async (req, res) => {
     try {
         const cfg = await getOrInitSpinEventConfig(false);
         const blockId = String(cfg?.adsgramBlockId || '').trim();
+        const rewardBdt = Number.isFinite(Number(cfg?.adsgramRewardBdt)) && Number(cfg?.adsgramRewardBdt) > 0 ? Number(cfg.adsgramRewardBdt) : ADSGRAM_REWARD_BDT;
+        const dailyLimit = Number.isFinite(Number(cfg?.adsgramDailyLimit)) && Number(cfg?.adsgramDailyLimit) > 0 ? Math.floor(Number(cfg.adsgramDailyLimit)) : ADSGRAM_DAILY_LIMIT;
         const todayStr = new Date().toISOString().slice(0, 10);
         let todayCount = 0;
         let cooldownRemainingSec = 0;
@@ -11008,10 +11012,10 @@ app.get('/api/miniapp/ads-config', async (req, res) => {
             enabled: Boolean(blockId),
             payoutChannelUrl: PAYOUT_GROUP_URL,
             officialChannelUrl: OFFICIAL_CHANNEL_URL,
-            rewardBdt: ADSGRAM_REWARD_BDT,
-            dailyLimit: ADSGRAM_DAILY_LIMIT,
+            rewardBdt,
+            dailyLimit,
             todayCount,
-            remainingToday: Math.max(0, ADSGRAM_DAILY_LIMIT - todayCount),
+            remainingToday: Math.max(0, dailyLimit - todayCount),
             cooldownRemainingSec
         });
     } catch (e) {
@@ -11134,6 +11138,8 @@ app.post('/api/miniapp/adsgram-reward', async (req, res) => {
 
         const cfg = await getOrInitSpinEventConfig(false);
         const blockId = String(cfg?.adsgramBlockId || '').trim();
+        const rewardBdt = Number.isFinite(Number(cfg?.adsgramRewardBdt)) && Number(cfg?.adsgramRewardBdt) > 0 ? roundBdt(Number(cfg.adsgramRewardBdt)) : ADSGRAM_REWARD_BDT;
+        const dailyLimit = Number.isFinite(Number(cfg?.adsgramDailyLimit)) && Number(cfg?.adsgramDailyLimit) > 0 ? Math.floor(Number(cfg.adsgramDailyLimit)) : ADSGRAM_DAILY_LIMIT;
         if (!blockId) {
             return res.status(400).json({ success: false, error: 'AdsGram is currently being configured' });
         }
@@ -11148,8 +11154,8 @@ app.post('/api/miniapp/adsgram-reward', async (req, res) => {
             const todayCount = uData.adsgramDailyDate === todayStr ? Number(uData.adsgramDailyCount || 0) : 0;
             const lastTs = Number(uData.lastAdsgramRewardAt || 0);
 
-            if (todayCount >= ADSGRAM_DAILY_LIMIT) {
-                return { ok: false, error: 'আজকের সর্বোচ্চ ৫টি রিওয়ার্ড অ্যাড দেখা শেষ হয়েছে। আগামীকাল আবার চেষ্টা করুন!' };
+            if (todayCount >= dailyLimit) {
+                return { ok: false, error: `আজকের সর্বোচ্চ ${dailyLimit}টি রিওয়ার্ড অ্যাড দেখা শেষ হয়েছে। আগামীকাল আবার চেষ্টা করুন!` };
             }
             if (lastTs > 0 && (now - lastTs) < ADSGRAM_COOLDOWN_MS) {
                 const waitSec = Math.ceil((ADSGRAM_COOLDOWN_MS - (now - lastTs)) / 1000);
@@ -11157,13 +11163,13 @@ app.post('/api/miniapp/adsgram-reward', async (req, res) => {
             }
 
             const prevBal = Number(uData.balance || 0);
-            const newBal = roundBdt(prevBal + ADSGRAM_REWARD_BDT);
+            const newBal = roundBdt(prevBal + rewardBdt);
             const newCount = todayCount + 1;
 
             transaction.set(userRef, {
                 balance: newBal,
-                totalSpinWonBdt: roundBdt(Number(uData.totalSpinWonBdt || 0) + ADSGRAM_REWARD_BDT),
-                totalAdsgramEarnedBdt: roundBdt(Number(uData.totalAdsgramEarnedBdt || 0) + ADSGRAM_REWARD_BDT),
+                totalSpinWonBdt: roundBdt(Number(uData.totalSpinWonBdt || 0) + rewardBdt),
+                totalAdsgramEarnedBdt: roundBdt(Number(uData.totalAdsgramEarnedBdt || 0) + rewardBdt),
                 adsgramTotalViews: Number(uData.adsgramTotalViews || 0) + 1,
                 adsgramDailyDate: todayStr,
                 adsgramDailyCount: newCount,
@@ -11174,7 +11180,7 @@ app.post('/api/miniapp/adsgram-reward', async (req, res) => {
                 ok: true,
                 newBalance: newBal,
                 todayCount: newCount,
-                remainingToday: Math.max(0, ADSGRAM_DAILY_LIMIT - newCount)
+                remainingToday: Math.max(0, dailyLimit - newCount)
             };
         });
 
@@ -11195,7 +11201,7 @@ app.post('/api/miniapp/adsgram-reward', async (req, res) => {
 
         res.json({
             success: true,
-            rewardBdt: ADSGRAM_REWARD_BDT,
+            rewardBdt,
             newBalance: txResult.newBalance,
             todayCount: txResult.todayCount,
             remainingToday: txResult.remainingToday
@@ -11203,6 +11209,375 @@ app.post('/api/miniapp/adsgram-reward', async (req, res) => {
     } catch (e) {
         console.error('adsgram-reward error:', e.message);
         res.status(500).json({ success: false, error: 'Reward could not be credited right now.' });
+    }
+});
+
+// ==================== DYNAMIC TASKS CENTER & TELEGRAM JOIN VERIFICATION API ====================
+const VALID_TASK_TYPES = ['channel', 'group', 'bot', 'website', 'app'];
+let promoTasksCache = { ts: 0, items: [] };
+
+function invalidatePromoTasksCache() {
+    promoTasksCache = { ts: 0, items: [] };
+}
+
+function extractTelegramChatId(url, explicitChatId) {
+    const rawChat = String(explicitChatId || '').trim();
+    if (rawChat) {
+        if (/^-?\d+$/.test(rawChat)) return rawChat;
+        if (rawChat.startsWith('@')) return rawChat;
+        if (/^[a-zA-Z0-9_]{4,}$/.test(rawChat)) return `@${rawChat}`;
+        // Handle if admin pasted a t.me link into chatId box
+        const mChat = rawChat.match(/(?:https?:\/\/)?(?:t\.me|telegram\.me)\/([a-zA-Z0-9_]{4,})/i);
+        if (mChat && mChat[1] && !mChat[1].startsWith('+') && mChat[1].toLowerCase() !== 'joinchat') {
+            return `@${mChat[1]}`;
+        }
+    }
+    const rawUrl = String(url || '').trim();
+    const m = rawUrl.match(/(?:https?:\/\/)?(?:t\.me|telegram\.me)\/([a-zA-Z0-9_]{4,})(?:\/|\?|$)/i);
+    if (m && m[1] && !m[1].startsWith('+') && m[1].toLowerCase() !== 'joinchat') {
+        return `@${m[1]}`;
+    }
+    return '';
+}
+
+async function loadAllPromoTasks(forceFresh = false) {
+    const now = Date.now();
+    if (!forceFresh && promoTasksCache.ts > 0 && (now - promoTasksCache.ts < 30000)) {
+        return promoTasksCache.items;
+    }
+    const snap = await db.collection('promo_tasks').get().catch(() => ({ docs: [] }));
+    const list = (snap?.docs || []).map(doc => {
+        const d = doc.data() || {};
+        return {
+            id: doc.id,
+            title: String(d.title || '').trim(),
+            description: String(d.description || '').trim(),
+            type: VALID_TASK_TYPES.includes(d.type) ? d.type : 'channel',
+            url: String(d.url || '').trim(),
+            chatId: String(d.chatId || '').trim(),
+            rewardBdt: roundBdt(parseFloat(d.rewardBdt) || 0),
+            active: d.active !== false,
+            completedCount: Number(d.completedCount || 0),
+            order: Number(d.order || 0),
+            createdAt: extractTxMs(d.createdAt) || Date.now()
+        };
+    }).sort((a, b) => (a.order - b.order) || (b.createdAt - a.createdAt));
+
+    promoTasksCache = { ts: now, items: list };
+    return list;
+}
+
+// MiniApp: Fetch active tasks + user completion status
+app.get('/api/miniapp/tasks/:userId', async (req, res) => {
+    try {
+        const strUid = String(req.params.userId || '').trim();
+        const allTasks = await loadAllPromoTasks(false);
+        const activeTasks = allTasks.filter(t => t.active);
+
+        let completedIds = [];
+        let totalTasksEarnedBdt = 0;
+
+        if (strUid && strUid !== '123456789' && /^\d+$/.test(strUid)) {
+            let uData = allUsersMasterData[strUid] || null;
+            if (!uData || !Array.isArray(uData.completedTaskIds)) {
+                const uDoc = await db.collection('users').doc(strUid).get().catch(() => null);
+                if (uDoc?.exists) uData = uDoc.data() || {};
+            }
+            if (uData) {
+                completedIds = Array.isArray(uData.completedTaskIds) ? uData.completedTaskIds : [];
+                totalTasksEarnedBdt = roundBdt(parseFloat(uData.totalTasksEarnedBdt) || 0);
+            }
+        }
+
+        const completedSet = new Set(completedIds);
+        const enriched = activeTasks.map(task => ({
+            id: task.id,
+            title: task.title,
+            description: task.description,
+            type: task.type,
+            url: task.url,
+            chatId: task.chatId,
+            rewardBdt: task.rewardBdt,
+            completedCount: task.completedCount,
+            requiresJoinCheck: task.type === 'channel' || task.type === 'group',
+            completed: completedSet.has(task.id)
+        }));
+
+        res.json({
+            success: true,
+            tasks: enriched,
+            completedIds,
+            totalTasksEarnedBdt
+        });
+    } catch (e) {
+        console.warn('miniapp/tasks error:', e.message);
+        res.json({ success: true, tasks: [], completedIds: [], totalTasksEarnedBdt: 0 });
+    }
+});
+
+// MiniApp: Claim Task Reward (Real-time Telegram Channel/Group membership check + Atomic Credit)
+app.post('/api/miniapp/tasks/claim', async (req, res) => {
+    try {
+        const strUid = String(req.body?.userId || '').trim();
+        const taskId = String(req.body?.taskId || '').trim();
+        if (!strUid || strUid === '123456789' || !/^\d+$/.test(strUid)) {
+            return res.status(400).json({ success: false, error: 'অবৈধ ইউজার আইডি।' });
+        }
+        if (!taskId) {
+            return res.status(400).json({ success: false, error: 'টাস্ক আইডি পাওয়া যায়নি।' });
+        }
+        if (!verifyRequestCallerIdentity(req, strUid)) {
+            return res.status(403).json({ success: false, error: 'অননুমোদিত রিকোয়েস্ট (Identity verification failed)।' });
+        }
+        const activeCheck = await checkUserAccountActive(strUid);
+        if (!activeCheck.ok) {
+            return res.status(403).json({ success: false, error: activeCheck.error });
+        }
+
+        const taskDoc = await db.collection('promo_tasks').doc(taskId).get().catch(() => null);
+        if (!taskDoc || !taskDoc.exists) {
+            return res.status(404).json({ success: false, error: 'টাস্কটি আর চালু নেই বা মুছে ফেলা হয়েছে।' });
+        }
+        const task = taskDoc.data() || {};
+        if (task.active === false) {
+            return res.status(400).json({ success: false, error: 'এই টাস্কটি বর্তমানে বন্ধ আছে।' });
+        }
+
+        // Strict Real-Time Telegram Membership Verification for Channel & Group tasks
+        if (task.type === 'channel' || task.type === 'group') {
+            const chatTarget = extractTelegramChatId(task.url, task.chatId);
+            if (!chatTarget) {
+                return res.status(400).json({
+                    success: false,
+                    notJoined: true,
+                    error: 'এই চ্যানেল/গ্রুপের ভেরিফিকেশন আইডি কনফিগার করা হয়নি। অনুগ্রহ করে অ্যাডমিনকে জানান।'
+                });
+            }
+            const validStatuses = ['creator', 'administrator', 'member', 'restricted'];
+            try {
+                const memberInfo = await bot.getChatMember(chatTarget, Number(strUid));
+                const status = String(memberInfo?.status || '').toLowerCase();
+                if (!validStatuses.includes(status)) {
+                    return res.status(400).json({
+                        success: false,
+                        notJoined: true,
+                        error: task.type === 'channel'
+                            ? 'আপনি এখনো এই চ্যানেলে জয়েন করেননি! আগে চ্যানেলে জয়েন করুন, তারপর আবার Claim চাপুন।'
+                            : 'আপনি এখনো এই গ্রুপে জয়েন করেননি! আগে গ্রুপে জয়েন করুন, তারপর আবার Claim চাপুন।'
+                    });
+                }
+            } catch (tgErr) {
+                const msg = String(tgErr?.message || '');
+                console.warn(`Task join check error (${chatTarget}, user ${strUid}):`, msg);
+                // If user genuinely not found or bot cannot verify membership, reject safely & prompt to join
+                return res.status(400).json({
+                    success: false,
+                    notJoined: true,
+                    error: task.type === 'channel'
+                        ? 'চ্যানেলে আপনার জয়েন পাওয়া যায়নি! অনুগ্রহ করে চ্যানেলে জয়েন করে আবার Claim চাপুন।'
+                        : 'গ্রুপে আপনার জয়েন পাওয়া যায়নি! অনুগ্রহ করে গ্রুপে জয়েন করে আবার Claim চাপুন।'
+                });
+            }
+        }
+
+        const rewardBdt = roundBdt(parseFloat(task.rewardBdt) || 0);
+        const userRef = db.collection('users').doc(strUid);
+
+        const txRes = await db.runTransaction(async (transaction) => {
+            const uDoc = await transaction.get(userRef);
+            const uData = uDoc.exists ? (uDoc.data() || {}) : {};
+            const completed = Array.isArray(uData.completedTaskIds) ? [...uData.completedTaskIds] : [];
+            if (completed.includes(taskId)) {
+                return { ok: false, alreadyClaimed: true, error: 'আপনি এই টাস্কের রিওয়ার্ড ইতিমধ্যেই ক্লেইম করেছেন!' };
+            }
+            completed.push(taskId);
+            const prevBal = Number(uData.balance || 0);
+            const newBal = roundBdt(prevBal + rewardBdt);
+
+            transaction.set(userRef, {
+                balance: newBal,
+                completedTaskIds: completed,
+                totalSpinWonBdt: roundBdt(Number(uData.totalSpinWonBdt || 0) + rewardBdt),
+                totalTasksEarnedBdt: roundBdt(Number(uData.totalTasksEarnedBdt || 0) + rewardBdt),
+                lastTaskClaimAt: Date.now()
+            }, { merge: true });
+
+            return { ok: true, newBalance: newBal, completedTaskIds: completed };
+        });
+
+        if (!txRes.ok) {
+            return res.status(400).json({ success: false, alreadyClaimed: Boolean(txRes.alreadyClaimed), error: txRes.error });
+        }
+
+        // Increment task completion counter & sync memory caches
+        db.collection('promo_tasks').doc(taskId).set({
+            completedCount: FieldValue.increment(1)
+        }, { merge: true }).catch(() => {});
+        invalidatePromoTasksCache();
+
+        saveUserMasterData(strUid, {
+            balance: txRes.newBalance,
+            completedTaskIds: txRes.completedTaskIds
+        });
+
+        res.json({
+            success: true,
+            taskId,
+            rewardBdt,
+            newBalance: txRes.newBalance
+        });
+    } catch (e) {
+        console.error('miniapp/tasks/claim error:', e.message);
+        res.status(500).json({ success: false, error: 'টাস্ক ক্লেইম করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।' });
+    }
+});
+
+// Admin Panel: List All Tasks + AdsGram Settings
+app.get('/api/admin/tasks', requireAdminAuth, async (req, res) => {
+    try {
+        const [tasks, adsCfg] = await Promise.all([
+            loadAllPromoTasks(true),
+            getOrInitSpinEventConfig(true)
+        ]);
+        res.json({
+            success: true,
+            tasks,
+            adsgram: {
+                adsgramBlockId: String(adsCfg?.adsgramBlockId || '').trim(),
+                adsgramRewardBdt: Number(adsCfg?.adsgramRewardBdt ?? ADSGRAM_REWARD_BDT),
+                adsgramDailyLimit: Number(adsCfg?.adsgramDailyLimit ?? ADSGRAM_DAILY_LIMIT),
+                totalGlobalAdsWatched: Number(adsCfg?.totalGlobalAdsWatched || 0)
+            }
+        });
+    } catch (e) {
+        console.error('admin/tasks GET error:', e.message);
+        res.status(500).json({ success: false, error: e.message });
+    }
+});
+
+// Admin Panel: Create New Task
+app.post('/api/admin/tasks', requireAdminAuth, async (req, res) => {
+    try {
+        const title = String(req.body?.title || '').trim();
+        const description = String(req.body?.description || '').trim();
+        const type = String(req.body?.type || 'channel').trim().toLowerCase();
+        const url = String(req.body?.url || '').trim();
+        const rewardBdt = roundBdt(parseFloat(req.body?.rewardBdt) || 0);
+        const explicitChatId = String(req.body?.chatId || '').trim();
+
+        if (!title) return res.status(400).json({ success: false, error: 'Task title is required.' });
+        if (!VALID_TASK_TYPES.includes(type)) return res.status(400).json({ success: false, error: 'Invalid task type.' });
+        if (!url || !/^https?:\/\//i.test(url)) return res.status(400).json({ success: false, error: 'Valid URL starting with https:// is required.' });
+        if (rewardBdt < 0 || rewardBdt > 1000) return res.status(400).json({ success: false, error: 'Reward must be between 0 and 1000 BDT.' });
+
+        const resolvedChatId = (type === 'channel' || type === 'group')
+            ? extractTelegramChatId(url, explicitChatId)
+            : '';
+
+        const docRef = db.collection('promo_tasks').doc();
+        const taskData = {
+            title,
+            description,
+            type,
+            url,
+            chatId: resolvedChatId,
+            rewardBdt,
+            active: true,
+            completedCount: 0,
+            order: Date.now(),
+            createdAt: Date.now(),
+            updatedAt: Date.now()
+        };
+        await docRef.set(taskData);
+        invalidatePromoTasksCache();
+
+        res.json({ success: true, task: { id: docRef.id, ...taskData } });
+    } catch (e) {
+        console.error('admin/tasks POST error:', e.message);
+        res.status(500).json({ success: false, error: e.message });
+    }
+});
+
+// Admin Panel: Update / Toggle Existing Task
+app.put('/api/admin/tasks/:taskId', requireAdminAuth, async (req, res) => {
+    try {
+        const taskId = String(req.params.taskId || '').trim();
+        if (!taskId) return res.status(400).json({ success: false, error: 'Task ID required.' });
+
+        const docRef = db.collection('promo_tasks').doc(taskId);
+        const existing = await docRef.get();
+        if (!existing.exists) return res.status(404).json({ success: false, error: 'Task not found.' });
+        const prev = existing.data() || {};
+
+        const patch = { updatedAt: Date.now() };
+        if (req.body?.title !== undefined) patch.title = String(req.body.title).trim();
+        if (req.body?.description !== undefined) patch.description = String(req.body.description).trim();
+        if (req.body?.type !== undefined && VALID_TASK_TYPES.includes(String(req.body.type).toLowerCase())) {
+            patch.type = String(req.body.type).toLowerCase();
+        }
+        if (req.body?.url !== undefined) patch.url = String(req.body.url).trim();
+        if (req.body?.rewardBdt !== undefined) patch.rewardBdt = roundBdt(parseFloat(req.body.rewardBdt) || 0);
+        if (req.body?.active !== undefined) patch.active = Boolean(req.body.active);
+
+        const finalType = patch.type || prev.type;
+        const finalUrl = patch.url || prev.url;
+        if (finalType === 'channel' || finalType === 'group') {
+            if (req.body?.chatId !== undefined || req.body?.url !== undefined || req.body?.type !== undefined) {
+                patch.chatId = extractTelegramChatId(finalUrl, req.body?.chatId !== undefined ? req.body.chatId : prev.chatId);
+            }
+        } else {
+            patch.chatId = '';
+        }
+
+        await docRef.set(patch, { merge: true });
+        invalidatePromoTasksCache();
+        res.json({ success: true, task: { id: taskId, ...prev, ...patch } });
+    } catch (e) {
+        console.error('admin/tasks PUT error:', e.message);
+        res.status(500).json({ success: false, error: e.message });
+    }
+});
+
+// Admin Panel: Delete Task
+app.delete('/api/admin/tasks/:taskId', requireAdminAuth, async (req, res) => {
+    try {
+        const taskId = String(req.params.taskId || '').trim();
+        if (!taskId) return res.status(400).json({ success: false, error: 'Task ID required.' });
+        await db.collection('promo_tasks').doc(taskId).delete();
+        invalidatePromoTasksCache();
+        res.json({ success: true, deletedId: taskId });
+    } catch (e) {
+        console.error('admin/tasks DELETE error:', e.message);
+        res.status(500).json({ success: false, error: e.message });
+    }
+});
+
+// Admin Panel: Update AdsGram Daily Ads Config (Block ID, Reward BDT, Daily Limit)
+app.post('/api/admin/adsgram-config', requireAdminAuth, async (req, res) => {
+    try {
+        const adsgramBlockId = String(req.body?.adsgramBlockId || '').trim();
+        const rawReward = parseFloat(req.body?.adsgramRewardBdt);
+        const rawLimit = parseInt(req.body?.adsgramDailyLimit, 10);
+
+        const adsgramRewardBdt = Number.isFinite(rawReward) && rawReward >= 0 && rawReward <= 50 ? roundBdt(rawReward) : ADSGRAM_REWARD_BDT;
+        const adsgramDailyLimit = Number.isFinite(rawLimit) && rawLimit >= 1 && rawLimit <= 20 ? rawLimit : ADSGRAM_DAILY_LIMIT;
+
+        await db.collection('config').doc('spin_event').set({
+            adsgramBlockId,
+            adsgramRewardBdt,
+            adsgramDailyLimit
+        }, { merge: true });
+
+        cachedSpinEventConfig = null;
+        cachedSpinEventConfigTs = 0;
+
+        res.json({
+            success: true,
+            adsgram: { adsgramBlockId, adsgramRewardBdt, adsgramDailyLimit }
+        });
+    } catch (e) {
+        console.error('admin/adsgram-config error:', e.message);
+        res.status(500).json({ success: false, error: e.message });
     }
 });
 

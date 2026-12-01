@@ -660,3 +660,28 @@ export const claimAdsgramReward = async (userId) => {
         throw new Error(e.response?.data?.error || e.message || 'Reward claim failed');
     }
 };
+
+export const fetchMiniappTasks = async (userId) => {
+    try {
+        const res = await axios.get(`${API_URL}/api/miniapp/tasks/${userId || '123456789'}`, {
+            params: { _t: Date.now() },
+            timeout: 8000
+        });
+        return res.data;
+    } catch (e) {
+        return { success: false, tasks: [], completedIds: [], totalTasksEarnedBdt: 0 };
+    }
+};
+
+export const claimMiniappTask = async (userId, taskId) => {
+    try {
+        const res = await axios.post(`${API_URL}/api/miniapp/tasks/claim`, { userId, taskId });
+        return res.data;
+    } catch (e) {
+        const data = e.response?.data || {};
+        const err = new Error(data.error || e.message || 'Claim failed');
+        err.notJoined = Boolean(data.notJoined);
+        err.alreadyClaimed = Boolean(data.alreadyClaimed);
+        throw err;
+    }
+};

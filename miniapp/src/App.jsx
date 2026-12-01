@@ -4,7 +4,7 @@ import { Home, Calendar, Clipboard, Camera, User, Users, Shield, ShieldCheck, Aw
 import { TonConnectUIProvider, TonConnectButton, useTonAddress, useTonConnectUI, THEME } from '@tonconnect/ui-react';
 import WebApp from '@twa-dev/sdk';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
-import { fetchUserData, syncUserProfile, submitFreeTonTask, saveFiatWallet, withdrawFiat, submitSellOrder, buildTransaction, submitBuyOrder, submitAddMoney, submitBuyCrypto, checkTreasuryAvailability, notifyAdminRefuel, submitSupportMessage, fetchMarketRates, fetchReferralData, prepareReferralShare, fetchUserDepositAddress, checkEvmDeposit, checkTonDeposit, fetchUserHistory, getUserAvatarUrl, acknowledgeWithdrawNotice, acknowledgeReceivedTransfer, setupTwoStepPin, searchUsers, lookupRecipientUser, submitTransferMoney, fetchAdsConfig, fetchPublicPayouts, claimAdsgramReward } from './api';
+import { fetchUserData, syncUserProfile, submitFreeTonTask, saveFiatWallet, withdrawFiat, submitSellOrder, buildTransaction, submitBuyOrder, submitAddMoney, submitBuyCrypto, checkTreasuryAvailability, notifyAdminRefuel, submitSupportMessage, fetchMarketRates, fetchReferralData, prepareReferralShare, fetchUserDepositAddress, checkEvmDeposit, checkTonDeposit, fetchUserHistory, getUserAvatarUrl, acknowledgeWithdrawNotice, acknowledgeReceivedTransfer, setupTwoStepPin, searchUsers, lookupRecipientUser, submitTransferMoney, fetchAdsConfig, fetchPublicPayouts, claimAdsgramReward, fetchMiniappTasks, claimMiniappTask } from './api';
 import lottie from 'lottie-web/build/player/lottie_light';
 import confetti from 'canvas-confetti';
 import brandLogo from './assets/trustpaylogo.png';
@@ -5808,8 +5808,8 @@ export default function App() {
   const liquidCarrierRef = useRef(null);
   const liquidBubbleRef = useRef(null);
   const liquidPhysicsRef = useRef({
-    x: ['home', 'add-money', 'profile'].indexOf(activeTab) !== -1 ? ['home', 'add-money', 'profile'].indexOf(activeTab) * 100 : 0,
-    targetX: ['home', 'add-money', 'profile'].indexOf(activeTab) !== -1 ? ['home', 'add-money', 'profile'].indexOf(activeTab) * 100 : 0,
+    x: ['home', 'tasks', 'add-money', 'profile'].indexOf(activeTab) !== -1 ? ['home', 'tasks', 'add-money', 'profile'].indexOf(activeTab) * 100 : 0,
+    targetX: ['home', 'tasks', 'add-money', 'profile'].indexOf(activeTab) !== -1 ? ['home', 'tasks', 'add-money', 'profile'].indexOf(activeTab) * 100 : 0,
     vx: 0,
     tapPulse: 0,
     tapV: 0,
@@ -5886,7 +5886,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const navOrder = ['home', 'add-money', 'profile'];
+    const navOrder = ['home', 'tasks', 'add-money', 'profile'];
     const nextIdx = navOrder.indexOf(activeTab);
     if (nextIdx !== -1) {
       startLiquidPhysicsLoop(nextIdx, false);
@@ -6509,6 +6509,16 @@ export default function App() {
               />
           </div>
 
+          <div className={activeTab === 'tasks' ? `block ${pageAnimClass}` : 'hidden'}>
+              <TasksPage
+                  user={user}
+                  lang={lang}
+                  darkMode={darkMode}
+                  isActive={activeTab === 'tasks'}
+                  onBalanceChanged={() => loadData(activeUserIdRef.current)}
+              />
+          </div>
+
           <div className={activeTab === 'add-money' ? `block ${pageAnimClass}` : 'hidden'}>
               {restrictionInfo?.isRestricted ? (
                   <RestrictedNoticeScreen 
@@ -6732,7 +6742,7 @@ export default function App() {
 
         {/* ROYAL PURPLE (BEGUNI) LIQUID PURE-PHYSICS BOTTOM NAVIGATION BAR (120fps requestAnimationFrame Hooke's Law Spring & Velocity Droplet) */}
         {!isModalOpen && activeTab !== 'buy' && activeTab !== 'sell' && activeTab !== 'claim' && activeTab !== 'history' && activeTab !== 'withdraw' && activeTab !== 'referral'  && activeTab !== 'notifications' && activeTab !== 'transfer' && activeTab !== 'two-step' && activeTab !== 'support' && (() => {
-            const navTabs = ['home', 'add-money', 'profile'];
+            const navTabs = ['home', 'tasks', 'add-money', 'profile'];
             const activeIndex = navTabs.indexOf(activeTab);
             const isNavHidden = isKeyboardVisible || (activeTab === 'add-money' && addMoneyStep === 2);
 
@@ -6750,7 +6760,7 @@ export default function App() {
             return (
             <div className={`fixed bottom-0 left-0 w-full z-50 flex justify-center pb-[env(safe-area-inset-bottom,14px)] px-4 mb-3.5 pointer-events-none transition-all duration-300 ease-out will-change-transform ${isNavHidden ? 'opacity-0 translate-y-32 pointer-events-none' : 'opacity-100 translate-y-0'}`}>
                 <div 
-                  className={`w-full max-w-[365px] backdrop-blur-xl rounded-full relative flex justify-between items-center p-1.5 pointer-events-auto transition-colors duration-300 ${
+                  className={`w-full max-w-[380px] backdrop-blur-xl rounded-full relative flex justify-between items-center p-1.5 pointer-events-auto transition-colors duration-300 ${
                     darkMode 
                       ? 'bg-slate-900/92 border border-white/[0.08] text-white' 
                       : 'bg-white/95 border border-slate-200/80 text-slate-900'
@@ -6767,7 +6777,7 @@ export default function App() {
                         ref={liquidCarrierRef}
                         className="absolute top-1.5 bottom-1.5 left-1.5 pointer-events-none will-change-transform z-0"
                         style={{
-                          width: 'calc((100% - 12px) / 3)',
+                          width: 'calc((100% - 12px) / 4)',
                           transform: `translate3d(${activeIndex * 100}%, 0, 0)`
                         }}
                       >
@@ -6808,11 +6818,31 @@ export default function App() {
                             }`}>{t.home}</span>
                         </div>
                     </button>
+
+                    {/* TASKS */}
+                    <button 
+                        type="button"
+                        onClick={() => handleNavTap('tasks', 1)} 
+                        className="relative flex-1 flex flex-col items-center justify-center py-2 rounded-full transition-transform duration-150 group active:scale-92 z-10 cursor-pointer select-none"
+                    >
+                        <div className="flex flex-col items-center justify-center">
+                            <Gift size={20} strokeWidth={activeTab === 'tasks' ? 2.4 : 1.9} className={`mb-0.5 transition-all duration-200 ${
+                              activeTab === 'tasks' 
+                                ? (darkMode ? 'text-violet-300 scale-105' : 'text-violet-600 scale-105') 
+                                : (darkMode ? 'text-slate-400 group-hover:text-slate-200' : 'text-slate-500 group-hover:text-slate-700')
+                            }`} />
+                            <span className={`text-[10.5px] tracking-tight transition-all duration-200 ${
+                              activeTab === 'tasks' 
+                                ? (darkMode ? 'text-violet-200 font-bold' : 'text-violet-700 font-bold') 
+                                : (darkMode ? 'text-slate-400 font-medium group-hover:text-slate-200' : 'text-slate-500 font-medium group-hover:text-slate-700')
+                            }`}>{lang === 'bn' ? 'টাস্ক' : 'Tasks'}</span>
+                        </div>
+                    </button>
   
                     {/* ADD MONEY */}
                     <button 
                         type="button"
-                        onClick={() => handleNavTap('add-money', 1)} 
+                        onClick={() => handleNavTap('add-money', 2)} 
                         className="relative flex-1 flex flex-col items-center justify-center py-2 rounded-full transition-transform duration-150 group active:scale-92 z-10 cursor-pointer select-none"
                     >
                         <div className="flex flex-col items-center justify-center">
@@ -6832,7 +6862,7 @@ export default function App() {
                     {/* PROFILE */}
                     <button 
                         type="button"
-                        onClick={() => handleNavTap('profile', 2)} 
+                        onClick={() => handleNavTap('profile', 3)} 
                         className="relative flex-1 flex flex-col items-center justify-center py-2 rounded-full transition-transform duration-150 group active:scale-92 z-10 cursor-pointer select-none"
                     >
                         <div className="flex flex-col items-center justify-center">
@@ -7368,95 +7398,6 @@ function HomePage({
     };
   }, [historyUserId]);
 
-  // AdsGram Production Config (Voluntary Rewarded Bonus)
-  const [adsConfig, setAdsConfig] = useState({
-    adsgramBlockId: '',
-    enabled: false,
-    rewardBdt: 0.25,
-    dailyLimit: 5,
-    todayCount: 0,
-    remainingToday: 5
-  });
-  const [watchingAd, setWatchingAd] = useState(false);
-  const [adFeedback, setAdFeedback] = useState(null);
-
-  useEffect(() => {
-    let mounted = true;
-    fetchAdsConfig(historyUserId).then(cfg => {
-      if (!mounted || !cfg) return;
-      setAdsConfig({
-        adsgramBlockId: String(cfg.adsgramBlockId || '').trim(),
-        enabled: Boolean(cfg.enabled && cfg.adsgramBlockId),
-        rewardBdt: Number(cfg.rewardBdt || 0.25),
-        dailyLimit: Number(cfg.dailyLimit || 5),
-        todayCount: Number(cfg.todayCount || 0),
-        remainingToday: Number(cfg.remainingToday ?? 5)
-      });
-    }).catch(() => {});
-
-    return () => { mounted = false; };
-  }, [historyUserId]);
-
-  const handleWatchAdsgramAd = async () => {
-    if (watchingAd) return;
-    if (!adsConfig.enabled || !adsConfig.adsgramBlockId) return;
-    if (adsConfig.remainingToday <= 0) {
-      setAdFeedback({
-        type: 'info',
-        text: lang === 'bn' ? 'আজকের ৫টি রিওয়ার্ড শেষ হয়েছে। আগামীকাল আবার দেখুন!' : 'Daily limit reached (5/5). Come back tomorrow!'
-      });
-      return;
-    }
-
-    if (typeof window === 'undefined' || !window.Adsgram || typeof window.Adsgram.init !== 'function') {
-      setAdFeedback({
-        type: 'info',
-        text: lang === 'bn' ? 'অ্যাড লোড হচ্ছে, কয়েক সেকেন্ড পর আবার চেষ্টা করুন।' : 'Ad network is loading, please try again in a moment.'
-      });
-      return;
-    }
-
-    setWatchingAd(true);
-    setAdFeedback(null);
-    try {
-      const AdController = window.Adsgram.init({ blockId: String(adsConfig.adsgramBlockId) });
-      await AdController.show();
-      // User completed watching the rewarded ad — claim server-verified bonus
-      const uid = user?.id || historyUserId;
-      const claimRes = await claimAdsgramReward(uid);
-      if (claimRes?.success) {
-        playAppSound('success');
-        if (window.Telegram?.WebApp?.HapticFeedback) {
-          window.Telegram.WebApp.HapticFeedback.notificationOccurred('success');
-        }
-        setAdsConfig(prev => ({
-          ...prev,
-          todayCount: Number(claimRes.todayCount ?? (prev.todayCount + 1)),
-          remainingToday: Number(claimRes.remainingToday ?? Math.max(0, prev.remainingToday - 1))
-        }));
-        setAdFeedback({
-          type: 'success',
-          text: lang === 'bn'
-            ? `+৳${claimRes.rewardBdt || adsConfig.rewardBdt} বোনাস ব্যালেন্সে যোগ হয়েছে!`
-            : `+৳${claimRes.rewardBdt || adsConfig.rewardBdt} bonus added to your wallet!`
-        });
-        if (typeof window.reloadGlobalData === 'function') {
-          window.reloadGlobalData();
-        }
-      }
-    } catch (err) {
-      const msg = err?.description || err?.message || '';
-      setAdFeedback({
-        type: 'info',
-        text: msg
-          ? String(msg)
-          : (lang === 'bn' ? 'এই মুহূর্তে কোনো অ্যাড নেই বা অ্যাড সম্পূর্ণ দেখা হয়নি।' : 'Ad was skipped or no ad available right now.')
-      });
-    } finally {
-      setWatchingAd(false);
-    }
-  };
-
   const getTxTs = (tx) => tx?.timestamp?._seconds ? tx.timestamp._seconds * 1000
     : (typeof tx?.timestamp === 'number' ? tx.timestamp : (tx?.timestamp ? new Date(tx.timestamp).getTime() : 0));
 
@@ -7784,57 +7725,6 @@ function HomePage({
           ))}
         </div>
 
-        {/* Voluntary AdsGram Rewarded Bonus (Production Mode — Auto-visible once Block ID is configured) */}
-        {adsConfig.enabled && (
-          <div className={`mt-3 rounded-2xl p-3 border transition-all ${
-            darkMode
-              ? 'bg-violet-950/30 border-violet-500/25'
-              : 'bg-gradient-to-r from-violet-50/90 to-indigo-50/70 border-violet-200/80'
-          }`}>
-            <div className="flex items-center justify-between gap-2.5">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                  darkMode ? 'bg-violet-500/20 text-violet-300' : 'bg-violet-100 text-violet-600'
-                }`}>
-                  <Gift size={17} />
-                </div>
-                <div className="min-w-0">
-                  <p className={`text-[12.5px] font-extrabold leading-tight truncate ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-                    {lang === 'bn' ? `বোনাস অ্যাড (+৳${adsConfig.rewardBdt})` : `Sponsored Bonus (+৳${adsConfig.rewardBdt})`}
-                  </p>
-                  <p className={`text-[10px] font-medium truncate ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                    {lang === 'bn'
-                      ? `ঐচ্ছিক • আজকের বাকি: ${adsConfig.remainingToday}/${adsConfig.dailyLimit}`
-                      : `Optional • Today left: ${adsConfig.remainingToday}/${adsConfig.dailyLimit}`}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                disabled={watchingAd || adsConfig.remainingToday <= 0}
-                onClick={handleWatchAdsgramAd}
-                className="shrink-0 h-8 px-3 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white text-[11px] font-extrabold flex items-center gap-1.5 shadow-sm active:scale-95 transition disabled:opacity-50 cursor-pointer"
-              >
-                {watchingAd ? (
-                  <Loader2 size={13} className="animate-spin" />
-                ) : (
-                  <PlayCircle size={13} />
-                )}
-                <span>{lang === 'bn' ? 'অ্যাড দেখুন' : 'Watch Ad'}</span>
-              </button>
-            </div>
-            {adFeedback && (
-              <p className={`mt-2 text-[10.5px] font-semibold px-2.5 py-1.5 rounded-xl ${
-                adFeedback.type === 'success'
-                  ? (darkMode ? 'bg-emerald-500/15 text-emerald-300' : 'bg-emerald-50 text-emerald-700')
-                  : (darkMode ? 'bg-white/[0.06] text-slate-300' : 'bg-white/80 text-slate-600')
-              }`}>
-                {adFeedback.text}
-              </p>
-            )}
-          </div>
-        )}
-
         {/* Tabs + search */}
         <div className="flex items-center justify-between mt-5 mb-1">
           <div className={`flex items-center gap-1 p-1 rounded-full ${darkMode ? 'bg-white/[0.04]' : 'bg-slate-100/70'}`}>
@@ -7975,6 +7865,694 @@ function HomePage({
 
       
       </div>
+  );
+}
+
+// ============================================================================
+// TASKS & DAILY ADSGRAM PAGE (Executive Clean UI — 5 Daily Ads + Dynamic Admin Tasks)
+// ============================================================================
+function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBalanceChanged }) {
+  const uid = user?.id || resolveTelegramUser()?.id || GUEST_ID;
+  const clickedStorageKey = `tp_tasks_clicked_${uid}`;
+
+  const [adsConfig, setAdsConfig] = useState({
+    adsgramBlockId: '',
+    enabled: false,
+    rewardBdt: 0.25,
+    dailyLimit: 5,
+    todayCount: 0,
+    remainingToday: 5,
+    cooldownRemainingSec: 0
+  });
+  const [watchingAd, setWatchingAd] = useState(false);
+  const [adFeedback, setAdFeedback] = useState(null);
+  const [cooldownSec, setCooldownSec] = useState(0);
+
+  const [tasks, setTasks] = useState([]);
+  const [loadingTasks, setLoadingTasks] = useState(true);
+  const [activeCategory, setActiveCategory] = useState('all');
+  const [clickedTasks, setClickedTasks] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(clickedStorageKey) || '{}');
+      return saved && typeof saved === 'object' ? saved : {};
+    } catch (_) {
+      return {};
+    }
+  });
+  const [waitTimers, setWaitTimers] = useState({});
+  const [claimingId, setClaimingId] = useState(null);
+  const [taskFeedback, setTaskFeedback] = useState({});
+
+  const loadTasksAndAds = useCallback(async (showSpinner = false) => {
+    if (showSpinner) setLoadingTasks(true);
+    try {
+      const [cfgRes, taskRes] = await Promise.all([
+        fetchAdsConfig(uid),
+        fetchMiniappTasks(uid)
+      ]);
+      if (cfgRes) {
+        const limit = Number(cfgRes.dailyLimit || 5);
+        const done = Number(cfgRes.todayCount || 0);
+        setAdsConfig({
+          adsgramBlockId: String(cfgRes.adsgramBlockId || '').trim(),
+          enabled: Boolean(cfgRes.enabled && cfgRes.adsgramBlockId),
+          rewardBdt: Number(cfgRes.rewardBdt || 0.25),
+          dailyLimit: limit,
+          todayCount: done,
+          remainingToday: Math.max(0, limit - done),
+          cooldownRemainingSec: Number(cfgRes.cooldownRemainingSec || 0)
+        });
+        if (Number(cfgRes.cooldownRemainingSec || 0) > 0) {
+          setCooldownSec(Number(cfgRes.cooldownRemainingSec));
+        }
+      }
+      if (taskRes && Array.isArray(taskRes.tasks)) {
+        setTasks(taskRes.tasks);
+      }
+    } catch (_) {
+    } finally {
+      setLoadingTasks(false);
+    }
+  }, [uid]);
+
+  useEffect(() => {
+    loadTasksAndAds(tasks.length === 0);
+  }, [uid, isActive]);
+
+  // Live cooldown ticker for AdsGram
+  useEffect(() => {
+    if (cooldownSec <= 0) return;
+    const t = setInterval(() => {
+      setCooldownSec(prev => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => clearInterval(t);
+  }, [cooldownSec]);
+
+  // Live short wait countdown for non-join tasks (bot / website / app)
+  useEffect(() => {
+    const activeIds = Object.keys(waitTimers).filter(k => waitTimers[k] > 0);
+    if (activeIds.length === 0) return;
+    const t = setInterval(() => {
+      setWaitTimers(prev => {
+        const next = { ...prev };
+        let changed = false;
+        for (const k of Object.keys(next)) {
+          if (next[k] > 0) {
+            next[k] = next[k] - 1;
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+    }, 1000);
+    return () => clearInterval(t);
+  }, [waitTimers]);
+
+  const markTaskClicked = (taskId) => {
+    setClickedTasks(prev => {
+      const next = { ...prev, [taskId]: Date.now() };
+      try { localStorage.setItem(clickedStorageKey, JSON.stringify(next)); } catch (_) {}
+      return next;
+    });
+  };
+
+  const openTaskLink = (url) => {
+    const cleanUrl = String(url || '').trim();
+    if (!cleanUrl) return;
+    const isTg = /^https?:\/\/(t\.me|telegram\.me)\//i.test(cleanUrl);
+    try {
+      if (isTg && window.Telegram?.WebApp?.openTelegramLink) {
+        window.Telegram.WebApp.openTelegramLink(cleanUrl);
+        return;
+      }
+      if (!isTg && window.Telegram?.WebApp?.openLink) {
+        window.Telegram.WebApp.openLink(cleanUrl);
+        return;
+      }
+    } catch (_) {}
+    window.open(cleanUrl, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleTaskStart = (task) => {
+    try {
+      if (window.Telegram?.WebApp?.HapticFeedback) {
+        window.Telegram.WebApp.HapticFeedback.impactOccurred('light');
+      }
+    } catch (_) {}
+    setTaskFeedback(prev => ({ ...prev, [task.id]: null }));
+    openTaskLink(task.url);
+    markTaskClicked(task.id);
+    // Channel & Group immediately become Claim so user can verify upon returning; Bot/Website/App wait 4s
+    if (task.type !== 'channel' && task.type !== 'group') {
+      setWaitTimers(prev => ({ ...prev, [task.id]: 4 }));
+    }
+  };
+
+  const handleTaskClaim = async (task) => {
+    if (claimingId) return;
+    setClaimingId(task.id);
+    setTaskFeedback(prev => ({ ...prev, [task.id]: null }));
+    try {
+      const res = await claimMiniappTask(uid, task.id);
+      if (res?.success) {
+        playAppSound('success');
+        try {
+          if (window.Telegram?.WebApp?.HapticFeedback) {
+            window.Telegram.WebApp.HapticFeedback.notificationOccurred('success');
+          }
+          confetti({ particleCount: 45, spread: 60, origin: { y: 0.72 } });
+        } catch (_) {}
+        setTasks(prev => prev.map(t => t.id === task.id ? { ...t, completed: true, completedCount: (t.completedCount || 0) + 1 } : t));
+        setTaskFeedback(prev => ({
+          ...prev,
+          [task.id]: {
+            type: 'success',
+            text: lang === 'bn'
+              ? `অভিনন্দন! +৳${res.rewardBdt} আপনার ওয়ালেটে যোগ হয়েছে।`
+              : `Awesome! +৳${res.rewardBdt} added to your wallet.`
+          }
+        }));
+        if (typeof onBalanceChanged === 'function') onBalanceChanged();
+        if (typeof window.reloadGlobalData === 'function') window.reloadGlobalData();
+      }
+    } catch (err) {
+      playAppSound('error');
+      if (err?.alreadyClaimed) {
+        setTasks(prev => prev.map(t => t.id === task.id ? { ...t, completed: true } : t));
+      }
+      setTaskFeedback(prev => ({
+        ...prev,
+        [task.id]: {
+          type: err?.notJoined ? 'warning' : 'error',
+          notJoined: Boolean(err?.notJoined),
+          text: err?.message || (lang === 'bn' ? 'ক্লেইম করা যায়নি, আবার চেষ্টা করুন।' : 'Could not claim right now.')
+        }
+      }));
+    } finally {
+      setClaimingId(null);
+    }
+  };
+
+  const handleWatchAdsgramAd = async () => {
+    if (watchingAd || cooldownSec > 0) return;
+    if (!adsConfig.enabled || !adsConfig.adsgramBlockId) {
+      setAdFeedback({
+        type: 'info',
+        text: lang === 'bn'
+          ? 'অ্যাড ব্লক এখনো সক্রিয় হয়নি। খুব শীঘ্রই চালু হবে!'
+          : 'Ad block is being prepared and will be active shortly.'
+      });
+      return;
+    }
+    if (adsConfig.remainingToday <= 0) {
+      setAdFeedback({
+        type: 'info',
+        text: lang === 'bn'
+          ? `আজকের সবগুলো (${adsConfig.dailyLimit}/${adsConfig.dailyLimit}) অ্যাড দেখা সম্পন্ন হয়েছে!`
+          : `All ${adsConfig.dailyLimit}/${adsConfig.dailyLimit} daily ads completed!`
+      });
+      return;
+    }
+    if (typeof window === 'undefined' || !window.Adsgram || typeof window.Adsgram.init !== 'function') {
+      setAdFeedback({
+        type: 'info',
+        text: lang === 'bn' ? 'অ্যাড নেটওয়ার্ক লোড হচ্ছে, কয়েক সেকেন্ড পর চেষ্টা করুন।' : 'Ad network is loading, please try again shortly.'
+      });
+      return;
+    }
+
+    setWatchingAd(true);
+    setAdFeedback(null);
+    try {
+      const AdController = window.Adsgram.init({ blockId: String(adsConfig.adsgramBlockId) });
+      await AdController.show();
+      const claimRes = await claimAdsgramReward(uid);
+      if (claimRes?.success) {
+        playAppSound('success');
+        try {
+          if (window.Telegram?.WebApp?.HapticFeedback) {
+            window.Telegram.WebApp.HapticFeedback.notificationOccurred('success');
+          }
+          confetti({ particleCount: 40, spread: 55, origin: { y: 0.45 } });
+        } catch (_) {}
+        setAdsConfig(prev => {
+          const nextDone = Number(claimRes.todayCount ?? (prev.todayCount + 1));
+          return {
+            ...prev,
+            todayCount: nextDone,
+            remainingToday: Math.max(0, prev.dailyLimit - nextDone)
+          };
+        });
+        setCooldownSec(45);
+        setAdFeedback({
+          type: 'success',
+          text: lang === 'bn'
+            ? `সফল! +৳${claimRes.rewardBdt || adsConfig.rewardBdt} বোনাস ব্যালেন্সে যোগ হয়েছে।`
+            : `Success! +৳${claimRes.rewardBdt || adsConfig.rewardBdt} bonus credited.`
+        });
+        if (typeof onBalanceChanged === 'function') onBalanceChanged();
+        if (typeof window.reloadGlobalData === 'function') window.reloadGlobalData();
+      }
+    } catch (err) {
+      const msg = err?.description || err?.message || '';
+      setAdFeedback({
+        type: 'info',
+        text: msg
+          ? String(msg)
+          : (lang === 'bn' ? 'অ্যাড সম্পূর্ণ দেখা হয়নি অথবা এই মুহূর্তে কোনো অ্যাড নেই।' : 'Ad was closed early or no ad is available right now.')
+      });
+    } finally {
+      setWatchingAd(false);
+    }
+  };
+
+  const categoryMeta = {
+    channel: {
+      labelBn: 'চ্যানেল', labelEn: 'Channel',
+      Icon: Send,
+      badgeLight: 'bg-sky-50 text-sky-700 border-sky-200/80',
+      badgeDark: 'bg-sky-500/15 text-sky-300 border-sky-500/25',
+      iconLight: 'bg-sky-50 text-sky-600 border-sky-100',
+      iconDark: 'bg-sky-500/15 text-sky-400 border-sky-500/25',
+      ctaBn: 'Join', ctaEn: 'Join'
+    },
+    group: {
+      labelBn: 'গ্রুপ', labelEn: 'Group',
+      Icon: Users,
+      badgeLight: 'bg-indigo-50 text-indigo-700 border-indigo-200/80',
+      badgeDark: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/25',
+      iconLight: 'bg-indigo-50 text-indigo-600 border-indigo-100',
+      iconDark: 'bg-indigo-500/15 text-indigo-400 border-indigo-500/25',
+      ctaBn: 'Join', ctaEn: 'Join'
+    },
+    bot: {
+      labelBn: 'বট', labelEn: 'Bot',
+      Icon: Zap,
+      badgeLight: 'bg-violet-50 text-violet-700 border-violet-200/80',
+      badgeDark: 'bg-violet-500/15 text-violet-300 border-violet-500/25',
+      iconLight: 'bg-violet-50 text-violet-600 border-violet-100',
+      iconDark: 'bg-violet-500/15 text-violet-400 border-violet-500/25',
+      ctaBn: 'Start', ctaEn: 'Start'
+    },
+    website: {
+      labelBn: 'ওয়েবসাইট', labelEn: 'Website',
+      Icon: Globe,
+      badgeLight: 'bg-amber-50 text-amber-700 border-amber-200/80',
+      badgeDark: 'bg-amber-500/15 text-amber-300 border-amber-500/25',
+      iconLight: 'bg-amber-50 text-amber-600 border-amber-100',
+      iconDark: 'bg-amber-500/15 text-amber-400 border-amber-500/25',
+      ctaBn: 'Visit', ctaEn: 'Visit'
+    },
+    app: {
+      labelBn: 'অ্যাপ', labelEn: 'App',
+      Icon: Sparkles,
+      badgeLight: 'bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200/80',
+      badgeDark: 'bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-500/25',
+      iconLight: 'bg-fuchsia-50 text-fuchsia-600 border-fuchsia-100',
+      iconDark: 'bg-fuchsia-500/15 text-fuchsia-400 border-fuchsia-500/25',
+      ctaBn: 'Open', ctaEn: 'Open'
+    }
+  };
+
+  const filterTabs = [
+    { id: 'all', label: lang === 'bn' ? 'সব' : 'All' },
+    { id: 'channel', label: lang === 'bn' ? 'চ্যানেল' : 'Channel' },
+    { id: 'group', label: lang === 'bn' ? 'গ্রুপ' : 'Group' },
+    { id: 'bot', label: lang === 'bn' ? 'বট' : 'Bot' },
+    { id: 'website', label: lang === 'bn' ? 'ওয়েবসাইট' : 'Website' },
+    { id: 'app', label: lang === 'bn' ? 'অ্যাপ' : 'App' }
+  ];
+
+  const filteredTasks = activeCategory === 'all'
+    ? tasks
+    : tasks.filter(t => t.type === activeCategory);
+
+  const sortedTasks = [...filteredTasks].sort((a, b) => Number(Boolean(a.completed)) - Number(Boolean(b.completed)));
+  const pendingCount = tasks.filter(t => !t.completed).length;
+  const totalSlots = Math.max(1, Math.min(10, adsConfig.dailyLimit || 5));
+
+  return (
+    <div className="space-y-4 pb-8 animate-in fade-in duration-300">
+      {/* Page Header */}
+      <div className="flex items-center justify-between pt-1 px-0.5">
+        <div>
+          <h2 className={`text-[20px] font-black tracking-tight leading-tight ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+            {lang === 'bn' ? 'টাস্ক ও রিওয়ার্ডস' : 'Tasks & Rewards'}
+          </h2>
+          <p className="text-[11.5px] text-slate-400 dark:text-slate-500 font-medium mt-0.5">
+            {lang === 'bn' ? 'অ্যাড দেখে ও টাস্ক সম্পন্ন করে বোনাস আয় করুন' : 'Earn bonus balance by watching ads & completing tasks'}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => loadTasksAndAds(true)}
+          className={`w-9 h-9 rounded-full flex items-center justify-center border transition active:scale-90 cursor-pointer ${
+            darkMode
+              ? 'bg-white/[0.04] border-white/10 text-slate-300 hover:bg-white/[0.08]'
+              : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50 shadow-2xs'
+          }`}
+          title="Refresh"
+        >
+          <RefreshCw size={15} className={loadingTasks ? 'animate-spin' : ''} />
+        </button>
+      </div>
+
+      {/* =========================================================================
+          TOP HERO CARD: DAILY ADSGRAM REWARDED ADS (5 ADS / DAY — CLEAN EXECUTIVE)
+          ========================================================================= */}
+      <div className={`relative overflow-hidden rounded-[26px] p-4 border transition-all ${
+        darkMode
+          ? 'bg-gradient-to-br from-[#131932] via-[#10162B] to-[#0D1322] border-violet-500/25 shadow-[0_12px_32px_rgba(0,0,0,0.4)]'
+          : 'bg-gradient-to-br from-white via-violet-50/40 to-indigo-50/60 border-violet-200/80 shadow-[0_12px_30px_-12px_rgba(124,58,237,0.18)]'
+      }`}>
+        {/* Subtle ambient glow */}
+        <div
+          className="absolute -right-10 -top-10 w-36 h-36 rounded-full pointer-events-none opacity-40"
+          style={{ background: 'radial-gradient(circle, rgba(124,58,237,0.32), transparent 70%)' }}
+        />
+
+        <div className="relative z-10 flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 shadow-sm ${
+              darkMode
+                ? 'bg-gradient-to-br from-violet-600 to-indigo-600 text-white'
+                : 'bg-gradient-to-br from-violet-600 to-indigo-600 text-white'
+            }`}>
+              <PlayCircle size={22} strokeWidth={2.2} />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <h3 className={`text-[14.5px] font-black leading-tight ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+                  {lang === 'bn' ? 'দৈনিক অ্যাডস রিওয়ার্ড' : 'Daily Ads Reward'}
+                </h3>
+                <span className={`px-2 py-0.5 rounded-full text-[9.5px] font-extrabold uppercase tracking-wider border ${
+                  darkMode
+                    ? 'bg-violet-500/20 text-violet-300 border-violet-400/30'
+                    : 'bg-violet-100 text-violet-700 border-violet-200'
+                }`}>
+                  AdsGram
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-400 dark:text-slate-400 font-medium mt-0.5">
+                {lang === 'bn'
+                  ? `প্রতিদিন সর্বোচ্চ ${adsConfig.dailyLimit}টি অ্যাড • প্রতি অ্যাডে +৳${adsConfig.rewardBdt}`
+                  : `Up to ${adsConfig.dailyLimit} ads/day • +৳${adsConfig.rewardBdt} per ad`}
+              </p>
+            </div>
+          </div>
+
+          <div className={`shrink-0 px-2.5 py-1 rounded-xl text-center border ${
+            adsConfig.remainingToday === 0
+              ? (darkMode ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-700')
+              : (darkMode ? 'bg-white/[0.05] border-white/10 text-violet-200' : 'bg-white border-violet-200/80 text-violet-700')
+          }`}>
+            <span className="text-[13px] font-black leading-none block">{adsConfig.todayCount}/{adsConfig.dailyLimit}</span>
+            <span className="text-[9px] font-bold opacity-75 uppercase tracking-wide">
+              {lang === 'bn' ? 'আজকের' : 'Today'}
+            </span>
+          </div>
+        </div>
+
+        {/* 5-Slot Clean Step Progress Bar */}
+        <div className="relative z-10 grid gap-1.5 mt-3.5" style={{ gridTemplateColumns: `repeat(${totalSlots}, minmax(0, 1fr))` }}>
+          {Array.from({ length: totalSlots }).map((_, idx) => {
+            const done = idx < adsConfig.todayCount;
+            const isNext = idx === adsConfig.todayCount && adsConfig.remainingToday > 0;
+            return (
+              <div
+                key={idx}
+                className={`h-8 rounded-xl flex items-center justify-center gap-1 text-[10.5px] font-extrabold border transition-all ${
+                  done
+                    ? 'bg-emerald-500 border-emerald-500 text-white shadow-2xs'
+                    : isNext
+                      ? (darkMode ? 'bg-violet-500/20 border-violet-400/50 text-violet-200' : 'bg-violet-100/80 border-violet-300 text-violet-700')
+                      : (darkMode ? 'bg-white/[0.04] border-white/[0.07] text-slate-500' : 'bg-white/80 border-slate-200/70 text-slate-400')
+                }`}
+              >
+                {done ? <Check size={13} strokeWidth={3} /> : <span>#{idx + 1}</span>}
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Primary Action Button */}
+        <div className="relative z-10 mt-3.5">
+          {adsConfig.remainingToday <= 0 ? (
+            <div className={`w-full h-11 rounded-2xl flex items-center justify-center gap-2 text-[12.5px] font-extrabold border ${
+              darkMode
+                ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
+                : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+            }`}>
+              <CheckCircle2 size={16} />
+              <span>{lang === 'bn' ? 'আজকের ৫টি অ্যাড সম্পন্ন হয়েছে ✓' : 'All Daily Ads Completed ✓'}</span>
+            </div>
+          ) : (
+            <button
+              type="button"
+              disabled={watchingAd || cooldownSec > 0 || !adsConfig.enabled}
+              onClick={handleWatchAdsgramAd}
+              className="w-full h-11 rounded-2xl bg-gradient-to-r from-violet-600 via-indigo-600 to-purple-600 hover:from-violet-700 hover:to-purple-700 text-white font-extrabold text-[13px] flex items-center justify-center gap-2 shadow-[0_8px_22px_-6px_rgba(124,58,237,0.55)] active:scale-[0.98] transition-all disabled:opacity-55 cursor-pointer"
+            >
+              {watchingAd ? (
+                <>
+                  <Loader2 size={16} className="animate-spin" />
+                  <span>{lang === 'bn' ? 'অ্যাড লোড হচ্ছে...' : 'Loading Ad...'}</span>
+                </>
+              ) : cooldownSec > 0 ? (
+                <>
+                  <Clock size={15} />
+                  <span>{lang === 'bn' ? `পরবর্তী অ্যাড ${cooldownSec} সেকেন্ড পর` : `Next ad in ${cooldownSec}s`}</span>
+                </>
+              ) : !adsConfig.enabled ? (
+                <>
+                  <Clock size={15} />
+                  <span>{lang === 'bn' ? 'অ্যাড ব্লক সেটআপ অপেক্ষমান' : 'Ad Block Pending Setup'}</span>
+                </>
+              ) : (
+                <>
+                  <PlayCircle size={16} strokeWidth={2.4} />
+                  <span>
+                    {lang === 'bn'
+                      ? `অ্যাড দেখুন (+৳${adsConfig.rewardBdt} বোনাস)`
+                      : `Watch Ad (+৳${adsConfig.rewardBdt} Bonus)`}
+                  </span>
+                </>
+              )}
+            </button>
+          )}
+        </div>
+
+        {adFeedback && (
+          <div className={`relative z-10 mt-2.5 px-3 py-2 rounded-xl text-[11px] font-bold flex items-center gap-1.5 ${
+            adFeedback.type === 'success'
+              ? (darkMode ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/25' : 'bg-emerald-50 text-emerald-700 border border-emerald-200')
+              : (darkMode ? 'bg-white/[0.06] text-slate-300 border border-white/10' : 'bg-white/90 text-slate-600 border border-slate-200/80')
+          }`}>
+            {adFeedback.type === 'success' ? <CheckCircle2 size={14} className="shrink-0" /> : <Info size={14} className="shrink-0" />}
+            <span>{adFeedback.text}</span>
+          </div>
+        )}
+      </div>
+
+      {/* =========================================================================
+          AVAILABLE TASKS SECTION (Admin Managed: Channel, Group, Bot, Website, App)
+          ========================================================================= */}
+      <div className={`rounded-[26px] p-4 border ${
+        darkMode
+          ? 'bg-[#0D1322] border-white/[0.06] shadow-[0_10px_28px_rgba(0,0,0,0.32)]'
+          : 'bg-white border-slate-100 shadow-[0_10px_28px_-12px_rgba(15,23,42,0.1)]'
+      }`}>
+        <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center gap-2">
+            <h3 className={`text-[14.5px] font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+              {lang === 'bn' ? 'অ্যাক্টিভ টাস্কসমূহ' : 'Available Tasks'}
+            </h3>
+            <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+              darkMode ? 'bg-violet-500/20 text-violet-300' : 'bg-violet-100 text-violet-700'
+            }`}>
+              {pendingCount} {lang === 'bn' ? 'বাকি' : 'Left'}
+            </span>
+          </div>
+        </div>
+
+        {/* Category Filter Pills */}
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-2 mb-2 no-scrollbar">
+          {filterTabs.map(tab => {
+            const active = activeCategory === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveCategory(tab.id)}
+                className={`shrink-0 px-3 h-7 rounded-full text-[11px] font-bold transition cursor-pointer ${
+                  active
+                    ? 'bg-violet-600 text-white shadow-sm'
+                    : (darkMode ? 'bg-white/[0.05] text-slate-400 hover:text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70')
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Task List */}
+        {loadingTasks && tasks.length === 0 ? (
+          <div className="py-10 flex flex-col items-center justify-center text-slate-400 gap-2">
+            <Loader2 size={22} className="animate-spin text-violet-500" />
+            <span className="text-[11.5px] font-semibold">{lang === 'bn' ? 'টাস্ক লোড হচ্ছে...' : 'Loading tasks...'}</span>
+          </div>
+        ) : sortedTasks.length === 0 ? (
+          <div className="py-9 text-center">
+            <div className={`w-12 h-12 rounded-2xl mx-auto flex items-center justify-center mb-2.5 ${
+              darkMode ? 'bg-white/[0.05] text-slate-500' : 'bg-slate-100 text-slate-400'
+            }`}>
+              <Gift size={22} />
+            </div>
+            <p className={`text-[13px] font-bold ${darkMode ? 'text-slate-300' : 'text-slate-700'}`}>
+              {lang === 'bn' ? 'এই ক্যাটাগরিতে এখনো কোনো টাস্ক নেই' : 'No tasks available in this category'}
+            </p>
+            <p className="text-[11px] text-slate-400 mt-0.5">
+              {lang === 'bn' ? 'নতুন টাস্ক যুক্ত হলে এখানে সাথে সাথে দেখতে পাবেন' : 'New tasks added by admin will appear here instantly'}
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {sortedTasks.map((task) => {
+              const meta = categoryMeta[task.type] || categoryMeta.channel;
+              const TypeIcon = meta.Icon;
+              const isJoinType = task.type === 'channel' || task.type === 'group';
+              const isClicked = Boolean(clickedTasks[task.id]);
+              const waitLeft = Number(waitTimers[task.id] || 0);
+              const isClaiming = claimingId === task.id;
+              const fb = taskFeedback[task.id];
+
+              return (
+                <div
+                  key={task.id}
+                  className={`p-3 rounded-2xl border transition-all ${
+                    task.completed
+                      ? (darkMode ? 'bg-emerald-950/15 border-emerald-500/20 opacity-80' : 'bg-emerald-50/40 border-emerald-200/70 opacity-85')
+                      : (darkMode ? 'bg-white/[0.03] border-white/[0.07]' : 'bg-slate-50/70 border-slate-200/80')
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
+                        darkMode ? meta.iconDark : meta.iconLight
+                      }`}>
+                        <TypeIcon size={18} strokeWidth={2.2} />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className={`px-1.5 py-0.5 rounded-md text-[9px] font-extrabold uppercase tracking-wide border ${
+                            darkMode ? meta.badgeDark : meta.badgeLight
+                          }`}>
+                            {lang === 'bn' ? meta.labelBn : meta.labelEn}
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded-md text-[10px] font-black bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                            +৳{Number(task.rewardBdt || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}
+                          </span>
+                        </div>
+                        <p className={`text-[13px] font-extrabold leading-snug truncate mt-0.5 ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+                          {task.title}
+                        </p>
+                        {task.description && (
+                          <p className="text-[10.5px] text-slate-400 dark:text-slate-500 font-medium truncate">
+                            {task.description}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Smart Action Button: Join -> Claim (with Telegram Verification) -> Claimed */}
+                    <div className="shrink-0 flex items-center gap-1.5">
+                      {task.completed ? (
+                        <div className="h-8 px-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-[11px] font-extrabold flex items-center gap-1">
+                          <CheckCircle2 size={13} strokeWidth={2.5} />
+                          <span>{lang === 'bn' ? 'সম্পন্ন' : 'Claimed'}</span>
+                        </div>
+                      ) : !isClicked ? (
+                        <button
+                          type="button"
+                          onClick={() => handleTaskStart(task)}
+                          className="h-8 px-3.5 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white text-[11.5px] font-extrabold flex items-center gap-1.5 shadow-sm active:scale-95 transition cursor-pointer"
+                        >
+                          <span>{lang === 'bn' ? meta.ctaBn : meta.ctaEn}</span>
+                          <ExternalLink size={11} />
+                        </button>
+                      ) : (
+                        <>
+                          {/* Quick Re-open link button in case user hasn't joined yet */}
+                          <button
+                            type="button"
+                            onClick={() => openTaskLink(task.url)}
+                            className={`w-8 h-8 rounded-xl flex items-center justify-center border transition active:scale-90 cursor-pointer ${
+                              darkMode
+                                ? 'bg-white/[0.06] border-white/10 text-slate-300 hover:bg-white/[0.12]'
+                                : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'
+                            }`}
+                            title={lang === 'bn' ? 'লিংক আবার ওপেন করুন' : 'Open link again'}
+                          >
+                            <ExternalLink size={13} />
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={isClaiming || waitLeft > 0}
+                            onClick={() => handleTaskClaim(task)}
+                            className="h-8 px-3.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white text-[11.5px] font-extrabold flex items-center gap-1.5 shadow-sm active:scale-95 transition disabled:opacity-60 cursor-pointer"
+                          >
+                            {isClaiming ? (
+                              <>
+                                <Loader2 size={12} className="animate-spin" />
+                                <span>{lang === 'bn' ? 'যাচাই...' : 'Check...'}</span>
+                              </>
+                            ) : waitLeft > 0 ? (
+                              <span>{waitLeft}s</span>
+                            ) : (
+                              <>
+                                <CheckCircle2 size={13} strokeWidth={2.5} />
+                                <span>{lang === 'bn' ? 'Claim' : 'Claim'}</span>
+                              </>
+                            )}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Per-task Inline Verification / Error / Success Feedback */}
+                  {fb && (
+                    <div className={`mt-2 px-2.5 py-2 rounded-xl text-[10.5px] font-bold flex items-center justify-between gap-2 ${
+                      fb.type === 'success'
+                        ? (darkMode ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/25' : 'bg-emerald-50 text-emerald-700 border border-emerald-200')
+                        : (darkMode ? 'bg-amber-500/15 text-amber-300 border border-amber-500/25' : 'bg-amber-50 text-amber-800 border border-amber-200')
+                    }`}>
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        {fb.type === 'success'
+                          ? <CheckCircle2 size={13} className="shrink-0" />
+                          : <AlertCircle size={13} className="shrink-0" />}
+                        <span className="leading-snug">{fb.text}</span>
+                      </div>
+                      {fb.notJoined && isJoinType && (
+                        <button
+                          type="button"
+                          onClick={() => openTaskLink(task.url)}
+                          className="shrink-0 px-2.5 py-1 rounded-lg bg-amber-600 text-white text-[10px] font-extrabold active:scale-95 cursor-pointer"
+                        >
+                          {lang === 'bn' ? 'জয়েন করুন' : 'Join Now'}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
 

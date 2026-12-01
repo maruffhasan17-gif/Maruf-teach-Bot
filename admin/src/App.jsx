@@ -66,6 +66,7 @@ import {
 import TreasuryDepositPage, { NetworkLogo, AssetLogo, ExchangeLogo } from './components/TreasuryDepositPage';
 import FinancialHistoryHub from './components/FinancialHistoryHub';
 import DailyProfitLedger from './components/DailyProfitLedger';
+import TasksAdsManager from './components/TasksAdsManager';
 import brandLogo from './assets/logo.png';
 
 export const API_BASE = (function() {
@@ -425,6 +426,14 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
   ];
 
   const systemNav = [
+    { 
+      path: '/tasks', 
+      name: 'Tasks & AdsGram', 
+      sub: 'Channel, Group, Bot, App & Ads', 
+      icon: <Gift size={18} strokeWidth={2.2} />,
+      badge: 'LIVE',
+      badgeColor: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800'
+    },
     { 
       path: '/broadcast', 
       name: 'Broadcast Engine', 
@@ -7928,6 +7937,7 @@ function App() {
               <Route path="/withdrawals" element={<FiatWithdrawals />} />
               <Route path="/users" element={<UsersManagement />} />
               <Route path="/giveaway" element={<Dashboard />} />
+              <Route path="/tasks" element={<TasksAdsManager useThemeHook={useTheme} apiBase={API_BASE} />} />
               <Route path="/broadcast" element={<BroadcastCenter />} />
               <Route path="/bot-settings" element={<BotSettings />} />
               <Route path="/fraud" element={<FraudLogs />} />
