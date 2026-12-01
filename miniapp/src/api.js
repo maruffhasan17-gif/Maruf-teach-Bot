@@ -613,3 +613,50 @@ export const fetchLeaderboard = async (userId) => {
 
 
 
+
+export const fetchAdsConfig = async (userId) => {
+    try {
+        const res = await axios.get(`${API_URL}/api/miniapp/ads-config`, {
+            params: { userId: userId || '', _t: Date.now() },
+            timeout: 8000
+        });
+        return res.data;
+    } catch (e) {
+        return {
+            success: false,
+            adsgramBlockId: '',
+            enabled: false,
+            payoutChannelUrl: 'https://t.me/bd_trust_pay_payout',
+            rewardBdt: 0.25,
+            dailyLimit: 5,
+            todayCount: 0,
+            remainingToday: 5,
+            cooldownRemainingSec: 0
+        };
+    }
+};
+
+export const fetchPublicPayouts = async () => {
+    try {
+        const res = await axios.get(`${API_URL}/api/miniapp/public-payouts`, {
+            params: { _t: Date.now() },
+            timeout: 8000
+        });
+        return res.data;
+    } catch (e) {
+        return {
+            success: false,
+            payoutChannelUrl: 'https://t.me/bd_trust_pay_payout',
+            payouts: []
+        };
+    }
+};
+
+export const claimAdsgramReward = async (userId) => {
+    try {
+        const res = await axios.post(`${API_URL}/api/miniapp/adsgram-reward`, { userId });
+        return res.data;
+    } catch (e) {
+        throw new Error(e.response?.data?.error || e.message || 'Reward claim failed');
+    }
+};

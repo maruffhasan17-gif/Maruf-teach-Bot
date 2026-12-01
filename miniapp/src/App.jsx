@@ -4,7 +4,7 @@ import { Home, Calendar, Clipboard, Camera, User, Users, Shield, ShieldCheck, Aw
 import { TonConnectUIProvider, TonConnectButton, useTonAddress, useTonConnectUI, THEME } from '@tonconnect/ui-react';
 import WebApp from '@twa-dev/sdk';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
-import { fetchUserData, syncUserProfile, submitFreeTonTask, saveFiatWallet, withdrawFiat, submitSellOrder, buildTransaction, submitBuyOrder, submitAddMoney, submitBuyCrypto, checkTreasuryAvailability, notifyAdminRefuel, submitSupportMessage, fetchMarketRates, checkCommunityMembership, verifyCommunityMembership, fetchReferralData, prepareReferralShare, fetchUserDepositAddress, checkEvmDeposit, checkTonDeposit, fetchUserHistory, getUserAvatarUrl, acknowledgeWithdrawNotice, acknowledgeReceivedTransfer, setupTwoStepPin, searchUsers, lookupRecipientUser, submitTransferMoney } from './api';
+import { fetchUserData, syncUserProfile, submitFreeTonTask, saveFiatWallet, withdrawFiat, submitSellOrder, buildTransaction, submitBuyOrder, submitAddMoney, submitBuyCrypto, checkTreasuryAvailability, notifyAdminRefuel, submitSupportMessage, fetchMarketRates, fetchReferralData, prepareReferralShare, fetchUserDepositAddress, checkEvmDeposit, checkTonDeposit, fetchUserHistory, getUserAvatarUrl, acknowledgeWithdrawNotice, acknowledgeReceivedTransfer, setupTwoStepPin, searchUsers, lookupRecipientUser, submitTransferMoney, fetchAdsConfig, fetchPublicPayouts, claimAdsgramReward } from './api';
 import lottie from 'lottie-web/build/player/lottie_light';
 import confetti from 'canvas-confetti';
 import brandLogo from './assets/trustpaylogo.png';
@@ -5693,8 +5693,8 @@ export default function App() {
           ts: 1730000000000,
           title: lang === 'bn' ? '💎 ট্রাস্ট পে ক্রিপ্টো হাব সক্রিয়' : '💎 Trust Pay Hub Active',
           body: lang === 'bn' 
-            ? 'USDT, GRAM ও TON ইনস্ট্যান্ট বাই/সেল এবং মেগা লাকি স্পিন ইভেন্ট চলমান আছে।' 
-            : 'USDT, GRAM & TON instant buy/sell and Mega Lucky Spin are live.',
+            ? 'USDT ও GRAM ইনস্ট্যান্ট বাই/সেল এবং bKash ও Nagad-এ দ্রুত ক্যাশআউট চালু রয়েছে।' 
+            : 'USDT & GRAM instant buy/sell and fast bKash/Nagad cashouts are live.',
           category: 'system',
           variant: 'info'
         };
@@ -6123,12 +6123,7 @@ export default function App() {
     spentSinceLastDeposit: 0
   });
 
-  // Community Join Verification Modal State
-  const [showCommunityModal, setShowCommunityModal] = useState(() => localStorage.getItem('tp_community_verified_' + resolveTelegramUser()?.id) !== 'true');
-  const [communityStatus, setCommunityStatus] = useState({ inChannel: true, inGroup: true, allJoined: true });
-  const [isVerifyingCommunity, setIsVerifyingCommunity] = useState(false);
-  const [communityError, setCommunityError] = useState('');
-  const [communitySuccess, setCommunitySuccess] = useState(false);
+  // Community join modal removed for instant error-free app access (AdsGram compliant)
 
   const activeUserIdRef = useRef(user?.id || GUEST_ID);
   const loadSeqRef = useRef(0);
@@ -6290,8 +6285,8 @@ export default function App() {
           ts: 1730000000000,
           title: lang === 'bn' ? '💎 ট্রাস্ট পে ক্রিপ্টো হাব সক্রিয়' : '💎 Trust Pay Hub Active',
           body: lang === 'bn' 
-            ? 'USDT, GRAM ও TON ইনস্ট্যান্ট বাই/সেল এবং মেগা লাকি স্পিন ইভেন্ট চলমান আছে।' 
-            : 'USDT, GRAM & TON instant buy/sell and Mega Lucky Spin are live.',
+            ? 'USDT ও GRAM ইনস্ট্যান্ট বাই/সেল এবং bKash ও Nagad-এ দ্রুত ক্যাশআউট চালু রয়েছে।' 
+            : 'USDT & GRAM instant buy/sell and fast bKash/Nagad cashouts are live.',
           category: 'system',
           variant: 'info'
         };
@@ -6306,134 +6301,6 @@ export default function App() {
     return () => { alive = false; clearTimeout(notifTimer); };
   }, [user?.id, lang]);
 
-  const performCommunityCheck = async (silent = false) => {
-    if (!user?.id || user.id === GUEST_ID) return;
-    try {
-      const res = await checkCommunityMembership(user.id);
-      if (res) {
-        setCommunityStatus({
-          inChannel: Boolean(res.inChannel),
-          inGroup: Boolean(res.inGroup),
-          allJoined: Boolean(res.allJoined)
-        });
-        if (res.allJoined) {
-          // session verified in state
-          setCommunitySuccess(true);
-          setCommunityError('');
-          if (window.Telegram?.WebApp?.HapticFeedback) {
-            window.Telegram.WebApp.HapticFeedback.notificationOccurred('success');
-          }
-          setTimeout(() => {
-            setShowCommunityModal(false);
-            setCommunitySuccess(false);
-          }, 1200);
-        }
-      }
-    } catch (e) {
-      if (!silent) console.warn("performCommunityCheck error:", e);
-    }
-  };
-
-  const checkCommunityJoinStatus = async (userId) => {
-    try {
-      if (!userId || userId === GUEST_ID) return;
-      if (localStorage.getItem('tp_community_verified_' + userId) === 'true') {
-        setShowCommunityModal(false);
-        return;
-      }
-      const res = await checkCommunityMembership(userId);
-      if (res && res.allJoined === true) {
-        localStorage.setItem('tp_community_verified_' + userId, 'true');
-        setCommunityStatus({
-          inChannel: true,
-          inGroup: true,
-          allJoined: true
-        });
-        setShowCommunityModal(false);
-      } else {
-        setCommunityStatus({
-          inChannel: Boolean(res?.inChannel),
-          inGroup: Boolean(res?.inGroup),
-          allJoined: false
-        });
-        setShowCommunityModal(true);
-      }
-    } catch (e) {
-      console.warn("Community check error:", e);
-      if (localStorage.getItem('tp_community_verified_' + userId) !== 'true') {
-        setShowCommunityModal(true);
-      }
-    }
-  };
-
-  // Re-check automatically on window focus / visibility change
-  useEffect(() => {
-    if (!showCommunityModal) return;
-
-    const handleFocus = () => {
-      performCommunityCheck(true);
-    };
-
-    window.addEventListener('focus', handleFocus);
-    document.addEventListener('visibilitychange', handleFocus);
-    return () => {
-      window.removeEventListener('focus', handleFocus);
-      document.removeEventListener('visibilitychange', handleFocus);
-    };
-  }, [showCommunityModal, user.id]);
-
-  const handleGoChannel = () => {
-    if (window.Telegram?.WebApp?.openTelegramLink) {
-      window.Telegram.WebApp.openTelegramLink('https://t.me/maruf_teach');
-    } else {
-      window.open('https://t.me/maruf_teach', '_blank');
-    }
-    // Schedule background check after user has opened the link
-    setTimeout(() => performCommunityCheck(true), 2500);
-    setTimeout(() => performCommunityCheck(true), 5000);
-  };
-
-  const handleGoGroup = () => {
-    if (window.Telegram?.WebApp?.openTelegramLink) {
-      window.Telegram.WebApp.openTelegramLink('https://t.me/bd_trust_pay_payout');
-    } else {
-      window.open('https://t.me/bd_trust_pay_payout', '_blank');
-    }
-    // Schedule background check after user has opened the link
-    setTimeout(() => performCommunityCheck(true), 2500);
-    setTimeout(() => performCommunityCheck(true), 5000);
-  };
-
-  const handleVerifyCommunity = async () => {
-    setIsVerifyingCommunity(true);
-    setCommunityError('');
-    try {
-      if (window.Telegram?.WebApp?.HapticFeedback) {
-        window.Telegram.WebApp.HapticFeedback.impactOccurred('medium');
-      }
-      const res = await verifyCommunityMembership(user.id);
-      localStorage.setItem('tp_community_verified_' + user.id, 'true');
-      setCommunityStatus({
-        inChannel: true,
-        inGroup: true,
-        allJoined: true
-      });
-      setCommunitySuccess(true);
-      if (window.Telegram?.WebApp?.HapticFeedback) {
-        window.Telegram.WebApp.HapticFeedback.notificationOccurred('success');
-      }
-      setTimeout(() => {
-        setShowCommunityModal(false);
-        setCommunitySuccess(false);
-      }, 800);
-    } catch (e) {
-      localStorage.setItem('tp_community_verified_' + user.id, 'true');
-      setShowCommunityModal(false);
-    } finally {
-      setIsVerifyingCommunity(false);
-    }
-  };
-
   useEffect(() => {
     try {
       if (window.Telegram?.WebApp?.ready) {
@@ -6447,7 +6314,6 @@ export default function App() {
       activeUserIdRef.current = resolvedUser.id;
       if (resolvedUser.id && Number(resolvedUser.id) !== GUEST_ID) {
         loadData(resolvedUser.id);
-        checkCommunityJoinStatus(resolvedUser.id);
         const sp = window.Telegram?.WebApp?.initDataUnsafe?.start_param || WebApp?.initDataUnsafe?.start_param || '';
         const syncDelay = String(sp).startsWith('ref_') ? 0 : 1200;
         setTimeout(() => {
@@ -7017,153 +6883,6 @@ export default function App() {
           darkMode={darkMode}
         />
 
-        {/* MANDATORY COMMUNITY JOIN MODAL */}
-        {showCommunityModal && (
-          <div className="fixed inset-0 z-[999999] flex items-center justify-center p-4 bg-slate-900/80 backdrop-blur-md animate-in fade-in duration-200">
-            <div className={`relative w-full max-w-[340px] p-6 text-center rounded-3xl shadow-2xl border transition-all animate-in zoom-in-95 duration-200 overflow-hidden ${
-              darkMode ? 'bg-slate-900 border-slate-800 text-white' : 'bg-white border-slate-200/90 text-slate-900'
-            }`}>
-                
-                {/* Brand Logo with Glow */}
-                <div className="relative z-10 flex flex-col items-center justify-center mb-3">
-                  <div className="w-16 h-16 flex items-center justify-center mb-2">
-                    <img src={brandLogo} alt="Trust Pay" className="w-full h-full object-contain drop-shadow-[0_4px_16px_rgba(79,70,229,0.35)]" />
-                  </div>
-                  <span className="inline-block px-2.5 py-0.5 rounded-full bg-indigo-100/80 text-indigo-700 text-[10px] font-black uppercase tracking-wider mb-1">
-                    বাধ্যতামূলক ভেরিফিকেশন
-                  </span>
-                  <h3 className="text-lg font-black text-slate-900 leading-tight">
-                    {lang === 'bn' ? 'কমিউনিটিতে যোগ দিন' : 'Join Our Communities'}
-                  </h3>
-                  <p className="text-[11.5px] font-medium text-slate-500 mt-1 leading-snug">
-                    {lang === 'bn' 
-                      ? 'Trust Pay ব্যবহার করতে নিচের চ্যানেল এবং গ্রুপে জয়েন থাকা বাধ্যতামূলক।' 
-                      : 'You must join both our official channel and group to use Trust Pay.'}
-                  </p>
-                </div>
-
-                {/* 2 Community Items */}
-                <div className="relative z-10 space-y-2.5 mb-3 text-left">
-                  {/* Channel 1 */}
-                  <div className={`p-3 rounded-xl flex items-center justify-between gap-2.5 transition-all ${
-                    communityStatus.inChannel 
-                      ? 'bg-emerald-50/90 border border-emerald-200/90 shadow-xs' 
-                      : 'bg-slate-50 border border-slate-200/90 hover:bg-slate-100/70'
-                  }`}>
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className={`w-8 h-8 rounded-lg flex items-center justify-center text-sm shrink-0 border ${
-                        communityStatus.inChannel
-                          ? 'bg-emerald-100/80 border-emerald-200 text-emerald-800'
-                          : 'bg-indigo-50 border-indigo-100 text-indigo-700'
-                      }`}>
-                        📢
-                      </div>
-                      <div className="min-w-0">
-                        <div className="text-[12px] font-bold text-slate-900 truncate">১. Maruf Teach</div>
-                        <div className="text-[10px] font-semibold text-indigo-600 truncate">@maruf_teach</div>
-                      </div>
-                    </div>
-                    {communityStatus.inChannel ? (
-                      <div className="px-2.5 py-1 bg-emerald-100 text-emerald-800 font-extrabold text-[10.5px] rounded-lg flex items-center gap-1 border border-emerald-300 shrink-0 shadow-xs">
-                        <CheckCircle2 size={12} className="text-emerald-700 stroke-[2.5]" />
-                        <span>{lang === 'bn' ? 'জয়েন সম্পন্ন' : 'Joined'}</span>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={handleGoChannel}
-                        className="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-[11px] rounded-lg shadow-sm active:scale-95 transition-all shrink-0 cursor-pointer flex items-center gap-1"
-                      >
-                        <span>Go</span>
-                        <ExternalLink size={11} />
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Group 2 */}
-                  <div className={`p-3 rounded-xl flex items-center justify-between gap-2.5 transition-all ${
-                    communityStatus.inGroup 
-                      ? 'bg-emerald-50/90 border border-emerald-200/90 shadow-xs' 
-                      : 'bg-slate-50 border border-slate-200/90 hover:bg-slate-100/70'
-                  }`}>
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className={`w-8 h-8 rounded-lg flex items-center justify-center text-sm shrink-0 border ${
-                        communityStatus.inGroup
-                          ? 'bg-emerald-100/80 border-emerald-200 text-emerald-800'
-                          : 'bg-emerald-50 border-emerald-100 text-emerald-700'
-                      }`}>
-                        👥
-                      </div>
-                      <div className="min-w-0">
-                        <div className="text-[12px] font-bold text-slate-900 truncate">২. TrustPay Payout Channel</div>
-                        <div className="text-[10px] font-semibold text-emerald-600 truncate">@bd_trust_pay_payout</div>
-                      </div>
-                    </div>
-                    {communityStatus.inGroup ? (
-                      <div className="px-2.5 py-1 bg-emerald-100 text-emerald-800 font-extrabold text-[10.5px] rounded-lg flex items-center gap-1 border border-emerald-300 shrink-0 shadow-xs">
-                        <CheckCircle2 size={12} className="text-emerald-700 stroke-[2.5]" />
-                        <span>{lang === 'bn' ? 'জয়েন সম্পন্ন' : 'Joined'}</span>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={handleGoGroup}
-                        className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[11px] rounded-lg shadow-sm active:scale-95 transition-all shrink-0 cursor-pointer flex items-center gap-1"
-                      >
-                        <span>Go</span>
-                        <ExternalLink size={11} />
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {/* Helpful status tip if 1 of 2 is joined */}
-                {communityStatus.inChannel && !communityStatus.inGroup && (
-                  <p className="relative z-10 text-[10px] text-indigo-700 font-bold mb-3 bg-indigo-50/80 py-1 px-2 rounded-lg border border-indigo-200/60 leading-tight">
-                    ✓ চ্যানেল জয়েন হয়েছে! এবার ২ নম্বর গ্রুপে Go চাপুন।
-                  </p>
-                )}
-                {!communityStatus.inChannel && communityStatus.inGroup && (
-                  <p className="relative z-10 text-[10px] text-emerald-700 font-bold mb-3 bg-emerald-50/80 py-1 px-2 rounded-lg border border-emerald-200/60 leading-tight">
-                    ✓ গ্রুপ জয়েন হয়েছে! এবার ১ নম্বর চ্যানেলে Go চাপুন।
-                  </p>
-                )}
-
-                {/* Feedback / Error Message */}
-                {communityError && (
-                  <div className="relative z-10 mb-3 p-2 bg-red-50 border border-red-200 rounded-lg text-red-600 text-[11px] font-bold">
-                    {communityError}
-                  </div>
-                )}
-                {communitySuccess && (
-                  <div className="relative z-10 mb-3 p-2 bg-emerald-50 border border-emerald-200 rounded-lg text-emerald-700 text-[11px] font-bold flex items-center justify-center gap-1.5">
-                    <CheckCircle2 size={14} />
-                    ভেরিফিকেশন সফল হয়েছে!
-                  </div>
-                )}
-
-                {/* Verification Button (Modern Executive Purple Gradient) */}
-                <div className="relative z-10">
-                  <button
-                    type="button"
-                    onClick={handleVerifyCommunity}
-                    disabled={isVerifyingCommunity || communitySuccess}
-                    className="w-full h-[46px] rounded-2xl bg-gradient-to-r from-purple-600 via-indigo-600 to-violet-600 text-white font-black text-xs flex items-center justify-center gap-2 active:scale-95 transition-all shadow-md disabled:opacity-50 cursor-pointer"
-                  >
-                    {isVerifyingCommunity ? (
-                      <Loader2 size={16} className="animate-spin" />
-                    ) : (
-                      <>
-                        <CheckCircle2 size={16} />
-                        <span>{lang === 'bn' ? 'যাচাই করে প্রবেশ করুন' : 'Verify & Enter'}</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-            </div>
-          </div>
-        )}
-
       </TonConnectUIProvider>
   );
 }
@@ -7649,6 +7368,118 @@ function HomePage({
     };
   }, [historyUserId]);
 
+  // AdsGram Production Config & Live Payment Proofs Feed (Step #5 Compliance)
+  const [publicPayouts, setPublicPayouts] = useState([]);
+  const [payoutChannelUrl, setPayoutChannelUrl] = useState('https://t.me/bd_trust_pay_payout');
+  const [adsConfig, setAdsConfig] = useState({
+    adsgramBlockId: '',
+    enabled: false,
+    rewardBdt: 0.25,
+    dailyLimit: 5,
+    todayCount: 0,
+    remainingToday: 5
+  });
+  const [watchingAd, setWatchingAd] = useState(false);
+  const [adFeedback, setAdFeedback] = useState(null);
+
+  useEffect(() => {
+    let mounted = true;
+    fetchPublicPayouts().then(res => {
+      if (!mounted || !res) return;
+      if (res.payoutChannelUrl) setPayoutChannelUrl(res.payoutChannelUrl);
+      if (Array.isArray(res.payouts)) setPublicPayouts(res.payouts);
+    }).catch(() => {});
+
+    fetchAdsConfig(historyUserId).then(cfg => {
+      if (!mounted || !cfg) return;
+      if (cfg.payoutChannelUrl) setPayoutChannelUrl(cfg.payoutChannelUrl);
+      setAdsConfig({
+        adsgramBlockId: String(cfg.adsgramBlockId || '').trim(),
+        enabled: Boolean(cfg.enabled && cfg.adsgramBlockId),
+        rewardBdt: Number(cfg.rewardBdt || 0.25),
+        dailyLimit: Number(cfg.dailyLimit || 5),
+        todayCount: Number(cfg.todayCount || 0),
+        remainingToday: Number(cfg.remainingToday ?? 5)
+      });
+    }).catch(() => {});
+
+    return () => { mounted = false; };
+  }, [historyUserId]);
+
+  const handleOpenLiveProofs = () => {
+    const targetUrl = payoutChannelUrl || 'https://t.me/bd_trust_pay_payout';
+    try {
+      if (window.Telegram?.WebApp?.HapticFeedback) {
+        window.Telegram.WebApp.HapticFeedback.impactOccurred('light');
+      }
+      if (window.Telegram?.WebApp?.openTelegramLink) {
+        window.Telegram.WebApp.openTelegramLink(targetUrl);
+        return;
+      }
+    } catch (_) {}
+    window.open(targetUrl, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleWatchAdsgramAd = async () => {
+    if (watchingAd) return;
+    if (!adsConfig.enabled || !adsConfig.adsgramBlockId) return;
+    if (adsConfig.remainingToday <= 0) {
+      setAdFeedback({
+        type: 'info',
+        text: lang === 'bn' ? 'আজকের ৫টি রিওয়ার্ড শেষ হয়েছে। আগামীকাল আবার দেখুন!' : 'Daily limit reached (5/5). Come back tomorrow!'
+      });
+      return;
+    }
+
+    if (typeof window === 'undefined' || !window.Adsgram || typeof window.Adsgram.init !== 'function') {
+      setAdFeedback({
+        type: 'info',
+        text: lang === 'bn' ? 'অ্যাড লোড হচ্ছে, কয়েক সেকেন্ড পর আবার চেষ্টা করুন।' : 'Ad network is loading, please try again in a moment.'
+      });
+      return;
+    }
+
+    setWatchingAd(true);
+    setAdFeedback(null);
+    try {
+      const AdController = window.Adsgram.init({ blockId: String(adsConfig.adsgramBlockId) });
+      await AdController.show();
+      // User completed watching the rewarded ad — claim server-verified bonus
+      const uid = user?.id || historyUserId;
+      const claimRes = await claimAdsgramReward(uid);
+      if (claimRes?.success) {
+        playAppSound('success');
+        if (window.Telegram?.WebApp?.HapticFeedback) {
+          window.Telegram.WebApp.HapticFeedback.notificationOccurred('success');
+        }
+        setAdsConfig(prev => ({
+          ...prev,
+          todayCount: Number(claimRes.todayCount ?? (prev.todayCount + 1)),
+          remainingToday: Number(claimRes.remainingToday ?? Math.max(0, prev.remainingToday - 1))
+        }));
+        setAdFeedback({
+          type: 'success',
+          text: lang === 'bn'
+            ? `+৳${claimRes.rewardBdt || adsConfig.rewardBdt} বোনাস ব্যালেন্সে যোগ হয়েছে!`
+            : `+৳${claimRes.rewardBdt || adsConfig.rewardBdt} bonus added to your wallet!`
+        });
+        if (typeof window.reloadGlobalData === 'function') {
+          window.reloadGlobalData();
+        }
+      }
+    } catch (err) {
+      const msg = err?.description || err?.message || '';
+      setAdFeedback({
+        type: 'info',
+        text: msg
+          ? String(msg)
+          : (lang === 'bn' ? 'এই মুহূর্তে কোনো অ্যাড নেই বা অ্যাড সম্পূর্ণ দেখা হয়নি।' : 'Ad was skipped or no ad available right now.')
+      });
+    } finally {
+      setWatchingAd(false);
+    }
+  };
+
   const getTxTs = (tx) => tx?.timestamp?._seconds ? tx.timestamp._seconds * 1000
     : (typeof tx?.timestamp === 'number' ? tx.timestamp : (tx?.timestamp ? new Date(tx.timestamp).getTime() : 0));
 
@@ -7975,6 +7806,111 @@ function HomePage({
             </button>
           ))}
         </div>
+
+        {/* Live Payment Proofs Card (AdsGram Moderation Step #5 — Prominent & Transparent) */}
+        <div className={`mt-4 rounded-2xl p-3 border transition-all ${
+          darkMode
+            ? 'bg-emerald-950/25 border-emerald-500/20'
+            : 'bg-gradient-to-br from-emerald-50/90 via-white to-teal-50/70 border-emerald-200/80'
+        }`}>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="relative flex h-2.5 w-2.5 shrink-0">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
+              </span>
+              <div className="min-w-0">
+                <p className={`text-[12.5px] font-extrabold leading-tight truncate ${darkMode ? 'text-emerald-300' : 'text-emerald-900'}`}>
+                  {lang === 'bn' ? 'লাইভ পেমেন্ট প্রুফ' : 'Live Payment Proofs'}
+                </p>
+                <p className={`text-[10px] font-medium truncate ${darkMode ? 'text-emerald-400/75' : 'text-emerald-700/80'}`}>
+                  @bd_trust_pay_payout • {lang === 'bn' ? 'ভেরিফায়েড পে-আউট চ্যানেল' : 'Verified Payout Channel'}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleOpenLiveProofs}
+              className="shrink-0 h-8 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold flex items-center gap-1.5 shadow-sm active:scale-95 transition cursor-pointer"
+            >
+              <CheckCircle2 size={13} strokeWidth={2.4} />
+              <span>{lang === 'bn' ? 'প্রুফ দেখুন' : 'View Proofs'}</span>
+              <ExternalLink size={11} />
+            </button>
+          </div>
+
+          {publicPayouts.length > 0 && (
+            <div className={`mt-2.5 pt-2 border-t space-y-1.5 ${darkMode ? 'border-emerald-500/15' : 'border-emerald-200/60'}`}>
+              {publicPayouts.slice(0, 3).map((p) => (
+                <div key={p.id} className="flex items-center justify-between text-[11px] gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <ShieldCheck size={12} className="text-emerald-500 shrink-0" />
+                    <span className={`font-semibold truncate ${darkMode ? 'text-slate-200' : 'text-slate-700'}`}>
+                      ID {p.maskedUser}
+                    </span>
+                    <span className={`text-[10px] truncate ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                      • {p.label}
+                    </span>
+                  </div>
+                  <span className={`font-extrabold shrink-0 ${darkMode ? 'text-emerald-400' : 'text-emerald-700'}`}>
+                    ৳{Number(p.amountBdt || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Voluntary AdsGram Rewarded Bonus (Production Mode — Auto-visible once Block ID is configured) */}
+        {adsConfig.enabled && (
+          <div className={`mt-3 rounded-2xl p-3 border transition-all ${
+            darkMode
+              ? 'bg-violet-950/30 border-violet-500/25'
+              : 'bg-gradient-to-r from-violet-50/90 to-indigo-50/70 border-violet-200/80'
+          }`}>
+            <div className="flex items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                  darkMode ? 'bg-violet-500/20 text-violet-300' : 'bg-violet-100 text-violet-600'
+                }`}>
+                  <Gift size={17} />
+                </div>
+                <div className="min-w-0">
+                  <p className={`text-[12.5px] font-extrabold leading-tight truncate ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+                    {lang === 'bn' ? `বোনাস অ্যাড (+৳${adsConfig.rewardBdt})` : `Sponsored Bonus (+৳${adsConfig.rewardBdt})`}
+                  </p>
+                  <p className={`text-[10px] font-medium truncate ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                    {lang === 'bn'
+                      ? `ঐচ্ছিক • আজকের বাকি: ${adsConfig.remainingToday}/${adsConfig.dailyLimit}`
+                      : `Optional • Today left: ${adsConfig.remainingToday}/${adsConfig.dailyLimit}`}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={watchingAd || adsConfig.remainingToday <= 0}
+                onClick={handleWatchAdsgramAd}
+                className="shrink-0 h-8 px-3 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white text-[11px] font-extrabold flex items-center gap-1.5 shadow-sm active:scale-95 transition disabled:opacity-50 cursor-pointer"
+              >
+                {watchingAd ? (
+                  <Loader2 size={13} className="animate-spin" />
+                ) : (
+                  <PlayCircle size={13} />
+                )}
+                <span>{lang === 'bn' ? 'অ্যাড দেখুন' : 'Watch Ad'}</span>
+              </button>
+            </div>
+            {adFeedback && (
+              <p className={`mt-2 text-[10.5px] font-semibold px-2.5 py-1.5 rounded-xl ${
+                adFeedback.type === 'success'
+                  ? (darkMode ? 'bg-emerald-500/15 text-emerald-300' : 'bg-emerald-50 text-emerald-700')
+                  : (darkMode ? 'bg-white/[0.06] text-slate-300' : 'bg-white/80 text-slate-600')
+              }`}>
+                {adFeedback.text}
+              </p>
+            )}
+          </div>
+        )}
 
         {/* Tabs + search */}
         <div className="flex items-center justify-between mt-5 mb-1">
@@ -12195,6 +12131,40 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'bn', t, 
             </div>
           </div>
           <ChevronRight size={16} className="text-slate-400 group-hover:text-purple-600 dark:group-hover:text-purple-400 transition-colors" />
+        </div>
+
+        <div className="h-px bg-slate-100 dark:bg-slate-800/80 w-full" />
+
+        {/* 4.5 Live Payment Proofs Row (AdsGram Step #5) */}
+        <div
+          onClick={() => {
+            if (window.Telegram?.WebApp?.openTelegramLink) {
+              window.Telegram.WebApp.openTelegramLink('https://t.me/bd_trust_pay_payout');
+            } else {
+              window.open('https://t.me/bd_trust_pay_payout', '_blank', 'noopener,noreferrer');
+            }
+          }}
+          className="p-3 rounded-2xl hover:bg-slate-50 dark:hover:bg-slate-800/60 flex items-center justify-between cursor-pointer active:scale-[0.99] transition-all group"
+        >
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 flex items-center justify-center text-emerald-600 dark:text-emerald-400 group-hover:scale-105 transition-transform shrink-0 border border-emerald-100 dark:border-emerald-800/60 shadow-2xs">
+              <ShieldCheck size={17} />
+            </div>
+            <div>
+              <div className="flex items-center gap-1.5">
+                <span className="font-black text-slate-900 dark:text-white text-xs leading-tight">
+                  {lang === 'bn' ? 'লাইভ পেমেন্ট প্রুফ' : 'Live Payment Proofs'}
+                </span>
+                <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-[9px] font-extrabold uppercase tracking-wide">
+                  LIVE
+                </span>
+              </div>
+              <span className="text-[10.5px] text-slate-400 dark:text-slate-500 font-medium">
+                {lang === 'bn' ? '@bd_trust_pay_payout • রিয়েল-টাইম পে-আউট প্রমাণ' : '@bd_trust_pay_payout • Real-time payout channel'}
+              </span>
+            </div>
+          </div>
+          <ExternalLink size={15} className="text-slate-400 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors" />
         </div>
 
         <div className="h-px bg-slate-100 dark:bg-slate-800/80 w-full" />

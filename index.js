@@ -2762,61 +2762,37 @@ bot.onText(/^\/start(?:@\w+)?(?:\s+(.+))?$/i, async (msg, match) => {
             await notifyNewUserJoined(chatId, { username, firstName, lastName }, true).catch(() => {});
         }
 
-        // Fast check verified status
-        let isAlreadyVerified = false;
+        // Direct Instant Access (AdsGram Moderation Compliant — No Forced Join Gate!)
+        // Immediately mark user active/verified so they never face any blocking popup
         try {
-            const userDoc = await userRef.get().catch(() => null);
-            const uData = userDoc?.data() || allUsersMasterData[strChatId] || {};
-            isAlreadyVerified = Boolean(uData.status === 'verified' || uData.verified === true);
+            userRef.set({
+                status: 'verified',
+                verified: true,
+                lastStartAt: FieldValue.serverTimestamp()
+            }, { merge: true }).catch(() => {});
+            saveUserMasterData(strChatId, { status: 'verified', verified: true });
         } catch (_) {}
 
-        let membership = { allJoined: false };
-        try {
-            membership = await checkUserCommunities(chatId);
-        } catch (_) {
-            membership = { allJoined: isAlreadyVerified };
-        }
-
-        if (isAlreadyVerified && membership.allJoined) {
-            const welcomeBackMsg = `${PE.gem} <b>Trust Pay — ট্রাস্ট পে</b> ${PE.sparkles}\n\n${PE.user} স্বাগতম <b>${firstName}</b>!\n${PE.check} আপনার অ্যাকাউন্ট ভেরিফাইড ও প্রস্তুত রয়েছে।\n\n${PE.zap} <i>অ্যাপ ওপেন করতে নিচের বোতামে চাপ দিন:</i>`;
-            return bot.sendMessage(chatId, welcomeBackMsg, {
-                parse_mode: 'HTML',
-                reply_markup: {
-                    inline_keyboard: [
-                        [ { text: '🚀 অ্যাপ ওপেন করুন (Open App)', web_app: { url: WEB_APP_URL } } ]
-                    ]
-                }
-            }).catch(e => {
-                console.error("welcomeBackMsg send err:", e.message);
-                bot.sendMessage(chatId, `💎 Trust Pay — ট্রাস্ট পে\n\nস্বাগতম ${firstName}!\nনিচের বোতামে চাপ দিয়ে অ্যাপ ওপেন করুন:`, {
-                    reply_markup: {
-                        inline_keyboard: [
-                            [ { text: '🚀 অ্যাপ ওপেন করুন (Open App)', web_app: { url: WEB_APP_URL } } ]
-                        ]
-                    }
-                }).catch(()=>{});
-            });
-        }
-
-        const opts = {
+        const directWelcomeMsg = `${PE.gem} <b>Trust Pay — ট্রাস্ট পে</b> ${PE.sparkles}\n\n${PE.user} স্বাগতম <b>${firstName}</b>!\n${PE.check} বিকাশ ও নগদে দ্রুত ও নিরাপদ ক্রিপ্টো বাই-সেল (USDT / GRAM) এবং ইনস্ট্যান্ট ক্যাশআউট।\n\n💸 <i>লাইভ পেমেন্ট প্রুফ দেখতে বা অ্যাপ ওপেন করতে নিচের বোতামে চাপ দিন:</i>`;
+        return bot.sendMessage(chatId, directWelcomeMsg, {
             parse_mode: 'HTML',
             reply_markup: {
                 inline_keyboard: [
-                    [{ text: '📢 চ্যানেল ১', url: OFFICIAL_CHANNEL_URL }],
-                    [{ text: '💸 পে-আউট চ্যানেল', url: PAYOUT_GROUP_URL }],
-                    [{ text: '✅ ভেরিফাই ও অ্যাপ ওপেন', callback_data: 'verify_join' }]
+                    [{ text: '🚀 অ্যাপ ওপেন করুন (Open App)', web_app: { url: WEB_APP_URL } }],
+                    [{ text: '💸 লাইভ পেমেন্ট প্রুফ (Live Payment Proofs)', url: PAYOUT_GROUP_URL }],
+                    [{ text: '📢 অফিশিয়াল চ্যানেল (Official Channel)', url: OFFICIAL_CHANNEL_URL }]
                 ]
             }
-        };
-        bot.sendMessage(chatId, t.bn.welcome, opts).catch(e => {
-            console.error("welcome send err:", e.message);
+        }).catch(e => {
+            console.error("directWelcomeMsg send err:", e.message);
             bot.sendMessage(chatId, `💎 Trust Pay — ট্রাস্ট পে ✨\n\nস্বাগতম ${firstName}!\nবিকাশ ও নগদে দ্রুত ও নিরাপদ ক্রিপ্টো বাই-সেল এবং ইনস্ট্যান্ট ক্যাশআউট।\n\nঅ্যাপ ওপেন করতে নিচের বোতামে চাপ দিন:`, {
                 reply_markup: {
                     inline_keyboard: [
-                        [ { text: '🚀 অ্যাপ ওপেন করুন (Open App)', web_app: { url: WEB_APP_URL } } ]
+                        [{ text: '🚀 অ্যাপ ওপেন করুন (Open App)', web_app: { url: WEB_APP_URL } }],
+                        [{ text: '💸 Live Payment Proofs', url: PAYOUT_GROUP_URL }]
                     ]
                 }
-            }).catch(()=>{});
+            }).catch(() => {});
         });
     } catch (err) {
         console.error("[StartHandlerError]:", err);
@@ -10975,6 +10951,268 @@ app.get('/api/miniapp/spin-status/:userId', (req, res) => res.json({ success: fa
 app.post('/api/miniapp/spin-execute', (req, res) => res.status(400).json({ error: 'Spin feature is permanently disabled' }));
 app.post('/api/miniapp/spin-watch-ad', (req, res) => res.status(400).json({ error: 'Spin feature is permanently disabled' }));
 
+// ==================== ADSGRAM MONETIZATION & LIVE PAYMENT PROOFS API ====================
+const ADSGRAM_REWARD_BDT = 0.25; // Realistic sustainable reward per completed rewarded ad
+const ADSGRAM_DAILY_LIMIT = 5;   // Max 5 rewarded views per user/day
+const ADSGRAM_COOLDOWN_MS = 45 * 1000; // 45s cooldown between views
+let publicPayoutsCache = { ts: 0, items: [] };
+
+function maskPublicUserId(uid) {
+    const s = String(uid || '').trim();
+    if (s.length <= 4) return 'User***';
+    return `${s.slice(0, 3)}***${s.slice(-2)}`;
+}
+
+function extractTxMs(ts) {
+    if (!ts) return 0;
+    if (typeof ts === 'number') return ts;
+    if (typeof ts === 'string') {
+        const parsed = Date.parse(ts);
+        return Number.isFinite(parsed) ? parsed : 0;
+    }
+    if (typeof ts.toMillis === 'function') return ts.toMillis();
+    if (ts._seconds) return ts._seconds * 1000;
+    if (ts.seconds) return ts.seconds * 1000;
+    return 0;
+}
+
+// 1. AdsGram Production Config Endpoint (NO debug mode, dynamically reads /setadsgram Block ID)
+app.get('/api/miniapp/ads-config', async (req, res) => {
+    try {
+        const cfg = await getOrInitSpinEventConfig(false);
+        const blockId = String(cfg?.adsgramBlockId || '').trim();
+        const todayStr = new Date().toISOString().slice(0, 10);
+        let todayCount = 0;
+        let cooldownRemainingSec = 0;
+
+        const rawUid = String(req.query.userId || '').trim();
+        if (rawUid && rawUid !== '123456789' && /^\d+$/.test(rawUid)) {
+            let uData = allUsersMasterData[rawUid] || null;
+            if (!uData) {
+                const uDoc = await db.collection('users').doc(rawUid).get().catch(() => null);
+                uData = uDoc?.data() || null;
+            }
+            if (uData) {
+                todayCount = uData.adsgramDailyDate === todayStr ? Number(uData.adsgramDailyCount || 0) : 0;
+                const lastTs = Number(uData.lastAdsgramRewardAt || 0);
+                const elapsed = Date.now() - lastTs;
+                if (lastTs > 0 && elapsed < ADSGRAM_COOLDOWN_MS) {
+                    cooldownRemainingSec = Math.ceil((ADSGRAM_COOLDOWN_MS - elapsed) / 1000);
+                }
+            }
+        }
+
+        res.json({
+            success: true,
+            adsgramBlockId: blockId,
+            enabled: Boolean(blockId),
+            payoutChannelUrl: PAYOUT_GROUP_URL,
+            officialChannelUrl: OFFICIAL_CHANNEL_URL,
+            rewardBdt: ADSGRAM_REWARD_BDT,
+            dailyLimit: ADSGRAM_DAILY_LIMIT,
+            todayCount,
+            remainingToday: Math.max(0, ADSGRAM_DAILY_LIMIT - todayCount),
+            cooldownRemainingSec
+        });
+    } catch (e) {
+        console.warn('ads-config error:', e.message);
+        res.json({
+            success: true,
+            adsgramBlockId: '',
+            enabled: false,
+            payoutChannelUrl: PAYOUT_GROUP_URL,
+            officialChannelUrl: OFFICIAL_CHANNEL_URL,
+            rewardBdt: ADSGRAM_REWARD_BDT,
+            dailyLimit: ADSGRAM_DAILY_LIMIT,
+            todayCount: 0,
+            remainingToday: ADSGRAM_DAILY_LIMIT,
+            cooldownRemainingSec: 0
+        });
+    }
+});
+
+// 2. Public Live Payment Proofs Feed (60s Cached, Masked IDs, Real Completed Payouts)
+app.get('/api/miniapp/public-payouts', async (req, res) => {
+    try {
+        const now = Date.now();
+        if (publicPayoutsCache.items.length > 0 && (now - publicPayoutsCache.ts < 60000)) {
+            return res.json({
+                success: true,
+                payoutChannelUrl: PAYOUT_GROUP_URL,
+                payouts: publicPayoutsCache.items
+            });
+        }
+
+        const [wdSnap, sellSnap, buySnap] = await Promise.all([
+            db.collection('fiat_withdrawals').orderBy('timestamp', 'desc').limit(12).get().catch(() => ({ docs: [] })),
+            db.collection('miniapp_sells').orderBy('timestamp', 'desc').limit(12).get().catch(() => ({ docs: [] })),
+            db.collection('miniapp_buys').orderBy('timestamp', 'desc').limit(12).get().catch(() => ({ docs: [] }))
+        ]);
+
+        const combined = [];
+
+        for (const doc of (wdSnap?.docs || [])) {
+            const d = doc.data() || {};
+            const st = String(d.status || '').toLowerCase();
+            if (st === 'completed' || st === 'paid' || st === 'approved') {
+                combined.push({
+                    id: `wd_${doc.id}`,
+                    type: 'withdraw',
+                    label: `${(d.method || 'bKash').toUpperCase()} Cashout`,
+                    maskedUser: maskPublicUserId(d.userId),
+                    amountBdt: roundBdt(parseFloat(d.amount) || 0),
+                    assetText: d.method || 'bKash',
+                    ts: extractTxMs(d.completedAt || d.timestamp)
+                });
+            }
+        }
+
+        for (const doc of (sellSnap?.docs || [])) {
+            const d = doc.data() || {};
+            const st = String(d.status || '').toLowerCase();
+            if (st === 'completed' || st === 'paid' || st === 'verified') {
+                const asset = String(d.asset || 'GRAM').toUpperCase();
+                combined.push({
+                    id: `sell_${doc.id}`,
+                    type: 'sell',
+                    label: `${asset} Sell Payout`,
+                    maskedUser: maskPublicUserId(d.userId),
+                    amountBdt: roundBdt(parseFloat(d.estimatedTk || d.totalBdt || d.bdtAmount) || 0),
+                    assetText: `${Number(d.amount || 0).toFixed(2)} ${asset}`,
+                    ts: extractTxMs(d.timestamp)
+                });
+            }
+        }
+
+        for (const doc of (buySnap?.docs || [])) {
+            const d = doc.data() || {};
+            const st = String(d.status || '').toLowerCase();
+            if (st === 'completed' || st === 'paid' || st === 'verified') {
+                const asset = String(d.asset || 'GRAM').toUpperCase();
+                if (asset === 'BDT') continue;
+                combined.push({
+                    id: `buy_${doc.id}`,
+                    type: 'buy',
+                    label: `${asset} Instant Buy`,
+                    maskedUser: maskPublicUserId(d.userId),
+                    amountBdt: roundBdt(parseFloat(d.totalBdt || d.bdtAmount) || 0),
+                    assetText: `${Number(d.amount || 0).toFixed(2)} ${asset}`,
+                    ts: extractTxMs(d.timestamp)
+                });
+            }
+        }
+
+        const sorted = combined
+            .filter(item => item.amountBdt > 0)
+            .sort((a, b) => (b.ts || 0) - (a.ts || 0))
+            .slice(0, 8);
+
+        publicPayoutsCache = { ts: now, items: sorted };
+        res.json({
+            success: true,
+            payoutChannelUrl: PAYOUT_GROUP_URL,
+            payouts: sorted
+        });
+    } catch (e) {
+        console.warn('public-payouts error:', e.message);
+        res.json({
+            success: true,
+            payoutChannelUrl: PAYOUT_GROUP_URL,
+            payouts: publicPayoutsCache.items || []
+        });
+    }
+});
+
+// 3. Voluntary AdsGram Rewarded Ad Credit Endpoint (Zero-Trust Verified, Rate-Limited)
+app.post('/api/miniapp/adsgram-reward', async (req, res) => {
+    try {
+        const rawUserId = req.body?.userId;
+        const strUid = String(rawUserId || '').trim();
+        if (!strUid || strUid === '123456789' || !/^\d+$/.test(strUid)) {
+            return res.status(400).json({ success: false, error: 'Invalid user ID' });
+        }
+        if (!verifyRequestCallerIdentity(req, strUid)) {
+            return res.status(403).json({ success: false, error: 'Identity verification failed' });
+        }
+        const activeCheck = await checkUserAccountActive(strUid);
+        if (!activeCheck.ok) {
+            return res.status(403).json({ success: false, error: activeCheck.error });
+        }
+
+        const cfg = await getOrInitSpinEventConfig(false);
+        const blockId = String(cfg?.adsgramBlockId || '').trim();
+        if (!blockId) {
+            return res.status(400).json({ success: false, error: 'AdsGram is currently being configured' });
+        }
+
+        const userRef = db.collection('users').doc(strUid);
+        const todayStr = new Date().toISOString().slice(0, 10);
+        const now = Date.now();
+
+        const txResult = await db.runTransaction(async (transaction) => {
+            const doc = await transaction.get(userRef);
+            const uData = doc.exists ? (doc.data() || {}) : {};
+            const todayCount = uData.adsgramDailyDate === todayStr ? Number(uData.adsgramDailyCount || 0) : 0;
+            const lastTs = Number(uData.lastAdsgramRewardAt || 0);
+
+            if (todayCount >= ADSGRAM_DAILY_LIMIT) {
+                return { ok: false, error: 'আজকের সর্বোচ্চ ৫টি রিওয়ার্ড অ্যাড দেখা শেষ হয়েছে। আগামীকাল আবার চেষ্টা করুন!' };
+            }
+            if (lastTs > 0 && (now - lastTs) < ADSGRAM_COOLDOWN_MS) {
+                const waitSec = Math.ceil((ADSGRAM_COOLDOWN_MS - (now - lastTs)) / 1000);
+                return { ok: false, error: `অনুগ্রহ করে ${waitSec} সেকেন্ড পর আবার চেষ্টা করুন।` };
+            }
+
+            const prevBal = Number(uData.balance || 0);
+            const newBal = roundBdt(prevBal + ADSGRAM_REWARD_BDT);
+            const newCount = todayCount + 1;
+
+            transaction.set(userRef, {
+                balance: newBal,
+                totalSpinWonBdt: roundBdt(Number(uData.totalSpinWonBdt || 0) + ADSGRAM_REWARD_BDT),
+                totalAdsgramEarnedBdt: roundBdt(Number(uData.totalAdsgramEarnedBdt || 0) + ADSGRAM_REWARD_BDT),
+                adsgramTotalViews: Number(uData.adsgramTotalViews || 0) + 1,
+                adsgramDailyDate: todayStr,
+                adsgramDailyCount: newCount,
+                lastAdsgramRewardAt: now
+            }, { merge: true });
+
+            return {
+                ok: true,
+                newBalance: newBal,
+                todayCount: newCount,
+                remainingToday: Math.max(0, ADSGRAM_DAILY_LIMIT - newCount)
+            };
+        });
+
+        if (!txResult.ok) {
+            return res.status(429).json({ success: false, error: txResult.error });
+        }
+
+        // Sync in-memory master cache + increment global counter silently
+        saveUserMasterData(strUid, {
+            balance: txResult.newBalance,
+            adsgramDailyDate: todayStr,
+            adsgramDailyCount: txResult.todayCount,
+            lastAdsgramRewardAt: now
+        });
+        db.collection('config').doc('spin_event').set({
+            totalGlobalAdsWatched: FieldValue.increment(1)
+        }, { merge: true }).catch(() => {});
+
+        res.json({
+            success: true,
+            rewardBdt: ADSGRAM_REWARD_BDT,
+            newBalance: txResult.newBalance,
+            todayCount: txResult.todayCount,
+            remainingToday: txResult.remainingToday
+        });
+    } catch (e) {
+        console.error('adsgram-reward error:', e.message);
+        res.status(500).json({ success: false, error: 'Reward could not be credited right now.' });
+    }
+});
+
 // Public Rich Preview & Instant Redirect Route for Referral Sharing (shows Banner Image + Title + Button in Telegram)
 app.get('/invite/:referrerId', (req, res) => {
     const rawRef = (req.params.referrerId || '').toString().replace(/[^0-9]/g, '');
@@ -13578,9 +13816,15 @@ bot.onText(/\/setmonetag\s+(\S+)/i, async (msg, match) => {
 bot.onText(/\/setadsgram\s+(\S+)/i, async (msg, match) => {
     const chatId = msg.chat.id;
     if (String(msg.from?.id) !== MASTER_ADMIN_ID) return;
-    const blockId = match[1].trim();
+    const rawVal = match[1].trim();
+    const blockId = /^(off|none|clear|disable)$/i.test(rawVal) ? '' : rawVal;
     await db.collection('config').doc('spin_event').set({ adsgramBlockId: blockId }, { merge: true });
-    bot.sendMessage(chatId, `✅ <b>Adsgram Block ID সফলভাবে সেট করা হয়েছে:</b> <code>${blockId}</code>`, { parse_mode: 'HTML' }).catch(() => {});
+    cachedSpinEventConfig = null;
+    cachedSpinEventConfigTs = 0;
+    if (!blockId) {
+        return bot.sendMessage(chatId, `⚠️ <b>AdsGram Block ID মুছে ফেলা হয়েছে (Disabled)।</b>`, { parse_mode: 'HTML' }).catch(() => {});
+    }
+    bot.sendMessage(chatId, `✅ <b>AdsGram Block ID সফলভাবে সেট করা হয়েছে:</b> <code>${blockId}</code>\n\n⚡ MiniApp-এ সাথে সাথে লাইভ হয়ে গেছে!`, { parse_mode: 'HTML' }).catch(() => {});
 });
 
 // ⛔ DO NOT MODIFY / DO NOT REMOVE — CRITICAL ZERO-TRUST SECURITY GUARD ⛔
