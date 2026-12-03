@@ -1,6 +1,7 @@
 import React, { Component } from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App.jsx';
+import TrustPayClosedPopup from './TrustPayClosedPopup.jsx';
 import './index.css';
 import WebApp from '@twa-dev/sdk';
 
@@ -58,6 +59,7 @@ class RootErrorBoundary extends Component {
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <RootErrorBoundary>
+      <TrustPayClosedPopup />
       <App />
     </RootErrorBoundary>
   </React.StrictMode>,
