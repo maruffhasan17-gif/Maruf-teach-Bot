@@ -8935,6 +8935,11 @@ function AddMoneyPage({
     // Sync with Global Top Back Button (e.g. clicking '<' on Step 2 returns to Step 1 cleanly)
     useEffect(() => {
         if (currentStep && currentStep !== step) {
+            if (currentStep === 1) {
+                clearFlightTimers();
+                setDockPhase('idle');
+                setFlightTargetRect(null);
+            }
             setStep(currentStep);
         }
     }, [currentStep]);
@@ -8958,7 +8963,8 @@ function AddMoneyPage({
     const [paymentMethod, setPaymentMethod] = useState('bKash'); // 'bKash' | 'Nagad'
     const [brandMorphKey, setBrandMorphKey] = useState(0);
     const [shineWave, setShineWave] = useState(null); // { key, method } for full-screen diagonal shine sweep
-    const [dockPhase, setDockPhase] = useState('idle'); // 'idle' | 'lifting' | 'docked'
+    const [dockPhase, setDockPhase] = useState('idle'); // 'idle' | 'popup' | 'flying' | 'impact'
+    const [flightTargetRect, setFlightTargetRect] = useState(null);
     const [trxId, setTrxId] = useState('');
     const [loading, setLoading] = useState(false);
     const [errorMessage, setErrorMessage] = useState('');
@@ -8967,22 +8973,38 @@ function AddMoneyPage({
     const [hasCopiedOnce, setHasCopiedOnce] = useState(false);
     const [pastedFeedback, setPastedFeedback] = useState(false);
     const [pasteHint, setPasteHint] = useState('');
+    const [isTrxFocused, setIsTrxFocused] = useState(false);
     const [adminBkash, setAdminBkash] = useState(() => window.__tpAdminNumbersCache?.bkash || "01752561935");
     const [adminNagad, setAdminNagad] = useState(() => window.__tpAdminNumbersCache?.nagad || "9856000927953436");
     const [depositResult, setDepositResult] = useState(null);
     const pageRootRef = useRef(null);
     const pasteInputRef = useRef(null);
+    const dockSlotRef = useRef(null);
+    const flightTimersRef = useRef([]);
 
-    // Always snap cleanly to top of screen whenever switching between Step 1 & Step 2
+    const clearFlightTimers = useCallback(() => {
+        flightTimersRef.current.forEach(id => clearTimeout(id));
+        flightTimersRef.current = [];
+    }, []);
+
+    useEffect(() => {
+        return () => clearFlightTimers();
+    }, [clearFlightTimers]);
+
+    // Always snap cleanly to the very top of the page (including #main-app-header inside Telegram WebView)
     const scrollAddMoneyToTop = useCallback(() => {
         try {
-            window.scrollTo({ top: 0, behavior: 'instant' });
+            window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
             document.documentElement.scrollTop = 0;
             document.body.scrollTop = 0;
             let el = pageRootRef.current;
             while (el && el !== document.body) {
                 if (el.scrollTop > 0) el.scrollTop = 0;
                 el = el.parentElement;
+            }
+            const hdr = document.getElementById('main-app-header');
+            if (hdr && typeof hdr.scrollIntoView === 'function') {
+                hdr.scrollIntoView({ block: 'start', behavior: 'instant' });
             }
         } catch (_) {}
     }, []);
@@ -9091,10 +9113,23 @@ function AddMoneyPage({
     const applyPastedTrxText = (raw) => {
         if (!raw) return false;
         const clean = extractCleanTrxId(raw);
+        const cleanAdmin = String(adminNumber || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+        if (clean && clean === cleanAdmin) {
+            playAppSound('error');
+            setPasteHint(
+                lang === 'bn'
+                    ? 'এটা সেন্ড নাম্বার — টাকা পাঠানোর পর SMS থেকে TrxID কপি করে Paste দিন'
+                    : 'That is the receiver number — send money first, then copy & paste your TrxID'
+            );
+            setTimeout(() => setPasteHint(''), 3600);
+            return 'same_admin_number';
+        }
         if (clean && clean.length >= 4) {
             setTrxId(clean);
             setPastedFeedback(true);
             setPasteHint('');
+            setIsTrxFocused(false);
+            pasteInputRef.current?.blur();
             playAppSound('success');
             if (errorMessage) setErrorMessage('');
             if (window.Telegram?.WebApp?.HapticFeedback) {
@@ -9106,26 +9141,27 @@ function AddMoneyPage({
         return false;
     };
 
-    // Bulletproof 1-Tap Auto-Paste (Calls BOTH Browser Clipboard & Telegram WebApp Clipboard synchronously inside click!)
+    // Bulletproof 1-Tap Auto-Paste + Seamless Fallback to Native OS Floating Paste Menu (Zero Keyboard!)
     const handlePasteTrxId = () => {
         setPasteHint('');
         let settled = false;
 
-        const finishIfSuccess = (txt) => {
+        const finishIfHandled = (txt) => {
             if (settled) return true;
-            if (applyPastedTrxText(txt)) {
+            const res = applyPastedTrxText(txt);
+            if (res === true || res === 'same_admin_number') {
                 settled = true;
                 return true;
             }
             return false;
         };
 
-        // 1. Fire browser navigator.clipboard.readText() IMMEDIATELY while user gesture is active!
+        // 1. Fire browser navigator.clipboard.readText() synchronously inside user gesture
         const browserPromise = (navigator.clipboard && typeof navigator.clipboard.readText === 'function')
             ? navigator.clipboard.readText().catch(() => '')
             : Promise.resolve('');
 
-        // 2. Fire Telegram WebApp readTextFromClipboard() IN PARALLEL!
+        // 2. Fire Telegram WebApp readTextFromClipboard() in parallel
         const tgPromise = new Promise((resolve) => {
             const tg = window.Telegram?.WebApp;
             const sdk = WebApp;
@@ -9136,7 +9172,7 @@ function AddMoneyPage({
                     : null;
             if (!reader) return resolve('');
             let done = false;
-            const timer = setTimeout(() => { if (!done) { done = true; resolve(''); } }, 900);
+            const timer = setTimeout(() => { if (!done) { done = true; resolve(''); } }, 850);
             try {
                 reader((clip) => {
                     if (!done) {
@@ -9151,57 +9187,98 @@ function AddMoneyPage({
             }
         });
 
-        // Apply whichever resolves first with valid TrxID
-        browserPromise.then((t) => { if (t) finishIfSuccess(t); });
-        tgPromise.then((t) => { if (t) finishIfSuccess(t); });
+        browserPromise.then((t) => { if (t) finishIfHandled(t); });
+        tgPromise.then((t) => { if (t) finishIfHandled(t); });
 
         Promise.all([browserPromise, tgPromise]).then(([bTxt, tgTxt]) => {
             if (settled) return;
-            if (finishIfSuccess(tgTxt) || finishIfSuccess(bTxt)) return;
-            // Fallback: try native document.execCommand('paste') into hidden readOnly input if supported
+            if (finishIfHandled(tgTxt) || finishIfHandled(bTxt)) return;
+            // Focus editable inputMode="none" box so Android/iOS native floating Paste option is immediately ready (no keyboard!)
             try {
                 if (pasteInputRef.current) {
                     pasteInputRef.current.focus({ preventScroll: true });
+                    setIsTrxFocused(true);
                     document.execCommand?.('paste');
                 }
             } catch (_) {}
             setTimeout(() => {
                 if (!settled) {
-                    playAppSound('error');
                     setPasteHint(
                         lang === 'bn'
-                            ? 'ক্লিপবোর্ডে TrxID পাওয়া যায়নি — SMS থেকে কপি করে ট্যাপ করুন (অথবা বক্সে চেপে ধরে Paste দিন)'
-                            : 'No TrxID found in clipboard — copy from SMS & tap, or long-press box to Paste'
+                            ? 'বক্সের ভেতরে চেপে ধরুন, ওপরে Paste অপশন আসবে'
+                            : 'Tap & hold inside the box above to tap Paste'
                     );
-                    setTimeout(() => setPasteHint(''), 3500);
+                    setTimeout(() => setPasteHint(''), 3800);
                 }
-            }, 120);
+            }, 140);
         });
     };
 
-    // Cinematic Card-Lift -> High-Speed Dock-Up -> Top Shine Lock Transition!
+    // 4-Stage Cinematic Portal Choreography:
+    // 1. Center-Screen Hero Popup -> 2. Smooth Hold & Gleam -> 3. High-Speed Flight to Top Dock Slot -> 4. Tactile Lock + Dual Shine Flash!
     const handleGoToStep2 = () => {
-        if (dockPhase === 'lifting') return;
+        if (dockPhase === 'popup' || dockPhase === 'flying') return;
         const cleanAmt = parseFloat(String(amount || '').replace(/,/g, '').trim());
         if (!cleanAmt || isNaN(cleanAmt) || !quickAmounts.includes(cleanAmt)) {
             setErrorMessage(lang === 'bn' ? 'অনুগ্রহ করে নিচের কার্ডগুলো থেকে একটি পরিমাণ নির্বাচন করুন' : 'Please select an amount below');
             playAppSound('error');
             return;
         }
+        clearFlightTimers();
         setErrorMessage('');
+        setFlightTargetRect(null);
         playAppSound('tap');
         if (window.Telegram?.WebApp?.HapticFeedback) {
             window.Telegram.WebApp.HapticFeedback.impactOccurred('medium');
         }
-        // Phase 1: Lift Metal Vault Card toward viewer while lower controls glide away
-        setDockPhase('lifting');
-        setTimeout(() => {
-            // Phase 2: Zip smoothly into top Step-2 Dock + fire Metallic Shine Flash!
+
+        // Stage 1: Pop Hero Metal Vault Card dramatically into the center of the viewport
+        setDockPhase('popup');
+
+        // Behind the frosted glass backdrop, silently mount Step 2 & snap scroll to very top (0)
+        const tMountStep2 = setTimeout(() => {
             setStep(2);
-            setDockPhase('docked');
             scrollAddMoneyToTop();
-            setTimeout(() => setDockPhase('idle'), 900);
-        }, 240);
+            requestAnimationFrame(() => {
+                scrollAddMoneyToTop();
+            });
+        }, 300);
+
+        // Stage 2: Measure exact top Dock Slot bounding box & launch smooth high-speed flight upward!
+        const tLaunchFlight = setTimeout(() => {
+            scrollAddMoneyToTop();
+            const fallbackWidth = Math.min(window.innerWidth - 32, 448);
+            const fallbackLeft = Math.max(16, (window.innerWidth - fallbackWidth) / 2);
+            let rect = { top: 76, left: fallbackLeft, width: fallbackWidth, height: 76 };
+            if (dockSlotRef.current) {
+                const r = dockSlotRef.current.getBoundingClientRect();
+                if (r.width > 40 && r.height > 30) {
+                    rect = { top: r.top, left: r.left, width: r.width, height: r.height };
+                }
+            }
+            setFlightTargetRect(rect);
+            setDockPhase('flying');
+            if (window.Telegram?.WebApp?.HapticFeedback) {
+                window.Telegram.WebApp.HapticFeedback.impactOccurred('light');
+            }
+        }, 760);
+
+        // Stage 3: Tactile Magnetic Lock-In on Top Card + Dual Metallic Shine Flash!
+        const tImpact = setTimeout(() => {
+            setDockPhase('impact');
+            playAppSound('success');
+            if (window.Telegram?.WebApp?.HapticFeedback) {
+                window.Telegram.WebApp.HapticFeedback.impactOccurred('heavy');
+            }
+        }, 1340);
+
+        // Stage 4: Settle cleanly to idle
+        const tSettle = setTimeout(() => {
+            setDockPhase('idle');
+            setFlightTargetRect(null);
+        }, 2150);
+
+        flightTimersRef.current = [tMountStep2, tLaunchFlight, tImpact, tSettle];
     };
 
     const handleSubmit = async () => {
@@ -9300,20 +9377,36 @@ function AddMoneyPage({
                 55% { transform: perspective(900px) rotateY(2.5deg) scale(1.015); filter: brightness(1.05); }
                 100% { transform: perspective(900px) rotateY(0deg) scale(1); filter: brightness(1); }
             }
-            @keyframes tpCardLiftForward {
-                0% { transform: perspective(900px) translateY(0) scale(1); }
-                60% { transform: perspective(900px) translateY(-10px) scale(1.06); box-shadow: 0 32px 64px -12px rgba(15, 23, 42, 0.55); }
-                100% { transform: perspective(900px) translateY(-48px) scale(0.95); opacity: 0.92; }
+            @keyframes tpPopupHeroEnter {
+                0% { transform: perspective(1000px) translateY(72px) scale(0.68) rotateX(20deg); opacity: 0; }
+                62% { transform: perspective(1000px) translateY(-8px) scale(1.035) rotateX(-2deg); opacity: 1; }
+                100% { transform: perspective(1000px) translateY(0) scale(1) rotateX(0deg); opacity: 1; }
             }
-            @keyframes tpCardDockLock {
-                0% { transform: perspective(900px) translateY(90px) scale(1.09); opacity: 0.75; }
-                62% { transform: perspective(900px) translateY(-4px) scale(1.01); opacity: 1; }
-                100% { transform: perspective(900px) translateY(0) scale(1); opacity: 1; }
+            @keyframes tpPopupAuraPulse {
+                0% { transform: scale(0.84); opacity: 0; }
+                45% { transform: scale(1.08); opacity: 0.78; }
+                100% { transform: scale(1.18); opacity: 0.45; }
             }
-            @keyframes tpDockShineFlash {
-                0% { transform: translateX(-140%) skewX(-24deg); opacity: 0; }
-                20% { opacity: 0.95; }
-                100% { transform: translateX(300%) skewX(-24deg); opacity: 0; }
+            @keyframes tpPopupHeroGlint {
+                0% { transform: translateX(-160%) skewX(-24deg); opacity: 0; }
+                22% { opacity: 0.92; }
+                100% { transform: translateX(340%) skewX(-24deg); opacity: 0; }
+            }
+            @keyframes tpDockImpactLock {
+                0% { transform: scale(1.045); box-shadow: 0 0 0 3px rgba(255,255,255,0.65), 0 18px 40px -10px rgba(99,102,241,0.55); }
+                48% { transform: scale(0.986); }
+                100% { transform: scale(1); }
+            }
+            @keyframes tpDockShineMain {
+                0% { transform: translateX(-150%) skewX(-26deg); opacity: 0; }
+                16% { opacity: 1; }
+                82% { opacity: 0.92; }
+                100% { transform: translateX(340%) skewX(-26deg); opacity: 0; }
+            }
+            @keyframes tpDockShineTrail {
+                0% { transform: translateX(-160%) skewX(-26deg); opacity: 0; }
+                20% { opacity: 0.72; }
+                100% { transform: translateX(340%) skewX(-26deg); opacity: 0; }
             }
             @keyframes tpCopyShockwave {
                 0% { transform: scale(0.75); opacity: 0.9; }
@@ -9342,9 +9435,12 @@ function AddMoneyPage({
             .tp-nfc-wave { animation: tpNfcWave 2.2s ease-in-out infinite; }
             .tp-stage-in { animation: tpStageReveal 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
             .tp-card-morph { animation: tpCardMorph 0.52s cubic-bezier(0.22, 1, 0.36, 1); }
-            .tp-card-lifting { animation: tpCardLiftForward 0.26s cubic-bezier(0.22, 1, 0.36, 1) forwards; z-index: 40; }
-            .tp-card-dock-in { animation: tpCardDockLock 0.44s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
-            .tp-dock-shine { animation: tpDockShineFlash 0.72s cubic-bezier(0.22, 1, 0.36, 1) 0.16s forwards; }
+            .tp-popup-hero { animation: tpPopupHeroEnter 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+            .tp-popup-aura { animation: tpPopupAuraPulse 0.85s ease-out forwards; }
+            .tp-popup-glint { animation: tpPopupHeroGlint 0.68s cubic-bezier(0.22, 1, 0.36, 1) 0.22s forwards; }
+            .tp-dock-impact { animation: tpDockImpactLock 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+            .tp-dock-shine-1 { animation: tpDockShineMain 0.72s cubic-bezier(0.22, 1, 0.36, 1) 0.04s forwards; }
+            .tp-dock-shine-2 { animation: tpDockShineTrail 0.76s cubic-bezier(0.22, 1, 0.36, 1) 0.16s forwards; }
             .tp-copy-ring { animation: tpCopyShockwave 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
             .tp-copy-spark { animation: tpCopySpark 0.62s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
             .tp-copy-toast { animation: tpToastFloat 2.1s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
@@ -9388,6 +9484,186 @@ function AddMoneyPage({
                             : 'linear-gradient(120deg, transparent 0%, rgba(249,115,22,0.20) 30%, rgba(255,255,255,0.78) 50%, rgba(225,29,72,0.20) 70%, transparent 100%)'
                     }}
                 />
+            </div>,
+            document.body
+        );
+    };
+
+    // CINEMATIC PROCEED PORTAL: Center-Screen Hero Popup -> Smooth Hold & Gleam -> High-Speed Flight to Top Dock Slot!
+    const renderProceedFlightPortal = () => {
+        if ((dockPhase !== 'popup' && dockPhase !== 'flying') || typeof document === 'undefined' || typeof window === 'undefined') {
+            return null;
+        }
+        const isFlying = dockPhase === 'flying' && !!flightTargetRect;
+        const vw = window.innerWidth || 390;
+        const vh = window.innerHeight || 780;
+        const heroW = Math.min(vw - 36, 404);
+        const heroH = 196;
+        const heroLeft = (vw - heroW) / 2;
+        const heroTop = Math.max(118, (vh - heroH) / 2 - 22);
+
+        const boxStyle = isFlying
+            ? {
+                top: `${flightTargetRect.top}px`,
+                left: `${flightTargetRect.left}px`,
+                width: `${flightTargetRect.width}px`,
+                height: `${flightTargetRect.height}px`,
+                background: metalTheme.cardBg,
+                border: `1.5px solid ${metalTheme.cardBorder}`,
+                boxShadow: '0 24px 48px -12px rgba(15, 23, 42, 0.52), 0 0 28px rgba(255,255,255,0.22)',
+                transition: 'top 560ms cubic-bezier(0.22, 1, 0.36, 1), left 560ms cubic-bezier(0.22, 1, 0.36, 1), width 560ms cubic-bezier(0.22, 1, 0.36, 1), height 560ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 560ms ease-out'
+              }
+            : {
+                top: `${heroTop}px`,
+                left: `${heroLeft}px`,
+                width: `${heroW}px`,
+                height: `${heroH}px`,
+                background: metalTheme.cardBg,
+                border: `1.5px solid ${metalTheme.cardBorder}`,
+                boxShadow: `0 34px 70px -14px rgba(15, 23, 42, 0.68), 0 0 0 1px rgba(255,255,255,0.16) inset, 0 0 42px ${metalTheme.pillRing}`
+              };
+
+        return createPortal(
+            <div className="fixed inset-0 z-[99990] pointer-events-none">
+                {/* Frosted Luminous Glass Backdrop */}
+                <div
+                    className="absolute inset-0 transition-all duration-450 ease-out"
+                    style={{
+                        background: darkMode ? 'rgba(2, 6, 23, 0.62)' : 'rgba(15, 23, 42, 0.38)',
+                        backdropFilter: isFlying ? 'blur(0px)' : 'blur(10px)',
+                        WebkitBackdropFilter: isFlying ? 'blur(0px)' : 'blur(10px)',
+                        opacity: isFlying ? 0 : 1
+                    }}
+                />
+
+                {/* Pulsing Brand Aura Ring Behind Center Popup Card */}
+                {!isFlying && (
+                    <div
+                        className="tp-popup-aura fixed rounded-[36px] blur-2xl"
+                        style={{
+                            top: `${heroTop - 10}px`,
+                            left: `${heroLeft - 8}px`,
+                            width: `${heroW + 16}px`,
+                            height: `${heroH + 20}px`,
+                            background: metalTheme.accentGrad
+                        }}
+                    />
+                )}
+
+                {/* Flying 3D Metal Vault Card */}
+                <div
+                    className={`fixed z-[99995] overflow-hidden rounded-[26px] text-white ${!isFlying ? 'tp-popup-hero' : ''}`}
+                    style={boxStyle}
+                >
+                    {/* Brushed Metal Micro-Lines */}
+                    <div
+                        className="pointer-events-none absolute inset-0 opacity-[0.08]"
+                        style={{ backgroundImage: 'repeating-linear-gradient(120deg, #ffffff 0px, #ffffff 1px, transparent 1px, transparent 5px)' }}
+                    />
+                    {/* Bright Holographic Popup Showcase Glint */}
+                    <div
+                        className="tp-popup-glint pointer-events-none absolute -inset-y-16 left-0 w-36 opacity-0"
+                        style={{ background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.88), transparent)' }}
+                    />
+
+                    {/* FACE A: Full Hero Metal Vault Card (Visible during center Popup, cross-fades out during flight) */}
+                    <div className={`absolute inset-0 p-4 flex flex-col justify-between transition-opacity duration-220 ${isFlying ? 'opacity-0' : 'opacity-100'}`}>
+                        <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-2.5">
+                                <svg width="34" height="24" viewBox="0 0 38 28" fill="none" className="drop-shadow-md shrink-0">
+                                    <rect x="1" y="1" width="36" height="26" rx="6" fill="#D4AF37" stroke="#FEF3C7" strokeOpacity="0.7" strokeWidth="1" />
+                                    <path d="M1 10H13M25 10H37M1 18H13M25 18H37M13 1V27M25 1V27M13 14H25" stroke="#5C4108" strokeOpacity="0.55" strokeWidth="1.2" />
+                                </svg>
+                                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" className="tp-nfc-wave text-white/80">
+                                    <path d="M8.5 14.5C9.5 13 9.5 11 8.5 9.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                                    <path d="M12 16.5C13.8 14 13.8 10 12 7.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                                    <path d="M15.5 18.5C18 14.8 18 9.2 15.5 5.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                                </svg>
+                            </div>
+                            <div className="text-right">
+                                <span className="text-[10px] font-black tracking-[0.22em] uppercase text-white/95 block leading-none">
+                                    TRUSTPAY VAULT
+                                </span>
+                                <span className="text-[9px] font-bold tracking-[0.14em] uppercase text-emerald-300 block mt-1 leading-none">
+                                    {paymentMethod} · LOCKING
+                                </span>
+                            </div>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-3 px-1">
+                            <div className="w-10 h-10 rounded-2xl p-1.5 bg-white shadow-lg flex items-center justify-center shrink-0">
+                                <img src={getPaymentLogo(paymentMethod)} alt={paymentMethod} className="w-full h-full object-contain" />
+                            </div>
+                            <div className="relative flex-1 h-6 flex items-center justify-center">
+                                <div className="w-full h-[2.5px] rounded-full overflow-hidden" style={{ background: `linear-gradient(90deg, ${metalTheme.beamColor}, #38BDF8, #34D399)` }} />
+                                <span className="tp-beam-bead-1 absolute w-2.5 h-2.5 rounded-full" style={{ backgroundColor: metalTheme.beamColor, boxShadow: `0 0 14px ${metalTheme.beamColor}` }} />
+                                <span className="tp-beam-bead-3 absolute w-2.5 h-2.5 rounded-full bg-emerald-300" style={{ boxShadow: '0 0 14px #34D399' }} />
+                            </div>
+                            <div className="w-10 h-10 rounded-2xl p-1.5 bg-white shadow-lg flex items-center justify-center shrink-0">
+                                <img src={brandLogo} alt="TrustPay" className="w-full h-full object-contain" />
+                            </div>
+                        </div>
+
+                        <div className="flex items-end justify-between pt-2 border-t border-white/15">
+                            <div>
+                                <span className="text-[9px] font-bold uppercase tracking-[0.16em] text-white/60 block">
+                                    {lang === 'bn' ? 'ডিপোজিট পরিমাণ' : 'DEPOSIT AMOUNT'}
+                                </span>
+                                <div className="flex items-baseline gap-1 mt-0.5">
+                                    <span className="text-lg font-black text-white/80">৳</span>
+                                    <span className="text-[28px] font-black font-mono leading-none text-white">
+                                        {Number(amount).toLocaleString()}
+                                    </span>
+                                    <span className="text-[10px] font-extrabold text-white/60 ml-0.5">BDT</span>
+                                </div>
+                            </div>
+                            <div className="text-right">
+                                <span className="text-[9px] font-bold uppercase tracking-[0.14em] text-white/60 block">
+                                    {lang === 'bn' ? 'নতুন ব্যালেন্স' : 'NEW BALANCE'}
+                                </span>
+                                <span className="text-[15px] font-black font-mono text-emerald-300 block mt-1 leading-none">
+                                    ৳{projectedBalance.toFixed(2)}
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* FACE B: Compact Docked Vault Pass (Morphs seamlessly in as card zooms into top slot!) */}
+                    <div className={`absolute inset-0 px-4 flex items-center justify-between gap-2 transition-opacity duration-300 delay-150 ${isFlying ? 'opacity-100' : 'opacity-0'}`}>
+                        <div className="flex items-center gap-2.5">
+                            <div className="w-10 h-10 rounded-xl p-1.5 bg-white shadow-md flex items-center justify-center shrink-0">
+                                <img src={getPaymentLogo(paymentMethod)} alt={paymentMethod} className="w-full h-full object-contain" />
+                            </div>
+                            <div>
+                                <span className="text-[9.5px] font-extrabold uppercase tracking-[0.16em] text-white/70 block">
+                                    {paymentMethod} Personal
+                                </span>
+                                <span className="text-[14px] font-black leading-tight block">Send Money Only</span>
+                            </div>
+                        </div>
+                        <div className="text-right">
+                            <span className="text-[9px] font-bold uppercase tracking-wider text-white/65 block">
+                                {lang === 'bn' ? 'সঠিক পরিমাণ' : 'SEND EXACT'}
+                            </span>
+                            <span className="text-[22px] font-black font-mono text-emerald-300 leading-none">
+                                ৳{Number(amount).toLocaleString()}
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                {/* Floating Status Micro-Pill Below Center Popup */}
+                <div
+                    className="fixed left-1/2 -translate-x-1/2 z-[99996] px-4 py-1.5 rounded-full bg-slate-900/90 border border-white/15 text-white text-[11px] font-black tracking-wide shadow-2xl flex items-center gap-2 transition-all duration-250"
+                    style={{
+                        top: `${heroTop + heroH + 18}px`,
+                        opacity: isFlying ? 0 : 1,
+                        transform: isFlying ? 'translate(-50%, -10px) scale(0.92)' : 'translate(-50%, 0) scale(1)'
+                    }}
+                >
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+                    <span>{lang === 'bn' ? `৳${Number(amount).toLocaleString()} পেমেন্ট কার্ড প্রস্তুত হচ্ছে...` : `Preparing ৳${Number(amount).toLocaleString()} Vault Pass...`}</span>
+                </div>
             </div>,
             document.body
         );
@@ -9483,17 +9759,18 @@ function AddMoneyPage({
 
     // ==================== STEP 1: TRUSTPAY METAL VAULT + CERAMIC STAGE ====================
     if (step === 1) {
-        const isLifting = dockPhase === 'lifting';
+        const isLaunching = dockPhase === 'popup' || dockPhase === 'flying';
         return (
             <div ref={pageRootRef} className="relative tp-stage-in space-y-3 pb-36 max-w-md mx-auto">
                 {vaultStyles}
                 {renderScreenShineWave()}
+                {renderProceedFlightPortal()}
 
-                {/* 1. REAL 3D HOLOGRAPHIC OBSIDIAN METAL VAULT CARD (Lifts Forward & Zips to Top Dock on Proceed!) */}
+                {/* 1. REAL 3D HOLOGRAPHIC OBSIDIAN METAL VAULT CARD */}
                 <div
                     key={`card-${brandMorphKey}`}
                     className={`relative z-20 overflow-hidden rounded-[26px] p-4 text-white transition-all duration-500 ${
-                        isLifting ? 'tp-card-lifting' : brandMorphKey > 0 ? 'tp-card-morph' : ''
+                        brandMorphKey > 0 ? 'tp-card-morph' : ''
                     }`}
                     style={{
                         background: metalTheme.cardBg,
@@ -9617,8 +9894,8 @@ function AddMoneyPage({
                     </div>
                 </div>
 
-                {/* Lower Controls smoothly fade down during card lift-off */}
-                <div className={`space-y-3 transition-all duration-200 ${isLifting ? 'opacity-0 translate-y-4 pointer-events-none' : 'opacity-100 translate-y-0'}`}>
+                {/* Lower Controls */}
+                <div className={`space-y-3 transition-all duration-250 ${isLaunching ? 'opacity-60 pointer-events-none' : 'opacity-100'}`}>
                     {/* 2. SCULPTED CERAMIC SLIDING PAYMENT RAIL */}
                     <div className="relative z-10 tp-ceramic-shell rounded-[24px] p-1.5">
                         <div className="tp-ceramic-well relative grid grid-cols-2 p-1 rounded-[18px]">
@@ -9753,7 +10030,7 @@ function AddMoneyPage({
                         <button
                             type="button"
                             onClick={handleGoToStep2}
-                            disabled={!isValidAmt || isLifting}
+                            disabled={!isValidAmt || isLaunching}
                             style={isValidAmt ? { background: metalTheme.accentGrad, boxShadow: metalTheme.ctaShadow } : undefined}
                             className={`relative overflow-hidden w-full h-[52px] rounded-[18px] px-4 font-black text-[13.5px] flex items-center justify-between transition-all duration-300 active:scale-[0.97] cursor-pointer touch-manipulation ${
                                 isValidAmt
@@ -9790,29 +10067,43 @@ function AddMoneyPage({
         );
     }
 
-    // ==================== STEP 2: HIGH-SPEED DOCKED VAULT PASS + AUTO-PASTE TRXID ====================
+    // ==================== STEP 2: HIGH-SPEED DOCKED VAULT PASS + NATIVE & AUTO-PASTE TRXID ====================
     const step1Done = hasCopiedOnce;
     const step3Done = extractCleanTrxId(trxId).length >= 4;
+    const isCardInFlight = dockPhase === 'popup' || dockPhase === 'flying';
+    const isDockImpact = dockPhase === 'impact';
 
     return (
         <div ref={pageRootRef} className="relative space-y-3.5 pb-28 max-w-md mx-auto">
             {vaultStyles}
             {renderScreenShineWave()}
+            {renderProceedFlightPortal()}
 
-            {/* MINI METALLIC VAULT PASS — ZOOMS INTO TOP DOCK & FIRES METALLIC SHINE FLASH! */}
+            {/* MINI METALLIC VAULT PASS — EXACT LANDING SLOT WITH TACTILE LOCK & DUAL METALLIC SHINE FLASH! */}
             <div
-                className="tp-card-dock-in relative z-20 overflow-hidden rounded-[26px] p-4 text-white"
+                ref={dockSlotRef}
+                className={`relative z-20 overflow-hidden rounded-[26px] p-4 text-white transition-opacity duration-75 ${
+                    isCardInFlight ? 'opacity-0' : 'opacity-100'
+                } ${isDockImpact ? 'tp-dock-impact' : ''}`}
                 style={{
                     background: metalTheme.cardBg,
                     border: `1.5px solid ${metalTheme.cardBorder}`,
                     boxShadow: metalTheme.cardShadow
                 }}
             >
-                {/* High-Speed Metallic Dock Lock Shine Flash */}
-                <div
-                    className="tp-dock-shine pointer-events-none absolute -inset-y-12 left-0 w-32 opacity-0"
-                    style={{ background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.88), transparent)' }}
-                />
+                {/* Dual High-Impact Metallic Dock Lock Shine Flashes */}
+                {isDockImpact && (
+                    <>
+                        <div
+                            className="tp-dock-shine-1 pointer-events-none absolute -inset-y-14 left-0 w-36 opacity-0"
+                            style={{ background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.95), transparent)' }}
+                        />
+                        <div
+                            className="tp-dock-shine-2 pointer-events-none absolute -inset-y-14 left-0 w-24 opacity-0"
+                            style={{ background: `linear-gradient(90deg, transparent, ${metalTheme.beamColor}, rgba(255,255,255,0.8), transparent)` }}
+                        />
+                    </>
+                )}
                 <div
                     className="tp-foil-sweep pointer-events-none absolute -inset-y-10 w-24 opacity-20"
                     style={{ background: 'linear-gradient(90deg, transparent, #ffffff, transparent)' }}
@@ -9840,8 +10131,12 @@ function AddMoneyPage({
                 </div>
             </div>
 
-            {/* CERAMIC ACCOUNT VAULT & INTERACTIVE CHECKLIST */}
-            <div className="tp-stage-in relative z-10 tp-ceramic-shell rounded-[28px] p-4 space-y-4">
+            {/* CERAMIC ACCOUNT VAULT & INTERACTIVE CHECKLIST (Glides smoothly in right as card docks!) */}
+            <div
+                className={`relative z-10 tp-ceramic-shell rounded-[28px] p-4 space-y-4 transition-all duration-400 ease-out ${
+                    isCardInFlight ? 'opacity-0 translate-y-4 pointer-events-none' : 'opacity-100 translate-y-0'
+                }`}
+            >
                 {/* Receiver Account Vault Well + CELEBRATORY SHOCKWAVE COPY ANIMATION */}
                 <div className="relative">
                     {copied && (
@@ -9949,45 +10244,85 @@ function AddMoneyPage({
                     ))}
                 </div>
 
-                {/* STRICT PASTE-ONLY 1-TAP AUTO-PASTE TRXID ZONE (ZERO KEYBOARD EVER!) */}
-                <div>
+                {/* STRICT PASTE-ONLY TRXID ZONE (NO KEYBOARD EVER + NATIVE OS PASTE POPUP + 1-TAP PASTE BUTTON!) */}
+                <div className="relative">
                     <div className="flex items-center justify-between mb-1.5 px-0.5">
                         <label className="text-[10.5px] font-black uppercase tracking-[0.14em] text-slate-600 dark:text-slate-300">
                             {lang === 'bn' ? 'ট্রানজেকশন আইডি (TrxID)' : 'Transaction ID (TrxID)'}
                         </label>
                         <span className={`text-[9.5px] font-bold ${metalTheme.accentText}`}>
-                            {lang === 'bn' ? 'ট্যাপ করলেই অটো পেস্ট' : '1-Tap Auto Paste'}
+                            {lang === 'bn' ? 'শুধু Paste করুন' : 'Paste Only'}
                         </span>
                     </div>
 
+                    {/* Floating Quick Paste Callout Bubble right above box when focused & empty (Plus Native OS Paste menu works!) */}
+                    {isTrxFocused && !trxId && (
+                        <div className="absolute -top-9 left-3 z-30 tp-digit-spring">
+                            <button
+                                type="button"
+                                onMouseDown={(e) => e.preventDefault()}
+                                onClick={handlePasteTrxId}
+                                className="relative px-3.5 py-1.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-[11px] font-black shadow-[0_10px_24px_rgba(15,23,42,0.35)] flex items-center gap-1.5 active:scale-95 transition cursor-pointer touch-manipulation"
+                            >
+                                <Clipboard size={12} />
+                                <span>{lang === 'bn' ? 'TrxID পেস্ট করুন' : 'Paste TrxID'}</span>
+                                <span className="absolute -bottom-1 left-5 w-2.5 h-2.5 bg-slate-900 dark:bg-white rotate-45" />
+                            </button>
+                        </div>
+                    )}
+
                     <div
-                        onClick={handlePasteTrxId}
-                        className={`relative flex items-center justify-between rounded-2xl border-2 px-3.5 h-[54px] transition-all cursor-pointer active:scale-[0.985] touch-manipulation ${
+                        className={`relative flex items-center justify-between rounded-2xl border-2 px-3.5 h-[54px] transition-all ${
                             step3Done
                                 ? 'border-emerald-500/75 bg-emerald-50/50 dark:bg-emerald-950/25 shadow-[0_6px_18px_rgba(16,185,129,0.14)]'
-                                : darkMode
-                                    ? 'bg-slate-950/70 border-dashed border-slate-700 hover:border-slate-500'
-                                    : 'bg-white border-dashed border-slate-300 hover:border-indigo-400'
+                                : isTrxFocused
+                                    ? 'border-indigo-500 bg-white dark:bg-slate-950/90 shadow-[0_0_0_3px_rgba(99,102,241,0.14)]'
+                                    : darkMode
+                                        ? 'bg-slate-950/70 border-dashed border-slate-700 hover:border-slate-500'
+                                        : 'bg-white border-dashed border-slate-300 hover:border-indigo-400'
                         }`}
                     >
-                        {/* ReadOnly + inputMode="none" prevents keyboard while allowing native Paste event + 1-tap auto-paste */}
+                        {/* Editable + inputMode="none": ZERO soft keyboard opens, while Android/iOS native floating [Paste] menu works on tap/hold! */}
                         <input
                             ref={pasteInputRef}
                             type="text"
-                            readOnly
                             inputMode="none"
+                            autoComplete="off"
+                            autoCorrect="off"
+                            spellCheck={false}
                             value={trxId}
+                            onFocus={() => setIsTrxFocused(true)}
+                            onBlur={() => setTimeout(() => setIsTrxFocused(false), 180)}
+                            onBeforeInput={(e) => {
+                                const it = e.nativeEvent?.inputType || '';
+                                if (it && !it.toLowerCase().includes('paste') && !it.toLowerCase().includes('delete')) {
+                                    e.preventDefault();
+                                }
+                            }}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Backspace' || e.key === 'Delete') return;
+                                if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'v' || e.key.toLowerCase() === 'a')) return;
+                                e.preventDefault();
+                            }}
                             onPaste={(e) => {
                                 e.preventDefault();
                                 const clip = e.clipboardData?.getData('text') || '';
                                 applyPastedTrxText(clip);
                             }}
-                            onKeyDown={(e) => {
-                                if (!(e.ctrlKey || e.metaKey)) e.preventDefault();
+                            onChange={(e) => {
+                                const nextVal = e.target.value;
+                                if (!nextVal) {
+                                    setTrxId('');
+                                    return;
+                                }
+                                // Accept native OS paste if WebView bypassed onPaste (length jump >= 4); reject manual single-char typing
+                                if (nextVal.length >= 4 && Math.abs(nextVal.length - trxId.length) >= 4) {
+                                    applyPastedTrxText(nextVal);
+                                }
                             }}
-                            placeholder={lang === 'bn' ? 'এখানে ট্যাপ করে TrxID পেস্ট করুন...' : 'Tap anywhere here to auto-paste...'}
+                            placeholder={lang === 'bn' ? 'এখানে ট্যাপ করে Paste দিন' : 'Tap / Hold to Paste TrxID'}
                             style={{ color: step3Done ? (darkMode ? '#6ee7b7' : '#047857') : (darkMode ? '#ffffff' : '#0f172a') }}
-                            className="w-full bg-transparent text-[14.5px] font-mono font-black uppercase tracking-wider outline-none pr-24 placeholder:text-[12px] placeholder:font-sans placeholder:font-bold placeholder:normal-case placeholder:tracking-normal placeholder:text-slate-400 cursor-pointer caret-transparent"
+                            className="w-full bg-transparent text-[14.5px] font-mono font-black uppercase tracking-wider outline-none pr-24 placeholder:text-[12px] placeholder:font-sans placeholder:font-bold placeholder:normal-case placeholder:tracking-normal placeholder:text-slate-400"
                         />
 
                         <div className="absolute right-2 flex items-center gap-1.5 shrink-0">
