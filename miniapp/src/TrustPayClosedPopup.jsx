@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Lock, Send, Sparkles, CalendarClock, ShieldCheck } from 'lucide-react';
+import { Send, ShieldCheck, ArrowUpRight, Sparkles, Clock } from 'lucide-react';
 import brandLogo from './assets/trustpaylogo.png';
 
 const SUPPORT_USERNAME = 'DevByMaruf';
@@ -29,62 +29,71 @@ function pad2(n) {
   return String(Math.max(0, n)).padStart(2, '0');
 }
 
-function CountdownRing({ value, max, label, colorFrom, colorTo, pulseKey, isDark }) {
-  const radius = 27;
-  const circumference = 2 * Math.PI * radius;
-  const ratio = Math.min(1, Math.max(0, value / Math.max(1, max)));
-  const dashOffset = circumference * (1 - ratio);
-  const gradId = `tpRing_${label}`;
-
+/**
+ * Unique 3D Mechanical Split-Flap Chronograph Tile
+ * Plays a crisp 3D perspective flip whenever the digit changes!
+ */
+function SplitFlapTile({ value, label, accent, isDark }) {
+  const formatted = pad2(value);
   return (
-    <div className="flex flex-col items-center">
+    <div className="flex flex-col items-center flex-1 min-w-0">
       <div
-        className={`relative w-[68px] h-[68px] flex items-center justify-center rounded-2xl border transition-colors ${
-          isDark
-            ? 'bg-slate-900/90 border-white/10 shadow-[0_10px_24px_rgba(0,0,0,0.45)]'
-            : 'bg-white border-indigo-100/90 shadow-[0_8px_20px_-6px_rgba(79,70,229,0.16),inset_0_1px_0_rgba(255,255,255,0.95)]'
-        }`}
+        className="relative w-full aspect-[1/1.08] max-w-[82px] rounded-[20px] flex items-center justify-center overflow-hidden"
+        style={{
+          perspective: '420px',
+          background: isDark
+            ? 'linear-gradient(180deg, #172038 0%, #10172B 49.5%, #0C1224 50.5%, #131C33 100%)'
+            : 'linear-gradient(180deg, #FFFFFF 0%, #F7F9FF 49.5%, #EEF2FF 50.5%, #FFFFFF 100%)',
+          border: isDark
+            ? '1px solid rgba(148, 163, 184, 0.16)'
+            : '1px solid rgba(99, 102, 241, 0.16)',
+          boxShadow: isDark
+            ? '0 14px 28px -10px rgba(0,0,0,0.65), inset 0 1px 0 rgba(255,255,255,0.08)'
+            : '0 14px 28px -10px rgba(79, 70, 229, 0.16), 0 2px 6px rgba(15, 23, 42, 0.04), inset 0 1px 0 #FFFFFF'
+        }}
       >
-        <svg className="w-[60px] h-[60px] -rotate-90" viewBox="0 0 64 64">
-          <defs>
-            <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor={colorFrom} />
-              <stop offset="100%" stopColor={colorTo} />
-            </linearGradient>
-          </defs>
-          <circle
-            cx="32"
-            cy="32"
-            r={radius}
-            fill="none"
-            stroke={isDark ? 'rgba(255,255,255,0.09)' : 'rgba(79,70,229,0.1)'}
-            strokeWidth="3.6"
-          />
-          <circle
-            cx="32"
-            cy="32"
-            r={radius}
-            fill="none"
-            stroke={`url(#${gradId})`}
-            strokeWidth="3.6"
-            strokeLinecap="round"
-            strokeDasharray={circumference}
-            strokeDashoffset={dashOffset}
-            style={{ transition: 'stroke-dashoffset 0.65s cubic-bezier(0.22, 1, 0.36, 1)' }}
-          />
-        </svg>
+        {/* Top subtle glass reflection */}
+        <div
+          className="pointer-events-none absolute inset-x-0 top-0 h-1/2"
+          style={{
+            background: isDark
+              ? 'linear-gradient(180deg, rgba(255,255,255,0.06) 0%, transparent 100%)'
+              : 'linear-gradient(180deg, rgba(255,255,255,0.9) 0%, rgba(255,255,255,0.1) 100%)'
+          }}
+        />
 
+        {/* Flipping Digit */}
         <span
-          key={pulseKey}
-          className={`tp-digit-pop absolute text-[20px] font-black tabular-nums tracking-tight ${
-            isDark ? 'text-white' : 'text-slate-900'
-          }`}
+          key={formatted}
+          className="tp-flap-tick relative z-10 text-[30px] sm:text-[34px] font-black tabular-nums tracking-tight leading-none"
+          style={{
+            backgroundImage: accent,
+            WebkitBackgroundClip: 'text',
+            WebkitTextFillColor: 'transparent'
+          }}
         >
-          {pad2(value)}
+          {formatted}
         </span>
+
+        {/* Mechanical Split-Flap Center Seam & Hinge Pins */}
+        <div
+          className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 h-[1.5px] z-20"
+          style={{
+            background: isDark ? 'rgba(2, 6, 23, 0.72)' : 'rgba(99, 102, 241, 0.14)'
+          }}
+        />
+        <span
+          className="pointer-events-none absolute left-1 top-1/2 -translate-y-1/2 w-1 h-2.5 rounded-full z-20"
+          style={{ background: isDark ? 'rgba(148,163,184,0.28)' : 'rgba(99,102,241,0.22)' }}
+        />
+        <span
+          className="pointer-events-none absolute right-1 top-1/2 -translate-y-1/2 w-1 h-2.5 rounded-full z-20"
+          style={{ background: isDark ? 'rgba(148,163,184,0.28)' : 'rgba(99,102,241,0.22)' }}
+        />
       </div>
+
       <span
-        className={`mt-1.5 text-[9.5px] font-extrabold tracking-[0.14em] uppercase ${
+        className={`mt-2 text-[10px] font-extrabold tracking-[0.18em] uppercase ${
           isDark ? 'text-slate-400' : 'text-slate-500'
         }`}
       >
@@ -108,7 +117,6 @@ export default function TrustPayClosedPopup() {
     return () => clearInterval(timer);
   }, [targetMs]);
 
-  // Sync live with TrustPay's Light / Dark mode toggle
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const sync = () => setIsDark(document.documentElement.classList.contains('dark'));
@@ -119,6 +127,8 @@ export default function TrustPayClosedPopup() {
   }, []);
 
   if (timeLeft.diff <= 0) return null;
+
+  const progressPct = Math.max(12, Math.min(98, 100 - (timeLeft.diff / (7 * 86400 * 1000)) * 100));
 
   const openSupportInbox = () => {
     try {
@@ -133,253 +143,274 @@ export default function TrustPayClosedPopup() {
 
   return (
     <div
-      className="fixed inset-0 z-[999999] flex items-center justify-center p-4 overflow-hidden select-none"
+      className="fixed inset-0 z-[999999] flex flex-col justify-between overflow-y-auto overflow-x-hidden select-none"
       style={{
-        background: isDark ? 'rgba(7, 11, 22, 0.80)' : 'rgba(241, 245, 249, 0.76)',
-        backdropFilter: 'blur(16px)',
-        WebkitBackdropFilter: 'blur(16px)'
+        height: '100dvh',
+        background: isDark
+          ? 'radial-gradient(ellipse 90% 50% at 50% -10%, rgba(99,102,241,0.28) 0%, transparent 65%), radial-gradient(ellipse 75% 45% at 85% 95%, rgba(16,185,129,0.18) 0%, transparent 65%), #070B16'
+          : 'radial-gradient(ellipse 95% 48% at 50% -8%, rgba(99,102,241,0.17) 0%, transparent 68%), radial-gradient(ellipse 80% 45% at 90% 92%, rgba(14,165,233,0.14) 0%, transparent 65%), radial-gradient(ellipse 70% 40% at 8% 72%, rgba(16,185,129,0.10) 0%, transparent 65%), #F8FAFF'
       }}
     >
       <style>{`
-        @keyframes tpOrbitCW {
-          0% { transform: rotate(0deg); }
-          100% { transform: rotate(360deg); }
+        @keyframes tpLevitate {
+          0%, 100% { transform: translateY(0px) rotate(0deg); }
+          50% { transform: translateY(-9px) rotate(1.5deg); }
         }
-        @keyframes tpOrbitCCW {
-          0% { transform: rotate(360deg); }
-          100% { transform: rotate(0deg); }
+        @keyframes tpWaveDrift {
+          0%, 100% { transform: translateX(0) scale(1); }
+          50% { transform: translateX(16px) scale(1.06); }
         }
-        @keyframes tpAuroraFloat {
-          0%, 100% { transform: translate(0, 0) scale(1); opacity: 0.65; }
-          50% { transform: translate(10px, -12px) scale(1.1); opacity: 0.9; }
+        @keyframes tpHaloPulse {
+          0%, 100% { transform: scale(0.95); opacity: 0.45; }
+          50% { transform: scale(1.12); opacity: 0.85; }
         }
-        @keyframes tpCardEnter {
-          0% { opacity: 0; transform: scale(0.9) translateY(18px); }
-          100% { opacity: 1; transform: scale(1) translateY(0); }
+        @keyframes tpFlapTick {
+          0% { transform: rotateX(-68deg) scale(0.92); opacity: 0.3; }
+          60% { transform: rotateX(10deg) scale(1.04); opacity: 1; }
+          100% { transform: rotateX(0deg) scale(1); opacity: 1; }
         }
-        @keyframes tpDigitPop {
-          0% { opacity: 0.35; transform: translateY(-5px) scale(0.84); }
-          60% { opacity: 1; transform: translateY(1px) scale(1.07); }
-          100% { opacity: 1; transform: translateY(0) scale(1); }
+        @keyframes tpSparkFloat {
+          0% { transform: translateY(14px) scale(0.6); opacity: 0; }
+          40% { opacity: 0.95; }
+          100% { transform: translateY(-28px) scale(1.1); opacity: 0; }
         }
-        @keyframes tpBtnShine {
-          0% { transform: translateX(-140%) skewX(-22deg); }
-          100% { transform: translateX(260%) skewX(-22deg); }
-        }
-        @keyframes tpBarFlow {
+        @keyframes tpBeamFlow {
           0% { background-position: 0% 50%; }
           100% { background-position: 200% 50%; }
         }
-        .tp-orbit-cw { animation: tpOrbitCW 14s linear infinite; }
-        .tp-orbit-ccw { animation: tpOrbitCCW 10s linear infinite; }
-        .tp-aurora { animation: tpAuroraFloat 6s ease-in-out infinite; }
-        .tp-card-enter { animation: tpCardEnter 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
-        .tp-digit-pop { animation: tpDigitPop 0.32s cubic-bezier(0.22, 1, 0.36, 1); }
-        .tp-btn-shine { animation: tpBtnShine 2.8s ease-in-out infinite; }
-        .tp-bar-flow {
-          background-size: 200% 100%;
-          animation: tpBarFlow 2.6s linear infinite;
+        @keyframes tpShineSweep {
+          0% { transform: translateX(-140%) skewX(-20deg); }
+          100% { transform: translateX(280%) skewX(-20deg); }
         }
+        @keyframes tpColonBlink {
+          0%, 100% { opacity: 1; transform: scale(1); }
+          50% { opacity: 0.25; transform: scale(0.8); }
+        }
+        .tp-levitate { animation: tpLevitate 3.8s ease-in-out infinite; }
+        .tp-wave { animation: tpWaveDrift 7s ease-in-out infinite; }
+        .tp-halo { animation: tpHaloPulse 3.4s ease-in-out infinite; }
+        .tp-flap-tick { animation: tpFlapTick 0.42s cubic-bezier(0.22, 1, 0.36, 1); transform-origin: center center; }
+        .tp-spark-1 { animation: tpSparkFloat 2.8s ease-out infinite; }
+        .tp-spark-2 { animation: tpSparkFloat 3.4s ease-out infinite 0.9s; }
+        .tp-spark-3 { animation: tpSparkFloat 3.1s ease-out infinite 1.7s; }
+        .tp-beam { background-size: 200% 100%; animation: tpBeamFlow 2.6s linear infinite; }
+        .tp-shine { animation: tpShineSweep 3s ease-in-out infinite; }
+        .tp-colon { animation: tpColonBlink 1s ease-in-out infinite; }
       `}</style>
 
-      {/* Soft Ambient Pastel / Neon Aurora Blobs */}
+      {/* Architectural Subtle Dot-Grid Pattern Across Full Page */}
       <div
-        className="tp-aurora pointer-events-none absolute -top-16 -left-12 w-64 h-64 rounded-full blur-3xl"
+        className="pointer-events-none fixed inset-0"
         style={{
-          background: isDark
-            ? 'radial-gradient(circle, rgba(99,102,241,0.38), transparent 70%)'
-            : 'radial-gradient(circle, rgba(99,102,241,0.22), transparent 70%)'
-        }}
-      />
-      <div
-        className="tp-aurora pointer-events-none absolute -bottom-20 -right-12 w-72 h-72 rounded-full blur-3xl"
-        style={{
-          background: isDark
-            ? 'radial-gradient(circle, rgba(16,185,129,0.30), transparent 70%)'
-            : 'radial-gradient(circle, rgba(16,185,129,0.20), transparent 70%)',
-          animationDelay: '2.2s'
+          backgroundImage: isDark
+            ? 'radial-gradient(rgba(148, 163, 184, 0.14) 1px, transparent 1px)'
+            : 'radial-gradient(rgba(79, 70, 229, 0.11) 1px, transparent 1px)',
+          backgroundSize: '24px 24px',
+          maskImage: 'radial-gradient(ellipse 85% 75% at 50% 42%, black 40%, transparent 100%)',
+          WebkitMaskImage: 'radial-gradient(ellipse 85% 75% at 50% 42%, black 40%, transparent 100%)'
         }}
       />
 
-      {/* CLEAN LIGHT / AUTO-DARK EXECUTIVE POPUP CARD */}
+      {/* Ambient Floating Silk Orbs */}
       <div
-        className="tp-card-enter relative w-full max-w-[376px] rounded-[30px] p-6 text-center overflow-hidden"
-        style={
-          isDark
-            ? {
-                background: 'linear-gradient(165deg, rgba(15, 23, 42, 0.96) 0%, rgba(10, 15, 30, 0.98) 100%)',
-                border: '1.5px solid rgba(129, 140, 248, 0.28)',
-                boxShadow: '0 26px 60px -12px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 255, 255, 0.1)'
-              }
-            : {
-                background: 'linear-gradient(175deg, rgba(255, 255, 255, 0.98) 0%, rgba(248, 250, 255, 0.97) 100%)',
-                border: '1.5px solid rgba(99, 102, 241, 0.16)',
-                boxShadow:
-                  '0 24px 56px -12px rgba(15, 23, 42, 0.16), 0 8px 24px -8px rgba(79, 70, 229, 0.14), inset 0 1px 0 rgba(255, 255, 255, 1)'
-              }
-        }
-      >
-        {/* Top Shimmering Accent Strip */}
-        <div
-          className="tp-bar-flow absolute top-0 inset-x-0 h-[3.5px]"
-          style={{ backgroundImage: 'linear-gradient(90deg, #4F46E5, #10B981, #2563EB, #8B5CF6, #4F46E5)' }}
-        />
+        className="tp-wave pointer-events-none fixed -top-20 -right-16 w-72 h-72 rounded-full blur-3xl"
+        style={{ background: isDark ? 'rgba(99, 102, 241, 0.22)' : 'rgba(99, 102, 241, 0.14)' }}
+      />
+      <div
+        className="tp-wave pointer-events-none fixed bottom-10 -left-20 w-72 h-72 rounded-full blur-3xl"
+        style={{ background: isDark ? 'rgba(16, 185, 129, 0.16)' : 'rgba(14, 165, 233, 0.13)', animationDelay: '2.5s' }}
+      />
 
-        {/* ANIMATED ORBITAL LOGO & LOCK EMBLEM */}
-        <div className="relative mx-auto w-[102px] h-[102px] flex items-center justify-center mt-1 mb-4">
+      {/* ==================== TOP HEADER BAR (EDGE-TO-EDGE) ==================== */}
+      <header className="relative z-10 w-full max-w-[460px] mx-auto px-5 pt-5 flex items-center justify-between">
+        <div className="flex items-center gap-2.5">
           <div
-            className="tp-orbit-cw absolute inset-0 rounded-full"
-            style={{ border: isDark ? '1.5px dashed rgba(99, 102, 241, 0.5)' : '1.5px dashed rgba(79, 70, 229, 0.35)' }}
-          />
-          <div
-            className="tp-orbit-ccw absolute inset-2.5 rounded-full p-[2px]"
-            style={{
-              background: 'conic-gradient(from 0deg, #10B981, #4F46E5, transparent 48%, #2563EB, #10B981)'
-            }}
-          >
-            <div className={`w-full h-full rounded-full ${isDark ? 'bg-slate-950' : 'bg-white'}`} />
-          </div>
-          <div
-            className={`relative z-10 w-[62px] h-[62px] rounded-2xl border flex items-center justify-center ${
-              isDark
-                ? 'bg-slate-900 border-white/15 shadow-[0_6px_20px_rgba(99,102,241,0.35)]'
-                : 'bg-gradient-to-br from-indigo-50 to-white border-indigo-100 shadow-[0_8px_20px_rgba(79,70,229,0.16)]'
+            className={`w-9 h-9 rounded-xl flex items-center justify-center border ${
+              isDark ? 'bg-slate-900/90 border-white/10' : 'bg-white border-indigo-100 shadow-sm'
             }`}
           >
-            <img src={brandLogo} alt="TrustPay" className="w-11 h-11 object-contain" />
+            <img src={brandLogo} alt="TrustPay" className="w-6 h-6 object-contain" />
           </div>
-          <div
-            className={`absolute -bottom-0.5 right-2 z-20 w-8 h-8 rounded-full bg-gradient-to-br from-rose-500 to-orange-500 border-2 flex items-center justify-center shadow-md ${
-              isDark ? 'border-slate-950' : 'border-white'
-            }`}
-          >
-            <Lock size={14} className="text-white" strokeWidth={2.6} />
-          </div>
+          <span className={`text-[16px] font-black tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
+            TrustPay
+          </span>
         </div>
 
-        {/* LIVE CLOSED STATUS PILL */}
         <div
-          className={`inline-flex items-center gap-2 px-3.5 py-1 rounded-full border text-[10.5px] font-black tracking-[0.13em] uppercase mb-3 ${
+          className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full border text-[10.5px] font-extrabold tracking-wider uppercase ${
             isDark
-              ? 'bg-rose-500/15 border-rose-400/35 text-rose-300'
-              : 'bg-rose-50 border-rose-200 text-rose-600'
+              ? 'bg-rose-500/15 border-rose-400/30 text-rose-300'
+              : 'bg-white/90 border-rose-200/90 text-rose-600 shadow-sm'
           }`}
         >
           <span className="relative flex h-2 w-2">
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75" />
             <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-500" />
           </span>
-          <span>Service Temporarily Closed</span>
+          <span>Closed · Opens 7th</span>
         </div>
+      </header>
 
-        {/* TITLE & MESSAGE */}
-        <h2 className={`text-[23px] font-black tracking-tight leading-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
-          TrustPay is Now Closed
-        </h2>
-        <p className={`text-[12.5px] font-medium mt-2 leading-relaxed px-1 ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
-          আমাদের সিস্টেম আপগ্রেডের কারণে TrustPay এখন সাময়িকভাবে বন্ধ আছে। আগামী{' '}
-          <strong className={isDark ? 'text-emerald-400' : 'text-indigo-600'}>৭ তারিখে</strong> আবার সম্পূর্ণভাবে চালু হবে!
-        </p>
+      {/* ==================== CENTER EDITORIAL HERO + UNIQUE 3D COUNTDOWN ==================== */}
+      <main className="relative z-10 w-full max-w-[460px] mx-auto px-5 py-6 flex flex-col items-center text-center">
+        {/* Unique Levitating Prismatic Sculpture (No Box!) */}
+        <div className="relative w-36 h-36 flex items-center justify-center mb-4">
+          {/* Concentric Soft Breathing Energy Ripples */}
+          <div
+            className="tp-halo absolute inset-0 rounded-full"
+            style={{
+              background: isDark
+                ? 'radial-gradient(circle, rgba(99,102,241,0.32) 0%, transparent 72%)'
+                : 'radial-gradient(circle, rgba(79,70,229,0.20) 0%, transparent 72%)'
+            }}
+          />
+          <div
+            className="absolute inset-3 rounded-full border"
+            style={{ borderColor: isDark ? 'rgba(99,102,241,0.22)' : 'rgba(79,70,229,0.14)' }}
+          />
+          <div
+            className="absolute inset-7 rounded-full border"
+            style={{ borderColor: isDark ? 'rgba(16,185,129,0.24)' : 'rgba(14,165,233,0.18)' }}
+          />
 
-        {/* REOPEN DATE CHIP */}
-        <div
-          className={`inline-flex items-center gap-1.5 mt-3.5 px-3.5 py-1.5 rounded-xl border text-[11.5px] font-bold ${
-            isDark
-              ? 'bg-indigo-500/15 border-indigo-400/30 text-indigo-200'
-              : 'bg-indigo-50 border-indigo-100 text-indigo-700'
-          }`}
-        >
-          <CalendarClock size={14} className={isDark ? 'text-emerald-400' : 'text-indigo-600'} />
-          <span>Reopening on 7th · 12:00 AM (BD Time)</span>
-        </div>
+          {/* Floating Energy Sparks */}
+          <span className="tp-spark-1 absolute left-6 bottom-8 w-2 h-2 rounded-full bg-indigo-500 shadow-[0_0_8px_#6366F1]" />
+          <span className="tp-spark-2 absolute right-7 bottom-10 w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#10B981]" />
+          <span className="tp-spark-3 absolute right-12 top-8 w-1.5 h-1.5 rounded-full bg-sky-400 shadow-[0_0_8px_#38BDF8]" />
 
-        {/* UNIQUE ANIMATED 4-RING LIVE COUNTDOWN */}
-        <div className={`mt-5 pt-4 border-t ${isDark ? 'border-white/10' : 'border-slate-100'}`}>
-          <div className="flex items-center justify-center gap-1.5 mb-3">
-            <Sparkles size={13} className={isDark ? 'text-emerald-400' : 'text-indigo-600'} />
-            <span
-              className={`text-[10.5px] font-extrabold tracking-[0.16em] uppercase ${
-                isDark ? 'text-indigo-300' : 'text-indigo-600'
+          {/* Levitating Crystal Glass Medallion */}
+          <div
+            className="tp-levitate relative z-10 w-[86px] h-[86px] rounded-[28px] p-[2px] flex items-center justify-center"
+            style={{
+              background: 'linear-gradient(135deg, #4F46E5 0%, #38BDF8 50%, #10B981 100%)',
+              boxShadow: isDark
+                ? '0 22px 44px -10px rgba(79, 70, 229, 0.55)'
+                : '0 22px 44px -10px rgba(79, 70, 229, 0.34)'
+            }}
+          >
+            <div
+              className={`w-full h-full rounded-[26px] flex items-center justify-center ${
+                isDark ? 'bg-slate-950' : 'bg-white'
               }`}
             >
-              Reopening Countdown
+              <img src={brandLogo} alt="TrustPay" className="w-14 h-14 object-contain" />
+            </div>
+          </div>
+
+          {/* Ground Contact Shadow under Levitating Emblem */}
+          <div
+            className="absolute bottom-1 w-16 h-2.5 rounded-full blur-md"
+            style={{ background: isDark ? 'rgba(0,0,0,0.65)' : 'rgba(79, 70, 229, 0.24)' }}
+          />
+        </div>
+
+        {/* Bold Editorial Headline */}
+        <h1 className={`text-[30px] sm:text-[34px] font-black tracking-tight leading-[1.12] ${isDark ? 'text-white' : 'text-slate-900'}`}>
+          TrustPay is Now
+          <span
+            className="tp-beam block mt-0.5"
+            style={{
+              backgroundImage: 'linear-gradient(90deg, #4F46E5, #0EA5E9, #10B981, #4F46E5)',
+              WebkitBackgroundClip: 'text',
+              WebkitTextFillColor: 'transparent'
+            }}
+          >
+            Temporarily Closed
+          </span>
+        </h1>
+
+        <p className={`mt-3 text-[13.5px] font-medium leading-relaxed max-w-[330px] ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+          সিস্টেম আপগ্রেডের জন্য TrustPay এখন সাময়িকভাবে বন্ধ আছে। আগামী{' '}
+          <strong className={isDark ? 'text-emerald-400' : 'text-indigo-600'}>৭ তারিখ রাত ১২:০০ টায়</strong> আবার সম্পূর্ণভাবে চালু হবে।
+        </p>
+
+        {/* ==================== FULL-WIDTH 3D SPLIT-FLAP CHRONOGRAPH ==================== */}
+        <div className="w-full mt-7">
+          <div className="flex items-center justify-center gap-1.5 mb-3.5">
+            <Sparkles size={13} className="text-indigo-500" />
+            <span className={`text-[10.5px] font-extrabold tracking-[0.2em] uppercase ${isDark ? 'text-indigo-300' : 'text-indigo-600'}`}>
+              Reopening On 7th
             </span>
           </div>
 
-          <div className="grid grid-cols-4 gap-2">
-            <CountdownRing
+          <div className="flex items-start justify-center gap-2 sm:gap-2.5">
+            <SplitFlapTile
               value={timeLeft.days}
-              max={7}
               label="Days"
-              colorFrom="#10B981"
-              colorTo="#06B6D4"
-              pulseKey={`d-${timeLeft.days}`}
+              accent="linear-gradient(180deg, #4F46E5 0%, #2563EB 100%)"
               isDark={isDark}
             />
-            <CountdownRing
+            <span className="tp-colon pt-5 text-xl font-black text-indigo-400">:</span>
+            <SplitFlapTile
               value={timeLeft.hours}
-              max={24}
               label="Hours"
-              colorFrom="#2563EB"
-              colorTo="#4F46E5"
-              pulseKey={`h-${timeLeft.hours}`}
+              accent="linear-gradient(180deg, #2563EB 0%, #0EA5E9 100%)"
               isDark={isDark}
             />
-            <CountdownRing
+            <span className="tp-colon pt-5 text-xl font-black text-sky-400">:</span>
+            <SplitFlapTile
               value={timeLeft.minutes}
-              max={60}
               label="Mins"
-              colorFrom="#6366F1"
-              colorTo="#9333EA"
-              pulseKey={`m-${timeLeft.minutes}`}
+              accent="linear-gradient(180deg, #6366F1 0%, #9333EA 100%)"
               isDark={isDark}
             />
-            <CountdownRing
+            <span className="tp-colon pt-5 text-xl font-black text-emerald-400">:</span>
+            <SplitFlapTile
               value={timeLeft.seconds}
-              max={60}
               label="Secs"
-              colorFrom="#10B981"
-              colorTo="#2563EB"
-              pulseKey={`s-${timeLeft.seconds}`}
+              accent="linear-gradient(180deg, #10B981 0%, #059669 100%)"
               isDark={isDark}
             />
           </div>
 
-          {/* Animated Liquid Progress Bar */}
-          <div className={`mt-4 h-1.5 w-full rounded-full overflow-hidden ${isDark ? 'bg-white/10' : 'bg-indigo-100/80'}`}>
-            <div
-              className="tp-bar-flow h-full rounded-full"
-              style={{
-                width: `${Math.max(10, Math.min(100, 100 - (timeLeft.diff / (7 * 86400 * 1000)) * 100))}%`,
-                backgroundImage: 'linear-gradient(90deg, #4F46E5, #10B981, #2563EB, #4F46E5)'
-              }}
-            />
+          {/* Live Reopening Timeline Track */}
+          <div className="mt-6 px-1">
+            <div className={`relative h-2 w-full rounded-full overflow-hidden ${isDark ? 'bg-slate-800/90' : 'bg-indigo-100/90'}`}>
+              <div
+                className="tp-beam h-full rounded-full transition-all duration-700"
+                style={{
+                  width: `${progressPct}%`,
+                  backgroundImage: 'linear-gradient(90deg, #4F46E5, #0EA5E9, #10B981, #4F46E5)'
+                }}
+              />
+            </div>
+            <div className={`mt-2 flex items-center justify-between text-[11px] font-bold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+              <span className="inline-flex items-center gap-1">
+                <Clock size={12} className="text-indigo-500" /> Upgrading System
+              </span>
+              <span className={isDark ? 'text-emerald-400' : 'text-indigo-600'}>
+                7th · 12:00 AM BD Time
+              </span>
+            </div>
           </div>
         </div>
+      </main>
 
-        {/* SUPPORT BUTTON -> DIRECT TELEGRAM INBOX (@DevByMaruf) */}
+      {/* ==================== BOTTOM STICKY ACTION DOCK ==================== */}
+      <footer className="relative z-10 w-full max-w-[460px] mx-auto px-5 pb-6 pt-2 space-y-3">
         <button
           type="button"
           onClick={openSupportInbox}
-          className="relative overflow-hidden w-full mt-5 h-12 rounded-2xl font-extrabold text-[13.5px] text-white flex items-center justify-center gap-2 active:scale-95 transition cursor-pointer"
+          className="relative overflow-hidden w-full h-[54px] rounded-[20px] font-extrabold text-[14.5px] text-white flex items-center justify-center gap-2.5 active:scale-[0.97] transition cursor-pointer"
           style={{
-            background: 'linear-gradient(95deg, #4F46E5 0%, #2563EB 55%, #0EA5E9 100%)',
-            boxShadow: '0 10px 24px -6px rgba(79, 70, 229, 0.45), inset 0 1px 1px rgba(255,255,255,0.35)'
+            background: 'linear-gradient(95deg, #4F46E5 0%, #2563EB 54%, #0EA5E9 100%)',
+            boxShadow: '0 14px 30px -8px rgba(79, 70, 229, 0.5), inset 0 1px 1px rgba(255,255,255,0.4)'
           }}
         >
           <span
-            className="tp-btn-shine pointer-events-none absolute inset-y-0 w-16"
-            style={{ background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent)' }}
+            className="tp-shine pointer-events-none absolute inset-y-0 w-20"
+            style={{ background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.38), transparent)' }}
           />
-          <Send size={16} strokeWidth={2.4} className="relative z-10" />
-          <span className="relative z-10">Support · @{SUPPORT_USERNAME}</span>
+          <Send size={17} strokeWidth={2.4} className="relative z-10" />
+          <span className="relative z-10">Contact Support (@{SUPPORT_USERNAME})</span>
+          <ArrowUpRight size={17} strokeWidth={2.4} className="relative z-10 opacity-90" />
         </button>
 
-        <p className={`mt-3 text-[11px] font-semibold flex items-center justify-center gap-1.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-          <ShieldCheck size={13} className="text-emerald-500" />
-          <span>আপনার সকল ব্যালেন্স ১০০% নিরাপদ আছে।</span>
-        </p>
-      </div>
+        <div className={`flex items-center justify-center gap-1.5 text-[11.5px] font-semibold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+          <ShieldCheck size={14} className="text-emerald-500 shrink-0" />
+          <span>আপনার সকল ব্যালেন্স ও অ্যাকাউন্ট ১০০% নিরাপদ আছে।</span>
+        </div>
+      </footer>
     </div>
   );
 }
