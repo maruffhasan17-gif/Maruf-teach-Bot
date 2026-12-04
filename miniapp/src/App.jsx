@@ -6412,7 +6412,7 @@ export default function App() {
                    </div>
                  </div>
                ) : (
-                 <div className="flex items-center gap-2.5 min-w-0">
+                 <div className="flex items-center gap-2 min-w-0">
                    <button
                      type="button"
                      onClick={() => {
@@ -6427,15 +6427,15 @@ export default function App() {
                        }
                      }}
                      aria-label="Back"
-                     className={`w-9 h-9 rounded-full flex items-center justify-center border transition-all active:scale-90 cursor-pointer touch-manipulation shadow-sm shrink-0 ${
+                     className={`w-8 h-8 rounded-full flex items-center justify-center border transition-all active:scale-90 cursor-pointer touch-manipulation shadow-sm shrink-0 ${
                        darkMode
                          ? 'bg-slate-900/90 border-slate-700/80 text-slate-200'
                          : 'bg-white/95 border-slate-200/90 text-slate-800'
                      }`}
                    >
-                     <ChevronLeft size={19} strokeWidth={2.6} />
+                     <ChevronLeft size={18} strokeWidth={2.6} />
                    </button>
-                   <h1 className="text-[17px] font-black tracking-tight text-[var(--color-text-primary)] leading-tight whitespace-nowrap truncate">
+                   <h1 className="text-[15.5px] font-black tracking-tight text-[var(--color-text-primary)] leading-tight whitespace-nowrap">
                      {activeTab === 'add-money'
                        ? (lang === 'bn' ? 'অ্যাড মানি' : 'Add Money')
                        : activeTab === 'tasks'
@@ -6449,7 +6449,7 @@ export default function App() {
                  </div>
                )}
                {/* Right Header Controls: Notification Bell + Moon/Sun Theme Toggle + Wallet Button */}
-               <div className="origin-right flex items-center gap-2">
+               <div className="origin-right flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
                     onClick={() => {
@@ -9244,7 +9244,7 @@ function AddMoneyPage({
             });
         }, 300);
 
-        // Stage 2: Hold Hero Popup for a full 3.0s showcase, then measure exact top Dock Slot & launch smooth flight upward!
+        // Stage 2: Hold Hero Popup for a crisp 2.0s showcase, then measure exact top Dock Slot & launch smooth flight upward!
         const tLaunchFlight = setTimeout(() => {
             scrollAddMoneyToTop();
             const fallbackWidth = Math.min(window.innerWidth - 32, 448);
@@ -9261,7 +9261,7 @@ function AddMoneyPage({
             if (window.Telegram?.WebApp?.HapticFeedback) {
                 window.Telegram.WebApp.HapticFeedback.impactOccurred('light');
             }
-        }, 3000);
+        }, 2000);
 
         // Stage 3: Tactile Magnetic Lock-In on Top Card + Dual Metallic Shine Flash!
         const tImpact = setTimeout(() => {
@@ -9270,13 +9270,13 @@ function AddMoneyPage({
             if (window.Telegram?.WebApp?.HapticFeedback) {
                 window.Telegram.WebApp.HapticFeedback.impactOccurred('heavy');
             }
-        }, 3620);
+        }, 2620);
 
         // Stage 4: Settle cleanly to idle
         const tSettle = setTimeout(() => {
             setDockPhase('idle');
             setFlightTargetRect(null);
-        }, 4480);
+        }, 3480);
 
         flightTimersRef.current = [tMountStep2, tLaunchFlight, tImpact, tSettle];
     };
@@ -9443,35 +9443,39 @@ function AddMoneyPage({
             .tp-popup-hero { animation: tpPopupHeroEnter 0.56s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
             .tp-popup-aura { animation: tpPopupAuraPulse 1.6s ease-in-out infinite alternate; }
             .tp-popup-glint { animation: tpPopupHeroGlint 1.55s cubic-bezier(0.22, 1, 0.36, 1) 0.25s infinite; }
-            .tp-prep-bar { animation: tpPrepProgress 2.95s cubic-bezier(0.25, 0.8, 0.25, 1) forwards; }
+            .tp-prep-bar { animation: tpPrepProgress 1.95s cubic-bezier(0.25, 0.8, 0.25, 1) forwards; }
             .tp-dock-impact { animation: tpDockImpactLock 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
             .tp-dock-shine-1 { animation: tpDockShineMain 0.72s cubic-bezier(0.22, 1, 0.36, 1) 0.04s forwards; }
             .tp-dock-shine-2 { animation: tpDockShineTrail 0.76s cubic-bezier(0.22, 1, 0.36, 1) 0.16s forwards; }
             .tp-copy-ring { animation: tpCopyShockwave 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
             .tp-copy-spark { animation: tpCopySpark 0.62s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
             .tp-copy-toast { animation: tpToastFloat 2.1s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+            .tp-logo-plate {
+                background-color: #FFFFFF !important;
+            }
             .tp-ceramic-shell {
                 background: ${darkMode
-                    ? 'linear-gradient(160deg, rgba(16, 23, 42, 0.96) 0%, rgba(10, 15, 28, 0.98) 100%)'
+                    ? 'linear-gradient(160deg, rgba(22, 33, 62, 0.96) 0%, rgba(13, 20, 38, 0.98) 100%)'
                     : 'linear-gradient(165deg, #FFFFFF 0%, #F8FAFF 100%)'};
-                border: 1px solid ${darkMode ? 'rgba(148, 163, 184, 0.14)' : 'rgba(226, 232, 240, 0.85)'};
+                border: 1px solid ${darkMode ? 'rgba(148, 163, 184, 0.28)' : 'rgba(226, 232, 240, 0.85)'};
                 box-shadow: ${darkMode
-                    ? '0 18px 40px -16px rgba(0,0,0,0.7), inset 0 1px 0 rgba(255,255,255,0.07)'
+                    ? '0 18px 40px -16px rgba(0,0,0,0.75), inset 0 1px 0 rgba(255,255,255,0.12)'
                     : '0 16px 36px -14px rgba(15, 23, 42, 0.08), inset 0 1.5px 0 #FFFFFF'};
             }
             .tp-ceramic-well {
-                background: ${darkMode ? 'rgba(7, 11, 24, 0.72)' : '#F1F5F9'};
+                background: ${darkMode ? 'rgba(9, 14, 29, 0.88)' : '#F1F5F9'};
+                border: 1px solid ${darkMode ? 'rgba(148, 163, 184, 0.16)' : 'transparent'};
                 box-shadow: ${darkMode
-                    ? 'inset 0 2px 8px rgba(0,0,0,0.6), 0 1px 0 rgba(255,255,255,0.05)'
+                    ? 'inset 0 2px 8px rgba(0,0,0,0.65), 0 1px 0 rgba(255,255,255,0.08)'
                     : 'inset 2px 3px 8px rgba(15, 23, 42, 0.06), inset -2px -2px 6px rgba(255, 255, 255, 0.9)'};
             }
             .tp-ceramic-coin {
                 background: ${darkMode
-                    ? 'linear-gradient(165deg, #1A2440 0%, #11182D 100%)'
+                    ? 'linear-gradient(165deg, #223052 0%, #16203A 100%)'
                     : 'linear-gradient(165deg, #FFFFFF 0%, #F8FAFC 100%)'};
-                border: 1px solid ${darkMode ? 'rgba(148,163,184,0.16)' : 'rgba(226,232,240,0.9)'};
+                border: 1px solid ${darkMode ? 'rgba(148,163,184,0.28)' : 'rgba(226,232,240,0.9)'};
                 box-shadow: ${darkMode
-                    ? '0 8px 18px -6px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.08)'
+                    ? '0 8px 18px -6px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.12)'
                     : '0 6px 14px -6px rgba(15, 23, 42, 0.08), inset 0 1px 0 #FFFFFF'};
             }
         `}</style>
@@ -9597,7 +9601,7 @@ function AddMoneyPage({
                         </div>
 
                         <div className="flex items-center justify-between gap-3 px-1">
-                            <div className="w-10 h-10 rounded-2xl p-1.5 bg-white shadow-lg flex items-center justify-center shrink-0">
+                            <div className="tp-logo-plate w-10 h-10 rounded-2xl p-1.5 shadow-lg flex items-center justify-center shrink-0">
                                 <img src={getPaymentLogo(paymentMethod)} alt={paymentMethod} className="w-full h-full object-contain" />
                             </div>
                             <div className="relative flex-1 h-6 flex items-center justify-center">
@@ -9605,7 +9609,7 @@ function AddMoneyPage({
                                 <span className="tp-beam-bead-1 absolute w-2.5 h-2.5 rounded-full" style={{ backgroundColor: metalTheme.beamColor, boxShadow: `0 0 14px ${metalTheme.beamColor}` }} />
                                 <span className="tp-beam-bead-3 absolute w-2.5 h-2.5 rounded-full bg-emerald-300" style={{ boxShadow: '0 0 14px #34D399' }} />
                             </div>
-                            <div className="w-10 h-10 rounded-2xl p-1.5 bg-white shadow-lg flex items-center justify-center shrink-0">
+                            <div className="tp-logo-plate w-10 h-10 rounded-2xl p-1.5 shadow-lg flex items-center justify-center shrink-0">
                                 <img src={brandLogo} alt="TrustPay" className="w-full h-full object-contain" />
                             </div>
                         </div>
@@ -9637,7 +9641,7 @@ function AddMoneyPage({
                     {/* FACE B: Compact Docked Vault Pass (Morphs seamlessly in as card zooms into top slot!) */}
                     <div className={`absolute inset-0 px-4 flex items-center justify-between gap-2 transition-opacity duration-300 delay-150 ${isFlying ? 'opacity-100' : 'opacity-0'}`}>
                         <div className="flex items-center gap-2.5">
-                            <div className="w-10 h-10 rounded-xl p-1.5 bg-white shadow-md flex items-center justify-center shrink-0">
+                            <div className="tp-logo-plate w-10 h-10 rounded-xl p-1.5 shadow-md flex items-center justify-center shrink-0">
                                 <img src={getPaymentLogo(paymentMethod)} alt={paymentMethod} className="w-full h-full object-contain" />
                             </div>
                             <div>
@@ -9837,7 +9841,7 @@ function AddMoneyPage({
 
                     {/* PURE KINETIC ANIMATED ENERGY FLOW (No static +50 badge — Sleek Glowing Chevrons + Light Beads!) */}
                     <div className="relative z-10 flex items-center justify-between gap-3 my-4 px-1">
-                        <div className="w-10 h-10 rounded-2xl p-1.5 bg-white shadow-[0_8px_20px_rgba(0,0,0,0.35)] flex items-center justify-center shrink-0 border border-white/60">
+                        <div className="tp-logo-plate w-10 h-10 rounded-2xl p-1.5 shadow-[0_8px_20px_rgba(0,0,0,0.35)] flex items-center justify-center shrink-0 border border-white/80">
                             <img src={getPaymentLogo(paymentMethod)} alt={paymentMethod} className="w-full h-full object-contain" />
                         </div>
 
@@ -9870,7 +9874,7 @@ function AddMoneyPage({
                             </div>
                         </div>
 
-                        <div className="w-10 h-10 rounded-2xl p-1.5 bg-white shadow-[0_8px_20px_rgba(0,0,0,0.35)] flex items-center justify-center shrink-0 border border-emerald-300/60">
+                        <div className="tp-logo-plate w-10 h-10 rounded-2xl p-1.5 shadow-[0_8px_20px_rgba(0,0,0,0.35)] flex items-center justify-center shrink-0 border border-emerald-300/80">
                             <img src={brandLogo} alt="TrustPay" className="w-full h-full object-contain" />
                         </div>
                     </div>
@@ -9935,17 +9939,17 @@ function AddMoneyPage({
                                         onClick={() => switchPaymentMethod(m.id)}
                                         className="relative z-10 py-2 px-3 rounded-[14px] flex items-center justify-center gap-2 cursor-pointer active:scale-95 transition touch-manipulation"
                                     >
-                                        <div className="w-8 h-8 rounded-xl p-1 bg-white border border-slate-200/80 shadow-2xs flex items-center justify-center shrink-0">
+                                        <div className="tp-logo-plate w-8 h-8 rounded-xl p-1 border border-slate-200/80 shadow-2xs flex items-center justify-center shrink-0">
                                             <img src={getPaymentLogo(m.id)} alt={m.label} className="w-full h-full object-contain" />
                                         </div>
                                         <div className="text-left leading-none">
                                             <div className="flex items-center gap-1.5">
-                                                <span className={`text-[13px] font-black transition-colors duration-300 ${active ? (darkMode ? 'text-white' : 'text-slate-900') : 'text-slate-500'}`}>
+                                                <span className={`text-[13px] font-black transition-colors duration-300 ${active ? (darkMode ? 'text-white' : 'text-slate-900') : (darkMode ? 'text-slate-300' : 'text-slate-500')}`}>
                                                     {m.label}
                                                 </span>
                                                 {active && <span className={`w-1.5 h-1.5 rounded-full ${m.dot} animate-pulse`} />}
                                             </div>
-                                            <span className="text-[9.5px] font-semibold text-slate-400 block mt-0.5">{m.sub}</span>
+                                            <span className={`text-[9.5px] font-semibold block mt-0.5 ${darkMode ? 'text-slate-300/80' : 'text-slate-400'}`}>{m.sub}</span>
                                         </div>
                                     </button>
                                 );
@@ -10025,7 +10029,7 @@ function AddMoneyPage({
                                             ৳{val.toLocaleString()}
                                         </span>
                                         <span className={`text-[8.5px] font-extrabold uppercase tracking-wider mt-1 ${
-                                            selected ? 'text-white/85' : 'text-slate-400'
+                                            selected ? 'text-white/90' : (darkMode ? 'text-slate-300/85' : 'text-slate-400')
                                         }`}>
                                             {selected ? 'Selected' : 'Instant'}
                                         </span>
@@ -10125,7 +10129,7 @@ function AddMoneyPage({
                 />
                 <div className="relative z-10 flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5">
-                        <div className="w-10 h-10 rounded-xl p-1.5 bg-white shadow-md flex items-center justify-center shrink-0">
+                        <div className="tp-logo-plate w-10 h-10 rounded-xl p-1.5 shadow-md flex items-center justify-center shrink-0">
                             <img src={getPaymentLogo(paymentMethod)} alt={paymentMethod} className="w-full h-full object-contain" />
                         </div>
                         <div>
@@ -10171,10 +10175,10 @@ function AddMoneyPage({
                         }`}
                     >
                         <div className="min-w-0 flex-1">
-                            <span className="text-[9.5px] font-black uppercase tracking-[0.14em] text-slate-400 block">
+                            <span className={`text-[9.5px] font-black uppercase tracking-[0.14em] block ${darkMode ? 'text-slate-300' : 'text-slate-400'}`}>
                                 {paymentMethod} {lang === 'bn' ? 'পার্সোনাল নাম্বার' : 'Personal Number'}
                             </span>
-                            <span className={`${String(adminNumber || '').length > 12 ? 'text-[13.5px]' : 'text-[18px] tracking-wider'} font-black font-mono text-slate-900 dark:text-white block mt-0.5 whitespace-nowrap`}>
+                            <span className={`${String(adminNumber || '').length > 12 ? 'text-[13.5px]' : 'text-[18px] tracking-wider'} font-black font-mono block mt-0.5 whitespace-nowrap ${darkMode ? 'text-white' : 'text-slate-900'}`}>
                                 {adminNumber}
                             </span>
                         </div>
@@ -10249,17 +10253,17 @@ function AddMoneyPage({
                             >
                                 {item.done ? <Check size={11} strokeWidth={3} /> : item.n}
                             </span>
-                            <span className="text-[10.5px] font-black text-slate-800 dark:text-slate-100 block truncate">
+                            <span className={`text-[10.5px] font-black block truncate ${darkMode ? 'text-white' : 'text-slate-800'}`}>
                                 {item.t}
                             </span>
-                            <span className="text-[9px] font-semibold text-slate-400 block mt-0.5 truncate">
+                            <span className={`text-[9px] font-semibold block mt-0.5 truncate ${darkMode ? 'text-slate-300/85' : 'text-slate-400'}`}>
                                 {item.s}
                             </span>
                         </div>
                     ))}
                 </div>
 
-                {/* STRICT PASTE-ONLY TRXID ZONE (NO KEYBOARD EVER + NATIVE OS PASTE POPUP + 1-TAP PASTE BUTTON!) */}
+                {/* STRICT PASTE-ONLY TRXID ZONE (NATIVE ANDROID/IOS LONG-PRESS PASTE + KEYBOARD PASTE BAR, MANUAL TYPING BLOCKED!) */}
                 <div className="relative">
                     <div className="flex items-center justify-between mb-1.5 px-0.5">
                         <label className="text-[10.5px] font-black uppercase tracking-[0.14em] text-slate-600 dark:text-slate-300">
@@ -10269,22 +10273,6 @@ function AddMoneyPage({
                             {lang === 'bn' ? 'শুধু Paste করুন' : 'Paste Only'}
                         </span>
                     </div>
-
-                    {/* Floating Quick Paste Callout Bubble right above box when focused & empty (Plus Native OS Paste menu works!) */}
-                    {isTrxFocused && !trxId && (
-                        <div className="absolute -top-9 left-3 z-30 tp-digit-spring">
-                            <button
-                                type="button"
-                                onMouseDown={(e) => e.preventDefault()}
-                                onClick={handlePasteTrxId}
-                                className="relative px-3.5 py-1.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-[11px] font-black shadow-[0_10px_24px_rgba(15,23,42,0.35)] flex items-center gap-1.5 active:scale-95 transition cursor-pointer touch-manipulation"
-                            >
-                                <Clipboard size={12} />
-                                <span>{lang === 'bn' ? 'TrxID পেস্ট করুন' : 'Paste TrxID'}</span>
-                                <span className="absolute -bottom-1 left-5 w-2.5 h-2.5 bg-slate-900 dark:bg-white rotate-45" />
-                            </button>
-                        </div>
-                    )}
 
                     <div
                         className={`relative flex items-center justify-between rounded-2xl border-2 px-3.5 h-[54px] transition-all ${
@@ -10297,27 +10285,33 @@ function AddMoneyPage({
                                         : 'bg-white border-dashed border-slate-300 hover:border-indigo-400'
                         }`}
                     >
-                        {/* Editable + inputMode="none": ZERO soft keyboard opens, while Android/iOS native floating [Paste] menu works on tap/hold! */}
+                        {/* Real native input (NO readOnly, NO inputMode="none") so Android/iOS long-press [Paste] popup ALWAYS works, while single-key typing is blocked! */}
                         <input
                             ref={pasteInputRef}
                             type="text"
-                            inputMode="none"
                             autoComplete="off"
                             autoCorrect="off"
                             spellCheck={false}
                             value={trxId}
                             onFocus={() => setIsTrxFocused(true)}
-                            onBlur={() => setTimeout(() => setIsTrxFocused(false), 180)}
+                            onBlur={() => setIsTrxFocused(false)}
                             onBeforeInput={(e) => {
-                                const it = e.nativeEvent?.inputType || '';
-                                if (it && !it.toLowerCase().includes('paste') && !it.toLowerCase().includes('delete')) {
-                                    e.preventDefault();
-                                }
+                                const it = String(e.nativeEvent?.inputType || '').toLowerCase();
+                                const data = String(e.nativeEvent?.data || '');
+                                // Allow paste, delete, or multi-char clipboard chip insertion (>= 4 chars); block manual 1-char typing!
+                                if (it.includes('paste') || it.includes('delete') || data.length >= 4) return;
+                                e.preventDefault();
+                                setPasteHint(
+                                    lang === 'bn'
+                                        ? 'হাতে লেখা যাবে না — বক্সে চেপে ধরে Paste দিন'
+                                        : 'Typing disabled — long-press box or tap clipboard Paste'
+                                );
+                                setTimeout(() => setPasteHint(''), 2800);
                             }}
                             onKeyDown={(e) => {
-                                if (e.key === 'Backspace' || e.key === 'Delete') return;
+                                if (e.key === 'Backspace' || e.key === 'Delete' || e.key === 'Unidentified') return;
                                 if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'v' || e.key.toLowerCase() === 'a')) return;
-                                e.preventDefault();
+                                if (e.key.length === 1) e.preventDefault();
                             }}
                             onPaste={(e) => {
                                 e.preventDefault();
@@ -10330,13 +10324,25 @@ function AddMoneyPage({
                                     setTrxId('');
                                     return;
                                 }
-                                // Accept native OS paste if WebView bypassed onPaste (length jump >= 4); reject manual single-char typing
+                                // Accept native OS paste / keyboard clipboard chip (>= 4 chars added at once); reject 1-char typing
                                 if (nextVal.length >= 4 && Math.abs(nextVal.length - trxId.length) >= 4) {
                                     applyPastedTrxText(nextVal);
+                                } else {
+                                    setPasteHint(
+                                        lang === 'bn'
+                                            ? 'হাতে লেখা যাবে না — বক্সে চেপে ধরে Paste দিন'
+                                            : 'Typing disabled — long-press box or tap clipboard Paste'
+                                    );
+                                    setTimeout(() => setPasteHint(''), 2800);
                                 }
                             }}
-                            placeholder={lang === 'bn' ? 'এখানে ট্যাপ করে Paste দিন' : 'Tap / Hold to Paste TrxID'}
-                            style={{ color: step3Done ? (darkMode ? '#6ee7b7' : '#047857') : (darkMode ? '#ffffff' : '#0f172a') }}
+                            placeholder={lang === 'bn' ? 'চেপে ধরে TrxID Paste করুন' : 'Hold here to Paste TrxID'}
+                            style={{
+                                color: step3Done ? (darkMode ? '#6ee7b7' : '#047857') : (darkMode ? '#ffffff' : '#0f172a'),
+                                userSelect: 'text',
+                                WebkitUserSelect: 'text',
+                                WebkitTouchCallout: 'default'
+                            }}
                             className="w-full bg-transparent text-[14.5px] font-mono font-black uppercase tracking-wider outline-none pr-24 placeholder:text-[12px] placeholder:font-sans placeholder:font-bold placeholder:normal-case placeholder:tracking-normal placeholder:text-slate-400"
                         />
 
