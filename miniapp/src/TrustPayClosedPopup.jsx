@@ -357,76 +357,75 @@ export default function TrustPayClosedPopup() {
           </div>
         </header>
 
-        {/* Title & Bengali Copy */}
+        {/* Title & English Copy */}
         <section className="text-center relative z-10 mb-4">
-          <h1 className="text-[26px] sm:text-[29px] font-extrabold tracking-tight text-slate-900 leading-[1.15]">
+          <h1 className="text-[24px] sm:text-[27px] font-extrabold tracking-tight text-slate-900 leading-[1.15]">
             TrustPay is Now
             <span className="block tp-grad-head mt-0.5">Temporarily Closed</span>
           </h1>
-          <p className="tp-bn text-[14px] sm:text-[14.5px] text-slate-600 leading-relaxed mt-2.5 max-w-[350px] mx-auto">
-            সিস্টেম আপগ্রেডের জন্য TrustPay এখন সাময়িকভাবে বন্ধ আছে। আগামী{' '}
-            <span className="font-bold text-indigo-600">৭ তারিখ রাত ১২:০০ টায়</span>{' '}
-            আবার সম্পূর্ণভাবে চালু হবে।
+          <p className="text-[12.5px] sm:text-[13.5px] text-slate-500 leading-relaxed mt-2 max-w-[330px] mx-auto">
+            We are upgrading our core system for faster &amp; smoother performance. TrustPay will fully reopen on the{' '}
+            <span className="font-bold text-indigo-600">7th at 12:00 AM (BD Time)</span>.
           </p>
         </section>
 
-        {/* Clock Style Switcher (Chrono Dial vs Orbital Ring + Sweep/Quartz) */}
-        <div className="flex items-center justify-between gap-2 mb-3.5 relative z-10">
-          <div className="inline-flex items-center p-1 rounded-full bg-slate-100/90 border border-slate-200/70">
+        {/* Clock Style Switcher (Single-line Compact Mobile Fit) */}
+        <div className="flex items-center justify-between gap-1.5 mb-3 relative z-10">
+          <div className="inline-flex items-center p-0.5 rounded-full bg-slate-100/90 border border-slate-200/70 shrink-0">
             <button
               type="button"
               onClick={() => setMode('chrono')}
-              className={`px-3 py-1.5 rounded-full text-[11.5px] font-semibold cursor-pointer flex items-center gap-1.5 transition-all ${
+              className={`px-2.5 py-1 rounded-full text-[10.5px] font-semibold cursor-pointer inline-flex items-center gap-1 whitespace-nowrap transition-all ${
                 mode === 'chrono'
                   ? 'bg-white text-slate-900 shadow-sm'
                   : 'text-slate-500'
               }`}
             >
-              <svg className="w-3.5 h-3.5 text-indigo-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <svg className="w-3 h-3 text-indigo-600 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
                 <circle cx="12" cy="12" r="9" />
                 <polyline points="12 7 12 12 15.5 14" />
               </svg>
-              <span>Chrono Dial</span>
+              <span>Chrono</span>
             </button>
             <button
               type="button"
               onClick={() => setMode('orbital')}
-              className={`px-3 py-1.5 rounded-full text-[11.5px] font-semibold cursor-pointer flex items-center gap-1.5 transition-all ${
+              className={`px-2.5 py-1 rounded-full text-[10.5px] font-semibold cursor-pointer inline-flex items-center gap-1 whitespace-nowrap transition-all ${
                 mode === 'orbital'
                   ? 'bg-white text-slate-900 shadow-sm'
                   : 'text-slate-500'
               }`}
             >
-              <svg className="w-3.5 h-3.5 text-sky-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <svg className="w-3 h-3 text-sky-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
                 <circle cx="12" cy="12" r="3" />
                 <circle cx="12" cy="12" r="8" strokeDasharray="4 3" />
                 <circle cx="18" cy="6" r="1.5" fill="currentColor" />
               </svg>
-              <span>Orbital Ring</span>
+              <span>Orbital</span>
             </button>
           </div>
 
           <button
             type="button"
             onClick={toggleMotion}
-            className="px-3 py-1.5 rounded-full bg-white/90 border border-slate-200/80 text-[11px] font-semibold text-slate-600 cursor-pointer flex items-center gap-1.5 shadow-sm"
+            className="px-2.5 py-1 rounded-full bg-white/90 border border-slate-200/80 text-[10.5px] font-semibold text-slate-600 cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-sm"
           >
-            <span className={`w-1.5 h-1.5 rounded-full ${smoothSweep ? 'bg-emerald-500' : 'bg-violet-500'}`} />
+            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${smoothSweep ? 'bg-emerald-500' : 'bg-violet-500'}`} />
             <span>{smoothSweep ? 'Sweep' : 'Quartz'}</span>
           </button>
         </div>
 
         {/* HERO HOROLOGICAL CLOCK-HAND COUNTDOWN */}
-        <section className="relative flex flex-col items-center justify-center my-1.5 z-10">
-          <div className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-[0.16em] text-indigo-600 uppercase mb-3">
-            <svg className="w-3.5 h-3.5 text-indigo-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+        <section className="relative flex flex-col items-center justify-center my-1 z-10">
+          <div className="inline-flex items-center gap-1.5 text-[10.5px] font-bold tracking-[0.16em] text-indigo-600 uppercase mb-2.5 whitespace-nowrap">
+            <svg className="w-3.5 h-3.5 text-indigo-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
               <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z" />
             </svg>
             <span>Reopening on 7th</span>
           </div>
 
           {/* VIEW 1: PRECISION CHRONOGRAPH CLOCK HAND DIAL */}
-          <div className={`${mode === 'chrono' ? 'flex' : 'hidden'} relative w-[264px] h-[264px] sm:w-[286px] sm:h-[286px] rounded-full tp-watch-shell p-3.5 items-center justify-center`}>
+          <div className={`${mode === 'chrono' ? 'flex' : 'hidden'} relative w-[240px] h-[240px] sm:w-[272px] sm:h-[272px] rounded-full tp-watch-shell p-3 items-center justify-center`}>
             <div
               className="pointer-events-none absolute -inset-2 rounded-full opacity-55 blur-xl tp-pulse-ring"
               style={{
@@ -534,7 +533,7 @@ export default function TrustPayClosedPopup() {
           </div>
 
           {/* VIEW 2: ORBITAL RING GYROSCOPE */}
-          <div className={`${mode === 'orbital' ? 'flex' : 'hidden'} relative w-[264px] h-[264px] sm:w-[286px] sm:h-[286px] rounded-full tp-watch-shell p-3 items-center justify-center`}>
+          <div className={`${mode === 'orbital' ? 'flex' : 'hidden'} relative w-[240px] h-[240px] sm:w-[272px] sm:h-[272px] rounded-full tp-watch-shell p-3 items-center justify-center`}>
             <div className="relative w-full h-full rounded-full tp-watch-well flex items-center justify-center">
               <svg viewBox="0 0 300 300" className="w-full h-full" role="img" aria-label="TrustPay Orbital Countdown">
                 <defs>
@@ -618,16 +617,16 @@ export default function TrustPayClosedPopup() {
         </section>
 
         {/* System Upgrade Progress Section */}
-        <section className="mt-5 bg-white/80 rounded-2xl p-3.5 border border-slate-200/70 shadow-sm relative z-10">
-          <div className="flex items-center justify-between text-[12px] mb-2">
-            <div className="flex items-center gap-1.5 font-semibold text-slate-600">
-              <svg className="w-3.5 h-3.5 text-indigo-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        <section className="mt-4 bg-white/80 rounded-2xl p-3 border border-slate-200/70 shadow-sm relative z-10">
+          <div className="flex items-center justify-between gap-2 text-[11px] mb-2">
+            <div className="flex items-center gap-1.5 font-semibold text-slate-600 whitespace-nowrap">
+              <svg className="w-3.5 h-3.5 text-indigo-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                 <circle cx="12" cy="12" r="10" />
                 <polyline points="12 6 12 12 16 14" />
               </svg>
               <span>Upgrading System</span>
             </div>
-            <span className="font-bold text-indigo-600">7th · 12:00 AM BD Time</span>
+            <span className="font-bold text-indigo-600 whitespace-nowrap">7th · 12:00 AM BD</span>
           </div>
 
           <div className="w-full h-2.5 rounded-full bg-slate-200/75 overflow-hidden p-[1px]">
@@ -640,38 +639,38 @@ export default function TrustPayClosedPopup() {
           </div>
         </section>
 
-        {/* Contact Support CTA */}
-        <div className="mt-5 relative z-10">
+        {/* Contact Support CTA (Always Crisp Single Line) */}
+        <div className="mt-4 relative z-10">
           <button
             type="button"
             onClick={() => setShowSupportModal(true)}
-            className="tp-cta-btn w-full py-3.5 px-5 rounded-full text-white font-semibold text-[14.5px] flex items-center justify-center gap-2.5 cursor-pointer"
+            className="tp-cta-btn w-full py-3 px-4 rounded-full text-white font-semibold text-[13px] sm:text-[14px] flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
           >
-            <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
               <line x1="22" y1="2" x2="11" y2="13" />
               <polygon points="22 2 15 22 11 13 2 9 22 2" />
             </svg>
             <span>Contact Support ({SUPPORT_HANDLE})</span>
-            <svg className="w-4 h-4 shrink-0 opacity-90" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+            <svg className="w-3.5 h-3.5 shrink-0 opacity-90" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
               <line x1="7" y1="17" x2="17" y2="7" />
               <polyline points="7 7 17 7 17 17" />
             </svg>
           </button>
         </div>
 
-        {/* Security Assurance Footer */}
-        <footer className="mt-4 flex items-center justify-center gap-1.5 text-center relative z-10">
-          <svg className="w-4 h-4 text-emerald-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        {/* Security Assurance Footer (English) */}
+        <footer className="mt-3.5 flex items-center justify-center gap-1.5 text-center relative z-10">
+          <svg className="w-3.5 h-3.5 text-emerald-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
             <path d="M9 12l2 2 4-4" />
           </svg>
-          <p className="tp-bn text-[12.5px] font-medium text-slate-600">
-            আপনার সকল ব্যালেন্স ও অ্যাকাউন্ট ১০০% নিরাপদ আছে।
+          <p className="text-[11.5px] font-medium text-slate-500">
+            All your balances &amp; account data are 100% safe and protected.
           </p>
         </footer>
       </main>
 
-      {/* In-page Support Modal */}
+      {/* In-page Support Modal (100% English) */}
       {showSupportModal && (
         <div
           onClick={() => setShowSupportModal(false)}
@@ -681,13 +680,13 @@ export default function TrustPayClosedPopup() {
         >
           <div
             onClick={e => e.stopPropagation()}
-            className="w-full max-w-[360px] bg-white rounded-3xl p-6 shadow-2xl border border-indigo-100 text-center relative"
+            className="w-full max-w-[340px] bg-white rounded-3xl p-5 shadow-2xl border border-indigo-100 text-center relative"
           >
             <button
               type="button"
               onClick={() => setShowSupportModal(false)}
               aria-label="Close modal"
-              className="absolute top-4 right-4 w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center cursor-pointer transition-colors"
+              className="absolute top-3.5 right-3.5 w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center cursor-pointer transition-colors"
             >
               <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
                 <line x1="18" y1="6" x2="6" y2="18" />
@@ -696,26 +695,26 @@ export default function TrustPayClosedPopup() {
             </button>
 
             <div
-              className="w-12 h-12 rounded-2xl mx-auto mb-3 flex items-center justify-center text-white shadow-md"
+              className="w-11 h-11 rounded-2xl mx-auto mb-3 flex items-center justify-center text-white shadow-md"
               style={{ background: 'linear-gradient(135deg, #6366f1, #2563eb, #0ea5e9)' }}
             >
-              <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                 <line x1="22" y1="2" x2="11" y2="13" />
                 <polygon points="22 2 15 22 11 13 2 9 22 2" />
               </svg>
             </div>
 
-            <h2 className="text-lg font-extrabold text-slate-900">TrustPay Support</h2>
-            <p className="tp-bn text-[13.5px] text-slate-500 mt-1">
-              যেকোনো জরুরি প্রয়োজনে সরাসরি টেলিগ্রামে যোগাযোগ করুন।
+            <h2 className="text-base font-extrabold text-slate-900">TrustPay Support</h2>
+            <p className="text-[12.5px] text-slate-500 mt-1">
+              Need urgent help? Message our official support directly on Telegram.
             </p>
 
-            <div className="mt-4 p-3 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-between">
-              <span className="text-sm font-bold text-indigo-600">{SUPPORT_HANDLE}</span>
+            <div className="mt-4 p-2.5 px-3 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2">
+              <span className="text-xs font-bold text-indigo-600 truncate">{SUPPORT_HANDLE}</span>
               <button
                 type="button"
                 onClick={handleCopyHandle}
-                className="px-3 py-1 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:text-indigo-600 hover:border-indigo-200 cursor-pointer shadow-sm transition-colors"
+                className="px-3 py-1 rounded-xl bg-white border border-slate-200 text-[11px] font-semibold text-slate-700 hover:text-indigo-600 hover:border-indigo-200 whitespace-nowrap shrink-0 cursor-pointer shadow-sm transition-colors"
               >
                 Copy
               </button>
@@ -724,10 +723,10 @@ export default function TrustPayClosedPopup() {
             <button
               type="button"
               onClick={openTelegramSupport}
-              className="tp-cta-btn mt-4 w-full py-3 rounded-full text-white text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+              className="tp-cta-btn mt-3.5 w-full py-2.5 rounded-full text-white text-[13px] font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
             >
               <span>Open Telegram</span>
-              <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                 <line x1="7" y1="17" x2="17" y2="7" />
                 <polyline points="7 7 17 7 17 17" />
               </svg>
