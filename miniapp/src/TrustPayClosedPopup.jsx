@@ -1,10 +1,11 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { Send, ShieldCheck, ArrowUpRight, Sparkles, Clock } from 'lucide-react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import brandLogo from './assets/trustpaylogo.png';
 
 const SUPPORT_USERNAME = 'DevByMaruf';
+const SUPPORT_HANDLE = `@${SUPPORT_USERNAME}`;
 const SUPPORT_URL = `https://t.me/${SUPPORT_USERNAME}`;
-const REOPEN_DAY = 7; // Reopens on the 7th at 12:00 AM Bangladesh Time (UTC+6)
+const REOPEN_DAY = 7; // 7th · 12:00 AM Bangladesh Time (UTC+6)
+const TOTAL_UPGRADE_WINDOW_MS = 4 * 86400 * 1000; // 3rd -> 7th (4-day window for progress %)
 
 function getTargetTimestampMs() {
   const now = new Date();
@@ -15,122 +16,179 @@ function getTargetTimestampMs() {
   return Date.UTC(year, month, REOPEN_DAY, 0, 0, 0) - bstOffsetMs;
 }
 
-function getTimeLeft(targetMs) {
-  const diff = Math.max(0, targetMs - Date.now());
-  const totalSec = Math.floor(diff / 1000);
-  const days = Math.floor(totalSec / 86400);
-  const hours = Math.floor((totalSec % 86400) / 3600);
-  const minutes = Math.floor((totalSec % 3600) / 60);
-  const seconds = totalSec % 60;
-  return { diff, days, hours, minutes, seconds };
+function pad(n) {
+  return String(Math.max(0, Math.floor(n))).padStart(2, '0');
 }
 
-function pad2(n) {
-  return String(Math.max(0, n)).padStart(2, '0');
-}
-
-/**
- * Unique 3D Mechanical Split-Flap Chronograph Tile
- * Plays a crisp 3D perspective flip whenever the digit changes!
- */
-function SplitFlapTile({ value, label, accent, isDark }) {
-  const formatted = pad2(value);
-  return (
-    <div className="flex flex-col items-center flex-1 min-w-0">
-      <div
-        className="relative w-full aspect-[1/1.08] max-w-[82px] rounded-[20px] flex items-center justify-center overflow-hidden"
-        style={{
-          perspective: '420px',
-          background: isDark
-            ? 'linear-gradient(180deg, #172038 0%, #10172B 49.5%, #0C1224 50.5%, #131C33 100%)'
-            : 'linear-gradient(180deg, #FFFFFF 0%, #F7F9FF 49.5%, #EEF2FF 50.5%, #FFFFFF 100%)',
-          border: isDark
-            ? '1px solid rgba(148, 163, 184, 0.16)'
-            : '1px solid rgba(99, 102, 241, 0.16)',
-          boxShadow: isDark
-            ? '0 14px 28px -10px rgba(0,0,0,0.65), inset 0 1px 0 rgba(255,255,255,0.08)'
-            : '0 14px 28px -10px rgba(79, 70, 229, 0.16), 0 2px 6px rgba(15, 23, 42, 0.04), inset 0 1px 0 #FFFFFF'
-        }}
-      >
-        {/* Top subtle glass reflection */}
-        <div
-          className="pointer-events-none absolute inset-x-0 top-0 h-1/2"
-          style={{
-            background: isDark
-              ? 'linear-gradient(180deg, rgba(255,255,255,0.06) 0%, transparent 100%)'
-              : 'linear-gradient(180deg, rgba(255,255,255,0.9) 0%, rgba(255,255,255,0.1) 100%)'
-          }}
-        />
-
-        {/* Flipping Digit */}
-        <span
-          key={formatted}
-          className="tp-flap-tick relative z-10 text-[30px] sm:text-[34px] font-black tabular-nums tracking-tight leading-none"
-          style={{
-            backgroundImage: accent,
-            WebkitBackgroundClip: 'text',
-            WebkitTextFillColor: 'transparent'
-          }}
-        >
-          {formatted}
-        </span>
-
-        {/* Mechanical Split-Flap Center Seam & Hinge Pins */}
-        <div
-          className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 h-[1.5px] z-20"
-          style={{
-            background: isDark ? 'rgba(2, 6, 23, 0.72)' : 'rgba(99, 102, 241, 0.14)'
-          }}
-        />
-        <span
-          className="pointer-events-none absolute left-1 top-1/2 -translate-y-1/2 w-1 h-2.5 rounded-full z-20"
-          style={{ background: isDark ? 'rgba(148,163,184,0.28)' : 'rgba(99,102,241,0.22)' }}
-        />
-        <span
-          className="pointer-events-none absolute right-1 top-1/2 -translate-y-1/2 w-1 h-2.5 rounded-full z-20"
-          style={{ background: isDark ? 'rgba(148,163,184,0.28)' : 'rgba(99,102,241,0.22)' }}
-        />
-      </div>
-
-      <span
-        className={`mt-2 text-[10px] font-extrabold tracking-[0.18em] uppercase ${
-          isDark ? 'text-slate-400' : 'text-slate-500'
-        }`}
-      >
-        {label}
-      </span>
-    </div>
-  );
+function setArcAttr(el, radius, fraction) {
+  if (!el) return;
+  const c = 2 * Math.PI * radius;
+  const clamped = Math.max(0.015, Math.min(1, fraction));
+  el.setAttribute('stroke-dasharray', c.toFixed(2));
+  el.setAttribute('stroke-dashoffset', (c * (1 - clamped)).toFixed(2));
 }
 
 export default function TrustPayClosedPopup() {
-  const targetMs = useMemo(() => getTargetTimestampMs(), []);
-  const [timeLeft, setTimeLeft] = useState(() => getTimeLeft(targetMs));
-  const [isDark, setIsDark] = useState(() =>
-    typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
-  );
+  const targetTimeMs = useMemo(() => getTargetTimestampMs(), []);
+  const [closed, setClosed] = useState(() => targetTimeMs - Date.now() > 0);
+  const [mode, setMode] = useState('chrono'); // 'chrono' | 'orbital'
+  const [smoothSweep, setSmoothSweep] = useState(true);
+  const [showSupportModal, setShowSupportModal] = useState(false);
+  const [toastMsg, setToastMsg] = useState('');
 
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setTimeLeft(getTimeLeft(targetMs));
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [targetMs]);
+  // Direct refs for buttery 60fps zero-re-render horological sweep animation
+  const smoothSweepRef = useRef(smoothSweep);
+  smoothSweepRef.current = smoothSweep;
 
-  useEffect(() => {
-    if (typeof document === 'undefined') return;
-    const sync = () => setIsDark(document.documentElement.classList.contains('dark'));
-    sync();
-    const obs = new MutationObserver(sync);
-    obs.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-    return () => obs.disconnect();
+  const handHourRef = useRef(null);
+  const handMinRef = useRef(null);
+  const handSecRef = useRef(null);
+  const arcSecRef = useRef(null);
+  const arcMinRef = useRef(null);
+  const arcHourRef = useRef(null);
+  const dialDayBadgeRef = useRef(null);
+
+  const orbArcSecRef = useRef(null);
+  const orbArcMinRef = useRef(null);
+  const orbArcHourRef = useRef(null);
+  const orbArcDayRef = useRef(null);
+  const satSecRef = useRef(null);
+  const satMinRef = useRef(null);
+  const satHourRef = useRef(null);
+  const satDayRef = useRef(null);
+  const orbCenterTimeRef = useRef(null);
+  const orbCenterDayRef = useRef(null);
+
+  const valDaysRef = useRef(null);
+  const valHoursRef = useRef(null);
+  const valMinsRef = useRef(null);
+  const valSecsRef = useRef(null);
+  const upgradeBarRef = useRef(null);
+  const upgradePctRef = useRef(null);
+  const toastTimerRef = useRef(null);
+
+  // Precompute 60 precision horological tick marks once
+  const dialTicks = useMemo(() => {
+    const tickColors = ['#2563eb', '#0ea5e9', '#7c3aed', '#10b981'];
+    const items = [];
+    for (let i = 0; i < 60; i++) {
+      if (i % 15 === 0) continue; // Space reserved for 12, 3, 6, 9
+      const angle = (i * 6) * (Math.PI / 180);
+      const isMajor = i % 5 === 0;
+      const rOuter = 136;
+      const rInner = isMajor ? 124 : 130;
+      items.push({
+        i,
+        x1: (150 + rOuter * Math.sin(angle)).toFixed(2),
+        y1: (150 - rOuter * Math.cos(angle)).toFixed(2),
+        x2: (150 + rInner * Math.sin(angle)).toFixed(2),
+        y2: (150 - rInner * Math.cos(angle)).toFixed(2),
+        stroke: isMajor ? tickColors[Math.floor(i / 15) % 4] : '#94a3b8',
+        strokeWidth: isMajor ? '2.2' : '1.1',
+        opacity: isMajor ? '0.78' : '0.42'
+      });
+    }
+    return items;
   }, []);
 
-  if (timeLeft.diff <= 0) return null;
+  const showToast = (msg) => {
+    setToastMsg(msg);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToastMsg(''), 2200);
+  };
 
-  const progressPct = Math.max(12, Math.min(98, 100 - (timeLeft.diff / (7 * 86400 * 1000)) * 100));
+  // Load Hind Siliguri Bengali font gracefully
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (!document.getElementById('tp-hind-font')) {
+      const link = document.createElement('link');
+      link.id = 'tp-hind-font';
+      link.rel = 'stylesheet';
+      link.href = 'https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap';
+      document.head.appendChild(link);
+    }
+  }, []);
 
-  const openSupportInbox = () => {
+  // Live 60 FPS Horological Animation Loop
+  useEffect(() => {
+    if (!closed) return;
+    let rafId = null;
+
+    const tick = () => {
+      const remMs = Math.max(0, targetTimeMs - Date.now());
+      if (remMs <= 0) {
+        setClosed(false);
+        return;
+      }
+
+      const daysFloat = remMs / 86400000;
+      const days = Math.floor(daysFloat);
+      const hoursFloat = (remMs % 86400000) / 3600000;
+      const hours = Math.floor(hoursFloat);
+      const minsFloat = (remMs % 3600000) / 60000;
+      const mins = Math.floor(minsFloat);
+      const secsFloat = (remMs % 60000) / 1000;
+      const secs = Math.floor(secsFloat);
+
+      if (valDaysRef.current) valDaysRef.current.textContent = pad(days);
+      if (valHoursRef.current) valHoursRef.current.textContent = pad(hours);
+      if (valMinsRef.current) valMinsRef.current.textContent = pad(mins);
+      if (valSecsRef.current) valSecsRef.current.textContent = pad(secs);
+      if (dialDayBadgeRef.current) {
+        dialDayBadgeRef.current.textContent = `${pad(days)}${days === 1 ? ' DAY' : ' DAYS'}`;
+      }
+
+      const isSweep = smoothSweepRef.current;
+      const secVal = isSweep ? secsFloat : secs;
+      const minVal = isSweep ? minsFloat : mins + secs / 60;
+      const hourVal = hours + mins / 60;
+
+      const secDeg = (secVal / 60) * 360;
+      const minDeg = (minVal / 60) * 360;
+      const hourDeg = ((hourVal % 12) / 12) * 360;
+
+      handSecRef.current?.setAttribute('transform', `rotate(${secDeg.toFixed(2)} 150 150)`);
+      handMinRef.current?.setAttribute('transform', `rotate(${minDeg.toFixed(2)} 150 150)`);
+      handHourRef.current?.setAttribute('transform', `rotate(${hourDeg.toFixed(2)} 150 150)`);
+
+      setArcAttr(arcSecRef.current, 106, secVal / 60);
+      setArcAttr(arcMinRef.current, 93, minVal / 60);
+      setArcAttr(arcHourRef.current, 81, hoursFloat / 24);
+
+      setArcAttr(orbArcSecRef.current, 130, secVal / 60);
+      setArcAttr(orbArcMinRef.current, 110, minVal / 60);
+      setArcAttr(orbArcHourRef.current, 90, hoursFloat / 24);
+      setArcAttr(orbArcDayRef.current, 70, Math.min(1, daysFloat / 4));
+
+      satSecRef.current?.setAttribute('transform', `rotate(${secDeg.toFixed(2)} 150 150)`);
+      satMinRef.current?.setAttribute('transform', `rotate(${minDeg.toFixed(2)} 150 150)`);
+      satHourRef.current?.setAttribute('transform', `rotate(${((hoursFloat / 24) * 360).toFixed(2)} 150 150)`);
+      satDayRef.current?.setAttribute('transform', `rotate(${(Math.min(1, daysFloat / 4) * 360).toFixed(2)} 150 150)`);
+
+      if (orbCenterTimeRef.current) {
+        orbCenterTimeRef.current.textContent = `${pad(hours)}:${pad(mins)}:${pad(secs)}`;
+      }
+      if (orbCenterDayRef.current) {
+        orbCenterDayRef.current.textContent = `+ ${pad(days)}${days === 1 ? ' DAY' : ' DAYS'}`;
+      }
+
+      const elapsedRatio = Math.max(0, Math.min(1, (TOTAL_UPGRADE_WINDOW_MS - remMs) / TOTAL_UPGRADE_WINDOW_MS));
+      const visualPct = Math.min(99, Math.max(55, Math.round(55 + elapsedRatio * 44)));
+      if (upgradeBarRef.current) upgradeBarRef.current.style.width = `${visualPct}%`;
+      if (upgradePctRef.current) upgradePctRef.current.textContent = `${visualPct}%`;
+
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [closed, targetTimeMs]);
+
+  if (!closed) return null;
+
+  const openTelegramSupport = () => {
     try {
       window.Telegram?.WebApp?.HapticFeedback?.impactOccurred?.('medium');
       if (window.Telegram?.WebApp?.openTelegramLink) {
@@ -141,276 +199,550 @@ export default function TrustPayClosedPopup() {
     window.open(SUPPORT_URL, '_blank', 'noopener,noreferrer');
   };
 
+  const handleCopyHandle = () => {
+    try {
+      window.Telegram?.WebApp?.HapticFeedback?.selectionChanged?.();
+    } catch (_) {}
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(SUPPORT_HANDLE)
+        .then(() => showToast(`Copied ${SUPPORT_HANDLE}`))
+        .catch(() => showToast(`Telegram: ${SUPPORT_HANDLE}`));
+    } else {
+      showToast(`Telegram: ${SUPPORT_HANDLE}`);
+    }
+  };
+
+  const toggleMotion = () => {
+    try { window.Telegram?.WebApp?.HapticFeedback?.selectionChanged?.(); } catch (_) {}
+    setSmoothSweep(prev => {
+      const next = !prev;
+      showToast(next ? 'Smooth Sweep hand enabled' : 'Quartz 1Hz tick enabled');
+      return next;
+    });
+  };
+
   return (
     <div
-      className="fixed inset-0 z-[999999] flex flex-col justify-between overflow-y-auto overflow-x-hidden select-none"
+      className="fixed inset-0 z-[999999] overflow-y-auto overflow-x-hidden flex items-start sm:items-center justify-center px-3.5 py-5 sm:py-8 select-none"
       style={{
         height: '100dvh',
-        background: isDark
-          ? 'radial-gradient(ellipse 90% 50% at 50% -10%, rgba(99,102,241,0.28) 0%, transparent 65%), radial-gradient(ellipse 75% 45% at 85% 95%, rgba(16,185,129,0.18) 0%, transparent 65%), #070B16'
-          : 'radial-gradient(ellipse 95% 48% at 50% -8%, rgba(99,102,241,0.17) 0%, transparent 68%), radial-gradient(ellipse 80% 45% at 90% 92%, rgba(14,165,233,0.14) 0%, transparent 65%), radial-gradient(ellipse 70% 40% at 8% 72%, rgba(16,185,129,0.10) 0%, transparent 65%), #F8FAFF'
+        color: '#0f172a',
+        backgroundColor: '#f6f9ff',
+        backgroundImage: [
+          'radial-gradient(circle at 12% 10%, rgba(124, 58, 237, 0.11) 0%, transparent 42%)',
+          'radial-gradient(circle at 88% 14%, rgba(14, 165, 233, 0.12) 0%, transparent 44%)',
+          'radial-gradient(circle at 85% 84%, rgba(16, 185, 129, 0.12) 0%, transparent 46%)',
+          'radial-gradient(circle at 14% 82%, rgba(37, 99, 235, 0.10) 0%, transparent 45%)',
+          'radial-gradient(rgba(99, 102, 241, 0.10) 1px, transparent 1px)'
+        ].join(', '),
+        backgroundSize: '100% 100%, 100% 100%, 100% 100%, 100% 100%, 22px 22px'
       }}
     >
       <style>{`
-        @keyframes tpLevitate {
-          0%, 100% { transform: translateY(0px) rotate(0deg); }
-          50% { transform: translateY(-9px) rotate(1.5deg); }
+        .tp-bn { font-family: 'Hind Siliguri', 'Inter', system-ui, sans-serif; }
+        .tp-grad-head {
+          background: linear-gradient(95deg, #00b894 0%, #0ea5e9 48%, #4f46e5 100%);
+          -webkit-background-clip: text;
+          -webkit-text-fill-color: transparent;
+          background-clip: text;
         }
-        @keyframes tpWaveDrift {
-          0%, 100% { transform: translateX(0) scale(1); }
-          50% { transform: translateX(16px) scale(1.06); }
+        .tp-glass-card {
+          background: rgba(255, 255, 255, 0.80);
+          backdrop-filter: blur(22px);
+          -webkit-backdrop-filter: blur(22px);
+          border: 1px solid rgba(255, 255, 255, 0.94);
+          box-shadow:
+            0 24px 60px -18px rgba(37, 99, 235, 0.13),
+            0 8px 24px -8px rgba(124, 58, 237, 0.08),
+            inset 0 1px 0 rgba(255, 255, 255, 0.95);
         }
-        @keyframes tpHaloPulse {
-          0%, 100% { transform: scale(0.95); opacity: 0.45; }
-          50% { transform: scale(1.12); opacity: 0.85; }
+        .tp-watch-shell {
+          background: linear-gradient(145deg, #ffffff 0%, #f1f5ff 55%, #eefaf6 100%);
+          box-shadow:
+            20px 24px 52px rgba(37, 99, 235, 0.13),
+            -14px -14px 36px rgba(255, 255, 255, 0.96),
+            inset 0 2px 6px rgba(255, 255, 255, 1),
+            inset 0 -3px 10px rgba(79, 70, 229, 0.07);
+          border: 1.5px solid rgba(255, 255, 255, 0.95);
         }
-        @keyframes tpFlapTick {
-          0% { transform: rotateX(-68deg) scale(0.92); opacity: 0.3; }
-          60% { transform: rotateX(10deg) scale(1.04); opacity: 1; }
-          100% { transform: rotateX(0deg) scale(1); opacity: 1; }
+        .tp-watch-well {
+          background: radial-gradient(circle at 35% 28%, #ffffff 0%, #f8faff 68%, #eff5ff 100%);
+          box-shadow:
+            inset 6px 8px 18px rgba(37, 99, 235, 0.08),
+            inset -6px -6px 16px rgba(255, 255, 255, 0.95);
         }
-        @keyframes tpSparkFloat {
-          0% { transform: translateY(14px) scale(0.6); opacity: 0; }
-          40% { opacity: 0.95; }
-          100% { transform: translateY(-28px) scale(1.1); opacity: 0; }
+        @keyframes tpSlowSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+        @keyframes tpSoftPulse { 0%, 100% { transform: scale(1); opacity: 0.72; } 50% { transform: scale(1.05); opacity: 1; } }
+        @keyframes tpShimmerBar { 0% { transform: translateX(-100%); } 100% { transform: translateX(220%); } }
+        .tp-orbit-cw { animation: tpSlowSpin 18s linear infinite; }
+        .tp-pulse-ring { animation: tpSoftPulse 3.2s ease-in-out infinite; }
+        .tp-cta-btn {
+          background: linear-gradient(102deg, #6366f1 0%, #3b82f6 48%, #0ea5e9 100%);
+          box-shadow:
+            0 14px 30px -8px rgba(37, 99, 235, 0.42),
+            0 4px 12px -2px rgba(99, 102, 241, 0.28),
+            inset 0 1px 1px rgba(255, 255, 255, 0.35);
+          transition: transform 0.18s ease, box-shadow 0.2s ease;
         }
-        @keyframes tpBeamFlow {
-          0% { background-position: 0% 50%; }
-          100% { background-position: 200% 50%; }
+        .tp-cta-btn:active { transform: scale(0.98); }
+        .tp-prog-fill {
+          background: linear-gradient(90deg, #10b981 0%, #0ea5e9 52%, #6366f1 100%);
+          position: relative;
+          overflow: hidden;
         }
-        @keyframes tpShineSweep {
-          0% { transform: translateX(-140%) skewX(-20deg); }
-          100% { transform: translateX(280%) skewX(-20deg); }
+        .tp-prog-fill::after {
+          content: '';
+          position: absolute;
+          inset: 0;
+          width: 45%;
+          background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent);
+          animation: tpShimmerBar 2.4s ease-in-out infinite;
         }
-        @keyframes tpColonBlink {
-          0%, 100% { opacity: 1; transform: scale(1); }
-          50% { opacity: 0.25; transform: scale(0.8); }
+        .tp-metric-chip {
+          background: rgba(255, 255, 255, 0.90);
+          border: 1px solid rgba(226, 232, 240, 0.85);
+          box-shadow: 0 8px 20px -10px rgba(37, 99, 235, 0.14), inset 0 1px 0 #ffffff;
         }
-        .tp-levitate { animation: tpLevitate 3.8s ease-in-out infinite; }
-        .tp-wave { animation: tpWaveDrift 7s ease-in-out infinite; }
-        .tp-halo { animation: tpHaloPulse 3.4s ease-in-out infinite; }
-        .tp-flap-tick { animation: tpFlapTick 0.42s cubic-bezier(0.22, 1, 0.36, 1); transform-origin: center center; }
-        .tp-spark-1 { animation: tpSparkFloat 2.8s ease-out infinite; }
-        .tp-spark-2 { animation: tpSparkFloat 3.4s ease-out infinite 0.9s; }
-        .tp-spark-3 { animation: tpSparkFloat 3.1s ease-out infinite 1.7s; }
-        .tp-beam { background-size: 200% 100%; animation: tpBeamFlow 2.6s linear infinite; }
-        .tp-shine { animation: tpShineSweep 3s ease-in-out infinite; }
-        .tp-colon { animation: tpColonBlink 1s ease-in-out infinite; }
       `}</style>
 
-      {/* Architectural Subtle Dot-Grid Pattern Across Full Page */}
-      <div
-        className="pointer-events-none fixed inset-0"
-        style={{
-          backgroundImage: isDark
-            ? 'radial-gradient(rgba(148, 163, 184, 0.14) 1px, transparent 1px)'
-            : 'radial-gradient(rgba(79, 70, 229, 0.11) 1px, transparent 1px)',
-          backgroundSize: '24px 24px',
-          maskImage: 'radial-gradient(ellipse 85% 75% at 50% 42%, black 40%, transparent 100%)',
-          WebkitMaskImage: 'radial-gradient(ellipse 85% 75% at 50% 42%, black 40%, transparent 100%)'
-        }}
-      />
-
-      {/* Ambient Floating Silk Orbs */}
-      <div
-        className="tp-wave pointer-events-none fixed -top-20 -right-16 w-72 h-72 rounded-full blur-3xl"
-        style={{ background: isDark ? 'rgba(99, 102, 241, 0.22)' : 'rgba(99, 102, 241, 0.14)' }}
-      />
-      <div
-        className="tp-wave pointer-events-none fixed bottom-10 -left-20 w-72 h-72 rounded-full blur-3xl"
-        style={{ background: isDark ? 'rgba(16, 185, 129, 0.16)' : 'rgba(14, 165, 233, 0.13)', animationDelay: '2.5s' }}
-      />
-
-      {/* ==================== TOP HEADER BAR (EDGE-TO-EDGE) ==================== */}
-      <header className="relative z-10 w-full max-w-[460px] mx-auto px-5 pt-5 flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
-          <div
-            className={`w-9 h-9 rounded-xl flex items-center justify-center border ${
-              isDark ? 'bg-slate-900/90 border-white/10' : 'bg-white border-indigo-100 shadow-sm'
-            }`}
-          >
-            <img src={brandLogo} alt="TrustPay" className="w-6 h-6 object-contain" />
-          </div>
-          <span className={`text-[16px] font-black tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
-            TrustPay
-          </span>
-        </div>
-
+      {/* Main Mobile-First Ceramic Glass Container */}
+      <main className="w-full max-w-[440px] tp-glass-card rounded-[34px] px-5 pt-5 pb-6 sm:px-7 sm:pt-7 sm:pb-7 relative overflow-hidden my-auto">
+        {/* Subtle Top Ambient Glow */}
         <div
-          className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full border text-[10.5px] font-extrabold tracking-wider uppercase ${
-            isDark
-              ? 'bg-rose-500/15 border-rose-400/30 text-rose-300'
-              : 'bg-white/90 border-rose-200/90 text-rose-600 shadow-sm'
-          }`}
-        >
-          <span className="relative flex h-2 w-2">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75" />
-            <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-500" />
-          </span>
-          <span>Closed · Opens 7th</span>
-        </div>
-      </header>
+          className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-72 h-48 rounded-full opacity-45 blur-3xl"
+          style={{
+            background: 'radial-gradient(circle, rgba(124,58,237,0.22) 0%, rgba(14,165,233,0.16) 50%, rgba(16,185,129,0.12) 100%)'
+          }}
+        />
 
-      {/* ==================== CENTER EDITORIAL HERO + UNIQUE 3D COUNTDOWN ==================== */}
-      <main className="relative z-10 w-full max-w-[460px] mx-auto px-5 py-6 flex flex-col items-center text-center">
-        {/* Unique Levitating Prismatic Sculpture (No Box!) */}
-        <div className="relative w-36 h-36 flex items-center justify-center mb-4">
-          {/* Concentric Soft Breathing Energy Ripples */}
-          <div
-            className="tp-halo absolute inset-0 rounded-full"
-            style={{
-              background: isDark
-                ? 'radial-gradient(circle, rgba(99,102,241,0.32) 0%, transparent 72%)'
-                : 'radial-gradient(circle, rgba(79,70,229,0.20) 0%, transparent 72%)'
-            }}
-          />
-          <div
-            className="absolute inset-3 rounded-full border"
-            style={{ borderColor: isDark ? 'rgba(99,102,241,0.22)' : 'rgba(79,70,229,0.14)' }}
-          />
-          <div
-            className="absolute inset-7 rounded-full border"
-            style={{ borderColor: isDark ? 'rgba(16,185,129,0.24)' : 'rgba(14,165,233,0.18)' }}
-          />
+        {/* Top Brand Header + Live Status Badge */}
+        <header className="relative flex items-center justify-between mb-4">
+          <div className="flex items-center gap-2.5">
+            <div className="relative w-10 h-10 flex items-center justify-center">
+              <svg className="absolute inset-0 w-full h-full tp-orbit-cw" viewBox="0 0 44 44" fill="none" aria-hidden="true">
+                <circle cx="22" cy="22" r="20.5" stroke="url(#tpMiniRing)" strokeWidth="1.2" strokeDasharray="6 5" opacity="0.7" />
+                <circle cx="22" cy="1.5" r="2" fill="#7c3aed" />
+                <defs>
+                  <linearGradient id="tpMiniRing" x1="0" y1="0" x2="44" y2="44">
+                    <stop offset="0%" stopColor="#7c3aed" />
+                    <stop offset="50%" stopColor="#0ea5e9" />
+                    <stop offset="100%" stopColor="#10b981" />
+                  </linearGradient>
+                </defs>
+              </svg>
+              <div
+                className="w-8 h-8 rounded-xl bg-white flex items-center justify-center shadow-sm relative z-10 overflow-hidden"
+                style={{
+                  border: '1.5px solid transparent',
+                  backgroundImage: 'linear-gradient(#ffffff, #ffffff), linear-gradient(135deg, #6366f1, #0ea5e9, #10b981)',
+                  backgroundOrigin: 'border-box',
+                  backgroundClip: 'padding-box, border-box'
+                }}
+              >
+                <img src={brandLogo} alt="TrustPay" className="w-5 h-5 object-contain" />
+              </div>
+            </div>
+            <div>
+              <div className="text-sm font-bold tracking-tight text-slate-900 leading-none">TrustPay</div>
+              <div className="text-[11px] font-medium text-slate-400 mt-0.5">v2.4 Core Upgrade</div>
+            </div>
+          </div>
 
-          {/* Floating Energy Sparks */}
-          <span className="tp-spark-1 absolute left-6 bottom-8 w-2 h-2 rounded-full bg-indigo-500 shadow-[0_0_8px_#6366F1]" />
-          <span className="tp-spark-2 absolute right-7 bottom-10 w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#10B981]" />
-          <span className="tp-spark-3 absolute right-12 top-8 w-1.5 h-1.5 rounded-full bg-sky-400 shadow-[0_0_8px_#38BDF8]" />
+          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/90 border border-indigo-100/90 shadow-sm">
+            <span className="relative flex h-2 w-2">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+            </span>
+            <span className="text-[11px] font-semibold tracking-wide text-indigo-600 uppercase">Upgrading</span>
+          </div>
+        </header>
 
-          {/* Levitating Crystal Glass Medallion */}
-          <div
-            className="tp-levitate relative z-10 w-[86px] h-[86px] rounded-[28px] p-[2px] flex items-center justify-center"
-            style={{
-              background: 'linear-gradient(135deg, #4F46E5 0%, #38BDF8 50%, #10B981 100%)',
-              boxShadow: isDark
-                ? '0 22px 44px -10px rgba(79, 70, 229, 0.55)'
-                : '0 22px 44px -10px rgba(79, 70, 229, 0.34)'
-            }}
-          >
-            <div
-              className={`w-full h-full rounded-[26px] flex items-center justify-center ${
-                isDark ? 'bg-slate-950' : 'bg-white'
+        {/* Title & Bengali Copy */}
+        <section className="text-center relative z-10 mb-4">
+          <h1 className="text-[26px] sm:text-[29px] font-extrabold tracking-tight text-slate-900 leading-[1.15]">
+            TrustPay is Now
+            <span className="block tp-grad-head mt-0.5">Temporarily Closed</span>
+          </h1>
+          <p className="tp-bn text-[14px] sm:text-[14.5px] text-slate-600 leading-relaxed mt-2.5 max-w-[350px] mx-auto">
+            সিস্টেম আপগ্রেডের জন্য TrustPay এখন সাময়িকভাবে বন্ধ আছে। আগামী{' '}
+            <span className="font-bold text-indigo-600">৭ তারিখ রাত ১২:০০ টায়</span>{' '}
+            আবার সম্পূর্ণভাবে চালু হবে।
+          </p>
+        </section>
+
+        {/* Clock Style Switcher (Chrono Dial vs Orbital Ring + Sweep/Quartz) */}
+        <div className="flex items-center justify-between gap-2 mb-3.5 relative z-10">
+          <div className="inline-flex items-center p-1 rounded-full bg-slate-100/90 border border-slate-200/70">
+            <button
+              type="button"
+              onClick={() => setMode('chrono')}
+              className={`px-3 py-1.5 rounded-full text-[11.5px] font-semibold cursor-pointer flex items-center gap-1.5 transition-all ${
+                mode === 'chrono'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-500'
               }`}
             >
-              <img src={brandLogo} alt="TrustPay" className="w-14 h-14 object-contain" />
-            </div>
+              <svg className="w-3.5 h-3.5 text-indigo-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="9" />
+                <polyline points="12 7 12 12 15.5 14" />
+              </svg>
+              <span>Chrono Dial</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('orbital')}
+              className={`px-3 py-1.5 rounded-full text-[11.5px] font-semibold cursor-pointer flex items-center gap-1.5 transition-all ${
+                mode === 'orbital'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-500'
+              }`}
+            >
+              <svg className="w-3.5 h-3.5 text-sky-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="3" />
+                <circle cx="12" cy="12" r="8" strokeDasharray="4 3" />
+                <circle cx="18" cy="6" r="1.5" fill="currentColor" />
+              </svg>
+              <span>Orbital Ring</span>
+            </button>
           </div>
 
-          {/* Ground Contact Shadow under Levitating Emblem */}
-          <div
-            className="absolute bottom-1 w-16 h-2.5 rounded-full blur-md"
-            style={{ background: isDark ? 'rgba(0,0,0,0.65)' : 'rgba(79, 70, 229, 0.24)' }}
-          />
-        </div>
-
-        {/* Bold Editorial Headline */}
-        <h1 className={`text-[30px] sm:text-[34px] font-black tracking-tight leading-[1.12] ${isDark ? 'text-white' : 'text-slate-900'}`}>
-          TrustPay is Now
-          <span
-            className="tp-beam block mt-0.5"
-            style={{
-              backgroundImage: 'linear-gradient(90deg, #4F46E5, #0EA5E9, #10B981, #4F46E5)',
-              WebkitBackgroundClip: 'text',
-              WebkitTextFillColor: 'transparent'
-            }}
+          <button
+            type="button"
+            onClick={toggleMotion}
+            className="px-3 py-1.5 rounded-full bg-white/90 border border-slate-200/80 text-[11px] font-semibold text-slate-600 cursor-pointer flex items-center gap-1.5 shadow-sm"
           >
-            Temporarily Closed
-          </span>
-        </h1>
-
-        <p className={`mt-3 text-[13.5px] font-medium leading-relaxed max-w-[330px] ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
-          সিস্টেম আপগ্রেডের জন্য TrustPay এখন সাময়িকভাবে বন্ধ আছে। আগামী{' '}
-          <strong className={isDark ? 'text-emerald-400' : 'text-indigo-600'}>৭ তারিখ রাত ১২:০০ টায়</strong> আবার সম্পূর্ণভাবে চালু হবে।
-        </p>
-
-        {/* ==================== FULL-WIDTH 3D SPLIT-FLAP CHRONOGRAPH ==================== */}
-        <div className="w-full mt-7">
-          <div className="flex items-center justify-center gap-1.5 mb-3.5">
-            <Sparkles size={13} className="text-indigo-500" />
-            <span className={`text-[10.5px] font-extrabold tracking-[0.2em] uppercase ${isDark ? 'text-indigo-300' : 'text-indigo-600'}`}>
-              Reopening On 7th
-            </span>
-          </div>
-
-          <div className="flex items-start justify-center gap-2 sm:gap-2.5">
-            <SplitFlapTile
-              value={timeLeft.days}
-              label="Days"
-              accent="linear-gradient(180deg, #4F46E5 0%, #2563EB 100%)"
-              isDark={isDark}
-            />
-            <span className="tp-colon pt-5 text-xl font-black text-indigo-400">:</span>
-            <SplitFlapTile
-              value={timeLeft.hours}
-              label="Hours"
-              accent="linear-gradient(180deg, #2563EB 0%, #0EA5E9 100%)"
-              isDark={isDark}
-            />
-            <span className="tp-colon pt-5 text-xl font-black text-sky-400">:</span>
-            <SplitFlapTile
-              value={timeLeft.minutes}
-              label="Mins"
-              accent="linear-gradient(180deg, #6366F1 0%, #9333EA 100%)"
-              isDark={isDark}
-            />
-            <span className="tp-colon pt-5 text-xl font-black text-emerald-400">:</span>
-            <SplitFlapTile
-              value={timeLeft.seconds}
-              label="Secs"
-              accent="linear-gradient(180deg, #10B981 0%, #059669 100%)"
-              isDark={isDark}
-            />
-          </div>
-
-          {/* Live Reopening Timeline Track */}
-          <div className="mt-6 px-1">
-            <div className={`relative h-2 w-full rounded-full overflow-hidden ${isDark ? 'bg-slate-800/90' : 'bg-indigo-100/90'}`}>
-              <div
-                className="tp-beam h-full rounded-full transition-all duration-700"
-                style={{
-                  width: `${progressPct}%`,
-                  backgroundImage: 'linear-gradient(90deg, #4F46E5, #0EA5E9, #10B981, #4F46E5)'
-                }}
-              />
-            </div>
-            <div className={`mt-2 flex items-center justify-between text-[11px] font-bold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-              <span className="inline-flex items-center gap-1">
-                <Clock size={12} className="text-indigo-500" /> Upgrading System
-              </span>
-              <span className={isDark ? 'text-emerald-400' : 'text-indigo-600'}>
-                7th · 12:00 AM BD Time
-              </span>
-            </div>
-          </div>
+            <span className={`w-1.5 h-1.5 rounded-full ${smoothSweep ? 'bg-emerald-500' : 'bg-violet-500'}`} />
+            <span>{smoothSweep ? 'Sweep' : 'Quartz'}</span>
+          </button>
         </div>
+
+        {/* HERO HOROLOGICAL CLOCK-HAND COUNTDOWN */}
+        <section className="relative flex flex-col items-center justify-center my-1.5 z-10">
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-[0.16em] text-indigo-600 uppercase mb-3">
+            <svg className="w-3.5 h-3.5 text-indigo-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z" />
+            </svg>
+            <span>Reopening on 7th</span>
+          </div>
+
+          {/* VIEW 1: PRECISION CHRONOGRAPH CLOCK HAND DIAL */}
+          <div className={`${mode === 'chrono' ? 'flex' : 'hidden'} relative w-[264px] h-[264px] sm:w-[286px] sm:h-[286px] rounded-full tp-watch-shell p-3.5 items-center justify-center`}>
+            <div
+              className="pointer-events-none absolute -inset-2 rounded-full opacity-55 blur-xl tp-pulse-ring"
+              style={{
+                background: 'conic-gradient(from 0deg, rgba(16,185,129,0.22), rgba(14,165,233,0.22), rgba(37,99,235,0.22), rgba(124,58,237,0.22), rgba(16,185,129,0.22))'
+              }}
+            />
+            <div className="relative w-full h-full rounded-full tp-watch-well flex items-center justify-center overflow-hidden">
+              <svg viewBox="0 0 300 300" className="w-full h-full" role="img" aria-label="TrustPay Live Analog Countdown Clock">
+                <defs>
+                  <linearGradient id="tpSecArcGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stopColor="#34d399" />
+                    <stop offset="100%" stopColor="#059669" />
+                  </linearGradient>
+                  <linearGradient id="tpMinArcGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+                    <stop offset="0%" stopColor="#8b5cf6" />
+                    <stop offset="100%" stopColor="#4f46e5" />
+                  </linearGradient>
+                  <linearGradient id="tpHourArcGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stopColor="#0ea5e9" />
+                    <stop offset="100%" stopColor="#2563eb" />
+                  </linearGradient>
+                  <linearGradient id="tpWaterGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stopColor="#4f46e5" />
+                    <stop offset="50%" stopColor="#0ea5e9" />
+                    <stop offset="100%" stopColor="#10b981" />
+                  </linearGradient>
+                  <filter id="tpHandShadow" x="-30%" y="-30%" width="160%" height="160%">
+                    <feDropShadow dx="0" dy="3" stdDeviation="2.5" floodColor="#1e3a8a" floodOpacity="0.18" />
+                  </filter>
+                  <filter id="tpSecGlow" x="-40%" y="-40%" width="180%" height="180%">
+                    <feDropShadow dx="0" dy="2" stdDeviation="3" floodColor="#10b981" floodOpacity="0.45" />
+                  </filter>
+                </defs>
+
+                {/* Guilloche texture rings */}
+                <circle cx="150" cy="150" r="138" fill="none" stroke="rgba(99,102,241,0.08)" strokeWidth="1" />
+                <circle cx="150" cy="150" r="98" fill="none" stroke="rgba(14,165,233,0.08)" strokeWidth="1" strokeDasharray="2 4" />
+                <circle cx="150" cy="150" r="64" fill="none" stroke="rgba(16,185,129,0.09)" strokeWidth="1" />
+
+                {/* 60 Precision Horological Tick Marks */}
+                <g>
+                  {dialTicks.map(t => (
+                    <line
+                      key={t.i}
+                      x1={t.x1}
+                      y1={t.y1}
+                      x2={t.x2}
+                      y2={t.y2}
+                      stroke={t.stroke}
+                      strokeWidth={t.strokeWidth}
+                      opacity={t.opacity}
+                      strokeLinecap="round"
+                    />
+                  ))}
+                </g>
+
+                {/* Cardinal Numerals */}
+                <text x="150" y="27" textAnchor="middle" fill="#1e293b" fontSize="11.5" fontWeight="800" letterSpacing="0.06em">12</text>
+                <text x="275" y="154" textAnchor="middle" fill="#64748b" fontSize="11" fontWeight="700">3</text>
+                <text x="150" y="281" textAnchor="middle" fill="#64748b" fontSize="11" fontWeight="700">6</text>
+                <text x="25" y="154" textAnchor="middle" fill="#64748b" fontSize="11" fontWeight="700">9</text>
+
+                {/* Concentric Live Countdown Progress Tracks */}
+                <circle cx="150" cy="150" r="106" fill="none" stroke="rgba(16, 185, 129, 0.11)" strokeWidth="5.5" />
+                <circle ref={arcSecRef} cx="150" cy="150" r="106" fill="none" stroke="url(#tpSecArcGrad)" strokeWidth="5.5" strokeLinecap="round" transform="rotate(-90 150 150)" />
+
+                <circle cx="150" cy="150" r="93" fill="none" stroke="rgba(124, 58, 237, 0.10)" strokeWidth="4.5" />
+                <circle ref={arcMinRef} cx="150" cy="150" r="93" fill="none" stroke="url(#tpMinArcGrad)" strokeWidth="4.5" strokeLinecap="round" transform="rotate(-90 150 150)" />
+
+                <circle cx="150" cy="150" r="81" fill="none" stroke="rgba(14, 165, 233, 0.10)" strokeWidth="4" />
+                <circle ref={arcHourRef} cx="150" cy="150" r="81" fill="none" stroke="url(#tpHourArcGrad)" strokeWidth="4" strokeLinecap="round" transform="rotate(-90 150 150)" />
+
+                {/* TrustPay Watermark */}
+                <text x="150" y="96" textAnchor="middle" fill="url(#tpWaterGrad)" fontSize="9.5" fontWeight="800" letterSpacing="0.2em">TRUSTPAY</text>
+
+                {/* Days Remaining Date-Wheel Badge */}
+                <g transform="translate(150, 208)">
+                  <rect x="-32" y="-13" width="64" height="24" rx="12" fill="#ffffff" stroke="rgba(37, 99, 235, 0.22)" strokeWidth="1.2" />
+                  <text ref={dialDayBadgeRef} x="0" y="3" textAnchor="middle" fill="#2563eb" fontSize="11" fontWeight="800" className="tabular-nums">01 DAY</text>
+                </g>
+
+                {/* CLOCK HANDS */}
+                <g ref={handHourRef} filter="url(#tpHandShadow)">
+                  <path d="M150 166 L145.6 150 L147.8 92 L150 84 L152.2 92 L154.4 150 Z" fill="#2563eb" />
+                  <line x1="150" y1="142" x2="150" y2="97" stroke="#ffffff" strokeWidth="1.4" strokeLinecap="round" opacity="0.85" />
+                </g>
+
+                <g ref={handMinRef} filter="url(#tpHandShadow)">
+                  <path d="M150 172 L146.8 150 L148.4 64 L150 55 L151.6 64 L153.2 150 Z" fill="#7c3aed" />
+                  <line x1="150" y1="144" x2="150" y2="69" stroke="#ffffff" strokeWidth="1.2" strokeLinecap="round" opacity="0.85" />
+                </g>
+
+                <g ref={handSecRef} filter="url(#tpSecGlow)">
+                  <line x1="150" y1="180" x2="150" y2="44" stroke="#10b981" strokeWidth="2" strokeLinecap="round" />
+                  <circle cx="150" cy="48" r="3.4" fill="#10b981" stroke="#ffffff" strokeWidth="1.3" />
+                  <circle cx="150" cy="174" r="4.2" fill="#ffffff" stroke="#10b981" strokeWidth="1.8" />
+                </g>
+
+                {/* Center Jewel Pivot Cap */}
+                <circle cx="150" cy="150" r="8.5" fill="#ffffff" stroke="#2563eb" strokeWidth="2.2" />
+                <circle cx="150" cy="150" r="4.2" fill="url(#tpWaterGrad)" />
+                <circle cx="148.6" cy="148.6" r="1.3" fill="#ffffff" opacity="0.9" />
+              </svg>
+            </div>
+          </div>
+
+          {/* VIEW 2: ORBITAL RING GYROSCOPE */}
+          <div className={`${mode === 'orbital' ? 'flex' : 'hidden'} relative w-[264px] h-[264px] sm:w-[286px] sm:h-[286px] rounded-full tp-watch-shell p-3 items-center justify-center`}>
+            <div className="relative w-full h-full rounded-full tp-watch-well flex items-center justify-center">
+              <svg viewBox="0 0 300 300" className="w-full h-full" role="img" aria-label="TrustPay Orbital Countdown">
+                <defs>
+                  <linearGradient id="tpOrbDayGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stopColor="#2563eb" />
+                    <stop offset="100%" stopColor="#60a5fa" />
+                  </linearGradient>
+                  <linearGradient id="tpOrbHourGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stopColor="#0284c7" />
+                    <stop offset="100%" stopColor="#38bdf8" />
+                  </linearGradient>
+                  <linearGradient id="tpOrbMinGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stopColor="#7c3aed" />
+                    <stop offset="100%" stopColor="#a855f7" />
+                  </linearGradient>
+                  <linearGradient id="tpOrbSecGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stopColor="#059669" />
+                    <stop offset="100%" stopColor="#34d399" />
+                  </linearGradient>
+                </defs>
+
+                <circle cx="150" cy="150" r="130" fill="none" stroke="rgba(16,185,129,0.13)" strokeWidth="6" />
+                <circle ref={orbArcSecRef} cx="150" cy="150" r="130" fill="none" stroke="url(#tpOrbSecGrad)" strokeWidth="6" strokeLinecap="round" transform="rotate(-90 150 150)" />
+
+                <circle cx="150" cy="150" r="110" fill="none" stroke="rgba(124,58,237,0.12)" strokeWidth="6" />
+                <circle ref={orbArcMinRef} cx="150" cy="150" r="110" fill="none" stroke="url(#tpOrbMinGrad)" strokeWidth="6" strokeLinecap="round" transform="rotate(-90 150 150)" />
+
+                <circle cx="150" cy="150" r="90" fill="none" stroke="rgba(14,165,233,0.12)" strokeWidth="6" />
+                <circle ref={orbArcHourRef} cx="150" cy="150" r="90" fill="none" stroke="url(#tpOrbHourGrad)" strokeWidth="6" strokeLinecap="round" transform="rotate(-90 150 150)" />
+
+                <circle cx="150" cy="150" r="70" fill="none" stroke="rgba(37,99,235,0.12)" strokeWidth="6" />
+                <circle ref={orbArcDayRef} cx="150" cy="150" r="70" fill="none" stroke="url(#tpOrbDayGrad)" strokeWidth="6" strokeLinecap="round" transform="rotate(-90 150 150)" />
+
+                <g ref={satSecRef}><circle cx="150" cy="20" r="5.5" fill="#10b981" stroke="#ffffff" strokeWidth="2" /></g>
+                <g ref={satMinRef}><circle cx="150" cy="40" r="5" fill="#7c3aed" stroke="#ffffff" strokeWidth="2" /></g>
+                <g ref={satHourRef}><circle cx="150" cy="60" r="4.8" fill="#0ea5e9" stroke="#ffffff" strokeWidth="2" /></g>
+                <g ref={satDayRef}><circle cx="150" cy="80" r="4.5" fill="#2563eb" stroke="#ffffff" strokeWidth="2" /></g>
+
+                <circle cx="150" cy="150" r="54" fill="#ffffff" stroke="rgba(99,102,241,0.16)" strokeWidth="1.5" />
+                <text x="150" y="132" textAnchor="middle" fill="#64748b" fontSize="8.5" fontWeight="700" letterSpacing="0.16em">TIME LEFT</text>
+                <text ref={orbCenterTimeRef} x="150" y="156" textAnchor="middle" fill="#0f172a" fontSize="18" fontWeight="800" className="tabular-nums">00:00:00</text>
+                <text ref={orbCenterDayRef} x="150" y="175" textAnchor="middle" fill="#2563eb" fontSize="10.5" fontWeight="700">+ 01 DAY</text>
+              </svg>
+            </div>
+          </div>
+
+          {/* Precision 4-Color Digital Readout Strip */}
+          <div className="grid grid-cols-4 gap-2 w-full mt-5">
+            <div className="tp-metric-chip rounded-2xl py-2.5 px-1.5 text-center">
+              <div className="flex items-center justify-center gap-1 mb-0.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-blue-600" />
+                <span className="text-[9.5px] font-bold tracking-wider text-slate-400 uppercase">Days</span>
+              </div>
+              <div ref={valDaysRef} className="text-[22px] sm:text-[24px] font-extrabold text-blue-600 leading-none tabular-nums">01</div>
+            </div>
+
+            <div className="tp-metric-chip rounded-2xl py-2.5 px-1.5 text-center">
+              <div className="flex items-center justify-center gap-1 mb-0.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
+                <span className="text-[9.5px] font-bold tracking-wider text-slate-400 uppercase">Hours</span>
+              </div>
+              <div ref={valHoursRef} className="text-[22px] sm:text-[24px] font-extrabold text-sky-500 leading-none tabular-nums">23</div>
+            </div>
+
+            <div className="tp-metric-chip rounded-2xl py-2.5 px-1.5 text-center">
+              <div className="flex items-center justify-center gap-1 mb-0.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-violet-600" />
+                <span className="text-[9.5px] font-bold tracking-wider text-slate-400 uppercase">Mins</span>
+              </div>
+              <div ref={valMinsRef} className="text-[22px] sm:text-[24px] font-extrabold text-violet-600 leading-none tabular-nums">59</div>
+            </div>
+
+            <div className="tp-metric-chip rounded-2xl py-2.5 px-1.5 text-center">
+              <div className="flex items-center justify-center gap-1 mb-0.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                <span className="text-[9.5px] font-bold tracking-wider text-slate-400 uppercase">Secs</span>
+              </div>
+              <div ref={valSecsRef} className="text-[22px] sm:text-[24px] font-extrabold text-emerald-500 leading-none tabular-nums">59</div>
+            </div>
+          </div>
+        </section>
+
+        {/* System Upgrade Progress Section */}
+        <section className="mt-5 bg-white/80 rounded-2xl p-3.5 border border-slate-200/70 shadow-sm relative z-10">
+          <div className="flex items-center justify-between text-[12px] mb-2">
+            <div className="flex items-center gap-1.5 font-semibold text-slate-600">
+              <svg className="w-3.5 h-3.5 text-indigo-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="10" />
+                <polyline points="12 6 12 12 16 14" />
+              </svg>
+              <span>Upgrading System</span>
+            </div>
+            <span className="font-bold text-indigo-600">7th · 12:00 AM BD Time</span>
+          </div>
+
+          <div className="w-full h-2.5 rounded-full bg-slate-200/75 overflow-hidden p-[1px]">
+            <div ref={upgradeBarRef} className="tp-prog-fill h-full rounded-full transition-all duration-700" style={{ width: '72%' }} />
+          </div>
+
+          <div className="flex items-center justify-between mt-2 text-[11px] text-slate-400 font-medium">
+            <span>Security &amp; Gateway Sync</span>
+            <span ref={upgradePctRef} className="font-bold text-emerald-600 tabular-nums">72%</span>
+          </div>
+        </section>
+
+        {/* Contact Support CTA */}
+        <div className="mt-5 relative z-10">
+          <button
+            type="button"
+            onClick={() => setShowSupportModal(true)}
+            className="tp-cta-btn w-full py-3.5 px-5 rounded-full text-white font-semibold text-[14.5px] flex items-center justify-center gap-2.5 cursor-pointer"
+          >
+            <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <line x1="22" y1="2" x2="11" y2="13" />
+              <polygon points="22 2 15 22 11 13 2 9 22 2" />
+            </svg>
+            <span>Contact Support ({SUPPORT_HANDLE})</span>
+            <svg className="w-4 h-4 shrink-0 opacity-90" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+              <line x1="7" y1="17" x2="17" y2="7" />
+              <polyline points="7 7 17 7 17 17" />
+            </svg>
+          </button>
+        </div>
+
+        {/* Security Assurance Footer */}
+        <footer className="mt-4 flex items-center justify-center gap-1.5 text-center relative z-10">
+          <svg className="w-4 h-4 text-emerald-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+            <path d="M9 12l2 2 4-4" />
+          </svg>
+          <p className="tp-bn text-[12.5px] font-medium text-slate-600">
+            আপনার সকল ব্যালেন্স ও অ্যাকাউন্ট ১০০% নিরাপদ আছে।
+          </p>
+        </footer>
       </main>
 
-      {/* ==================== BOTTOM STICKY ACTION DOCK ==================== */}
-      <footer className="relative z-10 w-full max-w-[460px] mx-auto px-5 pb-6 pt-2 space-y-3">
-        <button
-          type="button"
-          onClick={openSupportInbox}
-          className="relative overflow-hidden w-full h-[54px] rounded-[20px] font-extrabold text-[14.5px] text-white flex items-center justify-center gap-2.5 active:scale-[0.97] transition cursor-pointer"
-          style={{
-            background: 'linear-gradient(95deg, #4F46E5 0%, #2563EB 54%, #0EA5E9 100%)',
-            boxShadow: '0 14px 30px -8px rgba(79, 70, 229, 0.5), inset 0 1px 1px rgba(255,255,255,0.4)'
-          }}
+      {/* In-page Support Modal */}
+      {showSupportModal && (
+        <div
+          onClick={() => setShowSupportModal(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/25 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
         >
-          <span
-            className="tp-shine pointer-events-none absolute inset-y-0 w-20"
-            style={{ background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.38), transparent)' }}
-          />
-          <Send size={17} strokeWidth={2.4} className="relative z-10" />
-          <span className="relative z-10">Contact Support (@{SUPPORT_USERNAME})</span>
-          <ArrowUpRight size={17} strokeWidth={2.4} className="relative z-10 opacity-90" />
-        </button>
+          <div
+            onClick={e => e.stopPropagation()}
+            className="w-full max-w-[360px] bg-white rounded-3xl p-6 shadow-2xl border border-indigo-100 text-center relative"
+          >
+            <button
+              type="button"
+              onClick={() => setShowSupportModal(false)}
+              aria-label="Close modal"
+              className="absolute top-4 right-4 w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center cursor-pointer transition-colors"
+            >
+              <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
 
-        <div className={`flex items-center justify-center gap-1.5 text-[11.5px] font-semibold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-          <ShieldCheck size={14} className="text-emerald-500 shrink-0" />
-          <span>আপনার সকল ব্যালেন্স ও অ্যাকাউন্ট ১০০% নিরাপদ আছে।</span>
+            <div
+              className="w-12 h-12 rounded-2xl mx-auto mb-3 flex items-center justify-center text-white shadow-md"
+              style={{ background: 'linear-gradient(135deg, #6366f1, #2563eb, #0ea5e9)' }}
+            >
+              <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="22" y1="2" x2="11" y2="13" />
+                <polygon points="22 2 15 22 11 13 2 9 22 2" />
+              </svg>
+            </div>
+
+            <h2 className="text-lg font-extrabold text-slate-900">TrustPay Support</h2>
+            <p className="tp-bn text-[13.5px] text-slate-500 mt-1">
+              যেকোনো জরুরি প্রয়োজনে সরাসরি টেলিগ্রামে যোগাযোগ করুন।
+            </p>
+
+            <div className="mt-4 p-3 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-between">
+              <span className="text-sm font-bold text-indigo-600">{SUPPORT_HANDLE}</span>
+              <button
+                type="button"
+                onClick={handleCopyHandle}
+                className="px-3 py-1 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:text-indigo-600 hover:border-indigo-200 cursor-pointer shadow-sm transition-colors"
+              >
+                Copy
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={openTelegramSupport}
+              className="tp-cta-btn mt-4 w-full py-3 rounded-full text-white text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <span>Open Telegram</span>
+              <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="7" y1="17" x2="17" y2="7" />
+                <polyline points="7 7 17 7 17 17" />
+              </svg>
+            </button>
+          </div>
         </div>
-      </footer>
+      )}
+
+      {/* Toast Notification */}
+      {toastMsg && (
+        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full bg-slate-900 text-white text-xs font-semibold shadow-lg flex items-center gap-2">
+          <span className="w-2 h-2 rounded-full bg-emerald-400" />
+          <span>{toastMsg}</span>
+        </div>
+      )}
     </div>
   );
 }
