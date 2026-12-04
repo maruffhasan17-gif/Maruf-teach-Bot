@@ -8907,18 +8907,41 @@ function AddMoneyPage({
         };
     }, [onStepChange, setIsModalOpen]);
 
-    const [amount, setAmount] = useState('');
+    const [amount, setAmount] = useState('50'); // Default ৳50 selected!
     const [paymentMethod, setPaymentMethod] = useState('bKash'); // 'bKash' | 'Nagad'
+    const [brandMorphKey, setBrandMorphKey] = useState(0);
     const [trxId, setTrxId] = useState('');
     const [loading, setLoading] = useState(false);
-    const [isTransitioning, setIsTransitioning] = useState(false);
     const [errorMessage, setErrorMessage] = useState('');
     const [copied, setCopied] = useState(false);
+    const [copyBurstKey, setCopyBurstKey] = useState(0);
     const [hasCopiedOnce, setHasCopiedOnce] = useState(false);
     const [pastedFeedback, setPastedFeedback] = useState(false);
+    const [pasteHint, setPasteHint] = useState('');
     const [adminBkash, setAdminBkash] = useState(() => window.__tpAdminNumbersCache?.bkash || "01752561935");
     const [adminNagad, setAdminNagad] = useState(() => window.__tpAdminNumbersCache?.nagad || "9856000927953436");
     const [depositResult, setDepositResult] = useState(null);
+    const pageRootRef = useRef(null);
+
+    // Always snap cleanly to top of screen whenever switching between Step 1 & Step 2
+    const scrollAddMoneyToTop = useCallback(() => {
+        try {
+            window.scrollTo({ top: 0, behavior: 'instant' });
+            document.documentElement.scrollTop = 0;
+            document.body.scrollTop = 0;
+            let el = pageRootRef.current;
+            while (el && el !== document.body) {
+                if (el.scrollTop > 0) el.scrollTop = 0;
+                el = el.parentElement;
+            }
+        } catch (_) {}
+    }, []);
+
+    useEffect(() => {
+        scrollAddMoneyToTop();
+        const raf = requestAnimationFrame(scrollAddMoneyToTop);
+        return () => cancelAnimationFrame(raf);
+    }, [step, scrollAddMoneyToTop]);
 
     useEffect(() => {
         if (window.__tpAdminNumbersCache && (Date.now() - (window.__tpAdminNumbersCache.ts || 0) < 60000)) {
@@ -8945,40 +8968,69 @@ function AddMoneyPage({
     const selectedIdx = quickAmounts.indexOf(numAmt);
     const projectedBalance = Number(balance || 0) + (isValidAmt ? numAmt : 0);
 
-    // Sculpted Luxury Metal Card Themes (Obsidian Rose-Plum for bKash | Obsidian Amber-Crimson for Nagad)
+    // Sculpted Luxury Metal Card + Full-Page Ambient Themes (bKash Rose-Plum vs Nagad Sunset-Amber)
     const metalTheme = isBkash
         ? {
-            cardBg: 'radial-gradient(circle at 86% 14%, rgba(236, 72, 153, 0.45) 0%, transparent 48%), radial-gradient(circle at 12% 92%, rgba(99, 102, 241, 0.48) 0%, transparent 52%), linear-gradient(142deg, #0D0B1F 0%, #1E1138 48%, #2E0D2E 100%)',
-            cardBorder: 'rgba(244, 114, 182, 0.34)',
-            cardShadow: '0 24px 48px -14px rgba(30, 17, 56, 0.58), 0 0 0 1px rgba(255,255,255,0.08) inset',
+            pageAura: darkMode
+                ? 'radial-gradient(ellipse 95% 55% at 50% 0%, rgba(226, 19, 110, 0.24) 0%, transparent 65%), radial-gradient(ellipse 80% 45% at 90% 85%, rgba(124, 58, 237, 0.22) 0%, transparent 65%)'
+                : 'radial-gradient(ellipse 95% 52% at 50% 0%, rgba(236, 72, 153, 0.16) 0%, transparent 68%), radial-gradient(ellipse 80% 48% at 85% 90%, rgba(124, 58, 237, 0.13) 0%, transparent 68%)',
+            shellTint: darkMode
+                ? 'linear-gradient(160deg, rgba(28, 18, 46, 0.94) 0%, rgba(13, 14, 30, 0.97) 100%)'
+                : 'linear-gradient(160deg, #FFFFFF 0%, #FDF2F8 52%, #F5F3FF 100%)',
+            shellBorder: darkMode ? 'rgba(244, 114, 182, 0.22)' : 'rgba(244, 114, 182, 0.28)',
+            cardBg: 'radial-gradient(circle at 86% 14%, rgba(236, 72, 153, 0.48) 0%, transparent 48%), radial-gradient(circle at 12% 92%, rgba(99, 102, 241, 0.50) 0%, transparent 52%), linear-gradient(142deg, #0D0B1F 0%, #1E1138 48%, #340C31 100%)',
+            cardBorder: 'rgba(244, 114, 182, 0.42)',
+            cardShadow: '0 22px 44px -14px rgba(216, 27, 96, 0.42), 0 0 0 1px rgba(255,255,255,0.08) inset',
             beamColor: '#F472B6',
             accentHex: '#E2136E',
+            accentText: 'text-pink-600 dark:text-pink-400',
             accentGrad: 'linear-gradient(105deg, #E2136E 0%, #9333EA 52%, #4F46E5 100%)',
             ctaShadow: '0 14px 30px -8px rgba(147, 51, 234, 0.52)',
-            pillRing: 'rgba(226, 19, 110, 0.25)'
+            pillRing: 'rgba(226, 19, 110, 0.28)',
+            rippleColor: 'rgba(236, 72, 153, 0.35)'
           }
         : {
-            cardBg: 'radial-gradient(circle at 86% 14%, rgba(249, 115, 22, 0.48) 0%, transparent 48%), radial-gradient(circle at 12% 92%, rgba(225, 29, 72, 0.42) 0%, transparent 52%), linear-gradient(142deg, #160C08 0%, #2D140B 48%, #260E1F 100%)',
-            cardBorder: 'rgba(251, 146, 60, 0.36)',
-            cardShadow: '0 24px 48px -14px rgba(45, 20, 11, 0.58), 0 0 0 1px rgba(255,255,255,0.08) inset',
+            pageAura: darkMode
+                ? 'radial-gradient(ellipse 95% 55% at 50% 0%, rgba(249, 115, 22, 0.26) 0%, transparent 65%), radial-gradient(ellipse 80% 45% at 90% 85%, rgba(225, 29, 72, 0.22) 0%, transparent 65%)'
+                : 'radial-gradient(ellipse 95% 52% at 50% 0%, rgba(249, 115, 22, 0.17) 0%, transparent 68%), radial-gradient(ellipse 80% 48% at 85% 90%, rgba(244, 63, 94, 0.13) 0%, transparent 68%)',
+            shellTint: darkMode
+                ? 'linear-gradient(160deg, rgba(38, 20, 14, 0.94) 0%, rgba(18, 12, 22, 0.97) 100%)'
+                : 'linear-gradient(160deg, #FFFFFF 0%, #FFF7ED 52%, #FFF1F2 100%)',
+            shellBorder: darkMode ? 'rgba(251, 146, 60, 0.24)' : 'rgba(251, 146, 60, 0.32)',
+            cardBg: 'radial-gradient(circle at 86% 14%, rgba(249, 115, 22, 0.52) 0%, transparent 48%), radial-gradient(circle at 12% 92%, rgba(225, 29, 72, 0.44) 0%, transparent 52%), linear-gradient(142deg, #180C08 0%, #33160A 48%, #2B0D1D 100%)',
+            cardBorder: 'rgba(251, 146, 60, 0.44)',
+            cardShadow: '0 22px 44px -14px rgba(234, 88, 12, 0.44), 0 0 0 1px rgba(255,255,255,0.08) inset',
             beamColor: '#FB923C',
             accentHex: '#EA580C',
+            accentText: 'text-orange-600 dark:text-orange-400',
             accentGrad: 'linear-gradient(105deg, #F97316 0%, #EA580C 52%, #E11D48 100%)',
             ctaShadow: '0 14px 30px -8px rgba(234, 88, 12, 0.52)',
-            pillRing: 'rgba(234, 88, 12, 0.25)'
+            pillRing: 'rgba(234, 88, 12, 0.28)',
+            rippleColor: 'rgba(249, 115, 22, 0.36)'
           };
+
+    const switchPaymentMethod = (nextMethod) => {
+        if (nextMethod === paymentMethod) return;
+        playAppSound('tap');
+        setPaymentMethod(nextMethod);
+        setBrandMorphKey(k => k + 1);
+        if (window.Telegram?.WebApp?.HapticFeedback) {
+            window.Telegram.WebApp.HapticFeedback.impactOccurred('light');
+        }
+    };
 
     const handleCopy = () => {
         if (navigator.clipboard?.writeText) {
-            navigator.clipboard.writeText(adminNumber);
+            navigator.clipboard.writeText(adminNumber).catch(() => {});
         }
         setCopied(true);
         setHasCopiedOnce(true);
-        playAppSound('tap');
+        setCopyBurstKey(k => k + 1);
+        playAppSound('success');
         if (window.Telegram?.WebApp?.HapticFeedback) {
             window.Telegram.WebApp.HapticFeedback.notificationOccurred('success');
         }
-        setTimeout(() => setCopied(false), 2000);
+        setTimeout(() => setCopied(false), 2200);
     };
 
     const extractCleanTrxId = (raw) => {
@@ -8989,54 +9041,61 @@ function AddMoneyPage({
         return str.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
     };
 
+    // Paste-Only TrxID Handler (Zero Keyboard Popup!)
     const handlePasteTrxId = async () => {
+        setPasteHint('');
         const applyText = (raw) => {
-            if (!raw) return;
+            if (!raw) return false;
             const clean = extractCleanTrxId(raw);
-            if (clean) {
+            if (clean && clean.length >= 4) {
                 setTrxId(clean);
                 setPastedFeedback(true);
-                playAppSound('tap');
+                playAppSound('success');
                 if (errorMessage) setErrorMessage('');
                 if (window.Telegram?.WebApp?.HapticFeedback) {
                     window.Telegram.WebApp.HapticFeedback.notificationOccurred('success');
                 }
-                setTimeout(() => setPastedFeedback(false), 2000);
+                setTimeout(() => setPastedFeedback(false), 2200);
+                return true;
             }
+            return false;
+        };
+
+        const showEmptyClipHint = () => {
+            playAppSound('error');
+            setPasteHint(
+                lang === 'bn'
+                    ? 'আগে bKash/Nagad SMS থেকে TrxID কপি করে এখানে ১ বার ট্যাপ করুন'
+                    : 'Copy your TrxID from SMS first, then tap here to paste'
+            );
+            setTimeout(() => setPasteHint(''), 3200);
         };
 
         if (window.Telegram?.WebApp?.readTextFromClipboard) {
             try {
                 window.Telegram.WebApp.readTextFromClipboard((clip) => {
-                    if (clip && clip.trim()) applyText(clip);
-                    else fallbackStandard();
+                    if (!applyText(clip)) {
+                        fallbackBrowserClipboard();
+                    }
                 });
                 return;
-            } catch (e) {
-                console.log("readTextFromClipboard error:", e);
-            }
+            } catch (_) {}
         }
-        fallbackStandard();
+        fallbackBrowserClipboard();
 
-        async function fallbackStandard() {
+        async function fallbackBrowserClipboard() {
             if (navigator.clipboard?.readText) {
                 try {
                     const text = await navigator.clipboard.readText();
-                    if (text && text.trim()) {
-                        applyText(text);
-                        return;
-                    }
-                } catch (err) {
-                    console.log("navigator.clipboard error:", err);
-                }
+                    if (applyText(text)) return;
+                } catch (_) {}
             }
-            const manual = window.prompt(lang === 'bn' ? 'আপনার TrxID এখানে পেস্ট করুন:' : 'Paste your TrxID here:');
-            if (manual && manual.trim()) applyText(manual);
+            showEmptyClipHint();
         }
     };
 
+    // Instant Single-Tap Transition to Step 2 (Always snaps to Top!)
     const handleGoToStep2 = () => {
-        if (isTransitioning) return;
         const cleanAmt = parseFloat(String(amount || '').replace(/,/g, '').trim());
         if (!cleanAmt || isNaN(cleanAmt) || !quickAmounts.includes(cleanAmt)) {
             setErrorMessage(lang === 'bn' ? 'অনুগ্রহ করে নিচের কার্ডগুলো থেকে একটি পরিমাণ নির্বাচন করুন' : 'Please select an amount below');
@@ -9044,15 +9103,12 @@ function AddMoneyPage({
             return;
         }
         setErrorMessage('');
-        setIsTransitioning(true);
         playAppSound('tap');
         if (window.Telegram?.WebApp?.HapticFeedback) {
             window.Telegram.WebApp.HapticFeedback.impactOccurred('medium');
         }
-        setTimeout(() => {
-            setStep(2);
-            setIsTransitioning(false);
-        }, 300);
+        setStep(2);
+        scrollAddMoneyToTop();
     };
 
     const handleSubmit = async () => {
@@ -9133,8 +9189,32 @@ function AddMoneyPage({
                 50% { opacity: 1; }
             }
             @keyframes tpStageReveal {
-                0% { opacity: 0; transform: translateY(14px) scale(0.985); }
+                0% { opacity: 0; transform: translateY(12px) scale(0.985); }
                 100% { opacity: 1; transform: translateY(0) scale(1); }
+            }
+            @keyframes tpCardMorph {
+                0% { transform: perspective(900px) rotateY(-8deg) scale(0.96); filter: brightness(1.18); }
+                55% { transform: perspective(900px) rotateY(3deg) scale(1.015); filter: brightness(1.05); }
+                100% { transform: perspective(900px) rotateY(0deg) scale(1); filter: brightness(1); }
+            }
+            @keyframes tpBrandRipple {
+                0% { transform: scale(0.25); opacity: 0.78; }
+                100% { transform: scale(2.4); opacity: 0; }
+            }
+            @keyframes tpCopyShockwave {
+                0% { transform: scale(0.75); opacity: 0.9; }
+                100% { transform: scale(1.75); opacity: 0; }
+            }
+            @keyframes tpCopySpark {
+                0% { transform: translate(0, 0) scale(0.4); opacity: 1; }
+                100% { transform: translate(var(--tx), var(--ty)) scale(1.1); opacity: 0; }
+            }
+            @keyframes tpToastFloat {
+                0% { opacity: 0; transform: translate(-50%, 8px) scale(0.85); }
+                18% { opacity: 1; transform: translate(-50%, -2px) scale(1.04); }
+                30% { transform: translate(-50%, 0) scale(1); }
+                85% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+                100% { opacity: 0; transform: translate(-50%, -8px) scale(0.95); }
             }
             .tp-foil-sweep { animation: tpFoilDrift 5.2s ease-in-out infinite; }
             .tp-beam-bead-1 { animation: tpBeamBead 1.9s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
@@ -9142,32 +9222,44 @@ function AddMoneyPage({
             .tp-beam-bead-3 { animation: tpBeamBead 1.9s cubic-bezier(0.4, 0, 0.2, 1) infinite 1.3s; }
             .tp-digit-spring { animation: tpDigitSpring 0.34s cubic-bezier(0.22, 1, 0.36, 1); }
             .tp-nfc-wave { animation: tpNfcWave 2.2s ease-in-out infinite; }
-            .tp-stage-in { animation: tpStageReveal 0.36s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+            .tp-stage-in { animation: tpStageReveal 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+            .tp-card-morph { animation: tpCardMorph 0.56s cubic-bezier(0.22, 1, 0.36, 1); }
+            .tp-brand-ripple { animation: tpBrandRipple 0.72s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+            .tp-copy-ring { animation: tpCopyShockwave 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+            .tp-copy-spark { animation: tpCopySpark 0.62s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+            .tp-copy-toast { animation: tpToastFloat 2.1s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
             .tp-ceramic-shell {
-                background: ${darkMode
-                    ? 'linear-gradient(160deg, rgba(18, 26, 46, 0.96) 0%, rgba(10, 15, 30, 0.98) 100%)'
-                    : 'linear-gradient(160deg, #FFFFFF 0%, #F5F8FF 58%, #F2FBF8 100%)'};
-                border: 1.5px solid ${darkMode ? 'rgba(148, 163, 184, 0.14)' : 'rgba(255, 255, 255, 0.96)'};
+                background: ${metalTheme.shellTint};
+                border: 1.5px solid ${metalTheme.shellBorder};
                 box-shadow: ${darkMode
                     ? '0 20px 44px -16px rgba(0,0,0,0.7), inset 0 1px 0 rgba(255,255,255,0.08)'
-                    : '0 18px 42px -14px rgba(37, 99, 235, 0.12), -8px -8px 24px rgba(255,255,255,0.9), inset 0 1.5px 0 #FFFFFF'};
+                    : '0 18px 42px -14px rgba(37, 99, 235, 0.11), -8px -8px 24px rgba(255,255,255,0.9), inset 0 1.5px 0 #FFFFFF'};
+                transition: background 0.5s ease, border-color 0.5s ease, box-shadow 0.5s ease;
             }
             .tp-ceramic-well {
-                background: ${darkMode ? 'rgba(7, 11, 24, 0.72)' : 'linear-gradient(180deg, #EEF3FF 0%, #F8FAFF 100%)'};
+                background: ${darkMode ? 'rgba(7, 11, 24, 0.72)' : 'linear-gradient(180deg, rgba(241,245,255,0.92) 0%, rgba(255,255,255,0.96) 100%)'};
                 box-shadow: ${darkMode
                     ? 'inset 0 2px 8px rgba(0,0,0,0.6), 0 1px 0 rgba(255,255,255,0.05)'
-                    : 'inset 3px 4px 10px rgba(37, 99, 235, 0.08), inset -3px -3px 8px rgba(255, 255, 255, 0.95)'};
+                    : 'inset 3px 4px 10px rgba(37, 99, 235, 0.07), inset -3px -3px 8px rgba(255, 255, 255, 0.95)'};
             }
             .tp-ceramic-coin {
                 background: ${darkMode
                     ? 'linear-gradient(165deg, #1A2440 0%, #11182D 100%)'
-                    : 'linear-gradient(165deg, #FFFFFF 0%, #F3F6FF 100%)'};
+                    : 'linear-gradient(165deg, #FFFFFF 0%, #F7F9FF 100%)'};
                 border: 1px solid ${darkMode ? 'rgba(148,163,184,0.16)' : 'rgba(255,255,255,0.95)'};
                 box-shadow: ${darkMode
                     ? '0 8px 18px -6px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.08)'
-                    : '5px 7px 16px rgba(37, 99, 235, 0.09), -4px -4px 12px rgba(255, 255, 255, 0.95), inset 0 1px 0 #FFFFFF'};
+                    : '5px 7px 16px rgba(37, 99, 235, 0.08), -4px -4px 12px rgba(255, 255, 255, 0.95), inset 0 1px 0 #FFFFFF'};
             }
         `}</style>
+    );
+
+    // Full-Page Smooth Brand Color Atmosphere Overlay
+    const pageAtmosphere = (
+        <div
+            className="pointer-events-none fixed inset-0 z-0 transition-all duration-700"
+            style={{ background: metalTheme.pageAura }}
+        />
     );
 
     // POPUP SUCCESS MODAL VIA PORTAL
@@ -9225,12 +9317,12 @@ function AddMoneyPage({
                                 playAppSound('tap');
                                 setShowSuccessPopup(false);
                                 setStep(1);
-                                setAmount('');
+                                setAmount('50');
                                 setTrxId('');
                                 setHasCopiedOnce(false);
                                 if (onDone) onDone();
                             }}
-                            className="w-full h-[46px] rounded-2xl bg-gradient-to-r from-emerald-500 via-emerald-600 to-teal-600 text-white font-black text-xs shadow-[0_8px_20px_rgba(16,185,129,0.3)] active:scale-95 transition-all cursor-pointer"
+                            className="w-full h-[46px] rounded-2xl bg-gradient-to-r from-emerald-500 via-emerald-600 to-teal-600 text-white font-black text-xs shadow-[0_8px_20px_rgba(16,185,129,0.3)] active:scale-95 transition-all cursor-pointer touch-manipulation"
                         >
                             {lang === 'bn' ? 'ঠিক আছে (Done)' : 'Done'}
                         </button>
@@ -9241,12 +9333,12 @@ function AddMoneyPage({
                                     playAppSound('tap');
                                     setShowSuccessPopup(false);
                                     setStep(1);
-                                    setAmount('');
+                                    setAmount('50');
                                     setTrxId('');
                                     setHasCopiedOnce(false);
                                     onGoToBuyCrypto();
                                 }}
-                                className="w-full py-2.5 rounded-xl text-slate-500 dark:text-slate-400 font-bold text-[11px] hover:text-slate-800 dark:hover:text-white cursor-pointer active:scale-95 transition-all"
+                                className="w-full py-2.5 rounded-xl text-slate-500 dark:text-slate-400 font-bold text-[11px] hover:text-slate-800 dark:hover:text-white cursor-pointer active:scale-95 transition-all touch-manipulation"
                             >
                                 {lang === 'bn' ? '⚡ এখনই ক্রিপ্টো কিনুন' : '⚡ Buy Crypto Now'}
                             </button>
@@ -9261,16 +9353,17 @@ function AddMoneyPage({
     // ==================== STEP 1: TRUSTPAY METAL VAULT + CERAMIC STAGE ====================
     if (step === 1) {
         return (
-            <div className="tp-stage-in space-y-4 pb-28 max-w-md mx-auto">
+            <div ref={pageRootRef} className="relative tp-stage-in space-y-3 pb-36 max-w-md mx-auto">
                 {vaultStyles}
+                {pageAtmosphere}
 
                 {/* TOP MINIMAL NAVIGATION STRIP */}
-                <div className="flex items-center justify-between px-0.5">
+                <div className="relative z-10 flex items-center justify-between px-0.5">
                     <div className="flex items-center gap-2.5">
                         <button
                             type="button"
                             onClick={() => { playAppSound('tap'); onDone?.(); }}
-                            className="tp-ceramic-coin w-9 h-9 rounded-2xl flex items-center justify-center active:scale-90 transition cursor-pointer text-slate-700 dark:text-slate-200"
+                            className="tp-ceramic-coin w-9 h-9 rounded-2xl flex items-center justify-center active:scale-90 transition cursor-pointer touch-manipulation text-slate-700 dark:text-slate-200"
                         >
                             <ChevronRight size={17} className="rotate-180" strokeWidth={2.6} />
                         </button>
@@ -9293,15 +9386,24 @@ function AddMoneyPage({
                     </div>
                 </div>
 
-                {/* 1. REAL 3D HOLOGRAPHIC OBSIDIAN METAL VAULT CARD (Apple Card / Revolut Ultra Style!) */}
+                {/* 1. REAL 3D HOLOGRAPHIC OBSIDIAN METAL VAULT CARD (Morphs & Ripples on bKash <-> Nagad!) */}
                 <div
-                    className="relative overflow-hidden rounded-[28px] p-5 text-white transition-all duration-500"
+                    key={`card-${brandMorphKey}`}
+                    className={`relative z-10 overflow-hidden rounded-[26px] p-4 text-white transition-all duration-500 ${brandMorphKey > 0 ? 'tp-card-morph' : ''}`}
                     style={{
                         background: metalTheme.cardBg,
                         border: `1.5px solid ${metalTheme.cardBorder}`,
                         boxShadow: metalTheme.cardShadow
                     }}
                 >
+                    {/* Expanding Brand Color Wave Ripple on Method Switch */}
+                    {brandMorphKey > 0 && (
+                        <div
+                            key={`rip-${brandMorphKey}`}
+                            className="tp-brand-ripple pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-36 h-36 rounded-full"
+                            style={{ background: `radial-gradient(circle, ${metalTheme.rippleColor}, transparent 70%)` }}
+                        />
+                    )}
                     {/* Brushed Metal Micro-Lines */}
                     <div
                         className="pointer-events-none absolute inset-0 opacity-[0.07]"
@@ -9313,11 +9415,10 @@ function AddMoneyPage({
                         style={{ background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.85), transparent)' }}
                     />
 
-                    {/* Card Top Row: Sculpted EMV Gold/Silver Chip + Pulsing NFC + Metal Branding */}
+                    {/* Card Top Row: EMV Chip + Pulsing NFC + Brand */}
                     <div className="relative z-10 flex items-center justify-between">
                         <div className="flex items-center gap-2.5">
-                            {/* Realistic 3D Metallic EMV Smart Chip SVG */}
-                            <svg width="36" height="26" viewBox="0 0 38 28" fill="none" className="drop-shadow-md shrink-0">
+                            <svg width="34" height="24" viewBox="0 0 38 28" fill="none" className="drop-shadow-md shrink-0">
                                 <defs>
                                     <linearGradient id="tpEmvGold" x1="0" y1="0" x2="38" y2="28" gradientUnits="userSpaceOnUse">
                                         <stop offset="0%" stopColor="#FDE68A" />
@@ -9328,8 +9429,7 @@ function AddMoneyPage({
                                 <rect x="1" y="1" width="36" height="26" rx="6" fill="url(#tpEmvGold)" stroke="#FEF3C7" strokeOpacity="0.65" strokeWidth="1" />
                                 <path d="M1 10H13M25 10H37M1 18H13M25 18H37M13 1V27M25 1V27M13 14H25" stroke="#5C4108" strokeOpacity="0.55" strokeWidth="1.2" />
                             </svg>
-                            {/* Pulsing Contactless NFC Wave */}
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" className="tp-nfc-wave text-white/75">
+                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" className="tp-nfc-wave text-white/75">
                                 <path d="M8.5 14.5C9.5 13 9.5 11 8.5 9.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
                                 <path d="M12 16.5C13.8 14 13.8 10 12 7.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
                                 <path d="M15.5 18.5C18 14.8 18 9.2 15.5 5.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
@@ -9346,14 +9446,12 @@ function AddMoneyPage({
                         </div>
                     </div>
 
-                    {/* LIVE KINETIC ENERGY FLOW VISUALIZER (Payment Source ━━✦━━▶ TrustPay Vault) */}
-                    <div className="relative z-10 flex items-center justify-between gap-3 my-5 px-1">
-                        {/* Source Logo Orb */}
-                        <div className="w-11 h-11 rounded-2xl p-1.5 bg-white shadow-[0_8px_20px_rgba(0,0,0,0.35)] flex items-center justify-center shrink-0 border border-white/60">
+                    {/* LIVE KINETIC ENERGY FLOW VISUALIZER */}
+                    <div className="relative z-10 flex items-center justify-between gap-3 my-4 px-1">
+                        <div className="w-10 h-10 rounded-2xl p-1.5 bg-white shadow-[0_8px_20px_rgba(0,0,0,0.35)] flex items-center justify-center shrink-0 border border-white/60">
                             <img src={getPaymentLogo(paymentMethod)} alt={paymentMethod} className="w-full h-full object-contain" />
                         </div>
 
-                        {/* Animated Glowing Energy Beam */}
                         <div className="relative flex-1 h-6 flex items-center">
                             <div className="w-full h-[2px] rounded-full bg-white/15 overflow-hidden relative">
                                 <div
@@ -9364,7 +9462,6 @@ function AddMoneyPage({
                                     }}
                                 />
                             </div>
-                            {/* Animated Traveling Light Beads */}
                             <span
                                 className="tp-beam-bead-1 absolute w-2 h-2 rounded-full"
                                 style={{ backgroundColor: metalTheme.beamColor, boxShadow: `0 0 10px ${metalTheme.beamColor}` }}
@@ -9377,29 +9474,27 @@ function AddMoneyPage({
                                 className="tp-beam-bead-3 absolute w-2 h-2 rounded-full bg-emerald-300"
                                 style={{ boxShadow: '0 0 10px #34D399' }}
                             />
-                            {/* Floating Center Amount Tag on Beam */}
                             <div className="absolute left-1/2 -translate-x-1/2 -top-2.5 px-2.5 py-0.5 rounded-full bg-slate-950/80 border border-white/20 backdrop-blur-md text-[10px] font-black font-mono text-emerald-300 whitespace-nowrap shadow-md">
                                 {isValidAmt ? `+৳${numAmt.toLocaleString()}` : '0% FEE'}
                             </div>
                         </div>
 
-                        {/* TrustPay Vault Destination Orb */}
-                        <div className="w-11 h-11 rounded-2xl p-1.5 bg-white shadow-[0_8px_20px_rgba(0,0,0,0.35)] flex items-center justify-center shrink-0 border border-emerald-300/60">
+                        <div className="w-10 h-10 rounded-2xl p-1.5 bg-white shadow-[0_8px_20px_rgba(0,0,0,0.35)] flex items-center justify-center shrink-0 border border-emerald-300/60">
                             <img src={brandLogo} alt="TrustPay" className="w-full h-full object-contain" />
                         </div>
                     </div>
 
-                    {/* Card Bottom Row: Live Balance Readout + Projected Vault Total */}
-                    <div className="relative z-10 flex items-end justify-between gap-2 pt-3 border-t border-white/12">
+                    {/* Card Bottom Row */}
+                    <div className="relative z-10 flex items-end justify-between gap-2 pt-2.5 border-t border-white/12">
                         <div>
-                            <span className="text-[9.5px] font-bold uppercase tracking-[0.16em] text-white/55 block">
+                            <span className="text-[9px] font-bold uppercase tracking-[0.16em] text-white/55 block">
                                 {lang === 'bn' ? 'ডিপোজিট পরিমাণ' : 'DEPOSIT AMOUNT'}
                             </span>
                             <div className="flex items-baseline gap-1 mt-0.5">
                                 <span className="text-lg font-black text-white/75">৳</span>
                                 <span
                                     key={amount || 'empty'}
-                                    className="tp-digit-spring text-[32px] font-black font-mono leading-none tracking-tight text-white"
+                                    className="tp-digit-spring text-[30px] font-black font-mono leading-none tracking-tight text-white"
                                 >
                                     {isValidAmt ? numAmt.toLocaleString() : '0'}
                                 </span>
@@ -9408,7 +9503,7 @@ function AddMoneyPage({
                         </div>
 
                         <div className="text-right">
-                            <span className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-white/55 block">
+                            <span className="text-[9px] font-bold uppercase tracking-[0.14em] text-white/55 block">
                                 {isValidAmt ? (lang === 'bn' ? 'নতুন ব্যালেন্স' : 'NEW BALANCE') : (lang === 'bn' ? 'বর্তমান ব্যালেন্স' : 'CURRENT BALANCE')}
                             </span>
                             <span
@@ -9423,14 +9518,13 @@ function AddMoneyPage({
                     </div>
                 </div>
 
-                {/* 2. SCULPTED CERAMIC SLIDING PAYMENT RAIL (Smooth Physical Spring Glide) */}
-                <div className="tp-ceramic-shell rounded-[26px] p-2">
-                    <div className="tp-ceramic-well relative grid grid-cols-2 p-1 rounded-[20px]">
-                        {/* Gliding Active Thumb */}
+                {/* 2. SCULPTED CERAMIC SLIDING PAYMENT RAIL (Full-Page Color Morph Trigger!) */}
+                <div className="relative z-10 tp-ceramic-shell rounded-[24px] p-1.5">
+                    <div className="tp-ceramic-well relative grid grid-cols-2 p-1 rounded-[18px]">
                         <div
-                            className={`absolute top-1 bottom-1 w-[calc(50%-4px)] rounded-[16px] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                            className={`absolute top-1 bottom-1 w-[calc(50%-4px)] rounded-[14px] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                                 darkMode
-                                    ? 'bg-slate-800 border border-white/12 shadow-[0_6px_16px_rgba(0,0,0,0.5)]'
+                                    ? 'bg-slate-800 border border-white/15 shadow-[0_6px_16px_rgba(0,0,0,0.5)]'
                                     : 'bg-white border border-white shadow-[0_8px_18px_-4px_rgba(37,99,235,0.16)]'
                             }`}
                             style={{ transform: isBkash ? 'translateX(0%)' : 'translateX(calc(100% + 4px))' }}
@@ -9445,24 +9539,18 @@ function AddMoneyPage({
                                 <button
                                     key={m.id}
                                     type="button"
-                                    onClick={() => {
-                                        playAppSound('tap');
-                                        setPaymentMethod(m.id);
-                                        if (window.Telegram?.WebApp?.HapticFeedback) {
-                                            window.Telegram.WebApp.HapticFeedback.selectionChanged();
-                                        }
-                                    }}
-                                    className="relative z-10 py-2.5 px-3 rounded-[16px] flex items-center justify-center gap-2.5 cursor-pointer active:scale-95 transition"
+                                    onClick={() => switchPaymentMethod(m.id)}
+                                    className="relative z-10 py-2 px-3 rounded-[14px] flex items-center justify-center gap-2 cursor-pointer active:scale-95 transition touch-manipulation"
                                 >
                                     <div className="w-8 h-8 rounded-xl p-1 bg-white border border-slate-200/80 shadow-2xs flex items-center justify-center shrink-0">
                                         <img src={getPaymentLogo(m.id)} alt={m.label} className="w-full h-full object-contain" />
                                     </div>
                                     <div className="text-left leading-none">
                                         <div className="flex items-center gap-1.5">
-                                            <span className={`text-[13px] font-black ${active ? (darkMode ? 'text-white' : 'text-slate-900') : 'text-slate-500'}`}>
+                                            <span className={`text-[13px] font-black transition-colors duration-300 ${active ? (darkMode ? 'text-white' : 'text-slate-900') : 'text-slate-500'}`}>
                                                 {m.label}
                                             </span>
-                                            {active && <span className={`w-1.5 h-1.5 rounded-full ${m.dot}`} />}
+                                            {active && <span className={`w-1.5 h-1.5 rounded-full ${m.dot} animate-pulse`} />}
                                         </div>
                                         <span className="text-[9.5px] font-semibold text-slate-400 block mt-0.5">{m.sub}</span>
                                     </div>
@@ -9473,19 +9561,17 @@ function AddMoneyPage({
                 </div>
 
                 {/* 3. HOROLOGICAL CERAMIC AMOUNT STAGE WITH LIQUID ENERGY GAUGE */}
-                <div className="tp-ceramic-shell rounded-[28px] p-4 space-y-3.5">
-                    {/* Header + 6-Bar Segmented Energy Gauge */}
-                    <div className="space-y-2">
+                <div className="relative z-10 tp-ceramic-shell rounded-[26px] p-3.5 space-y-3">
+                    <div className="space-y-1.5">
                         <div className="flex items-center justify-between">
-                            <span className="text-[10.5px] font-black uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400">
+                            <span className="text-[10px] font-black uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400">
                                 {lang === 'bn' ? 'পরিমাণ নির্বাচন করুন' : 'Select Deposit Tier'}
                             </span>
-                            <span className="text-[10px] font-extrabold text-indigo-600 dark:text-indigo-400">
+                            <span className={`text-[10px] font-extrabold transition-colors duration-300 ${metalTheme.accentText}`}>
                                 {isValidAmt ? `Tier ${selectedIdx + 1} / 6` : 'Min ৳20'}
                             </span>
                         </div>
 
-                        {/* Interactive 6-Segment Energy Bar */}
                         <div className="grid grid-cols-6 gap-1.5">
                             {quickAmounts.map((val, idx) => {
                                 const lit = selectedIdx >= idx;
@@ -9506,7 +9592,7 @@ function AddMoneyPage({
                     </div>
 
                     {/* 6 Sculpted 3D Ceramic Tactile Coin Buttons */}
-                    <div className="grid grid-cols-3 gap-2.5">
+                    <div className="grid grid-cols-3 gap-2">
                         {quickAmounts.map(val => {
                             const selected = amount === val.toString();
                             const isStar = val === 100 || val === 500;
@@ -9527,11 +9613,11 @@ function AddMoneyPage({
                                             ? {
                                                 background: metalTheme.accentGrad,
                                                 boxShadow: metalTheme.ctaShadow,
-                                                borderColor: 'rgba(255,255,255,0.4)'
+                                                borderColor: 'rgba(255,255,255,0.42)'
                                               }
                                             : undefined
                                     }
-                                    className={`relative h-[58px] rounded-[20px] flex flex-col items-center justify-center transition-all duration-200 cursor-pointer active:scale-92 ${
+                                    className={`relative h-[52px] rounded-[18px] flex flex-col items-center justify-center transition-all duration-200 cursor-pointer active:scale-92 touch-manipulation ${
                                         selected
                                             ? 'text-white scale-[1.03] border'
                                             : 'tp-ceramic-coin text-slate-800 dark:text-slate-100'
@@ -9542,28 +9628,17 @@ function AddMoneyPage({
                                             selected ? 'bg-amber-300 shadow-[0_0_6px_#FCD34D]' : 'bg-emerald-500/75'
                                         }`} />
                                     )}
-                                    <span className="text-[16px] font-black font-mono leading-none tracking-tight">
+                                    <span className="text-[15px] font-black font-mono leading-none tracking-tight">
                                         ৳{val.toLocaleString()}
                                     </span>
-                                    <span className={`text-[9px] font-extrabold uppercase tracking-wider mt-1 ${
-                                        selected ? 'text-white/80' : 'text-slate-400'
+                                    <span className={`text-[8.5px] font-extrabold uppercase tracking-wider mt-1 ${
+                                        selected ? 'text-white/85' : 'text-slate-400'
                                     }`}>
                                         {selected ? 'Selected' : 'Instant'}
                                     </span>
                                 </button>
                             );
                         })}
-                    </div>
-
-                    {/* Live Instant Receipt Micro-Strip */}
-                    <div className="tp-ceramic-well rounded-2xl px-3.5 py-2.5 flex items-center justify-between text-[11px]">
-                        <div className="flex items-center gap-2 text-slate-500 dark:text-slate-400 font-bold">
-                            <ShieldCheck size={14} className="text-emerald-500 shrink-0" />
-                            <span>{lang === 'bn' ? 'চার্জ ৳০ • ৫-২০ সেকেন্ড' : 'Fee ৳0 · 5–20s Credit'}</span>
-                        </div>
-                        <span className="font-black font-mono text-emerald-600 dark:text-emerald-400">
-                            {isValidAmt ? `+৳${numAmt.toLocaleString()}` : '৳0.00'}
-                        </span>
                     </div>
 
                     {errorMessage && (
@@ -9573,13 +9648,13 @@ function AddMoneyPage({
                         </div>
                     )}
 
-                    {/* LUXURY DUAL-LAYER MAGNETIC ACTION BUTTON */}
+                    {/* 1-TAP INSTANT LUXURY MAGNETIC ACTION BUTTON */}
                     <button
                         type="button"
                         onClick={handleGoToStep2}
-                        disabled={!isValidAmt || isTransitioning}
+                        disabled={!isValidAmt}
                         style={isValidAmt ? { background: metalTheme.accentGrad, boxShadow: metalTheme.ctaShadow } : undefined}
-                        className={`relative overflow-hidden w-full h-[54px] rounded-[20px] px-4 font-black text-[13.5px] flex items-center justify-between transition-all duration-200 active:scale-[0.97] cursor-pointer ${
+                        className={`relative overflow-hidden w-full h-[52px] rounded-[18px] px-4 font-black text-[13.5px] flex items-center justify-between transition-all duration-300 active:scale-[0.97] cursor-pointer touch-manipulation ${
                             isValidAmt
                                 ? 'text-white'
                                 : darkMode
@@ -9594,19 +9669,10 @@ function AddMoneyPage({
                             />
                         )}
                         <span className="w-8" />
-                        <span className="relative z-10 flex items-center gap-2 whitespace-nowrap">
-                            {isTransitioning ? (
-                                <>
-                                    <Loader2 size={16} className="animate-spin" />
-                                    <span>{lang === 'bn' ? 'প্রস্তুত হচ্ছে...' : 'Opening Vault...'}</span>
-                                </>
-                            ) : (
-                                <span>
-                                    {isValidAmt
-                                        ? (lang === 'bn' ? `৳${numAmt.toLocaleString()} পেমেন্ট করুন` : `Proceed with ৳${numAmt.toLocaleString()}`)
-                                        : (lang === 'bn' ? 'উপর থেকে পরিমাণ বাছুন' : 'Choose Deposit Tier')}
-                                </span>
-                            )}
+                        <span className="relative z-10 whitespace-nowrap">
+                            {isValidAmt
+                                ? (lang === 'bn' ? `৳${numAmt.toLocaleString()} পেমেন্ট করুন` : `Proceed with ৳${numAmt.toLocaleString()}`)
+                                : (lang === 'bn' ? 'উপর থেকে পরিমাণ বাছুন' : 'Choose Deposit Tier')}
                         </span>
                         <span className={`relative z-10 w-8 h-8 rounded-xl flex items-center justify-center transition-all ${
                             isValidAmt ? 'bg-white/20 text-white' : 'bg-black/5 text-slate-400'
@@ -9622,20 +9688,25 @@ function AddMoneyPage({
         );
     }
 
-    // ==================== STEP 2: VERIFIED VAULT DEPOSIT PASS ====================
+    // ==================== STEP 2: VERIFIED VAULT DEPOSIT PASS (STARTS AT TOP!) ====================
     const step1Done = hasCopiedOnce;
     const step3Done = extractCleanTrxId(trxId).length >= 4;
 
     return (
-        <div className="tp-stage-in space-y-4 pb-28 max-w-md mx-auto">
+        <div ref={pageRootRef} className="relative tp-stage-in space-y-3.5 pb-28 max-w-md mx-auto">
             {vaultStyles}
+            {pageAtmosphere}
 
             {/* Top Compact Bar */}
-            <div className="flex items-center justify-between">
+            <div className="relative z-10 flex items-center justify-between">
                 <button
                     type="button"
-                    onClick={() => { playAppSound('tap'); setStep(1); }}
-                    className="tp-ceramic-coin inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs font-black text-slate-700 dark:text-slate-200 active:scale-95 transition cursor-pointer"
+                    onClick={() => {
+                        playAppSound('tap');
+                        setStep(1);
+                        scrollAddMoneyToTop();
+                    }}
+                    className="tp-ceramic-coin inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs font-black text-slate-700 dark:text-slate-200 active:scale-95 transition cursor-pointer touch-manipulation"
                 >
                     <ChevronRight size={15} className="rotate-180" strokeWidth={2.8} />
                     <span>{lang === 'bn' ? 'পরিবর্তন' : 'Edit'}</span>
@@ -9648,7 +9719,7 @@ function AddMoneyPage({
 
             {/* MINI METALLIC VAULT PASS HEADER */}
             <div
-                className="relative overflow-hidden rounded-[26px] p-4 text-white"
+                className="relative z-10 overflow-hidden rounded-[26px] p-4 text-white"
                 style={{
                     background: metalTheme.cardBg,
                     border: `1.5px solid ${metalTheme.cardBorder}`,
@@ -9683,32 +9754,84 @@ function AddMoneyPage({
             </div>
 
             {/* CERAMIC ACCOUNT VAULT & INTERACTIVE CHECKLIST */}
-            <div className="tp-ceramic-shell rounded-[28px] p-4 space-y-4">
-                {/* Receiver Account Vault Well */}
-                <div className="tp-ceramic-well rounded-2xl p-3.5 flex items-center justify-between gap-2">
-                    <div className="min-w-0 flex-1">
-                        <span className="text-[9.5px] font-black uppercase tracking-[0.14em] text-slate-400 block">
-                            {paymentMethod} {lang === 'bn' ? 'পার্সোনাল নাম্বার' : 'Personal Number'}
-                        </span>
-                        <span className={`${String(adminNumber || '').length > 12 ? 'text-[13.5px]' : 'text-[18px] tracking-wider'} font-black font-mono text-slate-900 dark:text-white select-all block mt-0.5 whitespace-nowrap`}>
-                            {adminNumber}
-                        </span>
-                    </div>
+            <div className="relative z-10 tp-ceramic-shell rounded-[28px] p-4 space-y-4">
+                {/* Receiver Account Vault Well + CELEBRATORY SHOCKWAVE COPY ANIMATION */}
+                <div className="relative">
+                    {/* Floating Glass Copied Toast */}
+                    {copied && (
+                        <div
+                            key={`toast-${copyBurstKey}`}
+                            className="tp-copy-toast pointer-events-none absolute -top-8 left-1/2 z-30 px-3.5 py-1 rounded-full bg-emerald-600 text-white text-[11px] font-black shadow-[0_8px_20px_rgba(16,185,129,0.45)] flex items-center gap-1.5 whitespace-nowrap"
+                        >
+                            <Check size={12} strokeWidth={3.2} />
+                            <span>{lang === 'bn' ? 'নাম্বার কপি হয়েছে!' : 'Number Copied!'}</span>
+                        </div>
+                    )}
 
-                    <button
-                        type="button"
+                    <div
                         onClick={handleCopy}
-                        style={!copied ? { background: metalTheme.accentGrad } : undefined}
-                        className={`px-4 py-2.5 rounded-xl text-xs font-black text-white flex items-center gap-1.5 active:scale-92 transition-all cursor-pointer shrink-0 shadow-md ${
-                            copied ? 'bg-emerald-500' : ''
+                        className={`tp-ceramic-well rounded-2xl p-3.5 flex items-center justify-between gap-2 cursor-pointer active:scale-[0.985] transition-all touch-manipulation border ${
+                            copied ? 'border-emerald-400/70' : 'border-transparent'
                         }`}
                     >
-                        {copied ? <Check size={14} strokeWidth={3} /> : <Copy size={14} />}
-                        <span>{copied ? (lang === 'bn' ? 'কপি!' : 'Copied') : (lang === 'bn' ? 'কপি' : 'Copy')}</span>
-                    </button>
+                        <div className="min-w-0 flex-1">
+                            <span className="text-[9.5px] font-black uppercase tracking-[0.14em] text-slate-400 block">
+                                {paymentMethod} {lang === 'bn' ? 'পার্সোনাল নাম্বার' : 'Personal Number'}
+                            </span>
+                            <span className={`${String(adminNumber || '').length > 12 ? 'text-[13.5px]' : 'text-[18px] tracking-wider'} font-black font-mono text-slate-900 dark:text-white block mt-0.5 whitespace-nowrap`}>
+                                {adminNumber}
+                            </span>
+                        </div>
+
+                        <div className="relative shrink-0">
+                            {/* Expanding Emerald Shockwave Ring + Flying Sparkles on Copy */}
+                            {copied && (
+                                <>
+                                    <span
+                                        key={`ring-${copyBurstKey}`}
+                                        className="tp-copy-ring pointer-events-none absolute inset-0 rounded-xl border-2 border-emerald-400"
+                                    />
+                                    <span
+                                        key={`sp1-${copyBurstKey}`}
+                                        className="tp-copy-spark pointer-events-none absolute left-1/2 top-1/2 w-2 h-2 rounded-full bg-emerald-400"
+                                        style={{ '--tx': '-26px', '--ty': '-20px' }}
+                                    />
+                                    <span
+                                        key={`sp2-${copyBurstKey}`}
+                                        className="tp-copy-spark pointer-events-none absolute left-1/2 top-1/2 w-1.5 h-1.5 rounded-full bg-sky-400"
+                                        style={{ '--tx': '24px', '--ty': '-22px' }}
+                                    />
+                                    <span
+                                        key={`sp3-${copyBurstKey}`}
+                                        className="tp-copy-spark pointer-events-none absolute left-1/2 top-1/2 w-2 h-2 rounded-full bg-amber-300"
+                                        style={{ '--tx': '22px', '--ty': '18px' }}
+                                    />
+                                    <span
+                                        key={`sp4-${copyBurstKey}`}
+                                        className="tp-copy-spark pointer-events-none absolute left-1/2 top-1/2 w-1.5 h-1.5 rounded-full bg-pink-400"
+                                        style={{ '--tx': '-22px', '--ty': '18px' }}
+                                    />
+                                </>
+                            )}
+
+                            <button
+                                type="button"
+                                onClick={(e) => { e.stopPropagation(); handleCopy(); }}
+                                style={!copied ? { background: metalTheme.accentGrad } : undefined}
+                                className={`relative z-10 px-4 py-2.5 rounded-xl text-xs font-black text-white flex items-center gap-1.5 active:scale-90 transition-all duration-300 cursor-pointer touch-manipulation shadow-md ${
+                                    copied ? 'bg-gradient-to-r from-emerald-500 to-teal-500 scale-105 shadow-[0_8px_22px_rgba(16,185,129,0.45)]' : ''
+                                }`}
+                            >
+                                <span key={copied ? 'chk' : 'cpy'} className="tp-digit-spring inline-flex items-center gap-1.5">
+                                    {copied ? <Check size={14} strokeWidth={3.2} /> : <Copy size={14} />}
+                                    <span>{copied ? (lang === 'bn' ? 'কপি!' : 'Copied') : (lang === 'bn' ? 'কপি' : 'Copy')}</span>
+                                </span>
+                            </button>
+                        </div>
+                    </div>
                 </div>
 
-                {/* Live Interactive 3-Step Rail (Lights up green as user copies & pastes!) */}
+                {/* Live Interactive 3-Step Rail */}
                 <div className="grid grid-cols-3 gap-2">
                     {[
                         { n: '1', done: step1Done, t: 'Copy No.', s: paymentMethod },
@@ -9741,46 +9864,80 @@ function AddMoneyPage({
                     ))}
                 </div>
 
-                {/* Smart TrxID Scanner Input */}
+                {/* STRICT PASTE-ONLY TRXID ZONE (NO KEYBOARD EVER — TAP ANYWHERE TO PASTE!) */}
                 <div>
                     <div className="flex items-center justify-between mb-1.5 px-0.5">
                         <label className="text-[10.5px] font-black uppercase tracking-[0.14em] text-slate-600 dark:text-slate-300">
                             {lang === 'bn' ? 'ট্রানজেকশন আইডি (TrxID)' : 'Transaction ID (TrxID)'}
                         </label>
-                        <span className="text-[9.5px] font-bold text-indigo-500 dark:text-indigo-400">
-                            {lang === 'bn' ? 'পুরো SMS পেস্ট করলেও হবে' : 'Smart SMS Extract'}
+                        <span className={`text-[9.5px] font-bold ${metalTheme.accentText}`}>
+                            {lang === 'bn' ? 'ট্যাপ করে পেস্ট করুন' : 'Tap Box to Paste'}
                         </span>
                     </div>
-                    <div className={`relative flex items-center rounded-2xl border-2 px-3.5 h-[52px] transition-all ${
-                        step3Done
-                            ? 'border-emerald-500/70 bg-emerald-50/40 dark:bg-emerald-950/20'
-                            : darkMode
-                                ? 'bg-slate-950/70 border-slate-700 focus-within:border-indigo-500'
-                                : 'bg-white border-slate-200 focus-within:border-indigo-500'
-                    }`}>
-                        <input
-                            type="text"
-                            value={trxId}
-                            onChange={e => {
-                                setTrxId(e.target.value.toUpperCase());
-                                if (errorMessage) setErrorMessage('');
-                            }}
-                            placeholder="e.g. 9J26XYZ789"
-                            style={{ color: darkMode ? '#ffffff' : '#0f172a' }}
-                            className="w-full bg-transparent text-sm font-mono font-black uppercase tracking-wider outline-none pr-24 placeholder:text-xs placeholder:font-medium placeholder:text-slate-400"
-                        />
-                        <button
-                            type="button"
-                            onClick={handlePasteTrxId}
-                            style={!pastedFeedback ? { background: metalTheme.accentGrad } : undefined}
-                            className={`absolute right-2 flex items-center gap-1 px-3 py-2 rounded-xl font-black text-[11px] text-white active:scale-92 transition-all cursor-pointer shadow-sm ${
-                                pastedFeedback ? 'bg-emerald-500' : ''
-                            }`}
-                        >
-                            {pastedFeedback ? <Check size={12} strokeWidth={3} /> : <Clipboard size={12} />}
-                            <span>{pastedFeedback ? (lang === 'bn' ? 'পেস্ট!' : 'Pasted') : (lang === 'bn' ? 'পেস্ট' : 'Paste')}</span>
-                        </button>
+
+                    <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={handlePasteTrxId}
+                        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') handlePasteTrxId(); }}
+                        className={`relative flex items-center justify-between rounded-2xl border-2 px-3.5 h-[54px] transition-all cursor-pointer active:scale-[0.985] select-none touch-manipulation ${
+                            step3Done
+                                ? 'border-emerald-500/75 bg-emerald-50/50 dark:bg-emerald-950/25 shadow-[0_6px_18px_rgba(16,185,129,0.14)]'
+                                : darkMode
+                                    ? 'bg-slate-950/70 border-dashed border-slate-700 hover:border-slate-500'
+                                    : 'bg-white/95 border-dashed border-slate-300 hover:border-indigo-400'
+                        }`}
+                    >
+                        <div className="min-w-0 flex-1 pr-2">
+                            {trxId ? (
+                                <span
+                                    key={trxId}
+                                    className="tp-digit-spring block text-[15px] font-mono font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-300 truncate"
+                                >
+                                    {trxId}
+                                </span>
+                            ) : (
+                                <span className="block text-[12px] font-bold text-slate-400 truncate">
+                                    {lang === 'bn' ? 'এখানে ট্যাপ করে TrxID পেস্ট করুন...' : 'Tap anywhere here to paste TrxID...'}
+                                </span>
+                            )}
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                            {trxId && (
+                                <button
+                                    type="button"
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        playAppSound('tap');
+                                        setTrxId('');
+                                    }}
+                                    aria-label="Clear TrxID"
+                                    className="w-8 h-8 rounded-xl bg-slate-200/80 dark:bg-slate-800 text-slate-500 hover:text-rose-500 flex items-center justify-center active:scale-90 transition cursor-pointer touch-manipulation"
+                                >
+                                    <X size={14} strokeWidth={2.8} />
+                                </button>
+                            )}
+                            <button
+                                type="button"
+                                onClick={(e) => { e.stopPropagation(); handlePasteTrxId(); }}
+                                style={!pastedFeedback ? { background: metalTheme.accentGrad } : undefined}
+                                className={`flex items-center gap-1 px-3.5 py-2 rounded-xl font-black text-[11.5px] text-white active:scale-90 transition-all cursor-pointer touch-manipulation shadow-sm ${
+                                    pastedFeedback ? 'bg-emerald-500 scale-105' : ''
+                                }`}
+                            >
+                                {pastedFeedback ? <Check size={13} strokeWidth={3.2} /> : <Clipboard size={13} />}
+                                <span>{pastedFeedback ? (lang === 'bn' ? 'পেস্ট!' : 'Pasted') : (lang === 'bn' ? 'পেস্ট' : 'Paste')}</span>
+                            </button>
+                        </div>
                     </div>
+
+                    {pasteHint && (
+                        <p className="mt-1.5 text-[11px] font-bold text-amber-600 dark:text-amber-400 flex items-center gap-1 px-1 tp-digit-spring">
+                            <Info size={12} className="shrink-0" />
+                            <span>{pasteHint}</span>
+                        </p>
+                    )}
                 </div>
 
                 {errorMessage && (
@@ -9790,13 +9947,13 @@ function AddMoneyPage({
                     </div>
                 )}
 
-                {/* Luxury Confirm Deposit CTA */}
+                {/* Luxury 1-Tap Confirm Deposit CTA */}
                 <button
                     type="button"
                     onClick={handleSubmit}
                     disabled={loading || !amount || !trxId}
                     style={!loading && amount && trxId ? { background: metalTheme.accentGrad, boxShadow: metalTheme.ctaShadow } : undefined}
-                    className={`relative overflow-hidden w-full h-[54px] rounded-[20px] font-black text-[14px] flex items-center justify-center gap-2 transition-all active:scale-[0.97] cursor-pointer ${
+                    className={`relative overflow-hidden w-full h-[54px] rounded-[20px] font-black text-[14px] flex items-center justify-center gap-2 transition-all active:scale-[0.97] cursor-pointer touch-manipulation ${
                         !loading && amount && trxId
                             ? 'text-white'
                             : darkMode
