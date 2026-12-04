@@ -1,42 +1,82 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import WebApp from '@twa-dev/sdk';
 import brandLogo from './assets/trustpaylogo.png';
 
 const SUPPORT_USERNAME = 'DevByMaruf';
 const SUPPORT_HANDLE = `@${SUPPORT_USERNAME}`;
 const SUPPORT_URL = `https://t.me/${SUPPORT_USERNAME}`;
-const REOPEN_DAY = 7; // 7th · 12:00 AM Bangladesh Time (UTC+6)
-const TOTAL_UPGRADE_WINDOW_MS = 4 * 86400 * 1000; // 3rd -> 7th (4-day window for progress %)
 
-function getTargetTimestampMs() {
-  const now = new Date();
-  const bstOffsetMs = 6 * 60 * 60 * 1000;
-  const bstNow = new Date(now.getTime() + bstOffsetMs);
-  const year = bstNow.getUTCFullYear();
-  const month = bstNow.getUTCMonth();
-  return Date.UTC(year, month, REOPEN_DAY, 0, 0, 0) - bstOffsetMs;
-}
+// Master Owner bypass list — ONLY owner enters TrustPay normally while upgrades are underway
+const OWNER_IDS = new Set(['8799135330']);
+const OWNER_USERNAMES = new Set(['devbymaruf', 'maruff666']);
 
-function pad(n) {
-  return String(Math.max(0, Math.floor(n))).padStart(2, '0');
+function detectIsOwner() {
+  try {
+    if (typeof window === 'undefined') return false;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('preview_closed') === '1') return false;
+
+    const tgUser =
+      window.Telegram?.WebApp?.initDataUnsafe?.user ||
+      WebApp?.initDataUnsafe?.user ||
+      null;
+
+    if (tgUser) {
+      const uid = String(tgUser.id || '').trim();
+      const uname = String(tgUser.username || '').trim().toLowerCase().replace(/^@/, '');
+      if (OWNER_IDS.has(uid) || (uname && OWNER_USERNAMES.has(uname))) {
+        return true;
+      }
+    }
+
+    // Fallback: parse raw initData if initDataUnsafe hasn't populated yet
+    const rawInit = window.Telegram?.WebApp?.initData || WebApp?.initData || '';
+    if (rawInit) {
+      const initParams = new URLSearchParams(rawInit);
+      const userJson = initParams.get('user');
+      if (userJson) {
+        const parsed = JSON.parse(userJson);
+        const uid = String(parsed?.id || '').trim();
+        const uname = String(parsed?.username || '').trim().toLowerCase().replace(/^@/, '');
+        if (OWNER_IDS.has(uid) || (uname && OWNER_USERNAMES.has(uname))) {
+          return true;
+        }
+      }
+    }
+  } catch (_) {}
+  return false;
 }
 
 function setArcAttr(el, radius, fraction) {
   if (!el) return;
   const c = 2 * Math.PI * radius;
-  const clamped = Math.max(0.015, Math.min(1, fraction));
+  const clamped = Math.max(0.02, Math.min(1, fraction));
   el.setAttribute('stroke-dasharray', c.toFixed(2));
   el.setAttribute('stroke-dashoffset', (c * (1 - clamped)).toFixed(2));
 }
 
 export default function TrustPayClosedPopup() {
-  const targetTimeMs = useMemo(() => getTargetTimestampMs(), []);
-  const [closed, setClosed] = useState(() => targetTimeMs - Date.now() > 0);
+  const [isOwner, setIsOwner] = useState(() => detectIsOwner());
   const [mode, setMode] = useState('chrono'); // 'chrono' | 'orbital'
   const [smoothSweep, setSmoothSweep] = useState(true);
   const [showSupportModal, setShowSupportModal] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
 
-  // Direct refs for buttery 60fps zero-re-render horological sweep animation
+  // Re-check Telegram user right after WebApp SDK initializes (handles cold start cleanly)
+  useEffect(() => {
+    if (isOwner) return;
+    const check = () => {
+      if (detectIsOwner()) setIsOwner(true);
+    };
+    check();
+    const t1 = setTimeout(check, 150);
+    const t2 = setTimeout(check, 500);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, [isOwner]);
+
   const smoothSweepRef = useRef(smoothSweep);
   smoothSweepRef.current = smoothSweep;
 
@@ -46,25 +86,15 @@ export default function TrustPayClosedPopup() {
   const arcSecRef = useRef(null);
   const arcMinRef = useRef(null);
   const arcHourRef = useRef(null);
-  const dialDayBadgeRef = useRef(null);
 
   const orbArcSecRef = useRef(null);
   const orbArcMinRef = useRef(null);
   const orbArcHourRef = useRef(null);
-  const orbArcDayRef = useRef(null);
+  const orbArcOuterRef = useRef(null);
   const satSecRef = useRef(null);
   const satMinRef = useRef(null);
   const satHourRef = useRef(null);
-  const satDayRef = useRef(null);
-  const orbCenterTimeRef = useRef(null);
-  const orbCenterDayRef = useRef(null);
-
-  const valDaysRef = useRef(null);
-  const valHoursRef = useRef(null);
-  const valMinsRef = useRef(null);
-  const valSecsRef = useRef(null);
-  const upgradeBarRef = useRef(null);
-  const upgradePctRef = useRef(null);
+  const satOuterRef = useRef(null);
   const toastTimerRef = useRef(null);
 
   // Precompute 60 precision horological tick marks once
@@ -72,7 +102,7 @@ export default function TrustPayClosedPopup() {
     const tickColors = ['#2563eb', '#0ea5e9', '#7c3aed', '#10b981'];
     const items = [];
     for (let i = 0; i < 60; i++) {
-      if (i % 15 === 0) continue; // Space reserved for 12, 3, 6, 9
+      if (i % 15 === 0) continue;
       const angle = (i * 6) * (Math.PI / 180);
       const isMajor = i % 5 === 0;
       const rOuter = 136;
@@ -97,55 +127,32 @@ export default function TrustPayClosedPopup() {
     toastTimerRef.current = setTimeout(() => setToastMsg(''), 2200);
   };
 
-  // Load Hind Siliguri Bengali font gracefully
+  // Live 60 FPS Horological Clock Animation (Live BD Time hands — mesmerizing waiting clock!)
   useEffect(() => {
-    if (typeof document === 'undefined') return;
-    if (!document.getElementById('tp-hind-font')) {
-      const link = document.createElement('link');
-      link.id = 'tp-hind-font';
-      link.rel = 'stylesheet';
-      link.href = 'https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap';
-      document.head.appendChild(link);
-    }
-  }, []);
-
-  // Live 60 FPS Horological Animation Loop
-  useEffect(() => {
-    if (!closed) return;
+    if (isOwner) return;
     let rafId = null;
 
     const tick = () => {
-      const remMs = Math.max(0, targetTimeMs - Date.now());
-      if (remMs <= 0) {
-        setClosed(false);
-        return;
-      }
+      const now = Date.now();
+      const bstMs = now + 6 * 3600 * 1000;
+      const bstDate = new Date(bstMs);
 
-      const daysFloat = remMs / 86400000;
-      const days = Math.floor(daysFloat);
-      const hoursFloat = (remMs % 86400000) / 3600000;
-      const hours = Math.floor(hoursFloat);
-      const minsFloat = (remMs % 3600000) / 60000;
-      const mins = Math.floor(minsFloat);
-      const secsFloat = (remMs % 60000) / 1000;
-      const secs = Math.floor(secsFloat);
+      const ms = bstDate.getUTCMilliseconds();
+      const secs = bstDate.getUTCSeconds();
+      const mins = bstDate.getUTCMinutes();
+      const hours = bstDate.getUTCHours();
 
-      if (valDaysRef.current) valDaysRef.current.textContent = pad(days);
-      if (valHoursRef.current) valHoursRef.current.textContent = pad(hours);
-      if (valMinsRef.current) valMinsRef.current.textContent = pad(mins);
-      if (valSecsRef.current) valSecsRef.current.textContent = pad(secs);
-      if (dialDayBadgeRef.current) {
-        dialDayBadgeRef.current.textContent = `${pad(days)}${days === 1 ? ' DAY' : ' DAYS'}`;
-      }
+      const secsFloat = secs + ms / 1000;
+      const minsFloat = mins + secsFloat / 60;
+      const hoursFloat = (hours % 12) + minsFloat / 60;
 
       const isSweep = smoothSweepRef.current;
       const secVal = isSweep ? secsFloat : secs;
       const minVal = isSweep ? minsFloat : mins + secs / 60;
-      const hourVal = hours + mins / 60;
 
       const secDeg = (secVal / 60) * 360;
       const minDeg = (minVal / 60) * 360;
-      const hourDeg = ((hourVal % 12) / 12) * 360;
+      const hourDeg = (hoursFloat / 12) * 360;
 
       handSecRef.current?.setAttribute('transform', `rotate(${secDeg.toFixed(2)} 150 150)`);
       handMinRef.current?.setAttribute('transform', `rotate(${minDeg.toFixed(2)} 150 150)`);
@@ -153,29 +160,19 @@ export default function TrustPayClosedPopup() {
 
       setArcAttr(arcSecRef.current, 106, secVal / 60);
       setArcAttr(arcMinRef.current, 93, minVal / 60);
-      setArcAttr(arcHourRef.current, 81, hoursFloat / 24);
+      setArcAttr(arcHourRef.current, 81, hoursFloat / 12);
 
+      // Orbital ring smooth waiting motion
+      const gentleOrbit = ((now / 1000) % 24) / 24;
       setArcAttr(orbArcSecRef.current, 130, secVal / 60);
       setArcAttr(orbArcMinRef.current, 110, minVal / 60);
-      setArcAttr(orbArcHourRef.current, 90, hoursFloat / 24);
-      setArcAttr(orbArcDayRef.current, 70, Math.min(1, daysFloat / 4));
+      setArcAttr(orbArcHourRef.current, 90, hoursFloat / 12);
+      setArcAttr(orbArcOuterRef.current, 70, 0.72);
 
       satSecRef.current?.setAttribute('transform', `rotate(${secDeg.toFixed(2)} 150 150)`);
       satMinRef.current?.setAttribute('transform', `rotate(${minDeg.toFixed(2)} 150 150)`);
-      satHourRef.current?.setAttribute('transform', `rotate(${((hoursFloat / 24) * 360).toFixed(2)} 150 150)`);
-      satDayRef.current?.setAttribute('transform', `rotate(${(Math.min(1, daysFloat / 4) * 360).toFixed(2)} 150 150)`);
-
-      if (orbCenterTimeRef.current) {
-        orbCenterTimeRef.current.textContent = `${pad(hours)}:${pad(mins)}:${pad(secs)}`;
-      }
-      if (orbCenterDayRef.current) {
-        orbCenterDayRef.current.textContent = `+ ${pad(days)}${days === 1 ? ' DAY' : ' DAYS'}`;
-      }
-
-      const elapsedRatio = Math.max(0, Math.min(1, (TOTAL_UPGRADE_WINDOW_MS - remMs) / TOTAL_UPGRADE_WINDOW_MS));
-      const visualPct = Math.min(99, Math.max(55, Math.round(55 + elapsedRatio * 44)));
-      if (upgradeBarRef.current) upgradeBarRef.current.style.width = `${visualPct}%`;
-      if (upgradePctRef.current) upgradePctRef.current.textContent = `${visualPct}%`;
+      satHourRef.current?.setAttribute('transform', `rotate(${hourDeg.toFixed(2)} 150 150)`);
+      satOuterRef.current?.setAttribute('transform', `rotate(${(gentleOrbit * 360).toFixed(2)} 150 150)`);
 
       rafId = window.requestAnimationFrame(tick);
     };
@@ -184,9 +181,10 @@ export default function TrustPayClosedPopup() {
     return () => {
       if (rafId) window.cancelAnimationFrame(rafId);
     };
-  }, [closed, targetTimeMs]);
+  }, [isOwner]);
 
-  if (!closed) return null;
+  // Owner bypass: render normal TrustPay completely unobstructed!
+  if (isOwner) return null;
 
   const openTelegramSupport = () => {
     try {
@@ -239,7 +237,6 @@ export default function TrustPayClosedPopup() {
       }}
     >
       <style>{`
-        .tp-bn { font-family: 'Hind Siliguri', 'Inter', system-ui, sans-serif; }
         .tp-grad-head {
           background: linear-gradient(95deg, #00b894 0%, #0ea5e9 48%, #4f46e5 100%);
           -webkit-background-clip: text;
@@ -274,8 +271,12 @@ export default function TrustPayClosedPopup() {
         @keyframes tpSlowSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
         @keyframes tpSoftPulse { 0%, 100% { transform: scale(1); opacity: 0.72; } 50% { transform: scale(1.05); opacity: 1; } }
         @keyframes tpShimmerBar { 0% { transform: translateX(-100%); } 100% { transform: translateX(220%); } }
+        @keyframes tpWaitDot { 0%, 80%, 100% { transform: scale(0.65); opacity: 0.35; } 40% { transform: scale(1.15); opacity: 1; } }
         .tp-orbit-cw { animation: tpSlowSpin 18s linear infinite; }
         .tp-pulse-ring { animation: tpSoftPulse 3.2s ease-in-out infinite; }
+        .tp-wait-dot-1 { animation: tpWaitDot 1.4s ease-in-out infinite 0s; }
+        .tp-wait-dot-2 { animation: tpWaitDot 1.4s ease-in-out infinite 0.2s; }
+        .tp-wait-dot-3 { animation: tpWaitDot 1.4s ease-in-out infinite 0.4s; }
         .tp-cta-btn {
           background: linear-gradient(102deg, #6366f1 0%, #3b82f6 48%, #0ea5e9 100%);
           box-shadow:
@@ -295,8 +296,8 @@ export default function TrustPayClosedPopup() {
           position: absolute;
           inset: 0;
           width: 45%;
-          background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent);
-          animation: tpShimmerBar 2.4s ease-in-out infinite;
+          background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.5), transparent);
+          animation: tpShimmerBar 2.2s ease-in-out infinite;
         }
         .tp-metric-chip {
           background: rgba(255, 255, 255, 0.90);
@@ -307,7 +308,6 @@ export default function TrustPayClosedPopup() {
 
       {/* Main Mobile-First Ceramic Glass Container */}
       <main className="w-full max-w-[440px] tp-glass-card rounded-[34px] px-5 pt-5 pb-6 sm:px-7 sm:pt-7 sm:pb-7 relative overflow-hidden my-auto">
-        {/* Subtle Top Ambient Glow */}
         <div
           className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-72 h-48 rounded-full opacity-45 blur-3xl"
           style={{
@@ -348,7 +348,7 @@ export default function TrustPayClosedPopup() {
             </div>
           </div>
 
-          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/90 border border-indigo-100/90 shadow-sm">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/90 border border-indigo-100/90 shadow-sm whitespace-nowrap">
             <span className="relative flex h-2 w-2">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
               <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
@@ -357,15 +357,15 @@ export default function TrustPayClosedPopup() {
           </div>
         </header>
 
-        {/* Title & English Copy */}
+        {/* Title & English Copy (No Fixed Time — Reopening Anytime) */}
         <section className="text-center relative z-10 mb-4">
           <h1 className="text-[24px] sm:text-[27px] font-extrabold tracking-tight text-slate-900 leading-[1.15]">
             TrustPay is Now
             <span className="block tp-grad-head mt-0.5">Temporarily Closed</span>
           </h1>
           <p className="text-[12.5px] sm:text-[13.5px] text-slate-500 leading-relaxed mt-2 max-w-[330px] mx-auto">
-            We are upgrading our core system for faster &amp; smoother performance. TrustPay will fully reopen on the{' '}
-            <span className="font-bold text-indigo-600">7th at 12:00 AM (BD Time)</span>.
+            We are upgrading our core system for faster &amp; smoother performance. TrustPay can reopen at{' '}
+            <span className="font-bold text-indigo-600">any moment</span> — please stay tuned!
           </p>
         </section>
 
@@ -376,9 +376,7 @@ export default function TrustPayClosedPopup() {
               type="button"
               onClick={() => setMode('chrono')}
               className={`px-2.5 py-1 rounded-full text-[10.5px] font-semibold cursor-pointer inline-flex items-center gap-1 whitespace-nowrap transition-all ${
-                mode === 'chrono'
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-500'
+                mode === 'chrono' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'
               }`}
             >
               <svg className="w-3 h-3 text-indigo-600 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
@@ -391,9 +389,7 @@ export default function TrustPayClosedPopup() {
               type="button"
               onClick={() => setMode('orbital')}
               className={`px-2.5 py-1 rounded-full text-[10.5px] font-semibold cursor-pointer inline-flex items-center gap-1 whitespace-nowrap transition-all ${
-                mode === 'orbital'
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-500'
+                mode === 'orbital' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'
               }`}
             >
               <svg className="w-3 h-3 text-sky-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
@@ -415,16 +411,16 @@ export default function TrustPayClosedPopup() {
           </button>
         </div>
 
-        {/* HERO HOROLOGICAL CLOCK-HAND COUNTDOWN */}
+        {/* HERO HOROLOGICAL WAITING CLOCK */}
         <section className="relative flex flex-col items-center justify-center my-1 z-10">
           <div className="inline-flex items-center gap-1.5 text-[10.5px] font-bold tracking-[0.16em] text-indigo-600 uppercase mb-2.5 whitespace-nowrap">
             <svg className="w-3.5 h-3.5 text-indigo-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
               <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z" />
             </svg>
-            <span>Reopening on 7th</span>
+            <span>Waiting · Opening Anytime</span>
           </div>
 
-          {/* VIEW 1: PRECISION CHRONOGRAPH CLOCK HAND DIAL */}
+          {/* VIEW 1: PRECISION CHRONOGRAPH DIAL */}
           <div className={`${mode === 'chrono' ? 'flex' : 'hidden'} relative w-[240px] h-[240px] sm:w-[272px] sm:h-[272px] rounded-full tp-watch-shell p-3 items-center justify-center`}>
             <div
               className="pointer-events-none absolute -inset-2 rounded-full opacity-55 blur-xl tp-pulse-ring"
@@ -433,7 +429,7 @@ export default function TrustPayClosedPopup() {
               }}
             />
             <div className="relative w-full h-full rounded-full tp-watch-well flex items-center justify-center overflow-hidden">
-              <svg viewBox="0 0 300 300" className="w-full h-full" role="img" aria-label="TrustPay Live Analog Countdown Clock">
+              <svg viewBox="0 0 300 300" className="w-full h-full" role="img" aria-label="TrustPay Live Waiting Clock">
                 <defs>
                   <linearGradient id="tpSecArcGrad" x1="0%" y1="0%" x2="100%" y2="100%">
                     <stop offset="0%" stopColor="#34d399" />
@@ -460,12 +456,10 @@ export default function TrustPayClosedPopup() {
                   </filter>
                 </defs>
 
-                {/* Guilloche texture rings */}
                 <circle cx="150" cy="150" r="138" fill="none" stroke="rgba(99,102,241,0.08)" strokeWidth="1" />
                 <circle cx="150" cy="150" r="98" fill="none" stroke="rgba(14,165,233,0.08)" strokeWidth="1" strokeDasharray="2 4" />
                 <circle cx="150" cy="150" r="64" fill="none" stroke="rgba(16,185,129,0.09)" strokeWidth="1" />
 
-                {/* 60 Precision Horological Tick Marks */}
                 <g>
                   {dialTicks.map(t => (
                     <line
@@ -482,13 +476,11 @@ export default function TrustPayClosedPopup() {
                   ))}
                 </g>
 
-                {/* Cardinal Numerals */}
                 <text x="150" y="27" textAnchor="middle" fill="#1e293b" fontSize="11.5" fontWeight="800" letterSpacing="0.06em">12</text>
                 <text x="275" y="154" textAnchor="middle" fill="#64748b" fontSize="11" fontWeight="700">3</text>
                 <text x="150" y="281" textAnchor="middle" fill="#64748b" fontSize="11" fontWeight="700">6</text>
                 <text x="25" y="154" textAnchor="middle" fill="#64748b" fontSize="11" fontWeight="700">9</text>
 
-                {/* Concentric Live Countdown Progress Tracks */}
                 <circle cx="150" cy="150" r="106" fill="none" stroke="rgba(16, 185, 129, 0.11)" strokeWidth="5.5" />
                 <circle ref={arcSecRef} cx="150" cy="150" r="106" fill="none" stroke="url(#tpSecArcGrad)" strokeWidth="5.5" strokeLinecap="round" transform="rotate(-90 150 150)" />
 
@@ -498,13 +490,12 @@ export default function TrustPayClosedPopup() {
                 <circle cx="150" cy="150" r="81" fill="none" stroke="rgba(14, 165, 233, 0.10)" strokeWidth="4" />
                 <circle ref={arcHourRef} cx="150" cy="150" r="81" fill="none" stroke="url(#tpHourArcGrad)" strokeWidth="4" strokeLinecap="round" transform="rotate(-90 150 150)" />
 
-                {/* TrustPay Watermark */}
                 <text x="150" y="96" textAnchor="middle" fill="url(#tpWaterGrad)" fontSize="9.5" fontWeight="800" letterSpacing="0.2em">TRUSTPAY</text>
 
-                {/* Days Remaining Date-Wheel Badge */}
+                {/* WAITING Badge inside dial */}
                 <g transform="translate(150, 208)">
-                  <rect x="-32" y="-13" width="64" height="24" rx="12" fill="#ffffff" stroke="rgba(37, 99, 235, 0.22)" strokeWidth="1.2" />
-                  <text ref={dialDayBadgeRef} x="0" y="3" textAnchor="middle" fill="#2563eb" fontSize="11" fontWeight="800" className="tabular-nums">01 DAY</text>
+                  <rect x="-38" y="-13" width="76" height="24" rx="12" fill="#ffffff" stroke="rgba(37, 99, 235, 0.25)" strokeWidth="1.2" />
+                  <text x="0" y="3" textAnchor="middle" fill="#2563eb" fontSize="10.5" fontWeight="800" letterSpacing="0.1em">WAITING</text>
                 </g>
 
                 {/* CLOCK HANDS */}
@@ -524,7 +515,6 @@ export default function TrustPayClosedPopup() {
                   <circle cx="150" cy="174" r="4.2" fill="#ffffff" stroke="#10b981" strokeWidth="1.8" />
                 </g>
 
-                {/* Center Jewel Pivot Cap */}
                 <circle cx="150" cy="150" r="8.5" fill="#ffffff" stroke="#2563eb" strokeWidth="2.2" />
                 <circle cx="150" cy="150" r="4.2" fill="url(#tpWaterGrad)" />
                 <circle cx="148.6" cy="148.6" r="1.3" fill="#ffffff" opacity="0.9" />
@@ -535,7 +525,7 @@ export default function TrustPayClosedPopup() {
           {/* VIEW 2: ORBITAL RING GYROSCOPE */}
           <div className={`${mode === 'orbital' ? 'flex' : 'hidden'} relative w-[240px] h-[240px] sm:w-[272px] sm:h-[272px] rounded-full tp-watch-shell p-3 items-center justify-center`}>
             <div className="relative w-full h-full rounded-full tp-watch-well flex items-center justify-center">
-              <svg viewBox="0 0 300 300" className="w-full h-full" role="img" aria-label="TrustPay Orbital Countdown">
+              <svg viewBox="0 0 300 300" className="w-full h-full" role="img" aria-label="TrustPay Orbital Waiting">
                 <defs>
                   <linearGradient id="tpOrbDayGrad" x1="0%" y1="0%" x2="100%" y2="100%">
                     <stop offset="0%" stopColor="#2563eb" />
@@ -565,54 +555,41 @@ export default function TrustPayClosedPopup() {
                 <circle ref={orbArcHourRef} cx="150" cy="150" r="90" fill="none" stroke="url(#tpOrbHourGrad)" strokeWidth="6" strokeLinecap="round" transform="rotate(-90 150 150)" />
 
                 <circle cx="150" cy="150" r="70" fill="none" stroke="rgba(37,99,235,0.12)" strokeWidth="6" />
-                <circle ref={orbArcDayRef} cx="150" cy="150" r="70" fill="none" stroke="url(#tpOrbDayGrad)" strokeWidth="6" strokeLinecap="round" transform="rotate(-90 150 150)" />
+                <circle ref={orbArcOuterRef} cx="150" cy="150" r="70" fill="none" stroke="url(#tpOrbDayGrad)" strokeWidth="6" strokeLinecap="round" transform="rotate(-90 150 150)" />
 
                 <g ref={satSecRef}><circle cx="150" cy="20" r="5.5" fill="#10b981" stroke="#ffffff" strokeWidth="2" /></g>
                 <g ref={satMinRef}><circle cx="150" cy="40" r="5" fill="#7c3aed" stroke="#ffffff" strokeWidth="2" /></g>
                 <g ref={satHourRef}><circle cx="150" cy="60" r="4.8" fill="#0ea5e9" stroke="#ffffff" strokeWidth="2" /></g>
-                <g ref={satDayRef}><circle cx="150" cy="80" r="4.5" fill="#2563eb" stroke="#ffffff" strokeWidth="2" /></g>
+                <g ref={satOuterRef}><circle cx="150" cy="80" r="4.5" fill="#2563eb" stroke="#ffffff" strokeWidth="2" /></g>
 
                 <circle cx="150" cy="150" r="54" fill="#ffffff" stroke="rgba(99,102,241,0.16)" strokeWidth="1.5" />
-                <text x="150" y="132" textAnchor="middle" fill="#64748b" fontSize="8.5" fontWeight="700" letterSpacing="0.16em">TIME LEFT</text>
-                <text ref={orbCenterTimeRef} x="150" y="156" textAnchor="middle" fill="#0f172a" fontSize="18" fontWeight="800" className="tabular-nums">00:00:00</text>
-                <text ref={orbCenterDayRef} x="150" y="175" textAnchor="middle" fill="#2563eb" fontSize="10.5" fontWeight="700">+ 01 DAY</text>
+                <text x="150" y="135" textAnchor="middle" fill="#64748b" fontSize="8.5" fontWeight="700" letterSpacing="0.16em">STATUS</text>
+                <text x="150" y="156" textAnchor="middle" fill="#0f172a" fontSize="16" fontWeight="800" letterSpacing="0.06em">WAITING</text>
+                <text x="150" y="174" textAnchor="middle" fill="#2563eb" fontSize="9.5" fontWeight="700" letterSpacing="0.08em">ANYTIME</text>
               </svg>
             </div>
           </div>
 
-          {/* Precision 4-Color Digital Readout Strip */}
-          <div className="grid grid-cols-4 gap-2 w-full mt-5">
-            <div className="tp-metric-chip rounded-2xl py-2.5 px-1.5 text-center">
-              <div className="flex items-center justify-center gap-1 mb-0.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-blue-600" />
-                <span className="text-[9.5px] font-bold tracking-wider text-slate-400 uppercase">Days</span>
+          {/* WAITING STATUS STRIP (Replaces Fixed Countdown Numbers) */}
+          <div className="w-full mt-5 tp-metric-chip rounded-2xl py-3 px-4 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="flex items-center gap-1 shrink-0">
+                <span className="tp-wait-dot-1 w-2 h-2 rounded-full bg-indigo-500" />
+                <span className="tp-wait-dot-2 w-2 h-2 rounded-full bg-sky-500" />
+                <span className="tp-wait-dot-3 w-2 h-2 rounded-full bg-emerald-500" />
               </div>
-              <div ref={valDaysRef} className="text-[22px] sm:text-[24px] font-extrabold text-blue-600 leading-none tabular-nums">01</div>
-            </div>
-
-            <div className="tp-metric-chip rounded-2xl py-2.5 px-1.5 text-center">
-              <div className="flex items-center justify-center gap-1 mb-0.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
-                <span className="text-[9.5px] font-bold tracking-wider text-slate-400 uppercase">Hours</span>
+              <div className="min-w-0">
+                <div className="text-[13.5px] font-extrabold tracking-wide text-slate-900 uppercase leading-none">
+                  Waiting
+                </div>
+                <div className="text-[11px] font-medium text-slate-500 mt-1 truncate">
+                  May reopen at any time
+                </div>
               </div>
-              <div ref={valHoursRef} className="text-[22px] sm:text-[24px] font-extrabold text-sky-500 leading-none tabular-nums">23</div>
             </div>
-
-            <div className="tp-metric-chip rounded-2xl py-2.5 px-1.5 text-center">
-              <div className="flex items-center justify-center gap-1 mb-0.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-violet-600" />
-                <span className="text-[9.5px] font-bold tracking-wider text-slate-400 uppercase">Mins</span>
-              </div>
-              <div ref={valMinsRef} className="text-[22px] sm:text-[24px] font-extrabold text-violet-600 leading-none tabular-nums">59</div>
-            </div>
-
-            <div className="tp-metric-chip rounded-2xl py-2.5 px-1.5 text-center">
-              <div className="flex items-center justify-center gap-1 mb-0.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                <span className="text-[9.5px] font-bold tracking-wider text-slate-400 uppercase">Secs</span>
-              </div>
-              <div ref={valSecsRef} className="text-[22px] sm:text-[24px] font-extrabold text-emerald-500 leading-none tabular-nums">59</div>
-            </div>
+            <span className="px-2.5 py-1 rounded-full bg-indigo-50 border border-indigo-100 text-[10.5px] font-bold text-indigo-600 whitespace-nowrap shrink-0">
+              Live Soon
+            </span>
           </div>
         </section>
 
@@ -626,16 +603,16 @@ export default function TrustPayClosedPopup() {
               </svg>
               <span>Upgrading System</span>
             </div>
-            <span className="font-bold text-indigo-600 whitespace-nowrap">7th · 12:00 AM BD</span>
+            <span className="font-bold text-indigo-600 whitespace-nowrap">Waiting...</span>
           </div>
 
           <div className="w-full h-2.5 rounded-full bg-slate-200/75 overflow-hidden p-[1px]">
-            <div ref={upgradeBarRef} className="tp-prog-fill h-full rounded-full transition-all duration-700" style={{ width: '72%' }} />
+            <div className="tp-prog-fill h-full rounded-full" style={{ width: '78%' }} />
           </div>
 
           <div className="flex items-center justify-between mt-2 text-[11px] text-slate-400 font-medium">
             <span>Security &amp; Gateway Sync</span>
-            <span ref={upgradePctRef} className="font-bold text-emerald-600 tabular-nums">72%</span>
+            <span className="font-bold text-emerald-600 whitespace-nowrap">In Progress</span>
           </div>
         </section>
 
@@ -737,7 +714,7 @@ export default function TrustPayClosedPopup() {
 
       {/* Toast Notification */}
       {toastMsg && (
-        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full bg-slate-900 text-white text-xs font-semibold shadow-lg flex items-center gap-2">
+        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full bg-slate-900 text-white text-xs font-semibold shadow-lg flex items-center gap-2 whitespace-nowrap">
           <span className="w-2 h-2 rounded-full bg-emerald-400" />
           <span>{toastMsg}</span>
         </div>
