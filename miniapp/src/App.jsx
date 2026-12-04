@@ -9244,7 +9244,7 @@ function AddMoneyPage({
             });
         }, 300);
 
-        // Stage 2: Measure exact top Dock Slot bounding box & launch smooth high-speed flight upward!
+        // Stage 2: Hold Hero Popup for a full 3.0s showcase, then measure exact top Dock Slot & launch smooth flight upward!
         const tLaunchFlight = setTimeout(() => {
             scrollAddMoneyToTop();
             const fallbackWidth = Math.min(window.innerWidth - 32, 448);
@@ -9261,7 +9261,7 @@ function AddMoneyPage({
             if (window.Telegram?.WebApp?.HapticFeedback) {
                 window.Telegram.WebApp.HapticFeedback.impactOccurred('light');
             }
-        }, 760);
+        }, 3000);
 
         // Stage 3: Tactile Magnetic Lock-In on Top Card + Dual Metallic Shine Flash!
         const tImpact = setTimeout(() => {
@@ -9270,13 +9270,13 @@ function AddMoneyPage({
             if (window.Telegram?.WebApp?.HapticFeedback) {
                 window.Telegram.WebApp.HapticFeedback.impactOccurred('heavy');
             }
-        }, 1340);
+        }, 3620);
 
         // Stage 4: Settle cleanly to idle
         const tSettle = setTimeout(() => {
             setDockPhase('idle');
             setFlightTargetRect(null);
-        }, 2150);
+        }, 4480);
 
         flightTimersRef.current = [tMountStep2, tLaunchFlight, tImpact, tSettle];
     };
@@ -9389,8 +9389,13 @@ function AddMoneyPage({
             }
             @keyframes tpPopupHeroGlint {
                 0% { transform: translateX(-160%) skewX(-24deg); opacity: 0; }
-                22% { opacity: 0.92; }
+                18% { opacity: 0.92; }
+                55% { transform: translateX(340%) skewX(-24deg); opacity: 0; }
                 100% { transform: translateX(340%) skewX(-24deg); opacity: 0; }
+            }
+            @keyframes tpPrepProgress {
+                0% { width: 0%; }
+                100% { width: 100%; }
             }
             @keyframes tpDockImpactLock {
                 0% { transform: scale(1.045); box-shadow: 0 0 0 3px rgba(255,255,255,0.65), 0 18px 40px -10px rgba(99,102,241,0.55); }
@@ -9435,9 +9440,10 @@ function AddMoneyPage({
             .tp-nfc-wave { animation: tpNfcWave 2.2s ease-in-out infinite; }
             .tp-stage-in { animation: tpStageReveal 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
             .tp-card-morph { animation: tpCardMorph 0.52s cubic-bezier(0.22, 1, 0.36, 1); }
-            .tp-popup-hero { animation: tpPopupHeroEnter 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
-            .tp-popup-aura { animation: tpPopupAuraPulse 0.85s ease-out forwards; }
-            .tp-popup-glint { animation: tpPopupHeroGlint 0.68s cubic-bezier(0.22, 1, 0.36, 1) 0.22s forwards; }
+            .tp-popup-hero { animation: tpPopupHeroEnter 0.56s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+            .tp-popup-aura { animation: tpPopupAuraPulse 1.6s ease-in-out infinite alternate; }
+            .tp-popup-glint { animation: tpPopupHeroGlint 1.55s cubic-bezier(0.22, 1, 0.36, 1) 0.25s infinite; }
+            .tp-prep-bar { animation: tpPrepProgress 2.95s cubic-bezier(0.25, 0.8, 0.25, 1) forwards; }
             .tp-dock-impact { animation: tpDockImpactLock 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
             .tp-dock-shine-1 { animation: tpDockShineMain 0.72s cubic-bezier(0.22, 1, 0.36, 1) 0.04s forwards; }
             .tp-dock-shine-2 { animation: tpDockShineTrail 0.76s cubic-bezier(0.22, 1, 0.36, 1) 0.16s forwards; }
@@ -9511,7 +9517,7 @@ function AddMoneyPage({
                 background: metalTheme.cardBg,
                 border: `1.5px solid ${metalTheme.cardBorder}`,
                 boxShadow: '0 24px 48px -12px rgba(15, 23, 42, 0.52), 0 0 28px rgba(255,255,255,0.22)',
-                transition: 'top 560ms cubic-bezier(0.22, 1, 0.36, 1), left 560ms cubic-bezier(0.22, 1, 0.36, 1), width 560ms cubic-bezier(0.22, 1, 0.36, 1), height 560ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 560ms ease-out'
+                transition: 'top 600ms cubic-bezier(0.22, 1, 0.36, 1), left 600ms cubic-bezier(0.22, 1, 0.36, 1), width 600ms cubic-bezier(0.22, 1, 0.36, 1), height 600ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 600ms ease-out'
               }
             : {
                 top: `${heroTop}px`,
@@ -9652,17 +9658,26 @@ function AddMoneyPage({
                     </div>
                 </div>
 
-                {/* Floating Status Micro-Pill Below Center Popup */}
+                {/* Dead-Center Single-Line Floating Status Micro-Pill + Live 3s Progress Bar */}
                 <div
-                    className="fixed left-1/2 -translate-x-1/2 z-[99996] px-4 py-1.5 rounded-full bg-slate-900/90 border border-white/15 text-white text-[11px] font-black tracking-wide shadow-2xl flex items-center gap-2 transition-all duration-250"
+                    className="fixed inset-x-0 z-[99996] flex justify-center px-4 transition-all duration-300"
                     style={{
-                        top: `${heroTop + heroH + 18}px`,
+                        top: `${heroTop + heroH + 20}px`,
                         opacity: isFlying ? 0 : 1,
-                        transform: isFlying ? 'translate(-50%, -10px) scale(0.92)' : 'translate(-50%, 0) scale(1)'
+                        transform: isFlying ? 'translateY(-10px) scale(0.92)' : 'translateY(0) scale(1)'
                     }}
                 >
-                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-                    <span>{lang === 'bn' ? `৳${Number(amount).toLocaleString()} পেমেন্ট কার্ড প্রস্তুত হচ্ছে...` : `Preparing ৳${Number(amount).toLocaleString()} Vault Pass...`}</span>
+                    <div className="relative overflow-hidden px-4 py-2 rounded-full bg-slate-900/92 border border-white/15 text-white text-[11.5px] font-black tracking-wide shadow-2xl flex items-center gap-2 whitespace-nowrap">
+                        <span className="relative flex h-2 w-2 shrink-0">
+                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                            <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400" />
+                        </span>
+                        <span>{lang === 'bn' ? `৳${Number(amount).toLocaleString()} পেমেন্ট কার্ড প্রস্তুত হচ্ছে...` : `Preparing ৳${Number(amount).toLocaleString()} Vault Pass...`}</span>
+                        <span
+                            className="tp-prep-bar absolute bottom-0 left-0 h-[2.5px] rounded-full"
+                            style={{ background: metalTheme.accentGrad }}
+                        />
+                    </div>
                 </div>
             </div>,
             document.body
