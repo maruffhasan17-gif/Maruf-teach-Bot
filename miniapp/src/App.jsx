@@ -612,6 +612,26 @@ const PageBackgroundFlowers = ({ page = 'home', darkMode = false }) => (
       </div>
     </div>
 
+    <div className={`transform-gpu will-change-[opacity] pointer-events-none ${page === 'add-money' ? 'opacity-100' : 'opacity-0'}`}>
+      <div
+        className="absolute -right-4 top-1 w-[210px] pointer-events-none select-none overflow-hidden transform-gpu"
+        style={{
+          WebkitMaskImage: 'linear-gradient(to bottom, black 70%, transparent 100%)',
+          maskImage: 'linear-gradient(to bottom, black 70%, transparent 100%)'
+        }}
+      >
+        <img
+          src={addmoneyRoseArt}
+          alt=""
+          aria-hidden="true"
+          loading="eager"
+          decoding="async"
+          draggable={false}
+          className={`w-full h-auto ${darkMode ? 'opacity-[0.36] brightness-125' : 'opacity-[0.75]'}`}
+        />
+      </div>
+    </div>
+
     <div className={`transform-gpu will-change-[opacity] pointer-events-none ${page === 'profile' ? 'opacity-100' : 'opacity-0'}`}>
       <div
         className="absolute -top-12 -right-12 w-[300px] h-[340px] pointer-events-none"
@@ -8263,6 +8283,10 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
         0%, 100% { box-shadow: 0 0 0 0 rgba(124, 58, 237, 0.36); }
         65% { box-shadow: 0 0 0 7px rgba(217, 70, 239, 0); }
       }
+      @keyframes tpBtnGlint {
+        0% { transform: translateX(-140%) skewX(-22deg); }
+        100% { transform: translateX(300%) skewX(-22deg); }
+      }
       @keyframes tpTaskStageIn {
         0% { opacity: 0; transform: translateY(8px); }
         100% { opacity: 1; transform: translateY(0); }
@@ -8271,6 +8295,7 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
       .tp-orb-spin-rev { animation: tpOrbSpinRev 18s linear infinite; }
       .tp-glass-breathe { animation: tpGlassBreathe 3.8s ease-in-out infinite; }
       .tp-streak-pulse { animation: tpStreakPulse 2.2s ease-out infinite; }
+      .tp-btn-glint { animation: tpBtnGlint 4.4s ease-in-out infinite; }
       .tp-task-in { animation: tpTaskStageIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
       .tp-task-sheet {
         background: ${darkMode ? '#0D1322' : '#FFFFFF'};
@@ -8301,13 +8326,30 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
       <section className="relative pt-1 px-0.5">
         {/* Soft Lavender-Fuchsia Ambient Halo matching HomePage */}
         <div
-          className="pointer-events-none absolute -right-4 -top-3 w-44 h-44 rounded-full blur-3xl"
+          className="pointer-events-none absolute -right-4 -top-3 w-48 h-48 rounded-full blur-3xl"
           style={{
             background: darkMode
               ? 'radial-gradient(closest-side, rgba(139,92,246,0.24), rgba(217,70,239,0.10) 60%, transparent)'
               : 'radial-gradient(closest-side, rgba(221,214,254,0.78), rgba(245,208,254,0.32) 60%, transparent)'
           }}
         />
+
+        {/* Signature TrustPay Wisteria Botanical Line-Art (gracefully masked behind top-right hero) */}
+        <div
+          className="absolute -right-5 -top-7 w-[176px] h-[230px] overflow-hidden pointer-events-none select-none"
+          style={{
+            WebkitMaskImage: 'linear-gradient(to bottom, black 64%, transparent 100%)',
+            maskImage: 'linear-gradient(to bottom, black 64%, transparent 100%)'
+          }}
+        >
+          <img
+            src={wisteriaCascadeArt}
+            alt=""
+            aria-hidden="true"
+            draggable={false}
+            className={`w-full h-auto ${darkMode ? 'opacity-[0.34] brightness-125' : 'opacity-[0.72]'}`}
+          />
+        </div>
 
         {/* Open Top Row: HomePage-Matched Balance Typography Left + Glassmorphic Orbital Play Dial Right */}
         <div className="relative z-10 flex items-center justify-between gap-3">
@@ -8503,15 +8545,15 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
           </div>
         </div>
 
-        {/* HOMEPAGE SIGNATURE 3D GLOSSY ACTION BUTTON (`tp-btn-3d` matching Buy Crypto!) + Refresh */}
-        <div className="relative z-10 flex items-center gap-2.5 mt-4 pb-1">
+        {/* ULTRA-SLEEK LUXURY WATCH AD PILL BUTTON + MATCHED REFRESH */}
+        <div className="relative z-10 flex items-center gap-2 mt-4">
           {adsConfig.remainingToday <= 0 ? (
-            <div className={`flex-1 h-[50px] rounded-[20px] flex items-center justify-center gap-2 text-[12.5px] font-extrabold border ${
+            <div className={`flex-1 h-[48px] rounded-[18px] flex items-center justify-center gap-2 text-[12.5px] font-extrabold border ${
               darkMode
                 ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
                 : 'bg-emerald-50 border-emerald-200 text-emerald-700'
             }`}>
-              <CheckCircle2 size={17} />
+              <CheckCircle2 size={16} />
               <span>{lang === 'bn' ? `আজকের ${totalSlots}টি অ্যাড সম্পন্ন হয়েছে ✓` : `All ${totalSlots} Daily Rewards Claimed ✓`}</span>
             </div>
           ) : (
@@ -8519,35 +8561,37 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
               type="button"
               disabled={watchingAd || cooldownSec > 0}
               onClick={handleWatchAdsgramAd}
-              className="tp-btn-3d relative overflow-hidden flex-1 h-[50px] rounded-[20px] text-white cursor-pointer select-none disabled:opacity-65 touch-manipulation"
               style={{
-                background: 'linear-gradient(135deg, #7C3AED 0%, #6366F1 50%, #4338CA 100%)',
-                '--tp-3d-edge': '#312E81',
-                '--tp-3d-glow': 'rgba(99, 102, 241, 0.5)'
+                background: 'linear-gradient(105deg, #6366F1 0%, #7C3AED 50%, #C026D3 100%)',
+                boxShadow: '0 12px 24px -8px rgba(124, 58, 237, 0.48), inset 0 1px 0 rgba(255,255,255,0.28)'
               }}
+              className="relative overflow-hidden flex-1 h-[48px] rounded-[18px] px-4 text-white flex items-center justify-center gap-2.5 active:scale-[0.97] transition-all cursor-pointer select-none disabled:opacity-65 touch-manipulation"
             >
-              {!watchingAd && cooldownSec <= 0 && <span className="tp-sweep-beam" />}
-              <span className="relative z-10 flex items-center justify-between px-3.5">
-                <span className="w-8 h-8 rounded-xl bg-gradient-to-b from-white/35 to-white/10 backdrop-blur-md border border-white/50 shadow-[inset_0_1.5px_1px_rgba(255,255,255,0.7),0_2px_5px_rgba(0,0,0,0.2)] flex items-center justify-center shrink-0">
-                  {watchingAd ? (
-                    <Loader2 size={15} className="animate-spin text-white" />
-                  ) : cooldownSec > 0 ? (
-                    <Clock size={15} className="text-white" />
-                  ) : (
-                    <PlayCircle size={16} strokeWidth={2.4} className="text-white drop-shadow-[0_1px_1.5px_rgba(0,0,0,0.3)]" />
-                  )}
-                </span>
-                <span className="tp-shine-text text-[13.5px] font-extrabold tracking-wide whitespace-nowrap">
-                  {watchingAd
-                    ? (lang === 'bn' ? 'অ্যাড লোড হচ্ছে...' : 'Loading Ad...')
-                    : cooldownSec > 0
-                      ? (lang === 'bn' ? `পরবর্তী অ্যাড ${cooldownSec}s পর` : `Next Ad in ${cooldownSec}s`)
-                      : (lang === 'bn' ? `অ্যাড দেখুন • +৳${adsConfig.rewardBdt}` : `Watch Ad • Earn +৳${adsConfig.rewardBdt}`)}
-                </span>
-                <span className="w-8 h-8 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
-                  <ArrowRight size={15} strokeWidth={2.5} />
-                </span>
+              {!watchingAd && cooldownSec <= 0 && (
+                <span
+                  className="tp-btn-glint pointer-events-none absolute -inset-y-6 left-0 w-24 opacity-30"
+                  style={{ background: 'linear-gradient(90deg, transparent, #ffffff, transparent)' }}
+                />
+              )}
+              {watchingAd ? (
+                <Loader2 size={16} className="relative z-10 animate-spin text-white shrink-0" />
+              ) : cooldownSec > 0 ? (
+                <Clock size={16} className="relative z-10 text-white shrink-0" />
+              ) : (
+                <PlayCircle size={18} strokeWidth={2.3} className="relative z-10 text-white shrink-0" />
+              )}
+              <span className="relative z-10 text-[13.5px] font-extrabold tracking-wide whitespace-nowrap">
+                {watchingAd
+                  ? (lang === 'bn' ? 'অ্যাড লোড হচ্ছে...' : 'Loading Ad...')
+                  : cooldownSec > 0
+                    ? (lang === 'bn' ? `পরবর্তী অ্যাড ${cooldownSec}s পর` : `Next Ad in ${cooldownSec}s`)
+                    : (lang === 'bn' ? 'অ্যাড দেখুন' : 'Watch Ad')}
               </span>
+              {!watchingAd && cooldownSec <= 0 && (
+                <span className="relative z-10 px-2.5 py-0.5 rounded-full bg-white/20 border border-white/30 text-[11px] font-black font-mono text-white whitespace-nowrap">
+                  +৳{adsConfig.rewardBdt}
+                </span>
+              )}
             </button>
           )}
 
@@ -8558,13 +8602,13 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
               loadTasksAndAds(true);
             }}
             aria-label="Refresh Tasks"
-            className={`w-[50px] h-[50px] rounded-[20px] flex items-center justify-center border transition active:scale-92 shrink-0 cursor-pointer touch-manipulation ${
+            className={`w-[48px] h-[48px] rounded-[18px] flex items-center justify-center border transition active:scale-92 shrink-0 cursor-pointer touch-manipulation ${
               darkMode
                 ? 'bg-[#0D1322] border-white/[0.08] text-slate-300 hover:bg-white/[0.08]'
-                : 'bg-white border-slate-200/80 text-slate-600 shadow-[0_8px_18px_-8px_rgba(15,23,42,0.12)]'
+                : 'bg-white border-slate-200/80 text-slate-600 shadow-[0_8px_18px_-8px_rgba(15,23,42,0.1)]'
             }`}
           >
-            <RefreshCw size={16} className={loadingTasks ? 'animate-spin text-violet-600' : ''} />
+            <RefreshCw size={15} className={loadingTasks ? 'animate-spin text-violet-600' : ''} />
           </button>
         </div>
 
@@ -8585,8 +8629,18 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
       {/* =========================================================================
           2. MISSION HUB SHEET — EXACT MATCH TO HOMEPAGE WALLET SHEET (ROUNDED-30PX + VIOLET/FUCHSIA)
           ========================================================================= */}
-      <div className="tp-task-sheet rounded-[30px] p-4 space-y-3">
-        <div className="flex items-center justify-between gap-2">
+      <div className="tp-task-sheet relative overflow-hidden rounded-[30px] p-4 space-y-3">
+        {/* Delicate Corner Sakura Botanical Accent inside Tasks Sheet */}
+        <img
+          src={sakuraBranchArt}
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+          className={`pointer-events-none select-none absolute -top-3 -right-4 w-32 h-32 object-contain ${
+            darkMode ? 'opacity-[0.14] brightness-125' : 'opacity-[0.22]'
+          }`}
+        />
+        <div className="relative z-10 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span
               className="w-7 h-7 rounded-xl flex items-center justify-center shrink-0 shadow-[0_6px_14px_-4px_rgba(124,58,237,0.42)]"
@@ -10229,9 +10283,18 @@ function AddMoneyPage({
                         </div>
                     </div>
 
-                    {/* 3. HOROLOGICAL CERAMIC AMOUNT STAGE WITH LIQUID ENERGY GAUGE */}
-                    <div className="relative z-10 tp-ceramic-shell rounded-[26px] p-3.5 space-y-3">
-                        <div className="space-y-1.5">
+                    {/* 3. HOROLOGICAL CERAMIC AMOUNT STAGE WITH LIQUID ENERGY GAUGE + SIGNATURE BOTANICAL ROSE ART */}
+                    <div className="relative z-10 overflow-hidden tp-ceramic-shell rounded-[26px] p-3.5 space-y-3">
+                        <img
+                            src={addmoneyRoseArt}
+                            alt=""
+                            aria-hidden="true"
+                            draggable={false}
+                            className={`pointer-events-none select-none absolute -top-4 -right-5 w-36 h-36 object-contain ${
+                                darkMode ? 'opacity-[0.14] brightness-125' : 'opacity-[0.22]'
+                            }`}
+                        />
+                        <div className="relative z-10 space-y-1.5">
                             <div className="flex items-center justify-between">
                                 <span className="text-[10px] font-black uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400">
                                     {lang === 'bn' ? 'পরিমাণ নির্বাচন করুন' : 'Select Deposit Tier'}
@@ -10424,10 +10487,20 @@ function AddMoneyPage({
 
             {/* CERAMIC ACCOUNT VAULT & INTERACTIVE CHECKLIST (Glides smoothly in right as card docks!) */}
             <div
-                className={`relative z-10 tp-ceramic-shell rounded-[28px] p-4 space-y-4 transition-all duration-400 ease-out ${
+                className={`relative z-10 overflow-hidden tp-ceramic-shell rounded-[28px] p-4 space-y-4 transition-all duration-400 ease-out ${
                     isCardInFlight ? 'opacity-0 translate-y-4 pointer-events-none' : 'opacity-100 translate-y-0'
                 }`}
             >
+                {/* Delicate Botanical Rose Corner Accent on Step 2 Card */}
+                <img
+                    src={addmoneyRoseArt}
+                    alt=""
+                    aria-hidden="true"
+                    draggable={false}
+                    className={`pointer-events-none select-none absolute -bottom-5 -right-5 w-36 h-36 object-contain ${
+                        darkMode ? 'opacity-[0.13] brightness-125' : 'opacity-[0.2]'
+                    }`}
+                />
                 {/* Receiver Account Vault Well + CELEBRATORY SHOCKWAVE COPY ANIMATION */}
                 <div className="relative">
                     {copied && (
