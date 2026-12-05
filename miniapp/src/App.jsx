@@ -8228,218 +8228,268 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
 
   const sortedTasks = [...filteredTasks].sort((a, b) => Number(Boolean(a.completed)) - Number(Boolean(b.completed)));
   const pendingCount = tasks.filter(t => !t.completed).length;
-  const completedTasksCount = tasks.filter(t => t.completed).length;
-  const pendingRewardPool = roundBdt(tasks.filter(t => !t.completed).reduce((acc, t) => acc + Number(t.rewardBdt || 0), 0));
   const totalSlots = Math.max(1, Math.min(10, adsConfig.dailyLimit || 5));
   const watchedClamped = Math.min(adsConfig.todayCount, totalSlots);
   const dailyMaxBdt = roundBdt((adsConfig.rewardBdt || 0.25) * totalSlots);
   const earnedTodayBdt = roundBdt((adsConfig.rewardBdt || 0.25) * watchedClamped);
-  const progressRatio = totalSlots > 0 ? watchedClamped / totalSlots : 0;
-  const ringRadius = 31;
-  const ringCircumference = 2 * Math.PI * ringRadius;
-  const ringOffset = ringCircumference * (1 - progressRatio);
+  const trailProgressPct = totalSlots > 1
+    ? Math.min(100, Math.max(0, (watchedClamped / totalSlots) * 100))
+    : (watchedClamped > 0 ? 100 : 0);
+
+  const filterIcons = {
+    all: Sparkles,
+    channel: Send,
+    group: Users,
+    bot: Zap,
+    website: Globe,
+    app: Gift
+  };
 
   const taskHubStyles = (
     <style>{`
-      @keyframes tpTaskFoil {
-        0% { transform: translateX(-130%) rotate(22deg); }
-        100% { transform: translateX(270%) rotate(22deg); }
+      @keyframes tp3dCoinFloat {
+        0%, 100% { transform: translateY(0px) rotate(-2deg); }
+        50% { transform: translateY(-7px) rotate(3deg); }
       }
-      @keyframes tpTaskOrbit {
-        0% { transform: rotate(0deg); }
-        100% { transform: rotate(360deg); }
+      @keyframes tp3dSparkle {
+        0%, 100% { transform: scale(0.75) rotate(0deg); opacity: 0.45; }
+        50% { transform: scale(1.18) rotate(22deg); opacity: 1; }
       }
-      @keyframes tpTaskOrbitRev {
-        0% { transform: rotate(360deg); }
-        100% { transform: rotate(0deg); }
+      @keyframes tpStreakPulse {
+        0%, 100% { box-shadow: 0 0 0 0 rgba(124, 58, 237, 0.45); }
+        60% { box-shadow: 0 0 0 8px rgba(124, 58, 237, 0); }
       }
-      @keyframes tpTaskFloat {
-        0%, 100% { transform: translateY(0px); }
-        50% { transform: translateY(-5px); }
+      @keyframes tpBtnGlint {
+        0% { transform: translateX(-140%) skewX(-22deg); }
+        100% { transform: translateX(300%) skewX(-22deg); }
       }
       @keyframes tpTaskStageIn {
         0% { opacity: 0; transform: translateY(10px); }
         100% { opacity: 1; transform: translateY(0); }
       }
-      .tp-task-foil { animation: tpTaskFoil 5.2s ease-in-out infinite; }
-      .tp-task-orbit { animation: tpTaskOrbit 14s linear infinite; }
-      .tp-task-orbit-rev { animation: tpTaskOrbitRev 20s linear infinite; }
-      .tp-task-float { animation: tpTaskFloat 3.4s ease-in-out infinite; }
-      .tp-task-in { animation: tpTaskStageIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
-      .tp-task-ceramic {
-        background: ${darkMode
-          ? 'linear-gradient(160deg, rgba(22, 33, 62, 0.96) 0%, rgba(13, 20, 38, 0.98) 100%)'
-          : 'linear-gradient(165deg, #FFFFFF 0%, #F8FAFF 100%)'};
-        border: 1px solid ${darkMode ? 'rgba(148, 163, 184, 0.24)' : 'rgba(226, 232, 240, 0.88)'};
-        box-shadow: ${darkMode
-          ? '0 18px 38px -16px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.1)'
-          : '0 16px 34px -14px rgba(15, 23, 42, 0.08), inset 0 1.5px 0 #FFFFFF'};
+      @keyframes tpChestFloat {
+        0%, 100% { transform: translateY(0px) scale(1); }
+        50% { transform: translateY(-5px) scale(1.03); }
       }
-      .tp-task-well {
-        background: ${darkMode ? 'rgba(9, 14, 29, 0.85)' : '#F1F5F9'};
-        border: 1px solid ${darkMode ? 'rgba(148, 163, 184, 0.14)' : 'transparent'};
-        box-shadow: ${darkMode
-          ? 'inset 0 2px 8px rgba(0,0,0,0.6), 0 1px 0 rgba(255,255,255,0.06)'
-          : 'inset 2px 2px 6px rgba(15, 23, 42, 0.05), inset -2px -2px 5px rgba(255, 255, 255, 0.9)'};
-      }
-      .tp-task-card-item {
+      .tp-3d-coin-float { animation: tp3dCoinFloat 3.6s ease-in-out infinite; }
+      .tp-3d-sparkle-1 { animation: tp3dSparkle 2.4s ease-in-out infinite; }
+      .tp-3d-sparkle-2 { animation: tp3dSparkle 2.8s ease-in-out infinite 0.9s; }
+      .tp-streak-pulse { animation: tpStreakPulse 2s ease-out infinite; }
+      .tp-btn-glint { animation: tpBtnGlint 4.2s ease-in-out infinite; }
+      .tp-task-in { animation: tpTaskStageIn 0.3s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+      .tp-chest-float { animation: tpChestFloat 3.2s ease-in-out infinite; }
+      .tp-task-sheet {
         background: ${darkMode
-          ? 'linear-gradient(165deg, rgba(30, 43, 74, 0.86) 0%, rgba(19, 28, 52, 0.94) 100%)'
-          : 'linear-gradient(165deg, #FFFFFF 0%, #F8FAFC 100%)'};
+          ? 'linear-gradient(165deg, rgba(20, 29, 54, 0.94) 0%, rgba(12, 18, 34, 0.98) 100%)'
+          : 'linear-gradient(165deg, #FFFFFF 0%, #F9FBFF 100%)'};
         border: 1px solid ${darkMode ? 'rgba(148, 163, 184, 0.22)' : 'rgba(226, 232, 240, 0.9)'};
         box-shadow: ${darkMode
-          ? '0 8px 18px -8px rgba(0, 0, 0, 0.55)'
-          : '0 6px 14px -8px rgba(15, 23, 42, 0.08)'};
+          ? '0 18px 36px -16px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.08)'
+          : '0 16px 34px -16px rgba(15, 23, 42, 0.09), inset 0 1.5px 0 #FFFFFF'};
+      }
+      .tp-task-row {
+        background: ${darkMode
+          ? 'linear-gradient(165deg, rgba(30, 43, 74, 0.88) 0%, rgba(19, 28, 52, 0.95) 100%)'
+          : 'linear-gradient(165deg, #FFFFFF 0%, #F8FAFC 100%)'};
+        border: 1px solid ${darkMode ? 'rgba(148, 163, 184, 0.22)' : 'rgba(226, 232, 240, 0.92)'};
       }
     `}</style>
   );
 
   return (
-    <div className="space-y-3.5 pb-28 tp-task-in max-w-md mx-auto">
+    <div className="space-y-4 pb-28 tp-task-in max-w-md mx-auto">
       {taskHubStyles}
 
       {/* =========================================================================
-          1. OBSIDIAN METALLIC DAILY REWARDS VAULT CARD (Matches AddMoney Vault!)
+          1. CARD-LESS OPEN 3D REWARDS STAGE (ZERO TOP CARD — PURE 3D ICON ART + STREAK PATH!)
           ========================================================================= */}
-      <section
-        className="relative overflow-hidden rounded-[28px] p-4 text-white"
-        style={{
-          background: 'radial-gradient(circle at 88% 12%, rgba(139, 92, 246, 0.52) 0%, transparent 48%), radial-gradient(circle at 12% 90%, rgba(14, 165, 233, 0.40) 0%, transparent 52%), linear-gradient(142deg, #0B0D21 0%, #1B1540 50%, #0F2338 100%)',
-          border: '1.5px solid rgba(167, 139, 250, 0.36)',
-          boxShadow: '0 22px 44px -14px rgba(18, 15, 48, 0.52), 0 0 0 1px rgba(255,255,255,0.08) inset'
-        }}
-      >
-        {/* Brushed Metallic Micro-Lines */}
+      <section className="relative pt-1 px-0.5">
+        {/* Soft ambient aurora halo behind floating 3D Coin Emblem */}
         <div
-          className="pointer-events-none absolute inset-0 opacity-[0.07]"
-          style={{ backgroundImage: 'repeating-linear-gradient(120deg, #ffffff 0px, #ffffff 1px, transparent 1px, transparent 5px)' }}
-        />
-        {/* Animated Diagonal Holographic Foil Sweep */}
-        <div
-          className="tp-task-foil pointer-events-none absolute -inset-y-12 w-28 opacity-25"
-          style={{ background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.88), transparent)' }}
+          className="pointer-events-none absolute -right-4 -top-4 w-44 h-44 rounded-full blur-3xl"
+          style={{
+            background: darkMode
+              ? 'radial-gradient(circle, rgba(168,85,247,0.28) 0%, rgba(245,158,11,0.12) 55%, transparent 75%)'
+              : 'radial-gradient(circle, rgba(168,85,247,0.22) 0%, rgba(251,191,36,0.18) 55%, transparent 75%)'
+          }}
         />
 
-        {/* Top Row: Live AdsGram Pill + Reward Chip + Integrated Refresh */}
-        <div className="relative z-10 flex items-center justify-between gap-2">
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 border border-white/15 backdrop-blur-md">
-            <span className="relative flex h-2 w-2 shrink-0">
-              <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${adsConfig.enabled ? 'bg-emerald-400' : 'bg-violet-400'}`} />
-              <span className={`relative inline-flex rounded-full h-2 w-2 ${adsConfig.enabled ? 'bg-emerald-400' : 'bg-violet-400'}`} />
-            </span>
-            <span className="text-[10px] font-black tracking-[0.12em] uppercase text-white/95">
-              AdsGram · {lang === 'bn' ? 'দৈনিক বোনাস' : 'Daily Vault'}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <span className="px-2.5 py-1 rounded-full bg-emerald-400/15 border border-emerald-400/35 text-emerald-300 text-[10.5px] font-black font-mono">
-              +৳{adsConfig.rewardBdt} / AD
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                playAppSound('tap');
-                loadTasksAndAds(true);
-              }}
-              aria-label="Refresh Tasks"
-              className="w-7 h-7 rounded-full bg-white/10 border border-white/15 text-white/85 hover:bg-white/20 flex items-center justify-center active:scale-90 transition cursor-pointer touch-manipulation"
-            >
-              <RefreshCw size={13} className={loadingTasks ? 'animate-spin text-sky-300' : ''} />
-            </button>
-          </div>
-        </div>
-
-        {/* Centerpiece: Left Earnings + 5-Orb Milestone Rail | Right Live Circular SVG Gauge */}
-        <div className="relative z-10 flex items-center justify-between gap-3 my-4">
+        {/* Open Top Row: Editorial Earnings Left + Custom 3D Glossy Play-Coin Emblem Right */}
+        <div className="relative z-10 flex items-center justify-between gap-3">
           <div className="min-w-0 flex-1">
-            <span className="text-[9.5px] font-extrabold uppercase tracking-[0.16em] text-white/60 block">
-              {lang === 'bn' ? 'আজকের অ্যাড ইনকাম' : 'TODAY’S AD REWARDS'}
-            </span>
-            <div className="flex items-baseline gap-1.5 mt-1">
-              <span className="text-[30px] font-black font-mono leading-none tracking-tight text-white">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider whitespace-nowrap border ${
+                darkMode
+                  ? 'bg-violet-500/18 border-violet-400/30 text-violet-200'
+                  : 'bg-violet-50 border-violet-200/90 text-violet-700'
+              }`}>
+                <span className={`w-1.5 h-1.5 rounded-full ${adsConfig.enabled ? 'bg-emerald-500 animate-pulse' : 'bg-violet-500'}`} />
+                AdsGram
+              </span>
+              <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black font-mono whitespace-nowrap border ${
+                darkMode
+                  ? 'bg-amber-400/15 border-amber-400/35 text-amber-300'
+                  : 'bg-amber-50 border-amber-200 text-amber-700'
+              }`}>
+                +৳{adsConfig.rewardBdt}/ad
+              </span>
+            </div>
+
+            <p className={`text-[11px] font-bold mt-2 ${darkMode ? 'text-slate-300/80' : 'text-slate-500'}`}>
+              {lang === 'bn' ? 'আজকের অ্যাড রিওয়ার্ড' : 'Daily Ad Rewards'}
+            </p>
+
+            <div className="flex items-baseline gap-1.5 mt-0.5 leading-none">
+              <span className={`text-[34px] font-black font-mono tracking-tight ${darkMode ? 'text-white' : 'text-slate-900'}`}>
                 ৳{earnedTodayBdt.toFixed(2)}
               </span>
-              <span className="text-[11px] font-bold text-white/55 font-mono">
+              <span className={`text-[12.5px] font-extrabold font-mono ${darkMode ? 'text-slate-400' : 'text-slate-400'}`}>
                 / ৳{dailyMaxBdt.toFixed(2)}
               </span>
             </div>
 
-            {/* 5-Slot Sculpted Gemstone Milestone Rail */}
-            <div className="mt-3 flex items-center gap-1.5">
-              {Array.from({ length: totalSlots }).map((_, idx) => {
-                const done = idx < watchedClamped;
-                const isNext = idx === watchedClamped && adsConfig.remainingToday > 0;
-                return (
-                  <div
-                    key={idx}
-                    className={`h-6 flex-1 rounded-lg flex items-center justify-center text-[10px] font-black font-mono transition-all duration-500 ${
-                      done
-                        ? 'bg-gradient-to-br from-emerald-400 to-teal-500 text-slate-950 shadow-[0_0_12px_rgba(52,211,153,0.45)]'
-                        : isNext
-                          ? 'bg-violet-500/35 border border-violet-300/70 text-white shadow-[0_0_12px_rgba(167,139,250,0.45)]'
-                          : 'bg-white/[0.08] border border-white/10 text-white/45'
-                    }`}
-                  >
-                    {done ? <Check size={12} strokeWidth={3.2} /> : idx + 1}
-                  </div>
-                );
-              })}
-            </div>
+            <p className={`text-[11px] font-bold mt-1.5 ${darkMode ? 'text-emerald-300/90' : 'text-emerald-600'}`}>
+              {adsConfig.remainingToday > 0
+                ? (lang === 'bn'
+                    ? `${watchedClamped}/${totalSlots} সম্পন্ন • আর ${adsConfig.remainingToday}টি বাকি`
+                    : `${watchedClamped}/${totalSlots} watched • ${adsConfig.remainingToday} left today`)
+                : (lang === 'bn' ? 'আজকের সব রিওয়ার্ড সংগ্রহ হয়েছে!' : 'All daily rewards collected!')}
+            </p>
           </div>
 
-          {/* Right: Live Horological SVG Progress Ring */}
-          <div className="relative w-[78px] h-[78px] shrink-0 flex items-center justify-center">
-            <svg width="78" height="78" viewBox="0 0 78 78" className="-rotate-90 drop-shadow-[0_0_14px_rgba(139,92,246,0.35)]">
+          {/* CUSTOM 3D GLOSSY FLOATING PLAY-COIN HERO ILLUSTRATION (NO FLAT ICON!) */}
+          <div className="relative w-[96px] h-[96px] shrink-0 flex items-center justify-center select-none">
+            <svg width="96" height="96" viewBox="0 0 110 110" fill="none" className="tp-3d-coin-float drop-shadow-[0_14px_22px_rgba(124,58,237,0.32)]">
               <defs>
-                <linearGradient id="tpTaskRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <linearGradient id="tpGoldRim" x1="18" y1="14" x2="92" y2="96" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stopColor="#FEF08A" />
+                  <stop offset="35%" stopColor="#F59E0B" />
+                  <stop offset="72%" stopColor="#D97706" />
+                  <stop offset="100%" stopColor="#FDE047" />
+                </linearGradient>
+                <linearGradient id="tpVioletCore" x1="24" y1="20" x2="86" y2="88" gradientUnits="userSpaceOnUse">
                   <stop offset="0%" stopColor="#A855F7" />
-                  <stop offset="52%" stopColor="#38BDF8" />
-                  <stop offset="100%" stopColor="#34D399" />
+                  <stop offset="50%" stopColor="#6366F1" />
+                  <stop offset="100%" stopColor="#0EA5E9" />
+                </linearGradient>
+                <linearGradient id="tpGlassTop" x1="30" y1="20" x2="68" y2="56" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.72" />
+                  <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
                 </linearGradient>
               </defs>
-              <circle
-                cx="39"
-                cy="39"
-                r={ringRadius}
-                fill="rgba(255,255,255,0.04)"
-                stroke="rgba(255,255,255,0.14)"
-                strokeWidth="5.5"
-              />
-              <circle
-                cx="39"
-                cy="39"
-                r={ringRadius}
-                fill="none"
-                stroke="url(#tpTaskRingGrad)"
-                strokeWidth="5.5"
-                strokeLinecap="round"
-                strokeDasharray={ringCircumference}
-                strokeDashoffset={ringOffset}
-                style={{ transition: 'stroke-dashoffset 0.7s cubic-bezier(0.22, 1, 0.36, 1)' }}
+              {/* Soft Ground Shadow */}
+              <ellipse cx="55" cy="99" rx="28" ry="6" fill="#4C1D95" fillOpacity="0.18" />
+              {/* 3D Extruded Back Coin Depth */}
+              <circle cx="58" cy="56" r="36" fill="#92400E" />
+              {/* 3D Metallic Gold Outer Bevel */}
+              <circle cx="54" cy="53" r="36" fill="url(#tpGoldRim)" stroke="#FEF9C3" strokeWidth="1.5" />
+              {/* Recessed Inner 3D Gemstone Core */}
+              <circle cx="54" cy="53" r="28" fill="url(#tpVioletCore)" stroke="#FFFFFF" strokeOpacity="0.45" strokeWidth="1.5" />
+              {/* Top Specular Gloss Reflection */}
+              <path d="M31 46C34 31 48 25 65 29C71 31 75 35 78 40C64 36 45 40 31 46Z" fill="url(#tpGlassTop)" />
+              {/* 3D Embossed Play Triangle */}
+              <path d="M48 41.5C48 39.6 50.1 38.4 51.8 39.4L67.2 48.9C68.8 49.9 68.8 52.1 67.2 53.1L51.8 62.6C50.1 63.6 48 62.4 48 60.5V41.5Z" fill="#312E81" fillOpacity="0.35" transform="translate(1.5, 2.5)" />
+              <path d="M48 41.5C48 39.6 50.1 38.4 51.8 39.4L67.2 48.9C68.8 49.9 68.8 52.1 67.2 53.1L51.8 62.6C50.1 63.6 48 62.4 48 60.5V41.5Z" fill="#FFFFFF" />
+              {/* Floating Mini Gold Coin Orbit Top-Right */}
+              <g className="tp-3d-sparkle-1" style={{ transformOrigin: '91px 22px' }}>
+                <circle cx="91" cy="22" r="9" fill="url(#tpGoldRim)" stroke="#FEF9C3" strokeWidth="1.2" />
+                <text x="91" y="25.5" textAnchor="middle" fill="#78350F" fontSize="10" fontWeight="900">৳</text>
+              </g>
+              {/* Floating 4-Point Star Sparkle Bottom-Left */}
+              <path
+                className="tp-3d-sparkle-2"
+                style={{ transformOrigin: '17px 74px' }}
+                d="M17 65L19.2 71.8L26 74L19.2 76.2L17 83L14.8 76.2L8 74L14.8 71.8L17 65Z"
+                fill="#FBBF24"
               />
             </svg>
-            {/* Subtle orbiting micro spark */}
-            <div className="tp-task-orbit pointer-events-none absolute inset-0">
-              <span className="absolute top-0.5 left-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full bg-sky-300 shadow-[0_0_8px_#38BDF8]" />
-            </div>
-            <div className="absolute inset-0 flex flex-col items-center justify-center leading-none">
-              <span className="text-[17px] font-black font-mono text-white">
-                {watchedClamped}<span className="text-white/45 text-[12px]">/{totalSlots}</span>
-              </span>
-              <span className="text-[8px] font-extrabold uppercase tracking-[0.14em] text-emerald-300 mt-0.5">
-                {lang === 'bn' ? 'অ্যাড' : 'ADS'}
-              </span>
-            </div>
           </div>
         </div>
 
-        {/* Bottom Integrated Watch Ad CTA */}
-        <div className="relative z-10 pt-2.5 border-t border-white/12">
+        {/* 5-STEP CONNECTED 3D COIN & TROPHY STREAK PATH (NO BORING FLAT BAR!) */}
+        <div className="relative z-10 mt-3.5 px-1">
+          <div className="relative flex items-center justify-between">
+            {/* Background Track Line */}
+            <div className={`absolute left-4 right-4 top-1/2 -translate-y-1/2 h-[4px] rounded-full ${
+              darkMode ? 'bg-slate-800' : 'bg-slate-200/90'
+            }`} />
+            {/* Active Gradient Fill Line */}
+            <div
+              className="absolute left-4 top-1/2 -translate-y-1/2 h-[4px] rounded-full transition-all duration-700"
+              style={{
+                width: `calc((100% - 32px) * ${trailProgressPct / 100})`,
+                background: 'linear-gradient(90deg, #10B981 0%, #38BDF8 55%, #8B5CF6 100%)',
+                boxShadow: '0 0 10px rgba(16, 185, 129, 0.45)'
+              }}
+            />
+
+            {Array.from({ length: totalSlots }).map((_, idx) => {
+              const done = idx < watchedClamped;
+              const isNext = idx === watchedClamped && adsConfig.remainingToday > 0;
+              const isFinal = idx === totalSlots - 1;
+              return (
+                <div key={idx} className="relative z-10 flex flex-col items-center">
+                  <div
+                    className={`w-9 h-9 rounded-full flex items-center justify-center transition-all duration-500 ${
+                      done
+                        ? 'bg-gradient-to-br from-emerald-400 to-teal-600 text-white shadow-[0_6px_14px_rgba(16,185,129,0.45)] border-2 border-white dark:border-slate-900'
+                        : isNext
+                          ? 'tp-streak-pulse bg-gradient-to-br from-violet-500 via-indigo-500 to-sky-500 text-white shadow-[0_8px_18px_rgba(99,102,241,0.45)] border-2 border-white dark:border-slate-900 scale-110'
+                          : darkMode
+                            ? 'bg-slate-900 border-2 border-slate-700 text-slate-400'
+                            : 'bg-white border-2 border-slate-200 text-slate-400 shadow-xs'
+                    }`}
+                  >
+                    {done ? (
+                      <Check size={15} strokeWidth={3.2} />
+                    ) : isFinal ? (
+                      <svg width="17" height="17" viewBox="0 0 24 24" fill="none">
+                        <path d="M6 4H18V9C18 12.3137 15.3137 15 12 15C8.68629 15 6 12.3137 6 9V4Z" fill={isNext ? '#FDE047' : '#F59E0B'} />
+                        <path d="M6 6H3.5C3.5 9 4.8 10.5 6.5 10.5M18 6H20.5C20.5 9 19.2 10.5 17.5 10.5" stroke={isNext ? '#FEF08A' : '#D97706'} strokeWidth="1.8" strokeLinecap="round" />
+                        <path d="M12 15V19M8.5 19H15.5" stroke={isNext ? '#FEF08A' : '#D97706'} strokeWidth="2" strokeLinecap="round" />
+                      </svg>
+                    ) : (
+                      <span className={`text-[11px] font-black font-mono ${isNext ? 'text-white' : ''}`}>
+                        {idx + 1}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <div className="flex items-center justify-between mt-1.5 px-1">
+            {Array.from({ length: totalSlots }).map((_, idx) => {
+              const done = idx < watchedClamped;
+              const isFinal = idx === totalSlots - 1;
+              return (
+                <span
+                  key={idx}
+                  className={`text-[9px] font-extrabold font-mono text-center w-9 ${
+                    done
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : isFinal
+                        ? (darkMode ? 'text-amber-300' : 'text-amber-600')
+                        : (darkMode ? 'text-slate-400' : 'text-slate-400')
+                  }`}
+                >
+                  {isFinal ? `৳${dailyMaxBdt}` : `+${adsConfig.rewardBdt}`}
+                </span>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Sleek Action Row: 3D Tactile Watch Ad CTA + Integrated Refresh */}
+        <div className="relative z-10 flex items-center gap-2 mt-3.5">
           {adsConfig.remainingToday <= 0 ? (
-            <div className="w-full h-[46px] rounded-[16px] bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 flex items-center justify-center gap-2 text-[12.5px] font-black">
-              <CheckCircle2 size={16} />
-              <span>{lang === 'bn' ? `আজকের ${totalSlots}টি অ্যাড সম্পন্ন হয়েছে ✓` : `All ${totalSlots} Daily Ads Claimed ✓`}</span>
+            <div className={`flex-1 h-[48px] rounded-[18px] flex items-center justify-center gap-2 text-[12.5px] font-black border ${
+              darkMode
+                ? 'bg-emerald-500/18 border-emerald-400/35 text-emerald-300'
+                : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+            }`}>
+              <CheckCircle2 size={17} />
+              <span>{lang === 'bn' ? `আজকের ${totalSlots}টি অ্যাড সম্পন্ন হয়েছে ✓` : `All ${totalSlots} Daily Rewards Claimed ✓`}</span>
             </div>
           ) : (
             <button
@@ -8447,24 +8497,27 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
               disabled={watchingAd || cooldownSec > 0}
               onClick={handleWatchAdsgramAd}
               style={{
-                background: 'linear-gradient(105deg, #8B5CF6 0%, #6366F1 52%, #0EA5E9 100%)',
-                boxShadow: '0 12px 26px -8px rgba(99, 102, 241, 0.65), inset 0 1px 0 rgba(255,255,255,0.35)'
+                background: 'linear-gradient(105deg, #7C3AED 0%, #4F46E5 52%, #0EA5E9 100%)',
+                boxShadow: '0 12px 24px -8px rgba(79, 70, 229, 0.52), inset 0 1.5px 0 rgba(255,255,255,0.35)'
               }}
-              className="relative overflow-hidden w-full h-[46px] rounded-[16px] px-3.5 text-white font-black text-[13px] flex items-center justify-between active:scale-[0.97] transition-all cursor-pointer select-none disabled:opacity-65 touch-manipulation"
+              className="relative overflow-hidden flex-1 h-[48px] rounded-[18px] px-3.5 text-white font-black text-[13px] flex items-center justify-between active:scale-[0.97] transition-all cursor-pointer select-none disabled:opacity-65 touch-manipulation"
             >
               {!watchingAd && cooldownSec <= 0 && (
                 <span
-                  className="tp-task-foil pointer-events-none absolute -inset-y-6 w-24 opacity-35"
+                  className="tp-btn-glint pointer-events-none absolute -inset-y-6 left-0 w-24 opacity-35"
                   style={{ background: 'linear-gradient(90deg, transparent, #ffffff, transparent)' }}
                 />
               )}
-              <span className="relative z-10 w-8 h-8 rounded-xl bg-white/20 backdrop-blur-md border border-white/30 flex items-center justify-center shrink-0">
+              <span className="relative z-10 w-8 h-8 rounded-xl bg-white/20 backdrop-blur-md border border-white/35 flex items-center justify-center shrink-0">
                 {watchingAd ? (
                   <Loader2 size={15} className="animate-spin text-white" />
                 ) : cooldownSec > 0 ? (
                   <Clock size={15} className="text-white" />
                 ) : (
-                  <PlayCircle size={16} strokeWidth={2.4} className="text-white" />
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                    <circle cx="12" cy="12" r="10" fill="#FDE047" />
+                    <path d="M10 8.5L16 12L10 15.5V8.5Z" fill="#4C1D95" />
+                  </svg>
                 )}
               </span>
               <span className="relative z-10 tracking-wide whitespace-nowrap">
@@ -8472,87 +8525,59 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
                   ? (lang === 'bn' ? 'অ্যাড লোড হচ্ছে...' : 'Loading Ad...')
                   : cooldownSec > 0
                     ? (lang === 'bn' ? `পরবর্তী অ্যাড ${cooldownSec}s পর` : `Next Ad in ${cooldownSec}s`)
-                    : (lang === 'bn' ? `অ্যাড দেখুন (+৳${adsConfig.rewardBdt})` : `Watch Ad · Earn +৳${adsConfig.rewardBdt}`)}
+                    : (lang === 'bn' ? `অ্যাড দেখুন • +৳${adsConfig.rewardBdt}` : `Watch Ad • Earn +৳${adsConfig.rewardBdt}`)}
               </span>
               <span className="relative z-10 w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
                 <ArrowRight size={15} strokeWidth={2.6} />
               </span>
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={() => {
+              playAppSound('tap');
+              loadTasksAndAds(true);
+            }}
+            aria-label="Refresh Tasks"
+            className={`w-[48px] h-[48px] rounded-[18px] flex items-center justify-center border transition active:scale-92 shrink-0 cursor-pointer touch-manipulation ${
+              darkMode
+                ? 'bg-slate-900/90 border-slate-700/80 text-slate-200 hover:bg-slate-800'
+                : 'bg-white border-slate-200/90 text-slate-600 shadow-[0_8px_18px_-8px_rgba(15,23,42,0.12)]'
+            }`}
+          >
+            <RefreshCw size={16} className={loadingTasks ? 'animate-spin text-violet-500' : ''} />
+          </button>
         </div>
 
         {adFeedback && (
-          <div className={`relative z-10 mt-2.5 px-3 py-2 rounded-xl text-[11px] font-bold flex items-center gap-2 border ${
+          <div className={`relative z-10 mt-2.5 px-3.5 py-2.5 rounded-2xl text-[11.5px] font-bold flex items-center gap-2 border ${
             adFeedback.type === 'success'
-              ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/35'
-              : 'bg-white/10 text-white/90 border-white/15'
+              ? (darkMode ? 'bg-emerald-500/18 text-emerald-200 border-emerald-400/35' : 'bg-emerald-50 text-emerald-700 border-emerald-200')
+              : (darkMode ? 'bg-slate-900/85 text-slate-200 border-slate-700/80' : 'bg-white text-slate-600 border-slate-200 shadow-2xs')
           }`}>
             {adFeedback.type === 'success'
-              ? <CheckCircle2 size={14} className="shrink-0 text-emerald-300" />
-              : <Info size={14} className="shrink-0 text-sky-300" />}
+              ? <CheckCircle2 size={14} className="shrink-0 text-emerald-500" />
+              : <Info size={14} className="shrink-0 text-violet-500" />}
             <span>{adFeedback.text}</span>
           </div>
         )}
       </section>
 
       {/* =========================================================================
-          2. QUICK REWARDS SUMMARY STRIP (2 Sculpted Ceramic Metric Pills)
+          2. MISSION HUB SHEET — VISIBLE IMMEDIATELY ABOVE BOTTOM NAV WITH ICON TABS & 3D ART!
           ========================================================================= */}
-      <div className="grid grid-cols-2 gap-2.5">
-        <div className="tp-task-ceramic rounded-[20px] p-3 flex items-center gap-2.5">
-          <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-            darkMode
-              ? 'bg-violet-500/20 text-violet-300 border border-violet-400/30'
-              : 'bg-violet-50 text-violet-600 border border-violet-200/80'
-          }`}>
-            <Sparkles size={16} strokeWidth={2.4} />
-          </div>
-          <div className="min-w-0 leading-tight">
-            <span className={`text-[9.5px] font-extrabold uppercase tracking-wider block ${darkMode ? 'text-slate-300' : 'text-slate-400'}`}>
-              {lang === 'bn' ? 'অ্যাক্টিভ রিওয়ার্ড' : 'Task Pool'}
-            </span>
-            <div className="flex items-baseline gap-1 mt-0.5">
-              <span className={`text-[14px] font-black font-mono ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-                ৳{pendingRewardPool.toFixed(2)}
-              </span>
-              <span className={`text-[9.5px] font-bold ${darkMode ? 'text-violet-300' : 'text-violet-600'}`}>
-                ({pendingCount})
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <div className="tp-task-ceramic rounded-[20px] p-3 flex items-center gap-2.5">
-          <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-            darkMode
-              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
-              : 'bg-emerald-50 text-emerald-600 border border-emerald-200/80'
-          }`}>
-            <CheckCircle2 size={16} strokeWidth={2.4} />
-          </div>
-          <div className="min-w-0 leading-tight">
-            <span className={`text-[9.5px] font-extrabold uppercase tracking-wider block ${darkMode ? 'text-slate-300' : 'text-slate-400'}`}>
-              {lang === 'bn' ? 'সম্পন্ন টাস্ক' : 'Completed'}
-            </span>
-            <div className="flex items-baseline gap-1 mt-0.5">
-              <span className={`text-[14px] font-black font-mono ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-                {completedTasksCount}
-              </span>
-              <span className={`text-[9.5px] font-bold ${darkMode ? 'text-emerald-300' : 'text-emerald-600'}`}>
-                {lang === 'bn' ? 'ভেরিফায়েড' : 'Verified'}
-              </span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* =========================================================================
-          3. SCULPTED CERAMIC MISSION & TASK HUB
-          ========================================================================= */}
-      <div className="tp-task-ceramic rounded-[28px] p-4 space-y-3.5">
+      <div className="tp-task-sheet rounded-[28px] p-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <h3 className={`text-[14.5px] font-black tracking-tight ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+            {/* Mini 3D Flame/Star Medallion beside title */}
+            <span
+              className="w-7 h-7 rounded-xl flex items-center justify-center shrink-0 shadow-sm"
+              style={{ background: 'linear-gradient(135deg, #F59E0B 0%, #EC4899 100%)' }}
+            >
+              <Sparkles size={14} strokeWidth={2.5} className="text-white" />
+            </span>
+            <h3 className={`text-[15px] font-black tracking-tight ${darkMode ? 'text-white' : 'text-slate-900'}`}>
               {lang === 'bn' ? 'অ্যাক্টিভ টাস্কসমূহ' : 'Available Tasks'}
             </h3>
             <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
@@ -8566,14 +8591,15 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
 
           <span className={`inline-flex items-center gap-1 text-[10px] font-extrabold ${darkMode ? 'text-emerald-300' : 'text-emerald-600'}`}>
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-            {lang === 'bn' ? 'অটো ভেরিফাই' : 'Instant Pay'}
+            {lang === 'bn' ? 'ইনস্ট্যান্ট পে' : 'Instant Pay'}
           </span>
         </div>
 
-        {/* Sculpted Category Filter Rail */}
-        <div className="tp-task-well rounded-[16px] p-1 flex items-center gap-1 overflow-x-auto no-scrollbar">
+        {/* Colorful Icon Category Filter Chips */}
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
           {filterTabs.map(tab => {
             const active = activeCategory === tab.id;
+            const TabIcon = filterIcons[tab.id] || Sparkles;
             const tabCount = tab.id === 'all'
               ? tasks.filter(t => !t.completed).length
               : tasks.filter(t => t.type === tab.id && !t.completed).length;
@@ -8585,19 +8611,22 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
                   playAppSound('tap');
                   setActiveCategory(tab.id);
                 }}
-                style={active ? { background: 'linear-gradient(105deg, #7C3AED 0%, #4F46E5 100%)', boxShadow: '0 6px 14px -4px rgba(99, 102, 241, 0.5)' } : undefined}
-                className={`shrink-0 px-3 h-[30px] rounded-[12px] text-[11px] font-extrabold flex items-center gap-1.5 transition-all duration-300 cursor-pointer active:scale-95 touch-manipulation ${
+                style={active ? { background: 'linear-gradient(105deg, #7C3AED 0%, #4F46E5 100%)', boxShadow: '0 6px 14px -4px rgba(99, 102, 241, 0.45)' } : undefined}
+                className={`shrink-0 px-3 h-[32px] rounded-xl text-[11px] font-extrabold flex items-center gap-1.5 transition-all duration-300 cursor-pointer active:scale-95 touch-manipulation border ${
                   active
-                    ? 'text-white'
-                    : (darkMode ? 'text-slate-300 hover:text-white' : 'text-slate-600 hover:text-slate-900')
+                    ? 'text-white border-transparent'
+                    : darkMode
+                      ? 'bg-slate-900/80 border-slate-700/80 text-slate-200 hover:border-slate-500'
+                      : 'bg-slate-50 border-slate-200/90 text-slate-600 hover:bg-slate-100'
                 }`}
               >
+                <TabIcon size={12} strokeWidth={2.4} className={active ? 'text-amber-300' : (darkMode ? 'text-violet-400' : 'text-violet-500')} />
                 <span>{tab.label}</span>
                 {tabCount > 0 && (
-                  <span className={`px-1.5 py-0.2 rounded-full text-[9px] font-black ${
+                  <span className={`px-1.5 rounded-full text-[9px] font-black ${
                     active
                       ? 'bg-white/25 text-white'
-                      : (darkMode ? 'bg-white/10 text-slate-200' : 'bg-slate-200/90 text-slate-700')
+                      : (darkMode ? 'bg-white/10 text-slate-200' : 'bg-slate-200 text-slate-700')
                   }`}>
                     {tabCount}
                   </span>
@@ -8607,36 +8636,54 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
           })}
         </div>
 
-        {/* Task List / Luxury Orbital Empty State */}
+        {/* Task List / Compact Custom 3D Treasure Chest Empty State */}
         {loadingTasks && tasks.length === 0 ? (
-          <div className="py-10 flex flex-col items-center justify-center gap-2.5">
-            <div className="w-11 h-11 rounded-2xl bg-violet-500/15 border border-violet-400/30 flex items-center justify-center">
-              <Loader2 size={20} className="animate-spin text-violet-500" />
-            </div>
+          <div className="py-8 flex flex-col items-center justify-center gap-2">
+            <Loader2 size={22} className="animate-spin text-violet-500" />
             <span className={`text-[12px] font-bold ${darkMode ? 'text-slate-300' : 'text-slate-500'}`}>
-              {lang === 'bn' ? 'টাস্ক লোড হচ্ছে...' : 'Syncing missions...'}
+              {lang === 'bn' ? 'টাস্ক লোড হচ্ছে...' : 'Loading missions...'}
             </span>
           </div>
         ) : sortedTasks.length === 0 ? (
-          <div className="py-7 px-2 text-center">
-            {/* Floating Orbital Vault Emblem */}
-            <div className="relative w-20 h-20 mx-auto mb-3.5 flex items-center justify-center">
-              <div className={`tp-task-orbit absolute inset-0 rounded-full border border-dashed ${
-                darkMode ? 'border-violet-400/35' : 'border-violet-300/80'
-              }`}>
-                <span className="absolute -top-1 left-1/2 -translate-x-1/2 w-2 h-2 rounded-full bg-violet-500 shadow-[0_0_8px_#8B5CF6]" />
-              </div>
-              <div className={`tp-task-orbit-rev absolute inset-2.5 rounded-full border ${
-                darkMode ? 'border-sky-400/25' : 'border-indigo-200/90'
-              }`}>
-                <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34D399]" />
-              </div>
+          <div className="py-5 px-2 text-center">
+            {/* CUSTOM 3D GLOWING TREASURE CHEST ILLUSTRATION */}
+            <div className="relative w-20 h-20 mx-auto mb-2.5 flex items-center justify-center">
               <div
-                className="tp-task-float relative z-10 w-11 h-11 rounded-2xl flex items-center justify-center text-white shadow-[0_10px_24px_-6px_rgba(99,102,241,0.5)]"
-                style={{ background: 'linear-gradient(135deg, #7C3AED 0%, #4F46E5 55%, #0EA5E9 100%)' }}
-              >
-                <Gift size={20} strokeWidth={2.2} />
-              </div>
+                className="pointer-events-none absolute inset-1 rounded-full blur-xl opacity-55"
+                style={{ background: 'radial-gradient(circle, #F59E0B 0%, #8B5CF6 65%, transparent 100%)' }}
+              />
+              <svg width="76" height="76" viewBox="0 0 88 88" fill="none" className="tp-chest-float relative z-10 drop-shadow-[0_10px_18px_rgba(79,70,229,0.28)]">
+                <defs>
+                  <linearGradient id="tpChestLid" x1="16" y1="20" x2="72" y2="48" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stopColor="#A855F7" />
+                    <stop offset="100%" stopColor="#4F46E5" />
+                  </linearGradient>
+                  <linearGradient id="tpChestBase" x1="18" y1="44" x2="70" y2="74" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stopColor="#4338CA" />
+                    <stop offset="100%" stopColor="#1E1B4B" />
+                  </linearGradient>
+                  <linearGradient id="tpChestGold" x1="20" y1="24" x2="68" y2="72" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stopColor="#FEF08A" />
+                    <stop offset="50%" stopColor="#F59E0B" />
+                    <stop offset="100%" stopColor="#D97706" />
+                  </linearGradient>
+                </defs>
+                {/* Floating Gold Sparks */}
+                <path className="tp-3d-sparkle-1" style={{ transformOrigin: '20px 20px' }} d="M20 13L21.8 18.2L27 20L21.8 21.8L20 27L18.2 21.8L13 20L18.2 18.2L20 13Z" fill="#FBBF24" />
+                <circle className="tp-3d-sparkle-2" style={{ transformOrigin: '72px 24px' }} cx="72" cy="24" r="4" fill="#38BDF8" />
+                {/* Chest Base */}
+                <rect x="16" y="43" width="56" height="30" rx="9" fill="url(#tpChestBase)" stroke="url(#tpChestGold)" strokeWidth="2.5" />
+                {/* Chest Curved Lid */}
+                <path d="M14 38C14 28.5 22 22 44 22C66 22 74 28.5 74 38V45H14V38Z" fill="url(#tpChestLid)" stroke="url(#tpChestGold)" strokeWidth="2.5" />
+                {/* Gold Vertical Straps */}
+                <rect x="26" y="23" width="6" height="49" rx="2" fill="url(#tpChestGold)" fillOpacity="0.92" />
+                <rect x="56" y="23" width="6" height="49" rx="2" fill="url(#tpChestGold)" fillOpacity="0.92" />
+                {/* Center Glowing Golden Clasp */}
+                <rect x="38" y="38" width="12" height="15" rx="4" fill="url(#tpChestGold)" stroke="#FEF9C3" strokeWidth="1.5" />
+                <circle cx="44" cy="45" r="2.2" fill="#4C1D95" />
+                {/* Lid Highlight */}
+                <path d="M24 31C32 27 56 27 64 31" stroke="#FFFFFF" strokeOpacity="0.55" strokeWidth="2.5" strokeLinecap="round" />
+              </svg>
             </div>
 
             <p className={`text-[14px] font-black tracking-tight ${darkMode ? 'text-white' : 'text-slate-900'}`}>
@@ -8644,8 +8691,8 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
             </p>
             <p className={`text-[11px] font-medium mt-1 max-w-[240px] mx-auto leading-relaxed ${darkMode ? 'text-slate-300/80' : 'text-slate-500'}`}>
               {lang === 'bn'
-                ? 'অ্যাডমিন নতুন টাস্ক যোগ করলেই এখানে অটোমেটিক চলে আসবে'
-                : 'New verified partner missions appear here automatically the moment they launch'}
+                ? 'অ্যাডমিন নতুন টাস্ক যোগ করলেই এখানে সাথে সাথে দেখতে পাবেন'
+                : 'New partner missions appear here instantly once added'}
             </p>
 
             <button
@@ -8654,9 +8701,9 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
                 playAppSound('tap');
                 loadTasksAndAds(true);
               }}
-              className={`mt-4 inline-flex items-center gap-1.5 px-4 h-9 rounded-xl text-[11.5px] font-extrabold border transition active:scale-95 cursor-pointer touch-manipulation ${
+              className={`mt-3.5 inline-flex items-center gap-1.5 px-4 h-9 rounded-xl text-[11.5px] font-extrabold border transition active:scale-95 cursor-pointer touch-manipulation ${
                 darkMode
-                  ? 'bg-white/[0.07] border-white/15 text-white hover:bg-white/[0.12]'
+                  ? 'bg-white/[0.08] border-white/15 text-white hover:bg-white/[0.14]'
                   : 'bg-slate-50 border-slate-200/90 text-slate-700 hover:bg-slate-100 shadow-2xs'
               }`}
             >
@@ -8675,6 +8722,13 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
               const isClaiming = claimingId === task.id;
               const fb = taskFeedback[task.id];
 
+              const glossyMedallionBg =
+                task.type === 'channel' ? 'linear-gradient(135deg, #38BDF8 0%, #2563EB 100%)' :
+                task.type === 'group' ? 'linear-gradient(135deg, #818CF8 0%, #4F46E5 100%)' :
+                task.type === 'bot' ? 'linear-gradient(135deg, #A855F7 0%, #7C3AED 100%)' :
+                task.type === 'website' ? 'linear-gradient(135deg, #FBBF24 0%, #EA580C 100%)' :
+                'linear-gradient(135deg, #F472B6 0%, #DB2777 100%)';
+
               return (
                 <div
                   key={task.id}
@@ -8683,15 +8737,17 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
                       ? (darkMode
                           ? 'bg-emerald-950/25 border border-emerald-500/30 opacity-85'
                           : 'bg-emerald-50/55 border border-emerald-200/80 opacity-90')
-                      : 'tp-task-card-item'
+                      : 'tp-task-row'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2.5">
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <div className={`w-10 h-10 rounded-[14px] flex items-center justify-center shrink-0 border shadow-2xs ${
-                        darkMode ? meta.iconDark : meta.iconLight
-                      }`}>
-                        <TypeIcon size={18} strokeWidth={2.3} />
+                      {/* 3D Glossy Color-Coded Category Icon Medallion */}
+                      <div
+                        className="w-10 h-10 rounded-[14px] flex items-center justify-center shrink-0 text-white shadow-md border border-white/30"
+                        style={{ background: glossyMedallionBg }}
+                      >
+                        <TypeIcon size={18} strokeWidth={2.4} />
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
@@ -8700,12 +8756,14 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
                           }`}>
                             {lang === 'bn' ? meta.labelBn : meta.labelEn}
                           </span>
-                          <span className={`px-2 py-0.5 rounded-md text-[10px] font-black font-mono ${
+                          {/* Gold Coin Reward Pill */}
+                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-black font-mono border ${
                             darkMode
-                              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                              : 'bg-emerald-50 text-emerald-700 border border-emerald-200/80'
+                              ? 'bg-amber-400/15 text-amber-300 border-amber-400/30'
+                              : 'bg-amber-50 text-amber-700 border-amber-200/90'
                           }`}>
-                            +৳{Number(task.rewardBdt || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}
+                            <span className="w-3 h-3 rounded-full bg-gradient-to-br from-amber-300 to-amber-500 text-[7px] text-amber-950 font-black inline-flex items-center justify-center">৳</span>
+                            +{Number(task.rewardBdt || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}
                           </span>
                         </div>
                         <p className={`text-[13px] font-black leading-snug truncate mt-1 ${darkMode ? 'text-white' : 'text-slate-900'}`}>
@@ -8719,7 +8777,7 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
                       </div>
                     </div>
 
-                    {/* Smart Action Button: Join -> Claim (with Telegram Verification) -> Claimed */}
+                    {/* Smart Action Button: Join -> Claim -> Claimed */}
                     <div className="shrink-0 flex items-center gap-1.5">
                       {task.completed ? (
                         <div className={`h-8 px-3 rounded-xl text-[11px] font-black flex items-center gap-1 border ${
@@ -8787,7 +8845,7 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
                     </div>
                   </div>
 
-                  {/* Per-task Inline Verification / Error / Success Feedback */}
+                  {/* Per-task Inline Feedback */}
                   {fb && (
                     <div className={`mt-2.5 px-3 py-2 rounded-xl text-[10.5px] font-bold flex items-center justify-between gap-2 ${
                       fb.type === 'success'
