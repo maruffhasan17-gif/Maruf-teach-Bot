@@ -1041,7 +1041,7 @@ const CutCornerButton = ({
       disabled={disabled || isSubmitting}
       className={`relative w-full h-[50px] font-extrabold text-[14px] tracking-wide flex items-center justify-center gap-2 overflow-hidden transition-all duration-200 active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none ${
         variant === 'primary'
-          ? 'bg-gradient-to-r from-indigo-600 via-indigo-700 to-indigo-800 text-white shadow-[0_8px_20px_rgba(79,70,229,0.25)] hover:shadow-[0_10px_25px_rgba(79,70,229,0.35)]'
+          ? 'bg-gradient-to-r from-[#E2136E] via-purple-600 to-indigo-600 text-white shadow-[0_8px_20px_rgba(79,70,229,0.25)] hover:shadow-[0_10px_25px_rgba(79,70,229,0.35)]'
           : 'bg-white border border-slate-200 text-slate-800 hover:bg-slate-50'
       } ${className}`}
       style={{
@@ -2890,7 +2890,7 @@ function UserAvatarBox({ userId, photoUrl, avatarDataUrl, name = 'U', sizeClass 
   }, [userId, photoUrl, avatarDataUrl]);
 
   return (
-    <div className={`${sizeClass} bg-gradient-to-tr from-purple-600 via-indigo-600 to-violet-500 text-white font-black flex items-center justify-center shadow-md shadow-purple-600/25 shrink-0 select-none overflow-hidden relative transform-gpu`}>
+    <div className={`${sizeClass} bg-gradient-to-tr from-[#E2136E] via-purple-600 to-indigo-600 text-white font-black flex items-center justify-center shadow-md shadow-purple-600/25 shrink-0 select-none overflow-hidden relative transform-gpu`}>
       {activeSrc ? (
         <img
           src={activeSrc}
@@ -3276,7 +3276,7 @@ function TwoStepPinModal({
         {/* Header */}
         <div className="relative z-10 flex items-start justify-between gap-2 mb-3">
           <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-purple-600 to-indigo-600 text-white flex items-center justify-center shadow-md shadow-purple-500/25 shrink-0">
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#E2136E] via-purple-600 to-indigo-600 text-white flex items-center justify-center shadow-md shadow-purple-500/25 shrink-0">
               <ShieldCheck size={20} />
             </div>
             <div>
@@ -3322,7 +3322,7 @@ function TwoStepPinModal({
           type="button"
           disabled={isSubmitting || pin.length !== activeLen}
           onClick={() => onConfirmPin(pin)}
-          className="mt-3.5 w-full h-[48px] rounded-2xl bg-gradient-to-r from-purple-600 via-indigo-600 to-violet-600 text-white font-black text-sm shadow-[0_4px_14px_rgba(124,58,237,0.35)] hover:opacity-95 active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+          className="mt-3.5 w-full h-[48px] rounded-2xl bg-gradient-to-r from-[#E2136E] via-purple-600 to-indigo-600 text-white font-black text-sm shadow-[0_4px_14px_rgba(124,58,237,0.35)] hover:opacity-95 active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {isSubmitting ? (
             <>
@@ -3611,7 +3611,7 @@ function TwoStepPage({
                 }}
                 className={`flex-1 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
                   pinLength === 4
-                    ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-sm'
+                    ? 'bg-gradient-to-r from-[#E2136E] via-purple-600 to-indigo-600 text-white shadow-sm'
                     : 'text-slate-600 dark:text-slate-300 hover:bg-white/50'
                 }`}
               >
@@ -3625,7 +3625,7 @@ function TwoStepPage({
                 }}
                 className={`flex-1 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
                   pinLength === 6
-                    ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-sm'
+                    ? 'bg-gradient-to-r from-[#E2136E] via-purple-600 to-indigo-600 text-white shadow-sm'
                     : 'text-slate-600 dark:text-slate-300 hover:bg-white/50'
                 }`}
               >
@@ -3647,7 +3647,7 @@ function TwoStepPage({
               type="button"
               disabled={loading || pin.length !== pinLength}
               onClick={handleSavePin}
-              className="w-full h-[50px] rounded-2xl bg-gradient-to-r from-purple-600 via-indigo-600 to-violet-600 text-white font-black text-sm shadow-[0_4px_16px_rgba(124,58,237,0.35)] hover:opacity-95 active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full h-[50px] rounded-2xl bg-gradient-to-r from-[#E2136E] via-purple-600 to-indigo-600 text-white font-black text-sm shadow-[0_4px_16px_rgba(124,58,237,0.35)] hover:opacity-95 active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {loading ? (
                 <>
@@ -3919,7 +3919,7 @@ function SupportPage({
                 setSupportFeedback(null);
                 onBack();
               }}
-              className="w-full mt-2 h-[46px] bg-gradient-to-r from-purple-600 via-indigo-600 to-violet-600 text-white font-black rounded-2xl text-xs shadow-md active:scale-95 transition-all cursor-pointer"
+              className="w-full mt-2 h-[46px] bg-gradient-to-r from-[#E2136E] via-purple-600 to-indigo-600 text-white font-black rounded-2xl text-xs shadow-md active:scale-95 transition-all cursor-pointer"
             >
               {lang === 'bn' ? 'ঠিক আছে' : 'Done'}
             </button>
@@ -4133,7 +4133,7 @@ function SupportPage({
                     setIsSendingSupport(false);
                   }
                 }}
-                className="flex-[1.5] h-[46px] bg-gradient-to-r from-purple-600 via-indigo-600 to-violet-600 text-white rounded-2xl font-black text-xs flex items-center justify-center gap-1.5 shadow-md shadow-purple-600/25 active:scale-95 transition-all disabled:opacity-50 cursor-pointer"
+                className="flex-[1.5] h-[46px] bg-gradient-to-r from-[#E2136E] via-purple-600 to-indigo-600 text-white rounded-2xl font-black text-xs flex items-center justify-center gap-1.5 shadow-md shadow-purple-600/25 active:scale-95 transition-all disabled:opacity-50 cursor-pointer"
               >
                 {isSendingSupport ? (
                   <Loader2 size={16} className="animate-spin" />
@@ -4567,7 +4567,7 @@ function TransferMoneyPage({
                     className={`flex items-center gap-1 px-3 py-1.5 rounded-xl text-[10.5px] font-black transition-all cursor-pointer border-b-[2px] active:translate-y-[2px] active:border-b-0 shadow-2xs ${
                       pastedFeedback
                         ? 'bg-emerald-600 text-white border-emerald-800'
-                        : 'bg-purple-600 hover:bg-purple-700 text-white border-[#3730a3]'
+                        : 'bg-purple-600 hover:bg-purple-700 text-white border-[#6B0E4B]'
                     }`}
                   >
                     {pastedFeedback ? (
@@ -4920,7 +4920,7 @@ function TransferMoneyPage({
                 >
                   <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
                     transferType === 'direct'
-                      ? 'bg-gradient-to-br from-purple-600 to-indigo-600 text-white shadow-xs'
+                      ? 'bg-gradient-to-br from-[#E2136E] via-purple-600 to-indigo-600 text-white shadow-xs'
                       : 'bg-slate-200/70 dark:bg-slate-700 text-slate-500 dark:text-slate-300'
                   }`}>
                     <Zap size={17} fill="currentColor" />
@@ -5147,7 +5147,7 @@ function TransferMoneyPage({
                 type="button"
                 onClick={() => handleConfirmPinAndTransfer('')}
                 disabled={isSubmitting}
-                className="h-[42px] rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-black text-xs flex items-center justify-center gap-1.5 border-b-[3px] border-[#3730a3] active:translate-y-[3px] active:border-b-0 cursor-pointer shadow-md disabled:opacity-50"
+                className="h-[42px] rounded-xl bg-gradient-to-r from-[#E2136E] via-purple-600 to-indigo-600 text-white font-black text-xs flex items-center justify-center gap-1.5 border-b-[3px] border-[#6B0E4B] active:translate-y-[3px] active:border-b-0 cursor-pointer shadow-md disabled:opacity-50"
               >
                 {isSubmitting ? (
                   <Loader2 size={15} className="animate-spin" />
@@ -5238,7 +5238,7 @@ function TransferMoneyPage({
                 setSelectedRecipient(null);
                 onBack();
               }}
-              className="w-full h-[46px] rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-black text-xs sm:text-sm flex items-center justify-center gap-2 border-b-[3px] border-[#3730a3] active:translate-y-[3px] active:border-b-0 cursor-pointer shadow-md"
+              className="w-full h-[46px] rounded-xl bg-gradient-to-r from-[#E2136E] via-purple-600 to-indigo-600 text-white font-black text-xs sm:text-sm flex items-center justify-center gap-2 border-b-[3px] border-[#6B0E4B] active:translate-y-[3px] active:border-b-0 cursor-pointer shadow-md"
             >
               <CheckCircle2 size={16} />
               <span>{lang === 'bn' ? 'ঠিক আছে (Done)' : 'Done'}</span>
@@ -5338,7 +5338,7 @@ function NotificationPage({
             onClick={() => setActiveFilter(f.id)}
             className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
               activeFilter === f.id
-                ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-xs'
+                ? 'bg-gradient-to-r from-[#E2136E] via-purple-600 to-indigo-600 text-white shadow-xs'
                 : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-800 hover:border-purple-300'
             }`}
           >
@@ -5566,7 +5566,7 @@ const ScheduledMaintenanceScreen = ({ targetTimestamp, isAdmin, onAdminBypass, d
           href="https://t.me/bd_trust_pay_payout"
           target="_blank"
           rel="noreferrer"
-          className="w-full h-12 rounded-2xl bg-gradient-to-r from-violet-600 via-indigo-600 to-purple-600 text-white font-bold text-[13.5px] flex items-center justify-center gap-2 shadow-md shadow-violet-500/25 active:scale-[0.98] transition cursor-pointer"
+          className="w-full h-12 rounded-2xl bg-gradient-to-r from-[#E2136E] via-purple-600 to-indigo-600 text-white font-bold text-[13.5px] flex items-center justify-center gap-2 shadow-md shadow-violet-500/25 active:scale-[0.98] transition cursor-pointer"
         >
           <Send size={15} />
           <span>অফিশিয়াল নোটিশ চ্যানেল (@bd_trust_pay_payout)</span>
@@ -6825,14 +6825,14 @@ export default function App() {
                           className="w-full h-full rounded-full will-change-transform"
                           style={{
                             background: darkMode
-                              ? 'radial-gradient(circle at 50% 25%, rgba(139, 92, 246, 0.18) 0%, rgba(124, 58, 237, 0.28) 100%)'
-                              : 'radial-gradient(circle at 50% 25%, rgba(245, 243, 255, 0.85) 0%, rgba(139, 92, 246, 0.13) 100%)',
+                              ? 'radial-gradient(circle at 50% 25%, rgba(226, 19, 110, 0.24) 0%, rgba(147, 51, 234, 0.28) 100%)'
+                              : 'radial-gradient(circle at 50% 25%, rgba(253, 242, 248, 0.95) 0%, rgba(147, 51, 234, 0.14) 100%)',
                             border: darkMode
-                              ? '1px solid rgba(167, 139, 250, 0.26)'
-                              : '1px solid rgba(124, 58, 237, 0.16)',
+                              ? '1px solid rgba(244, 114, 182, 0.34)'
+                              : '1px solid rgba(226, 19, 110, 0.22)',
                             boxShadow: darkMode
-                              ? '0 4px 16px -3px rgba(124, 58, 237, 0.25), inset 0 1px 2px rgba(255, 255, 255, 0.14)'
-                              : '0 4px 14px -4px rgba(124, 58, 237, 0.14), inset 0 1.5px 2px rgba(255, 255, 255, 0.92)'
+                              ? '0 4px 16px -3px rgba(226, 19, 110, 0.28), inset 0 1px 2px rgba(255, 255, 255, 0.14)'
+                              : '0 4px 14px -4px rgba(226, 19, 110, 0.16), inset 0 1.5px 2px rgba(255, 255, 255, 0.92)'
                           }}
                         />
                       </div>
@@ -6847,12 +6847,12 @@ export default function App() {
                         <div className="flex flex-col items-center justify-center">
                             <Home size={20} strokeWidth={activeTab === 'home' ? 2.4 : 1.9} className={`mb-0.5 transition-all duration-200 ${
                               activeTab === 'home' 
-                                ? (darkMode ? 'text-violet-300 scale-105' : 'text-violet-600 scale-105') 
+                                ? (darkMode ? 'text-pink-300 scale-105' : 'text-[#E2136E] scale-105') 
                                 : (darkMode ? 'text-slate-400 group-hover:text-slate-200' : 'text-slate-500 group-hover:text-slate-700')
                             }`} />
                             <span className={`text-[10.5px] tracking-tight transition-all duration-200 ${
                               activeTab === 'home' 
-                                ? (darkMode ? 'text-violet-200 font-bold' : 'text-violet-700 font-bold') 
+                                ? (darkMode ? 'text-pink-200 font-bold' : 'text-[#E2136E] font-bold') 
                                 : (darkMode ? 'text-slate-400 font-medium group-hover:text-slate-200' : 'text-slate-500 font-medium group-hover:text-slate-700')
                             }`}>{t.home}</span>
                         </div>
@@ -6867,12 +6867,12 @@ export default function App() {
                         <div className="flex flex-col items-center justify-center">
                             <Gift size={20} strokeWidth={activeTab === 'tasks' ? 2.4 : 1.9} className={`mb-0.5 transition-all duration-200 ${
                               activeTab === 'tasks' 
-                                ? (darkMode ? 'text-violet-300 scale-105' : 'text-violet-600 scale-105') 
+                                ? (darkMode ? 'text-pink-300 scale-105' : 'text-[#E2136E] scale-105') 
                                 : (darkMode ? 'text-slate-400 group-hover:text-slate-200' : 'text-slate-500 group-hover:text-slate-700')
                             }`} />
                             <span className={`text-[10.5px] tracking-tight transition-all duration-200 ${
                               activeTab === 'tasks' 
-                                ? (darkMode ? 'text-violet-200 font-bold' : 'text-violet-700 font-bold') 
+                                ? (darkMode ? 'text-pink-200 font-bold' : 'text-[#E2136E] font-bold') 
                                 : (darkMode ? 'text-slate-400 font-medium group-hover:text-slate-200' : 'text-slate-500 font-medium group-hover:text-slate-700')
                             }`}>{lang === 'bn' ? 'টাস্ক' : 'Tasks'}</span>
                         </div>
@@ -6887,12 +6887,12 @@ export default function App() {
                         <div className="flex flex-col items-center justify-center">
                             <PlusCircle size={20} strokeWidth={activeTab === 'add-money' ? 2.4 : 1.9} className={`mb-0.5 transition-all duration-200 ${
                               activeTab === 'add-money' 
-                                ? (darkMode ? 'text-violet-300 scale-105' : 'text-violet-600 scale-105') 
+                                ? (darkMode ? 'text-pink-300 scale-105' : 'text-[#E2136E] scale-105') 
                                 : (darkMode ? 'text-slate-400 group-hover:text-slate-200' : 'text-slate-500 group-hover:text-slate-700')
                             }`} />
                             <span className={`text-[10.5px] tracking-tight transition-all duration-200 ${
                               activeTab === 'add-money' 
-                                ? (darkMode ? 'text-violet-200 font-bold' : 'text-violet-700 font-bold') 
+                                ? (darkMode ? 'text-pink-200 font-bold' : 'text-[#E2136E] font-bold') 
                                 : (darkMode ? 'text-slate-400 font-medium group-hover:text-slate-200' : 'text-slate-500 font-medium group-hover:text-slate-700')
                             }`}>{t.addMoney}</span>
                         </div>
@@ -6907,12 +6907,12 @@ export default function App() {
                         <div className="flex flex-col items-center justify-center">
                             <User size={20} strokeWidth={activeTab === 'profile' ? 2.4 : 1.9} className={`mb-0.5 transition-all duration-200 ${
                               activeTab === 'profile' 
-                                ? (darkMode ? 'text-violet-300 scale-105' : 'text-violet-600 scale-105') 
+                                ? (darkMode ? 'text-pink-300 scale-105' : 'text-[#E2136E] scale-105') 
                                 : (darkMode ? 'text-slate-400 group-hover:text-slate-200' : 'text-slate-500 group-hover:text-slate-700')
                             }`} />
                             <span className={`text-[10.5px] tracking-tight transition-all duration-200 ${
                               activeTab === 'profile' 
-                                ? (darkMode ? 'text-violet-200 font-bold' : 'text-violet-700 font-bold') 
+                                ? (darkMode ? 'text-pink-200 font-bold' : 'text-[#E2136E] font-bold') 
                                 : (darkMode ? 'text-slate-400 font-medium group-hover:text-slate-200' : 'text-slate-500 font-medium group-hover:text-slate-700')
                             }`}>{t.profile}</span>
                         </div>
@@ -7597,13 +7597,13 @@ function HomePage({
           BALANCE HERO — card-less • balance on the LEFT • lotus line-art on the RIGHT
           ========================================================================= */}
       <section className="relative pt-2 pb-1">
-        {/* Soft violet glow behind the flower (no edges, no card) */}
+        {/* Soft Magenta-Pink & Royal Purple ambient glow behind the flower (matches Add Money bKash palette) */}
         <div
           className="absolute -right-6 top-0 w-[260px] h-[230px] pointer-events-none"
           style={{
             background: darkMode
-              ? 'radial-gradient(closest-side, rgba(139,92,246,0.22), transparent)'
-              : 'radial-gradient(closest-side, rgba(221,214,254,0.75), rgba(237,233,254,0.3) 60%, transparent)'
+              ? 'radial-gradient(closest-side, rgba(226,19,110,0.22), rgba(147,51,234,0.12) 55%, transparent)'
+              : 'radial-gradient(closest-side, rgba(244,114,182,0.24), rgba(192,132,252,0.16) 60%, transparent)'
           }}
         />
 
@@ -7623,7 +7623,7 @@ function HomePage({
 
         {/* Balance block (left aligned) */}
         <div className="relative z-10 max-w-[64%]">
-          <p className={`text-[12px] font-medium ${darkMode ? 'text-violet-200/75' : 'text-[#7C3AED]/80'}`}>
+          <p className={`text-[12px] font-medium ${darkMode ? 'text-pink-200/85' : 'text-[#E2136E]/85'}`}>
             {greeting} <span className="font-semibold">{user?.first_name ? user.first_name : (lang === 'bn' ? 'গেস্ট' : 'Guest')}</span>
           </p>
 
@@ -7635,7 +7635,7 @@ function HomePage({
               type="button"
               onClick={toggleShowBalance}
               className={`w-7 h-7 rounded-full flex items-center justify-center transition active:scale-90 cursor-pointer ${
-                darkMode ? 'text-violet-300 hover:bg-violet-500/15' : 'text-[#7C3AED] hover:bg-violet-100'
+                darkMode ? 'text-pink-300 hover:bg-pink-500/15' : 'text-[#E2136E] hover:bg-pink-50'
               }`}
               title={showBalance ? (lang === 'bn' ? 'ব্যালেন্স লুকান' : 'Hide balance') : (lang === 'bn' ? 'ব্যালেন্স দেখুন' : 'Show balance')}
             >
@@ -7646,7 +7646,7 @@ function HomePage({
           <h1 className="flex items-baseline leading-none tracking-tight mt-0.5">
             {showBalance ? (
               <>
-                <span className={`text-[26px] font-semibold mr-1 ${darkMode ? 'text-violet-300' : 'text-[#7C3AED]'}`}>৳</span>
+                <span className={`text-[26px] font-semibold mr-1 ${darkMode ? 'text-pink-400' : 'text-[#E2136E]'}`}>৳</span>
                 <span className={`text-[44px] font-bold ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>{balInt}</span>
                 <span className={`text-[24px] font-semibold ${darkMode ? 'text-white/40' : 'text-[#1E1B4B]/35'}`}>.{balDec}</span>
               </>
@@ -7663,8 +7663,8 @@ function HomePage({
                 copiedId
                   ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-500 font-bold'
                   : darkMode
-                    ? 'bg-violet-500/10 border-violet-400/20 text-violet-200 hover:bg-violet-500/20'
-                    : 'bg-[#FFFFFF]/80 border-violet-200 text-[#6D28D9] hover:bg-violet-50'
+                    ? 'bg-pink-500/12 border-pink-400/25 text-pink-200 hover:bg-pink-500/20'
+                    : 'bg-[#FFFFFF]/85 border-pink-200 text-[#E2136E] hover:bg-pink-50'
               }`}
               title="Copy Bot ID"
             >
@@ -7683,7 +7683,7 @@ function HomePage({
           </div>
         </div>
 
-        {/* 3D action buttons: Crypto Buy & Crypto Sell (Ultra-Premium Luxury Fintech 3D) */}
+        {/* 3D action buttons: Crypto Buy & Crypto Sell (Exact Add Money bKash 2-Color System) */}
         <div className="relative z-10 grid grid-cols-2 gap-3 mt-7 pb-2">
           {/* 1. Crypto Buy Button */}
           <button
@@ -7691,9 +7691,9 @@ function HomePage({
             onClick={onOpenBuyCrypto}
             className="tp-btn-3d relative overflow-hidden h-[54px] rounded-[20px] text-white cursor-pointer select-none"
             style={{
-              background: 'linear-gradient(135deg, #7C3AED 0%, #6366F1 50%, #4338CA 100%)',
-              '--tp-3d-edge': '#312E81',
-              '--tp-3d-glow': 'rgba(99, 102, 241, 0.52)'
+              background: 'linear-gradient(105deg, #E2136E 0%, #9333EA 52%, #4F46E5 100%)',
+              '--tp-3d-edge': '#6B0E4B',
+              '--tp-3d-glow': 'rgba(226, 19, 110, 0.48)'
             }}
           >
             <span className="tp-sweep-beam" />
@@ -7713,9 +7713,9 @@ function HomePage({
             onClick={onGoToSell}
             className="tp-btn-3d relative overflow-hidden h-[54px] rounded-[20px] text-white cursor-pointer select-none"
             style={{
-              background: 'linear-gradient(135deg, #EC4899 0%, #D946EF 50%, #9333EA 100%)',
-              '--tp-3d-edge': '#701A75',
-              '--tp-3d-glow': 'rgba(217, 70, 239, 0.5)'
+              background: 'linear-gradient(105deg, #4F46E5 0%, #9333EA 52%, #E2136E 100%)',
+              '--tp-3d-edge': '#3730A3',
+              '--tp-3d-glow': 'rgba(147, 51, 234, 0.48)'
             }}
           >
             <span className="tp-sweep-beam tp-sweep-delay" />
@@ -7754,7 +7754,7 @@ function HomePage({
               onClick={qa.onClick}
               className={`h-[74px] rounded-2xl flex flex-col items-center justify-center gap-1.5 transition active:scale-95 cursor-pointer ${
                 qa.active
-                  ? 'bg-gradient-to-br from-indigo-500 via-violet-600 to-purple-500 text-white shadow-[0_10px_22px_-6px_rgba(124,58,237,0.55)]'
+                  ? 'bg-gradient-to-br from-[#E2136E] via-purple-600 to-indigo-600 text-white shadow-[0_10px_22px_-6px_rgba(226,19,110,0.48)]'
                   : (darkMode ? 'bg-white/[0.04] hover:bg-white/[0.08] text-slate-200' : 'bg-slate-100/70 hover:bg-slate-100 text-slate-700')
               }`}
             >
@@ -7776,9 +7776,10 @@ function HomePage({
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveFilter(tab.id)}
+                style={activeFilter === tab.id ? { background: 'linear-gradient(105deg, #E2136E 0%, #9333EA 55%, #4F46E5 100%)' } : undefined}
                 className={`px-3.5 h-7 rounded-full text-[11.5px] font-semibold transition cursor-pointer ${
                   activeFilter === tab.id
-                    ? 'bg-violet-600 text-white shadow-[0_4px_12px_-2px_rgba(124,58,237,0.5)]'
+                    ? 'text-white shadow-[0_4px_12px_-2px_rgba(226,19,110,0.45)]'
                     : (darkMode ? 'text-slate-400 hover:text-white' : 'text-slate-500 hover:text-slate-800')
                 }`}
               >
@@ -7789,9 +7790,10 @@ function HomePage({
           <button
             type="button"
             onClick={() => { setShowSearch(!showSearch); if (showSearch) setSearchQuery(''); }}
+            style={showSearch ? { background: 'linear-gradient(105deg, #E2136E 0%, #9333EA 55%, #4F46E5 100%)' } : undefined}
             className={`w-9 h-9 rounded-full flex items-center justify-center transition active:scale-90 cursor-pointer ${
               showSearch
-                ? 'bg-violet-600 text-white'
+                ? 'text-white shadow-[0_4px_12px_-2px_rgba(226,19,110,0.42)]'
                 : (darkMode ? 'bg-white/[0.04] text-slate-300 hover:bg-white/[0.08]' : 'bg-slate-100/70 text-slate-600 hover:bg-slate-100')
             }`}
             title="Search"
@@ -8260,8 +8262,8 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
         50% { transform: translateY(-3px) scale(1.02); }
       }
       @keyframes tpStreakPulse {
-        0%, 100% { box-shadow: 0 0 0 0 rgba(124, 58, 237, 0.38); }
-        65% { box-shadow: 0 0 0 7px rgba(14, 165, 233, 0); }
+        0%, 100% { box-shadow: 0 0 0 0 rgba(226, 19, 110, 0.38); }
+        65% { box-shadow: 0 0 0 7px rgba(147, 51, 234, 0); }
       }
       @keyframes tpBtnGlint {
         0% { transform: translateX(-140%) skewX(-22deg); }
@@ -8304,16 +8306,16 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
       {taskHubStyles}
 
       {/* =========================================================================
-          1. CARD-LESS PRECISION FINTECH REWARDS STAGE (STRICT TRUSTPAY 2-COLOR PALETTE: VIOLET + CYAN)
+          1. CARD-LESS PRECISION FINTECH REWARDS STAGE (EXACT ADD MONEY BKASH 2-COLOR PALETTE: #E2136E + #9333EA/#4F46E5)
           ========================================================================= */}
       <section className="relative pt-1 px-0.5">
-        {/* Soft TrustPay Violet-Cyan Ambient Halo behind Orbital Dial */}
+        {/* Soft Magenta-Pink & Royal Purple Ambient Halo behind Orbital Dial */}
         <div
           className="pointer-events-none absolute -right-3 -top-3 w-40 h-40 rounded-full blur-3xl"
           style={{
             background: darkMode
-              ? 'radial-gradient(circle, rgba(124,58,237,0.28) 0%, rgba(14,165,233,0.16) 55%, transparent 78%)'
-              : 'radial-gradient(circle, rgba(124,58,237,0.18) 0%, rgba(14,165,233,0.14) 55%, transparent 78%)'
+              ? 'radial-gradient(circle, rgba(226,19,110,0.28) 0%, rgba(147,51,234,0.18) 55%, transparent 78%)'
+              : 'radial-gradient(circle, rgba(226,19,110,0.16) 0%, rgba(147,51,234,0.14) 55%, transparent 78%)'
           }}
         />
 
@@ -8323,16 +8325,16 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
             <div className="flex items-center gap-1.5 flex-wrap">
               <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider whitespace-nowrap border ${
                 darkMode
-                  ? 'bg-violet-500/18 border-violet-400/30 text-violet-200'
-                  : 'bg-violet-50 border-violet-200/90 text-violet-700'
+                  ? 'bg-pink-500/18 border-pink-400/35 text-pink-200'
+                  : 'bg-pink-50 border-pink-200/90 text-[#E2136E]'
               }`}>
-                <span className={`w-1.5 h-1.5 rounded-full ${adsConfig.enabled ? 'bg-sky-400 animate-pulse' : 'bg-violet-500'}`} />
+                <span className={`w-1.5 h-1.5 rounded-full ${adsConfig.enabled ? 'bg-[#E2136E] animate-pulse' : 'bg-purple-500'}`} />
                 AdsGram
               </span>
               <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black font-mono whitespace-nowrap border ${
                 darkMode
-                  ? 'bg-sky-500/15 border-sky-400/35 text-sky-300'
-                  : 'bg-sky-50 border-sky-200/90 text-sky-700'
+                  ? 'bg-purple-500/18 border-purple-400/35 text-purple-200'
+                  : 'bg-purple-50 border-purple-200/90 text-purple-700'
               }`}>
                 +৳{adsConfig.rewardBdt}/ad
               </span>
@@ -8351,7 +8353,7 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
               </span>
             </div>
 
-            <p className={`text-[11px] font-bold mt-1.5 ${darkMode ? 'text-sky-300/95' : 'text-sky-600'}`}>
+            <p className={`text-[11px] font-bold mt-1.5 ${darkMode ? 'text-pink-300/95' : 'text-[#E2136E]'}`}>
               {adsConfig.remainingToday > 0
                 ? (lang === 'bn'
                     ? `${watchedClamped}/${totalSlots} সম্পন্ন • আর ${adsConfig.remainingToday}টি বাকি`
@@ -8360,7 +8362,7 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
             </p>
           </div>
 
-          {/* ULTRA-SLEEK FINTECH GLASSMORPHIC ORBITAL PLAY DIAL (ZERO CARTOON — PURE TRUSTPAY VIOLET + CYAN) */}
+          {/* ULTRA-SLEEK FINTECH GLASSMORPHIC ORBITAL PLAY DIAL (EXACT BKASH 2-COLOR PALETTE) */}
           <button
             type="button"
             disabled={watchingAd || cooldownSec > 0 || adsConfig.remainingToday <= 0}
@@ -8372,21 +8374,20 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
             <svg width="90" height="90" viewBox="0 0 90 90" className="absolute inset-0 -rotate-90">
               <defs>
                 <linearGradient id="tpBrandOrbitGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#7C3AED" />
-                  <stop offset="100%" stopColor="#0EA5E9" />
+                  <stop offset="0%" stopColor="#E2136E" />
+                  <stop offset="52%" stopColor="#9333EA" />
+                  <stop offset="100%" stopColor="#4F46E5" />
                 </linearGradient>
               </defs>
-              {/* Outer subtle dashed precision ring */}
               <circle
                 cx="45"
                 cy="45"
                 r="42"
                 fill="none"
-                stroke={darkMode ? 'rgba(148,163,184,0.22)' : 'rgba(124,58,237,0.18)'}
+                stroke={darkMode ? 'rgba(244,114,182,0.24)' : 'rgba(226,19,110,0.2)'}
                 strokeWidth="1"
                 strokeDasharray="3 4"
               />
-              {/* Track Ring */}
               <circle
                 cx="45"
                 cy="45"
@@ -8395,7 +8396,6 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
                 stroke={darkMode ? 'rgba(148, 163, 184, 0.18)' : 'rgba(226, 232, 240, 0.95)'}
                 strokeWidth="3.5"
               />
-              {/* Live Progress Arc */}
               <circle
                 cx="45"
                 cy="45"
@@ -8410,18 +8410,18 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
               />
             </svg>
 
-            {/* Slow-orbiting precision cyan dot */}
+            {/* Slow-orbiting precision pink-purple dot */}
             <div className="tp-orb-spin pointer-events-none absolute inset-0">
               <span
                 className="absolute top-0.5 left-1/2 -translate-x-1/2 w-2 h-2 rounded-full"
-                style={{ background: 'linear-gradient(135deg, #7C3AED, #0EA5E9)', boxShadow: '0 0 8px rgba(14,165,233,0.65)' }}
+                style={{ background: 'linear-gradient(135deg, #E2136E, #9333EA)', boxShadow: '0 0 8px rgba(226,19,110,0.65)' }}
               />
             </div>
 
             {/* Inner Frosted Gradient Core with Crisp Play Icon */}
             <div
-              className="relative z-10 w-[52px] h-[52px] rounded-full flex flex-col items-center justify-center text-white shadow-[0_10px_22px_-6px_rgba(124,58,237,0.52)] border border-white/35"
-              style={{ background: 'linear-gradient(135deg, #7C3AED 0%, #4F46E5 48%, #0EA5E9 100%)' }}
+              className="relative z-10 w-[52px] h-[52px] rounded-full flex flex-col items-center justify-center text-white shadow-[0_10px_22px_-6px_rgba(226,19,110,0.5)] border border-white/35"
+              style={{ background: 'linear-gradient(105deg, #E2136E 0%, #9333EA 52%, #4F46E5 100%)' }}
             >
               {watchingAd ? (
                 <Loader2 size={20} className="animate-spin text-white" />
@@ -8437,20 +8437,18 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
           </button>
         </div>
 
-        {/* 5-STEP CONNECTED PRECISION STREAK PATH (PURE TRUSTPAY VIOLET + CYAN — ZERO CARTOON!) */}
+        {/* 5-STEP CONNECTED PRECISION STREAK PATH (EXACT BKASH 2-COLOR PALETTE) */}
         <div className="relative z-10 mt-3.5 px-1">
           <div className="relative flex items-center justify-between">
-            {/* Background Track Line */}
             <div className={`absolute left-4 right-4 top-1/2 -translate-y-1/2 h-[3px] rounded-full ${
               darkMode ? 'bg-slate-800' : 'bg-slate-200/90'
             }`} />
-            {/* Active TrustPay Violet -> Cyan Gradient Fill Line */}
             <div
               className="absolute left-4 top-1/2 -translate-y-1/2 h-[3px] rounded-full transition-all duration-700"
               style={{
                 width: `calc((100% - 32px) * ${trailProgressPct / 100})`,
-                background: 'linear-gradient(90deg, #7C3AED 0%, #0EA5E9 100%)',
-                boxShadow: '0 0 10px rgba(14, 165, 233, 0.4)'
+                background: 'linear-gradient(90deg, #E2136E 0%, #9333EA 52%, #4F46E5 100%)',
+                boxShadow: '0 0 10px rgba(226, 19, 110, 0.4)'
               }}
             />
 
@@ -8463,14 +8461,14 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
                   <div
                     style={
                       done || isNext
-                        ? { background: 'linear-gradient(135deg, #7C3AED 0%, #0EA5E9 100%)' }
+                        ? { background: 'linear-gradient(105deg, #E2136E 0%, #9333EA 52%, #4F46E5 100%)' }
                         : undefined
                     }
                     className={`w-9 h-9 rounded-full flex items-center justify-center transition-all duration-500 ${
                       done
-                        ? 'text-white shadow-[0_6px_14px_rgba(14,165,233,0.4)] border-2 border-white dark:border-slate-900'
+                        ? 'text-white shadow-[0_6px_14px_rgba(147,51,234,0.42)] border-2 border-white dark:border-slate-900'
                         : isNext
-                          ? 'tp-streak-pulse text-white shadow-[0_8px_18px_rgba(124,58,237,0.42)] border-2 border-white dark:border-slate-900 scale-110'
+                          ? 'tp-streak-pulse text-white shadow-[0_8px_18px_rgba(226,19,110,0.42)] border-2 border-white dark:border-slate-900 scale-110'
                           : darkMode
                             ? 'bg-slate-900 border-[1.5px] border-slate-700/90 text-slate-300'
                             : 'bg-white border-[1.5px] border-slate-200 text-slate-500 shadow-2xs'
@@ -8479,7 +8477,7 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
                     {done ? (
                       <Check size={15} strokeWidth={3} />
                     ) : isFinal ? (
-                      <Award size={16} strokeWidth={2.2} className={isNext ? 'text-white' : (darkMode ? 'text-sky-300' : 'text-violet-600')} />
+                      <Award size={16} strokeWidth={2.2} className={isNext ? 'text-white' : (darkMode ? 'text-pink-300' : 'text-[#E2136E]')} />
                     ) : (
                       <span className={`text-[11px] font-black font-mono ${isNext ? 'text-white' : ''}`}>
                         {idx + 1}
@@ -8500,9 +8498,9 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
                   key={idx}
                   className={`text-[9.5px] font-extrabold font-mono text-center w-9 ${
                     done || isNext
-                      ? (darkMode ? 'text-sky-300' : 'text-violet-700')
+                      ? (darkMode ? 'text-pink-300' : 'text-[#E2136E]')
                       : isFinal
-                        ? (darkMode ? 'text-violet-300' : 'text-sky-600')
+                        ? (darkMode ? 'text-purple-300' : 'text-purple-700')
                         : (darkMode ? 'text-slate-400' : 'text-slate-400')
                   }`}
                 >
@@ -8513,13 +8511,13 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
           </div>
         </div>
 
-        {/* Sleek Action Row: TrustPay 2-Color Watch Ad CTA + Integrated Refresh */}
+        {/* Sleek Action Row: Exact Add Money bKash 2-Color Watch Ad CTA + Integrated Refresh */}
         <div className="relative z-10 flex items-center gap-2 mt-3.5">
           {adsConfig.remainingToday <= 0 ? (
             <div className={`flex-1 h-[48px] rounded-[18px] flex items-center justify-center gap-2 text-[12.5px] font-black border ${
               darkMode
-                ? 'bg-sky-500/15 border-sky-400/35 text-sky-300'
-                : 'bg-sky-50 border-sky-200 text-sky-700'
+                ? 'bg-pink-500/15 border-pink-400/35 text-pink-200'
+                : 'bg-pink-50 border-pink-200 text-[#E2136E]'
             }`}>
               <CheckCircle2 size={17} />
               <span>{lang === 'bn' ? `আজকের ${totalSlots}টি অ্যাড সম্পন্ন হয়েছে ✓` : `All ${totalSlots} Daily Rewards Claimed ✓`}</span>
@@ -8530,8 +8528,8 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
               disabled={watchingAd || cooldownSec > 0}
               onClick={handleWatchAdsgramAd}
               style={{
-                background: 'linear-gradient(105deg, #7C3AED 0%, #4F46E5 50%, #0EA5E9 100%)',
-                boxShadow: '0 12px 24px -8px rgba(79, 70, 229, 0.5), inset 0 1px 0 rgba(255,255,255,0.32)'
+                background: 'linear-gradient(105deg, #E2136E 0%, #9333EA 52%, #4F46E5 100%)',
+                boxShadow: '0 14px 30px -8px rgba(147, 51, 234, 0.48), inset 0 1px 0 rgba(255,255,255,0.32)'
               }}
               className="relative overflow-hidden flex-1 h-[48px] rounded-[18px] px-3.5 text-white font-black text-[13px] flex items-center justify-between active:scale-[0.97] transition-all cursor-pointer select-none disabled:opacity-65 touch-manipulation"
             >
@@ -8576,33 +8574,33 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
                 : 'bg-white border-slate-200/90 text-slate-600 shadow-[0_8px_18px_-8px_rgba(15,23,42,0.1)]'
             }`}
           >
-            <RefreshCw size={16} className={loadingTasks ? 'animate-spin text-violet-500' : ''} />
+            <RefreshCw size={16} className={loadingTasks ? 'animate-spin text-[#E2136E]' : ''} />
           </button>
         </div>
 
         {adFeedback && (
           <div className={`relative z-10 mt-2.5 px-3.5 py-2.5 rounded-2xl text-[11.5px] font-bold flex items-center gap-2 border ${
             adFeedback.type === 'success'
-              ? (darkMode ? 'bg-sky-500/15 text-sky-200 border-sky-400/35' : 'bg-sky-50 text-sky-700 border-sky-200')
+              ? (darkMode ? 'bg-pink-500/15 text-pink-200 border-pink-400/35' : 'bg-pink-50 text-[#E2136E] border-pink-200')
               : (darkMode ? 'bg-slate-900/85 text-slate-200 border-slate-700/80' : 'bg-white text-slate-600 border-slate-200 shadow-2xs')
           }`}>
             {adFeedback.type === 'success'
-              ? <CheckCircle2 size={14} className="shrink-0 text-sky-500" />
-              : <Info size={14} className="shrink-0 text-violet-500" />}
+              ? <CheckCircle2 size={14} className="shrink-0 text-[#E2136E]" />
+              : <Info size={14} className="shrink-0 text-purple-500" />}
             <span>{adFeedback.text}</span>
           </div>
         )}
       </section>
 
       {/* =========================================================================
-          2. PRECISION MISSION HUB SHEET — STRICT TRUSTPAY VIOLET + CYAN GLASS AESTHETIC
+          2. PRECISION MISSION HUB SHEET — EXACT ADD MONEY BKASH 2-COLOR PALETTE
           ========================================================================= */}
       <div className="tp-task-sheet rounded-[28px] p-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span
-              className="w-7 h-7 rounded-xl flex items-center justify-center shrink-0 shadow-[0_6px_14px_-4px_rgba(124,58,237,0.45)]"
-              style={{ background: 'linear-gradient(135deg, #7C3AED 0%, #0EA5E9 100%)' }}
+              className="w-7 h-7 rounded-xl flex items-center justify-center shrink-0 shadow-[0_6px_14px_-4px_rgba(226,19,110,0.45)]"
+              style={{ background: 'linear-gradient(105deg, #E2136E 0%, #9333EA 52%, #4F46E5 100%)' }}
             >
               <Sparkles size={14} strokeWidth={2.4} className="text-white" />
             </span>
@@ -8611,15 +8609,15 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
             </h3>
             <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
               darkMode
-                ? 'bg-violet-500/22 text-violet-200 border border-violet-400/30'
-                : 'bg-violet-50 text-violet-700 border border-violet-200/80'
+                ? 'bg-pink-500/20 text-pink-200 border border-pink-400/30'
+                : 'bg-pink-50 text-[#E2136E] border border-pink-200/80'
             }`}>
               {pendingCount} {lang === 'bn' ? 'বাকি' : 'Left'}
             </span>
           </div>
 
-          <span className={`inline-flex items-center gap-1 text-[10px] font-extrabold ${darkMode ? 'text-sky-300' : 'text-sky-600'}`}>
-            <span className="w-1.5 h-1.5 rounded-full bg-sky-500 animate-pulse" />
+          <span className={`inline-flex items-center gap-1 text-[10px] font-extrabold ${darkMode ? 'text-purple-300' : 'text-purple-700'}`}>
+            <span className="w-1.5 h-1.5 rounded-full bg-[#E2136E] animate-pulse" />
             {lang === 'bn' ? 'ইনস্ট্যান্ট পে' : 'Instant Pay'}
           </span>
         </div>
@@ -8640,7 +8638,7 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
                   playAppSound('tap');
                   setActiveCategory(tab.id);
                 }}
-                style={active ? { background: 'linear-gradient(105deg, #7C3AED 0%, #0EA5E9 100%)', boxShadow: '0 6px 14px -4px rgba(124, 58, 237, 0.45)' } : undefined}
+                style={active ? { background: 'linear-gradient(105deg, #E2136E 0%, #9333EA 52%, #4F46E5 100%)', boxShadow: '0 6px 14px -4px rgba(226, 19, 110, 0.45)' } : undefined}
                 className={`shrink-0 px-3 h-[32px] rounded-xl text-[11px] font-extrabold flex items-center gap-1.5 transition-all duration-300 cursor-pointer active:scale-95 touch-manipulation border ${
                   active
                     ? 'text-white border-transparent'
@@ -8649,7 +8647,7 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
                       : 'bg-slate-50/90 border-slate-200/90 text-slate-600 hover:bg-slate-100'
                 }`}
               >
-                <TabIcon size={12} strokeWidth={2.3} className={active ? 'text-white' : (darkMode ? 'text-sky-300' : 'text-violet-600')} />
+                <TabIcon size={12} strokeWidth={2.3} className={active ? 'text-white' : (darkMode ? 'text-pink-300' : 'text-[#E2136E]')} />
                 <span>{tab.label}</span>
                 {tabCount > 0 && (
                   <span className={`px-1.5 rounded-full text-[9px] font-black ${
@@ -8665,35 +8663,35 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
           })}
         </div>
 
-        {/* Task List / Sleek Precision Glassmorphic Orbital Empty State (ZERO CARTOON CHEST!) */}
+        {/* Task List / Sleek Precision Glassmorphic Orbital Empty State */}
         {loadingTasks && tasks.length === 0 ? (
           <div className="py-8 flex flex-col items-center justify-center gap-2">
-            <Loader2 size={22} className="animate-spin text-violet-500" />
+            <Loader2 size={22} className="animate-spin text-[#E2136E]" />
             <span className={`text-[12px] font-bold ${darkMode ? 'text-slate-300' : 'text-slate-500'}`}>
               {lang === 'bn' ? 'টাস্ক লোড হচ্ছে...' : 'Loading missions...'}
             </span>
           </div>
         ) : sortedTasks.length === 0 ? (
           <div className="py-5 px-2 text-center">
-            {/* Sleek Precision Glassmorphic Orbital Emblem in TrustPay Violet + Cyan */}
+            {/* Sleek Precision Glassmorphic Orbital Emblem in Exact bKash Magenta-Pink + Royal Purple */}
             <div className="relative w-[76px] h-[76px] mx-auto mb-3 flex items-center justify-center">
               <div
                 className="pointer-events-none absolute inset-0 rounded-full blur-xl opacity-45"
-                style={{ background: 'linear-gradient(135deg, #7C3AED 0%, #0EA5E9 100%)' }}
+                style={{ background: 'linear-gradient(105deg, #E2136E 0%, #9333EA 52%, #4F46E5 100%)' }}
               />
               <div className={`tp-orb-spin absolute inset-0 rounded-full border border-dashed ${
-                darkMode ? 'border-sky-400/35' : 'border-violet-300/85'
+                darkMode ? 'border-pink-400/35' : 'border-pink-300/85'
               }`}>
-                <span className="absolute -top-1 left-1/2 -translate-x-1/2 w-2 h-2 rounded-full bg-sky-400 shadow-[0_0_8px_#0EA5E9]" />
+                <span className="absolute -top-1 left-1/2 -translate-x-1/2 w-2 h-2 rounded-full bg-[#E2136E] shadow-[0_0_8px_#E2136E]" />
               </div>
               <div className={`tp-orb-spin-rev absolute inset-2.5 rounded-full border ${
-                darkMode ? 'border-violet-400/30' : 'border-sky-200/90'
+                darkMode ? 'border-purple-400/35' : 'border-purple-200/90'
               }`}>
-                <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full bg-violet-500 shadow-[0_0_8px_#7C3AED]" />
+                <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full bg-purple-600 shadow-[0_0_8px_#9333EA]" />
               </div>
               <div
-                className="tp-glass-breathe relative z-10 w-11 h-11 rounded-2xl flex items-center justify-center text-white shadow-[0_10px_22px_-6px_rgba(124,58,237,0.48)] border border-white/35"
-                style={{ background: 'linear-gradient(135deg, #7C3AED 0%, #4F46E5 50%, #0EA5E9 100%)' }}
+                className="tp-glass-breathe relative z-10 w-11 h-11 rounded-2xl flex items-center justify-center text-white shadow-[0_10px_22px_-6px_rgba(226,19,110,0.48)] border border-white/35"
+                style={{ background: 'linear-gradient(105deg, #E2136E 0%, #9333EA 52%, #4F46E5 100%)' }}
               >
                 <Gift size={19} strokeWidth={2.2} />
               </div>
@@ -8716,11 +8714,11 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
               }}
               className={`mt-3.5 inline-flex items-center gap-1.5 px-4 h-9 rounded-xl text-[11.5px] font-extrabold border transition active:scale-95 cursor-pointer touch-manipulation ${
                 darkMode
-                  ? 'bg-violet-500/15 border-violet-400/30 text-sky-200 hover:bg-violet-500/25'
-                  : 'bg-violet-50/70 border-violet-200/80 text-violet-700 hover:bg-violet-100/70'
+                  ? 'bg-pink-500/15 border-pink-400/30 text-pink-200 hover:bg-pink-500/25'
+                  : 'bg-pink-50/80 border-pink-200/90 text-[#E2136E] hover:bg-pink-100/70'
               }`}
             >
-              <RefreshCw size={12} className={loadingTasks ? 'animate-spin text-sky-500' : ''} />
+              <RefreshCw size={12} className={loadingTasks ? 'animate-spin text-[#E2136E]' : ''} />
               <span>{lang === 'bn' ? 'নতুন টাস্ক চেক করুন' : 'Check for New Tasks'}</span>
             </button>
           </div>
@@ -8741,17 +8739,16 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
                   className={`p-3 rounded-[20px] transition-all duration-300 ${
                     task.completed
                       ? (darkMode
-                          ? 'bg-sky-950/25 border border-sky-400/25 opacity-85'
-                          : 'bg-sky-50/55 border border-sky-200/80 opacity-90')
+                          ? 'bg-purple-950/25 border border-purple-400/25 opacity-85'
+                          : 'bg-purple-50/55 border border-purple-200/80 opacity-90')
                       : 'tp-task-row'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2.5">
                     <div className="flex items-center gap-2.5 min-w-0">
-                      {/* Clean TrustPay Violet-Cyan Glass Medallion */}
                       <div
-                        className="w-10 h-10 rounded-[14px] flex items-center justify-center shrink-0 text-white shadow-[0_6px_14px_-4px_rgba(124,58,237,0.4)] border border-white/25"
-                        style={{ background: 'linear-gradient(135deg, #7C3AED 0%, #0EA5E9 100%)' }}
+                        className="w-10 h-10 rounded-[14px] flex items-center justify-center shrink-0 text-white shadow-[0_6px_14px_-4px_rgba(226,19,110,0.4)] border border-white/25"
+                        style={{ background: 'linear-gradient(105deg, #E2136E 0%, #9333EA 52%, #4F46E5 100%)' }}
                       >
                         <TypeIcon size={17} strokeWidth={2.3} />
                       </div>
@@ -8759,15 +8756,15 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span className={`px-1.5 py-0.5 rounded-md text-[9px] font-extrabold uppercase tracking-wide border ${
                             darkMode
-                              ? 'bg-violet-500/18 text-violet-200 border-violet-400/30'
-                              : 'bg-violet-50 text-violet-700 border-violet-200/80'
+                              ? 'bg-pink-500/18 text-pink-200 border-pink-400/30'
+                              : 'bg-pink-50 text-[#E2136E] border-pink-200/80'
                           }`}>
                             {lang === 'bn' ? meta.labelBn : meta.labelEn}
                           </span>
                           <span className={`px-2 py-0.5 rounded-md text-[10px] font-black font-mono border ${
                             darkMode
-                              ? 'bg-sky-500/15 text-sky-300 border-sky-400/30'
-                              : 'bg-sky-50 text-sky-700 border-sky-200/90'
+                              ? 'bg-purple-500/18 text-purple-200 border-purple-400/30'
+                              : 'bg-purple-50 text-purple-700 border-purple-200/90'
                           }`}>
                             +৳{Number(task.rewardBdt || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}
                           </span>
@@ -8788,8 +8785,8 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
                       {task.completed ? (
                         <div className={`h-8 px-3 rounded-xl text-[11px] font-black flex items-center gap-1 border ${
                           darkMode
-                            ? 'bg-sky-500/18 border-sky-400/35 text-sky-300'
-                            : 'bg-sky-50 border-sky-200 text-sky-700'
+                            ? 'bg-purple-500/18 border-purple-400/35 text-purple-200'
+                            : 'bg-purple-50 border-purple-200 text-purple-700'
                         }`}>
                           <CheckCircle2 size={13} strokeWidth={2.5} />
                           <span>{lang === 'bn' ? 'সম্পন্ন' : 'Claimed'}</span>
@@ -8799,8 +8796,8 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
                           type="button"
                           onClick={() => handleTaskStart(task)}
                           style={{
-                            background: 'linear-gradient(105deg, #7C3AED 0%, #0EA5E9 100%)',
-                            boxShadow: '0 6px 14px -4px rgba(124, 58, 237, 0.45)'
+                            background: 'linear-gradient(105deg, #E2136E 0%, #9333EA 52%, #4F46E5 100%)',
+                            boxShadow: '0 6px 14px -4px rgba(226, 19, 110, 0.45)'
                           }}
                           className="h-8 px-3.5 rounded-xl text-white text-[11.5px] font-black flex items-center gap-1.5 active:scale-92 transition cursor-pointer touch-manipulation"
                         >
@@ -8827,8 +8824,8 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
                             disabled={isClaiming || waitLeft > 0}
                             onClick={() => handleTaskClaim(task)}
                             style={{
-                              background: 'linear-gradient(105deg, #0EA5E9 0%, #7C3AED 100%)',
-                              boxShadow: '0 6px 14px -4px rgba(14, 165, 233, 0.45)'
+                              background: 'linear-gradient(105deg, #4F46E5 0%, #9333EA 52%, #E2136E 100%)',
+                              boxShadow: '0 6px 14px -4px rgba(147, 51, 234, 0.45)'
                             }}
                             className="h-8 px-3.5 rounded-xl text-white text-[11.5px] font-black flex items-center gap-1.5 active:scale-92 transition disabled:opacity-60 cursor-pointer touch-manipulation"
                           >
@@ -8855,8 +8852,8 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
                   {fb && (
                     <div className={`mt-2.5 px-3 py-2 rounded-xl text-[10.5px] font-bold flex items-center justify-between gap-2 ${
                       fb.type === 'success'
-                        ? (darkMode ? 'bg-sky-500/18 text-sky-200 border border-sky-400/30' : 'bg-sky-50 text-sky-700 border border-sky-200')
-                        : (darkMode ? 'bg-violet-500/18 text-violet-200 border border-violet-400/30' : 'bg-violet-50 text-violet-800 border border-violet-200')
+                        ? (darkMode ? 'bg-pink-500/18 text-pink-200 border border-pink-400/30' : 'bg-pink-50 text-[#E2136E] border border-pink-200')
+                        : (darkMode ? 'bg-purple-500/18 text-purple-200 border border-purple-400/30' : 'bg-purple-50 text-purple-800 border border-purple-200')
                     }`}>
                       <div className="flex items-center gap-1.5 min-w-0">
                         {fb.type === 'success'
@@ -8868,7 +8865,7 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
                         <button
                           type="button"
                           onClick={() => openTaskLink(task.url)}
-                          className="shrink-0 px-2.5 py-1 rounded-lg bg-violet-600 text-white text-[10px] font-black active:scale-95 cursor-pointer"
+                          className="shrink-0 px-2.5 py-1 rounded-lg bg-[#E2136E] text-white text-[10px] font-black active:scale-95 cursor-pointer"
                         >
                           {lang === 'bn' ? 'জয়েন করুন' : 'Join Now'}
                         </button>
@@ -10870,7 +10867,7 @@ function OnChainHelpModal({ isOpen, onClose, network = 'TON', lang = 'bn', darkM
         <button
           type="button"
           onClick={onClose}
-          className="w-full h-[46px] rounded-2xl bg-gradient-to-r from-purple-600 via-indigo-600 to-violet-600 text-white font-black text-sm shadow-md active:scale-95 transition-all cursor-pointer"
+          className="w-full h-[46px] rounded-2xl bg-gradient-to-r from-[#E2136E] via-purple-600 to-indigo-600 text-white font-black text-sm shadow-md active:scale-95 transition-all cursor-pointer"
         >
           {lang === 'bn' ? 'ঠিক আছে, বুঝেছি' : 'Got it'}
         </button>
@@ -11048,7 +11045,7 @@ function OnChainTransferProgressModal({
                 <button
                   type="button"
                   onClick={onRetryCheck}
-                  className="w-full h-[46px] rounded-2xl bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-black text-xs shadow-md active:scale-95 transition-all cursor-pointer flex items-center justify-center gap-2"
+                  className="w-full h-[46px] rounded-2xl bg-gradient-to-r from-[#E2136E] via-purple-600 to-indigo-600 text-white font-black text-xs shadow-md active:scale-95 transition-all cursor-pointer flex items-center justify-center gap-2"
                 >
                   <RefreshCw size={15} />
                   <span>{lang === 'bn' ? 'ডিপোজিট চেক করুন' : 'Check Deposit On-Chain'}</span>
@@ -11071,7 +11068,7 @@ function OnChainTransferProgressModal({
             {/* Center Orbital Crypto Token */}
             <div className="relative mx-auto my-2 w-20 h-20 flex items-center justify-center">
               <div className="absolute inset-0 rounded-full border-2 border-dashed border-purple-500/40 animate-spin" style={{ animationDuration: '6s' }} />
-              <div className="w-16 h-16 rounded-full bg-gradient-to-tr from-purple-600 via-indigo-600 to-violet-500 p-[2px] shadow-[0_8px_30px_rgba(147,51,234,0.35)] flex items-center justify-center">
+              <div className="w-16 h-16 rounded-full bg-gradient-to-tr from-[#E2136E] via-purple-600 to-indigo-600 p-[2px] shadow-[0_8px_30px_rgba(147,51,234,0.35)] flex items-center justify-center">
                 <div className="w-full h-full rounded-full bg-white dark:bg-slate-900 flex items-center justify-center">
                   <img 
                     src={`${import.meta.env.BASE_URL}${assetLogo}`} 
@@ -11778,7 +11775,7 @@ function BuyCryptoPage({ user, balance = 0, lang = 'bn', t, reloadData, onGoToAd
                         className={`px-7 py-3 rounded-2xl font-black text-sm shadow-[0_4px_16px_rgba(124,58,237,0.4)] hover:opacity-95 active:scale-95 transition-all flex items-center gap-2 shrink-0 ${
                             selectedAsset === 'USDT'
                                 ? 'bg-slate-500/80 text-white cursor-not-allowed opacity-60'
-                                : 'bg-gradient-to-r from-purple-600 via-indigo-600 to-violet-600 text-white cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed'
+                                : 'bg-gradient-to-r from-[#E2136E] via-purple-600 to-indigo-600 text-white cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed'
                         }`}
                     >
                         <Zap size={16} fill="currentColor" />
@@ -12449,7 +12446,7 @@ function SellCryptoPage({
                                 <button
                                     type="button"
                                     onClick={() => tonConnectUI.openModal()}
-                                    className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-black text-xs shrink-0 cursor-pointer shadow-xs active:scale-95"
+                                    className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#E2136E] via-purple-600 to-indigo-600 text-white font-black text-xs shrink-0 cursor-pointer shadow-xs active:scale-95"
                                 >
                                     {lang === 'bn' ? 'কানেক্ট' : 'Connect'}
                                 </button>
@@ -12644,7 +12641,7 @@ function SellCryptoPage({
                         <button
                             type="button"
                             onClick={handleCheckTonDeposit}
-                            className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 text-white text-[11px] font-black shrink-0 flex items-center gap-1 cursor-pointer active:scale-95"
+                            className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#E2136E] via-purple-600 to-indigo-600 text-white text-[11px] font-black shrink-0 flex items-center gap-1 cursor-pointer active:scale-95"
                         >
                             <RefreshCw size={12} />
                             <span>{lang === 'bn' ? 'চেক করুন' : 'Verify'}</span>
@@ -12678,7 +12675,7 @@ function SellCryptoPage({
                             type="button"
                             onClick={handleDirectSell}
                             disabled={!userTonAddress || !numAmount || numAmount < MIN_SELL_CRYPTO_AMOUNT}
-                            className="px-7 py-3 rounded-2xl bg-gradient-to-r from-purple-600 via-indigo-600 to-violet-600 text-white font-black text-sm shadow-[0_4px_16px_rgba(124,58,237,0.4)] hover:opacity-95 active:scale-95 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 shrink-0"
+                            className="px-7 py-3 rounded-2xl bg-gradient-to-r from-[#E2136E] via-purple-600 to-indigo-600 text-white font-black text-sm shadow-[0_4px_16px_rgba(124,58,237,0.4)] hover:opacity-95 active:scale-95 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 shrink-0"
                         >
                             <Zap size={16} fill="currentColor" />
                             <span>{lang === 'bn' ? 'সরাসরি সেল করুন' : 'Direct Sell'}</span>
@@ -12688,7 +12685,7 @@ function SellCryptoPage({
                             type="button"
                             onClick={handleCheckEvmDeposit}
                             disabled={isEvmChecking}
-                            className="px-7 py-3 rounded-2xl bg-gradient-to-r from-purple-600 via-indigo-600 to-violet-600 text-white font-black text-sm shadow-[0_4px_16px_rgba(124,58,237,0.4)] hover:opacity-95 active:scale-95 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 shrink-0"
+                            className="px-7 py-3 rounded-2xl bg-gradient-to-r from-[#E2136E] via-purple-600 to-indigo-600 text-white font-black text-sm shadow-[0_4px_16px_rgba(124,58,237,0.4)] hover:opacity-95 active:scale-95 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 shrink-0"
                         >
                             {isEvmChecking ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />}
                             <span>{lang === 'bn' ? 'ডিপোজিট চেক করুন' : 'Check Deposit'}</span>
@@ -12942,7 +12939,7 @@ function HistoryPage({ user, lang = 'bn', t, onBack }) {
                 <button
                     type="button"
                     onClick={() => setFilter('out')}
-                    className={`flex-1 py-1.5 rounded-xl transition-all flex items-center justify-center gap-1 cursor-pointer ${filter === 'out' ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-xs font-black' : 'text-slate-600 dark:text-slate-400'}`}
+                    className={`flex-1 py-1.5 rounded-xl transition-all flex items-center justify-center gap-1 cursor-pointer ${filter === 'out' ? 'bg-gradient-to-r from-[#E2136E] via-purple-600 to-indigo-600 text-white shadow-xs font-black' : 'text-slate-600 dark:text-slate-400'}`}
                 >
                     <ArrowUpRight size={12} strokeWidth={2.5} />
                     <span>{lang === 'bn' ? 'খরচ (-)' : 'Out (-)'}</span>
@@ -13234,25 +13231,25 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'bn', t, 
           ? 'bg-[#0D1322]/95 border-white/[0.07] text-white shadow-[0_12px_32px_rgba(0,0,0,0.45)]'
           : 'bg-white border-slate-200/80 text-slate-900 shadow-[0_12px_32px_-10px_rgba(79,70,229,0.12)]'
       }`}>
-        {/* Subtle Top-Right Royal Violet Ambient Glow */}
+        {/* Subtle Top-Right Signature Magenta-Pink & Royal Purple Ambient Glow */}
         <div
           className="absolute -top-16 -right-16 w-56 h-56 rounded-full pointer-events-none"
           style={{
             background: darkMode
-              ? 'radial-gradient(circle, rgba(139,92,246,0.18) 0%, rgba(79,70,229,0.06) 50%, transparent 70%)'
-              : 'radial-gradient(circle, rgba(139,92,246,0.12) 0%, rgba(99,102,241,0.04) 55%, transparent 72%)'
+              ? 'radial-gradient(circle, rgba(226,19,110,0.20) 0%, rgba(147,51,234,0.10) 50%, transparent 70%)'
+              : 'radial-gradient(circle, rgba(226,19,110,0.13) 0%, rgba(147,51,234,0.06) 55%, transparent 72%)'
           }}
         />
 
         {/* PART A: USER IDENTITY HEADER */}
         <div className="relative z-10 flex items-start justify-between gap-3">
           <div className="flex items-center gap-3.5 min-w-0">
-            {/* Avatar with Gradient Ring & Verified Badge */}
+            {/* Avatar with Signature 2-Color Gradient Ring & Verified Badge */}
             <div className="relative shrink-0">
               <div className={`p-[3px] rounded-[20px] ${
                 darkMode
-                  ? 'bg-gradient-to-tr from-violet-500 via-indigo-500 to-purple-500 shadow-[0_6px_18px_rgba(124,58,237,0.3)]'
-                  : 'bg-gradient-to-tr from-violet-500 via-indigo-500 to-purple-400 shadow-[0_6px_16px_rgba(124,58,237,0.2)]'
+                  ? 'bg-gradient-to-tr from-[#E2136E] via-purple-600 to-indigo-600 shadow-[0_6px_18px_rgba(226,19,110,0.34)]'
+                  : 'bg-gradient-to-tr from-[#E2136E] via-purple-600 to-indigo-600 shadow-[0_6px_16px_rgba(226,19,110,0.24)]'
               }`}>
                 <div className="rounded-[17px] overflow-hidden bg-white dark:bg-slate-900">
                   <UserAvatarBox
@@ -13295,8 +13292,8 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'bn', t, 
                   copiedId
                     ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/35'
                     : darkMode
-                      ? 'bg-violet-500/10 text-violet-300 border-violet-500/25 hover:bg-violet-500/20'
-                      : 'bg-violet-50/80 text-violet-700 border-violet-200/80 hover:bg-violet-100/70'
+                      ? 'bg-pink-500/12 text-pink-200 border-pink-400/25 hover:bg-pink-500/20'
+                      : 'bg-pink-50/90 text-[#E2136E] border-pink-200/90 hover:bg-pink-100/70'
                 }`}
                 title="Copy ID"
               >
@@ -13525,13 +13522,14 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'bn', t, 
             </div>
           )}
 
-          {/* Primary Withdraw Action Button (Tactile 3D Button with Vibrant Purple-Indigo-Violet Gradient — hidden while inline setup drawer is open so two buttons never stack) */}
+          {/* Primary Withdraw Action Button (Exact Add Money bKash 2-Color Signature Gradient) */}
           {!isEditingWallet && (
             <button
               type="button"
               onClick={handleWithdrawClick}
               disabled={withdrawing}
-              className="w-full h-[52px] rounded-2xl bg-gradient-to-r from-purple-600 via-indigo-600 to-violet-600 text-white font-black text-sm flex items-center justify-center gap-2.5 border-t border-purple-300/40 shadow-[0_5px_0_#3730a3,0_12px_24px_rgba(79,70,229,0.35)] active:translate-y-1 active:shadow-[0_1px_0_#3730a3,0_6px_12px_rgba(79,70,229,0.25)] transition-all duration-150 disabled:opacity-50 disabled:shadow-none disabled:translate-y-0 cursor-pointer select-none"
+              style={{ background: 'linear-gradient(105deg, #E2136E 0%, #9333EA 52%, #4F46E5 100%)' }}
+              className="w-full h-[52px] rounded-2xl text-white font-black text-sm flex items-center justify-center gap-2.5 border-t border-pink-300/40 shadow-[0_5px_0_#6B0E4B,0_12px_24px_rgba(226,19,110,0.36)] active:translate-y-1 active:shadow-[0_1px_0_#6B0E4B,0_6px_12px_rgba(226,19,110,0.24)] transition-all duration-150 disabled:opacity-50 disabled:shadow-none disabled:translate-y-0 cursor-pointer select-none"
             >
               <Wallet size={18} />
               <span>{lang === 'bn' ? 'টাকা তুলুন (WITHDRAW)' : 'WITHDRAW FUNDS'}</span>
@@ -13541,7 +13539,7 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'bn', t, 
       </div>
 
       {/* =========================================================================
-          2. SERVICES & SETTINGS MENU CARD (Original 6 Essential Profile Rows)
+          2. SERVICES & SETTINGS MENU CARD (Unified TrustPay 2-Color Icon Accents)
           ========================================================================= */}
       <div className={`p-2.5 rounded-[28px] border transition-all shadow-sm space-y-1 ${
         darkMode
@@ -13554,7 +13552,7 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'bn', t, 
           className="p-3 rounded-2xl hover:bg-slate-50 dark:hover:bg-slate-800/60 flex items-center justify-between cursor-pointer active:scale-[0.99] transition-all group"
         >
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-fuchsia-50 dark:bg-fuchsia-950/50 flex items-center justify-center text-fuchsia-600 dark:text-fuchsia-400 group-hover:scale-105 transition-transform shrink-0 border border-fuchsia-100 dark:border-fuchsia-800/60 shadow-2xs">
+            <div className="w-9 h-9 rounded-xl bg-pink-50 dark:bg-pink-950/50 flex items-center justify-center text-[#E2136E] dark:text-pink-400 group-hover:scale-105 transition-transform shrink-0 border border-pink-100 dark:border-pink-800/60 shadow-2xs">
               <Gift size={17} />
             </div>
             <div className="min-w-0">
@@ -13562,7 +13560,7 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'bn', t, 
                 <span className="font-black text-slate-900 dark:text-white block text-xs leading-tight">
                   {lang === 'bn' ? 'রেফার করুন এবং আয় করুন' : 'Refer Friends & Earn'}
                 </span>
-                <span className="px-1.5 py-0.5 rounded-md text-[9px] font-black border bg-fuchsia-500/15 text-fuchsia-600 dark:text-fuchsia-400 border-fuchsia-500/30">
+                <span className="px-1.5 py-0.5 rounded-md text-[9px] font-black border bg-pink-500/15 text-[#E2136E] dark:text-pink-300 border-pink-500/30">
                   +৳5 / REF
                 </span>
               </div>
@@ -13571,7 +13569,7 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'bn', t, 
               </span>
             </div>
           </div>
-          <ChevronRight size={16} className="text-slate-400 group-hover:text-fuchsia-600 dark:group-hover:text-fuchsia-400 transition-colors shrink-0" />
+          <ChevronRight size={16} className="text-slate-400 group-hover:text-[#E2136E] dark:group-hover:text-pink-400 transition-colors shrink-0" />
         </div>
 
         <div className="h-px bg-slate-100 dark:bg-slate-800/80 w-full" />
@@ -13582,7 +13580,7 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'bn', t, 
           className="p-3 rounded-2xl hover:bg-slate-50 dark:hover:bg-slate-800/60 flex items-center justify-between cursor-pointer active:scale-[0.99] transition-all group"
         >
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/50 flex items-center justify-center text-blue-600 dark:text-blue-400 group-hover:scale-105 transition-transform shrink-0 border border-blue-100 dark:border-blue-800/60 shadow-2xs">
+            <div className="w-9 h-9 rounded-xl bg-purple-50 dark:bg-purple-950/50 flex items-center justify-center text-purple-600 dark:text-purple-400 group-hover:scale-105 transition-transform shrink-0 border border-purple-100 dark:border-purple-800/60 shadow-2xs">
               <Globe size={17} />
             </div>
             <div className="min-w-0">
@@ -13590,7 +13588,7 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'bn', t, 
                 <span className="font-black text-slate-900 dark:text-white block text-xs leading-tight truncate">
                   {lang === 'bn' ? 'ভাষা পরিবর্তন (Language)' : 'Language Setting'}
                 </span>
-                <span className="px-2 py-0.5 rounded-md text-[9px] font-black border shrink-0 bg-blue-500/15 text-blue-600 dark:text-blue-400 border-blue-500/30 flex items-center gap-1">
+                <span className="px-2 py-0.5 rounded-md text-[9px] font-black border shrink-0 bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/30 flex items-center gap-1">
                   <span>{lang === 'bn' ? '🇧🇩 বাংলা' : '🇺🇸 English'}</span>
                 </span>
               </div>
@@ -13599,7 +13597,7 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'bn', t, 
               </span>
             </div>
           </div>
-          <ChevronRight size={16} className="text-slate-400 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors shrink-0" />
+          <ChevronRight size={16} className="text-slate-400 group-hover:text-purple-600 dark:group-hover:text-purple-400 transition-colors shrink-0" />
         </div>
 
         <div className="h-px bg-slate-100 dark:bg-slate-800/80 w-full" />
@@ -13610,7 +13608,7 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'bn', t, 
           className="p-3 rounded-2xl hover:bg-slate-50 dark:hover:bg-slate-800/60 flex items-center justify-between cursor-pointer active:scale-[0.99] transition-all group"
         >
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 flex items-center justify-center text-emerald-600 dark:text-emerald-400 group-hover:scale-105 transition-transform shrink-0 border border-emerald-100 dark:border-emerald-800/60 shadow-2xs">
+            <div className="w-9 h-9 rounded-xl bg-pink-50 dark:bg-pink-950/50 flex items-center justify-center text-[#E2136E] dark:text-pink-400 group-hover:scale-105 transition-transform shrink-0 border border-pink-100 dark:border-pink-800/60 shadow-2xs">
               <ShieldCheck size={17} />
             </div>
             <div className="min-w-0">
@@ -13621,7 +13619,7 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'bn', t, 
                 <span className={`px-1.5 py-0.5 rounded-md text-[9px] font-black border shrink-0 ${
                   twoStepEnabled
                     ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
-                    : 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30'
+                    : 'bg-pink-500/15 text-[#E2136E] dark:text-pink-300 border-pink-500/30'
                 }`}>
                   {twoStepEnabled ? (lang === 'bn' ? `${twoStepLength} ডিজিট চালু` : `${twoStepLength}-Digit ON`) : (lang === 'bn' ? 'বন্ধ আছে' : 'OFF')}
                 </span>
@@ -13631,7 +13629,7 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'bn', t, 
               </span>
             </div>
           </div>
-          <ChevronRight size={16} className="text-slate-400 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors shrink-0" />
+          <ChevronRight size={16} className="text-slate-400 group-hover:text-[#E2136E] dark:group-hover:text-pink-400 transition-colors shrink-0" />
         </div>
 
         <div className="h-px bg-slate-100 dark:bg-slate-800/80 w-full" />
@@ -13665,7 +13663,7 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'bn', t, 
           className="p-3 rounded-2xl hover:bg-slate-50 dark:hover:bg-slate-800/60 flex items-center justify-between cursor-pointer active:scale-[0.99] transition-all group"
         >
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 flex items-center justify-center text-indigo-600 dark:text-indigo-400 group-hover:scale-105 transition-transform shrink-0 border border-indigo-100 dark:border-indigo-800/60 shadow-2xs">
+            <div className="w-9 h-9 rounded-xl bg-pink-50 dark:bg-pink-950/50 flex items-center justify-center text-[#E2136E] dark:text-pink-400 group-hover:scale-105 transition-transform shrink-0 border border-pink-100 dark:border-pink-800/60 shadow-2xs">
               <Headphones size={17} />
             </div>
             <div>
@@ -13677,7 +13675,7 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'bn', t, 
               </span>
             </div>
           </div>
-          <ChevronRight size={16} className="text-slate-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors" />
+          <ChevronRight size={16} className="text-slate-400 group-hover:text-[#E2136E] dark:group-hover:text-pink-400 transition-colors" />
         </div>
 
         <div className="h-px bg-slate-100 dark:bg-slate-800/80 w-full" />
@@ -13694,7 +13692,7 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'bn', t, 
           className="p-3 rounded-2xl hover:bg-slate-50 dark:hover:bg-slate-800/60 flex items-center justify-between cursor-pointer active:scale-[0.99] transition-all group"
         >
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-rose-50 dark:bg-rose-950/50 flex items-center justify-center text-rose-600 dark:text-rose-400 group-hover:scale-105 transition-transform shrink-0 border border-rose-100 dark:border-rose-800/60 shadow-2xs">
+            <div className="w-9 h-9 rounded-xl bg-purple-50 dark:bg-purple-950/50 flex items-center justify-center text-purple-600 dark:text-purple-400 group-hover:scale-105 transition-transform shrink-0 border border-purple-100 dark:border-purple-800/60 shadow-2xs">
               <PlayCircle size={17} />
             </div>
             <div>
@@ -13706,7 +13704,7 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'bn', t, 
               </span>
             </div>
           </div>
-          <ChevronRight size={16} className="text-slate-400 group-hover:text-rose-500 dark:group-hover:text-rose-400 transition-colors" />
+          <ChevronRight size={16} className="text-slate-400 group-hover:text-purple-600 dark:group-hover:text-purple-400 transition-colors" />
         </div>
       </div>
 
@@ -13951,7 +13949,7 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'bn', t, 
                   <button
                      type="button"
                      onClick={() => setTxStatus(null)}
-                     className="w-full h-[46px] rounded-2xl bg-gradient-to-r from-purple-600 via-indigo-600 to-violet-600 text-white font-black text-xs shadow-md active:scale-95 transition-all cursor-pointer"
+                     className="w-full h-[46px] rounded-2xl bg-gradient-to-r from-[#E2136E] via-purple-600 to-indigo-600 text-white font-black text-xs shadow-md active:scale-95 transition-all cursor-pointer"
                   >
                      {lang === 'bn' ? 'ঠিক আছে' : 'Close'}
                   </button>
@@ -14149,7 +14147,7 @@ function ReferralPage({ user, lang = 'bn', darkMode = false, onBack, reloadData 
                   : 'Get instant cash rewards directly in your main balance when your friend completes their first transaction.'}
               </p>
             </div>
-            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-purple-600 to-indigo-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-purple-500/20">
+            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#E2136E] via-purple-600 to-indigo-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-purple-500/20">
               <Gift size={20} />
             </div>
           </div>
@@ -14252,7 +14250,7 @@ function ReferralPage({ user, lang = 'bn', darkMode = false, onBack, reloadData 
           type="button"
           onClick={handleShareRichMessage}
           disabled={sharing}
-          className="w-full h-[50px] px-4 rounded-2xl bg-gradient-to-r from-purple-600 via-indigo-600 to-violet-600 text-white font-black text-xs sm:text-[13.5px] border-t border-purple-300/40 shadow-[0_5px_0_#3730a3,0_12px_24px_rgba(79,70,229,0.35)] active:translate-y-1 active:shadow-[0_1px_0_#3730a3,0_6px_12px_rgba(79,70,229,0.25)] flex items-center justify-center gap-2 transition-all duration-150 cursor-pointer disabled:opacity-60"
+          className="w-full h-[50px] px-4 rounded-2xl bg-gradient-to-r from-[#E2136E] via-purple-600 to-indigo-600 text-white font-black text-xs sm:text-[13.5px] border-t border-purple-300/40 shadow-[0_5px_0_#6B0E4B,0_12px_24px_rgba(79,70,229,0.35)] active:translate-y-1 active:shadow-[0_1px_0_#6B0E4B,0_6px_12px_rgba(79,70,229,0.25)] flex items-center justify-center gap-2 transition-all duration-150 cursor-pointer disabled:opacity-60"
         >
           {sharing ? (
             <Loader2 size={17} className="animate-spin" />
@@ -14838,7 +14836,7 @@ function WithdrawFiatPage({ user, balance, lang = 'bn', t, darkMode = false, two
             {/* Available Balance Executive Card */}
             <div className="p-4 rounded-3xl bg-gradient-to-r from-purple-600/10 via-indigo-600/10 to-violet-600/10 border border-purple-500/20 dark:border-purple-500/30 flex items-center justify-between shadow-xs">
                 <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-purple-600 to-indigo-600 text-white flex items-center justify-center shadow-sm shrink-0">
+                    <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#E2136E] via-purple-600 to-indigo-600 text-white flex items-center justify-center shadow-sm shrink-0">
                         <Wallet size={19} />
                     </div>
                     <div>
@@ -14924,7 +14922,7 @@ function WithdrawFiatPage({ user, balance, lang = 'bn', t, darkMode = false, two
                     <button 
                         type="button"
                         onClick={handleMax} 
-                        className="absolute right-3 px-3 py-1.5 bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-black text-xs rounded-xl active:scale-95 transition-all shadow-xs cursor-pointer"
+                        className="absolute right-3 px-3 py-1.5 bg-gradient-to-r from-[#E2136E] via-purple-600 to-indigo-600 text-white font-black text-xs rounded-xl active:scale-95 transition-all shadow-xs cursor-pointer"
                     >
                         MAX
                     </button>
@@ -15111,7 +15109,7 @@ function WithdrawFiatPage({ user, balance, lang = 'bn', t, darkMode = false, two
                             ? 'bg-gradient-to-r from-amber-600 via-orange-600 to-amber-700 shadow-[0_5px_0_#9a3412,0_12px_24px_rgba(234,88,12,0.35)]'
                             : isCurrentMethodDisabled
                                 ? 'bg-gradient-to-r from-rose-600 via-amber-600 to-rose-600 shadow-[0_5px_0_#9f1239,0_12px_24px_rgba(225,29,72,0.35)]'
-                                : 'bg-gradient-to-r from-purple-600 via-indigo-600 to-violet-600 shadow-[0_5px_0_#3730a3,0_12px_24px_rgba(79,70,229,0.35)]'
+                                : 'bg-gradient-to-r from-[#E2136E] via-purple-600 to-indigo-600 shadow-[0_5px_0_#6B0E4B,0_12px_24px_rgba(79,70,229,0.35)]'
                     }`}
                 >
                     {isSubmitting ? (
@@ -15403,7 +15401,7 @@ function WithdrawFiatPage({ user, balance, lang = 'bn', t, darkMode = false, two
                                 type="button"
                                 onClick={handleSaveEditedWallet}
                                 disabled={(!editBkashNumber.trim() && !editNagadNumber.trim()) || !editName.trim() || isSavingWallet}
-                                className="w-full h-[50px] rounded-2xl bg-gradient-to-r from-purple-600 via-indigo-600 to-violet-600 text-white font-black text-xs flex items-center justify-center gap-2 border-t border-purple-300/40 shadow-[0_4px_0_#3730a3,0_10px_20px_rgba(79,70,229,0.3)] active:translate-y-1 active:shadow-[0_1px_0_#3730a3] transition-all disabled:opacity-50 disabled:shadow-none disabled:translate-y-0 cursor-pointer"
+                                className="w-full h-[50px] rounded-2xl bg-gradient-to-r from-[#E2136E] via-purple-600 to-indigo-600 text-white font-black text-xs flex items-center justify-center gap-2 border-t border-purple-300/40 shadow-[0_4px_0_#6B0E4B,0_10px_20px_rgba(79,70,229,0.3)] active:translate-y-1 active:shadow-[0_1px_0_#6B0E4B] transition-all disabled:opacity-50 disabled:shadow-none disabled:translate-y-0 cursor-pointer"
                             >
                                 {isSavingWallet ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
                                 <span>{lang === 'bn' ? 'আপডেট করুন' : 'UPDATE WALLET'}</span>
