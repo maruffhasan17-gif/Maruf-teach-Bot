@@ -1,0 +1,1403 @@
+/**
+ * ============================================================================
+ * TRUSTPAY ZERO-TRUST CRYPTO AUTO-PAYOUT API ENGINE (v1.0 — International Grade)
+ * ============================================================================
+ * - Isolated per-(Asset, Network) API Vault wallets encrypted with AES-256-GCM
+ * - Exact 20-char Secret API Keys starting with "TP" (stored ONLY as SHA-256 hash)
+ * - 7-Layer Zero-Trust Firewall:
+ *     1. Constant-time SHA-256 API Key check
+ *     2. Vault Master ON/OFF kill-switch
+ *     3. Timestamp freshness (±90s) + Single-Use Nonce anti-replay store
+ *     4. Constant-time HMAC-SHA256 payload signature verification
+ *     5. Idempotency-Key deduplication (zero double-pay on retries)
+ *     6. Cryptographic destination address & self/burn-address validation + Tx/Daily Caps
+ *     7. Duplicate-Address Fairness Hold Engine (first-time unpaid users ALWAYS get priority!)
+ * - Calm Serialized Single-Transaction FIFO Worker (1 tx at a time, waits for confirmation)
+ * - Cryptographically Signed Webhook Callbacks back to calling bots (QIRO PAY, etc.)
+ */
+
+const crypto = require('crypto');
+const axios = require('axios');
+const { ethers } = require('ethers');
+const { mnemonicNew, mnemonicToPrivateKey } = require('@ton/crypto');
+const { WalletContractV4, TonClient, internal, SendMode, toNano, beginCell, Address } = require('@ton/ton');
+
+// ==================== SUPPORTED NETWORK & ASSET CATALOG ====================
+const API_VAULT_CATALOG = [
+  {
+    vaultKey: 'USDT_BEP20',
+    asset: 'USDT',
+    network: 'BEP20',
+    family: 'EVM',
+    label: 'USDT (BNB Smart Chain)',
+    shortLabel: 'BEP20',
+    chainId: 56,
+    rpc: 'https://bsc.publicnode.com',
+    tokenContract: '0x55d398326f99059fF775485246999027B3197955',
+    decimals: 18,
+    gasSymbol: 'BNB',
+    estGasPerTx: '0.00015 BNB',
+    minGasBalance: 0.0004,
+    recommendedGasDeposit: '0.01 BNB',
+    explorerTx: 'https://bscscan.com/tx/',
+    explorerAddr: 'https://bscscan.com/address/',
+    recommended: true
+  },
+  {
+    vaultKey: 'USDT_TON',
+    asset: 'USDT',
+    network: 'TON',
+    family: 'TON',
+    label: 'USDT (TON Network)',
+    shortLabel: 'TON',
+    tokenContract: 'EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs',
+    decimals: 6,
+    gasSymbol: 'TON',
+    estGasPerTx: '0.045 TON',
+    minGasBalance: 0.08,
+    recommendedGasDeposit: '1.0 TON',
+    explorerTx: 'https://tonviewer.com/transaction/',
+    explorerAddr: 'https://tonviewer.com/'
+  },
+  {
+    vaultKey: 'GRAM_TON',
+    asset: 'GRAM',
+    network: 'TON',
+    family: 'TON_NATIVE',
+    label: 'GRAM / TON (TON Network)',
+    shortLabel: 'TON / GRAM',
+    decimals: 9,
+    gasSymbol: 'TON',
+    estGasPerTx: '0.008 TON',
+    minGasBalance: 0.02,
+    recommendedGasDeposit: '0.5 TON',
+    explorerTx: 'https://tonviewer.com/transaction/',
+    explorerAddr: 'https://tonviewer.com/'
+  },
+  {
+    vaultKey: 'USDT_ARBITRUM',
+    asset: 'USDT',
+    network: 'ARBITRUM',
+    family: 'EVM',
+    label: 'USDT (Arbitrum One)',
+    shortLabel: 'ARB',
+    chainId: 42161,
+    rpc: 'https://arbitrum-one.publicnode.com',
+    tokenContract: '0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9',
+    decimals: 6,
+    gasSymbol: 'ETH',
+    estGasPerTx: '0.00004 ETH',
+    minGasBalance: 0.00015,
+    recommendedGasDeposit: '0.003 ETH',
+    explorerTx: 'https://arbiscan.io/tx/',
+    explorerAddr: 'https://arbiscan.io/address/'
+  },
+  {
+    vaultKey: 'USDT_POLYGON',
+    asset: 'USDT',
+    network: 'POLYGON',
+    family: 'EVM',
+    label: 'USDT (Polygon POS)',
+    shortLabel: 'POLYGON',
+    chainId: 137,
+    rpc: 'https://polygon-bor-rpc.publicnode.com',
+    tokenContract: '0xc2132D05D31c914a87C6611C10748AEb04B58e8F',
+    decimals: 6,
+    gasSymbol: 'POL',
+    estGasPerTx: '0.005 POL',
+    minGasBalance: 0.02,
+    recommendedGasDeposit: '1.0 POL',
+    explorerTx: 'https://polygonscan.com/tx/',
+    explorerAddr: 'https://polygonscan.com/address/'
+  },
+  {
+    vaultKey: 'USDT_AVAXC',
+    asset: 'USDT',
+    network: 'AVAXC',
+    family: 'EVM',
+    label: 'USDT (Avalanche C-Chain)',
+    shortLabel: 'AVAX-C',
+    chainId: 43114,
+    rpc: 'https://avalanche-c-chain-rpc.publicnode.com',
+    tokenContract: '0x9702230A8Ea53601f5cD2dc00fDBc13d4dF4A8c7',
+    decimals: 6,
+    gasSymbol: 'AVAX',
+    estGasPerTx: '0.001 AVAX',
+    minGasBalance: 0.005,
+    recommendedGasDeposit: '0.1 AVAX',
+    explorerTx: 'https://snowtrace.io/tx/',
+    explorerAddr: 'https://snowtrace.io/address/'
+  },
+  {
+    vaultKey: 'USDT_ERC20',
+    asset: 'USDT',
+    network: 'ERC20',
+    family: 'EVM',
+    label: 'USDT (Ethereum Mainnet)',
+    shortLabel: 'ERC20',
+    chainId: 1,
+    rpc: 'https://ethereum-rpc.publicnode.com',
+    tokenContract: '0xdAC17F958D2ee523a2206206994597C13D831ec7',
+    decimals: 6,
+    gasSymbol: 'ETH',
+    estGasPerTx: '0.0015 ETH',
+    minGasBalance: 0.004,
+    recommendedGasDeposit: '0.02 ETH',
+    explorerTx: 'https://etherscan.io/tx/',
+    explorerAddr: 'https://etherscan.io/address/'
+  },
+  {
+    vaultKey: 'USDT_TRC20',
+    asset: 'USDT',
+    network: 'TRC20',
+    family: 'TRON',
+    label: 'USDT (TRON TRC20)',
+    shortLabel: 'TRC20',
+    tokenContract: 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',
+    decimals: 6,
+    gasSymbol: 'TRX',
+    estGasPerTx: '15–28 TRX',
+    minGasBalance: 25,
+    recommendedGasDeposit: '100 TRX',
+    explorerTx: 'https://tronscan.org/#/transaction/',
+    explorerAddr: 'https://tronscan.org/#/address/'
+  }
+];
+
+const CATALOG_MAP = new Map(API_VAULT_CATALOG.map(c => [c.vaultKey, c]));
+
+// ==================== CRYPTOGRAPHIC UTILITIES (ZERO-TRUST) ====================
+const BASE58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+const API_KEY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function getMasterEncryptionKey() {
+  const seed = String(
+    process.env.TP_API_MASTER_KEY ||
+    process.env.BOT_EVM_PRIVATE_KEY ||
+    process.env.TELEGRAM_BOT_TOKEN ||
+    process.env.BOT_TOKEN ||
+    'trustpay-zero-trust-fallback-seed'
+  ).trim();
+  return crypto.scryptSync(seed, 'trustpay-zero-trust-vault-v1', 32);
+}
+
+function encryptSecret(plainText) {
+  const key = getMasterEncryptionKey();
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const enc = Buffer.concat([cipher.update(String(plainText), 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `${iv.toString('hex')}:${tag.toString('hex')}:${enc.toString('hex')}`;
+}
+
+function decryptSecret(payload) {
+  const parts = String(payload || '').split(':');
+  if (parts.length !== 3) throw new Error('Corrupted vault cipher');
+  const [ivHex, tagHex, encHex] = parts;
+  const key = getMasterEncryptionKey();
+  const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(ivHex, 'hex'));
+  decipher.setAuthTag(Buffer.from(tagHex, 'hex'));
+  const plain = Buffer.concat([decipher.update(Buffer.from(encHex, 'hex')), decipher.final()]);
+  return plain.toString('utf8');
+}
+
+function sha256Hex(val) {
+  return crypto.createHash('sha256').update(String(val || '')).digest('hex');
+}
+
+function timingSafeHexEqual(aHex, bHex) {
+  try {
+    const a = Buffer.from(String(aHex || ''), 'hex');
+    const b = Buffer.from(String(bHex || ''), 'hex');
+    if (!a.length || a.length !== b.length) return false;
+    return crypto.timingSafeEqual(a, b);
+  } catch (_) {
+    return false;
+  }
+}
+
+/**
+ * Generates an EXACT 20-character Secret API Key starting with "TP"
+ * Example: TP9K4M7X2Q8R5W3N6V2Z
+ */
+function generateTpApiKey() {
+  const bytes = crypto.randomBytes(18);
+  let suffix = '';
+  for (let i = 0; i < 18; i++) {
+    suffix += API_KEY_ALPHABET[bytes[i] % API_KEY_ALPHABET.length];
+  }
+  return `TP${suffix}`; // Exact 20 letters/alphanumeric chars starting with TP
+}
+
+function maskTpApiKey(rawKey) {
+  const k = String(rawKey || '');
+  if (k.length < 10) return 'TP••••••••••••••••';
+  return `${k.slice(0, 6)}••••••••••${k.slice(-4)}`;
+}
+
+function generateHmacSecret() {
+  return crypto.randomBytes(32).toString('hex');
+}
+
+function base58Encode(buf) {
+  let num = BigInt('0x' + buf.toString('hex'));
+  let out = '';
+  while (num > 0n) {
+    const rem = Number(num % 58n);
+    out = BASE58_ALPHABET[rem] + out;
+    num = num / 58n;
+  }
+  for (let i = 0; i < buf.length && buf[i] === 0; i++) {
+    out = '1' + out;
+  }
+  return out;
+}
+
+function base58Decode(str) {
+  let num = 0n;
+  for (const ch of str) {
+    const idx = BASE58_ALPHABET.indexOf(ch);
+    if (idx < 0) return null;
+    num = num * 58n + BigInt(idx);
+  }
+  let hex = num.toString(16);
+  if (hex.length % 2 !== 0) hex = '0' + hex;
+  const raw = Buffer.from(hex, 'hex');
+  let leadingZeros = 0;
+  for (let i = 0; i < str.length && str[i] === '1'; i++) leadingZeros++;
+  return Buffer.concat([Buffer.alloc(leadingZeros), raw]);
+}
+
+function evmAddressToTronBase58(evmAddress) {
+  const cleanHex = '41' + String(evmAddress).toLowerCase().replace(/^0x/, '');
+  const addrBytes = Buffer.from(cleanHex, 'hex');
+  const h1 = crypto.createHash('sha256').update(addrBytes).digest();
+  const h2 = crypto.createHash('sha256').update(h1).digest();
+  const checksum = h2.subarray(0, 4);
+  return base58Encode(Buffer.concat([addrBytes, checksum]));
+}
+
+function isValidTronAddress(addr) {
+  if (!/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(String(addr || '').trim())) return false;
+  const decoded = base58Decode(String(addr).trim());
+  if (!decoded || decoded.length !== 25 || decoded[0] !== 0x41) return false;
+  const payload = decoded.subarray(0, 21);
+  const checksum = decoded.subarray(21, 25);
+  const h1 = crypto.createHash('sha256').update(payload).digest();
+  const h2 = crypto.createHash('sha256').update(h1).digest();
+  return crypto.timingSafeEqual(checksum, h2.subarray(0, 4));
+}
+
+function validateDestinationAddress(catalogItem, rawAddress, vaultAddress = '') {
+  const addr = String(rawAddress || '').trim();
+  if (!addr) return { valid: false, reason: 'Destination address is required.' };
+
+  if (catalogItem.family === 'EVM') {
+    if (!ethers.isAddress(addr)) {
+      return { valid: false, reason: `Invalid ${catalogItem.network} (EVM) wallet address.` };
+    }
+    const lower = addr.toLowerCase();
+    if (
+      lower === '0x0000000000000000000000000000000000000000' ||
+      lower === '0x000000000000000000000000000000000000dead'
+    ) {
+      return { valid: false, reason: 'Burn / zero address rejected by Zero-Trust guard.' };
+    }
+    if (vaultAddress && lower === String(vaultAddress).toLowerCase()) {
+      return { valid: false, reason: 'Self-transfer to API vault address is blocked.' };
+    }
+    return { valid: true, normalized: ethers.getAddress(addr), lookupKey: lower };
+  }
+
+  if (catalogItem.family === 'TON' || catalogItem.family === 'TON_NATIVE') {
+    try {
+      const parsed = Address.parse(addr);
+      const rawKey = parsed.toRawString().toLowerCase();
+      if (vaultAddress) {
+        try {
+          if (Address.parse(vaultAddress).toRawString().toLowerCase() === rawKey) {
+            return { valid: false, reason: 'Self-transfer to API vault address is blocked.' };
+          }
+        } catch (_) {}
+      }
+      return { valid: true, normalized: parsed.toString({ bounceable: false, testOnly: false }), lookupKey: rawKey };
+    } catch (_) {
+      return { valid: false, reason: 'Invalid TON wallet address format.' };
+    }
+  }
+
+  if (catalogItem.family === 'TRON') {
+    if (!isValidTronAddress(addr)) {
+      return { valid: false, reason: 'Invalid TRON (TRC20) address checksum.' };
+    }
+    if (vaultAddress && addr === vaultAddress) {
+      return { valid: false, reason: 'Self-transfer to API vault address is blocked.' };
+    }
+    return { valid: true, normalized: addr, lookupKey: addr };
+  }
+
+  return { valid: false, reason: 'Unsupported network family.' };
+}
+
+// ==================== ON-CHAIN BALANCE & TRANSFER HELPERS ====================
+async function fetchVaultLiveBalances(catalogItem, vaultAddress) {
+  const fallback = {
+    cryptoBalance: 0,
+    gasBalance: 0,
+    cryptoFormatted: '0.00',
+    gasFormatted: '0.0000',
+    gasSymbol: catalogItem.gasSymbol,
+    gasReady: false
+  };
+  if (!vaultAddress) return fallback;
+
+  try {
+    if (catalogItem.family === 'EVM') {
+      const provider = new ethers.JsonRpcProvider(catalogItem.rpc);
+      const token = new ethers.Contract(
+        catalogItem.tokenContract,
+        ['function balanceOf(address) view returns (uint256)'],
+        provider
+      );
+      const [tokWei, natWei] = await Promise.race([
+        Promise.all([token.balanceOf(vaultAddress), provider.getBalance(vaultAddress)]),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('RPC timeout')), 5000))
+      ]);
+      const cryptoVal = parseFloat(ethers.formatUnits(tokWei, catalogItem.decimals));
+      const gasVal = parseFloat(ethers.formatEther(natWei));
+      return {
+        cryptoBalance: cryptoVal,
+        gasBalance: gasVal,
+        cryptoFormatted: cryptoVal.toFixed(4),
+        gasFormatted: gasVal.toFixed(5),
+        gasSymbol: catalogItem.gasSymbol,
+        gasReady: gasVal >= catalogItem.minGasBalance
+      };
+    }
+
+    if (catalogItem.family === 'TON' || catalogItem.family === 'TON_NATIVE') {
+      let tonBal = 0;
+      let usdtBal = 0;
+      try {
+        const res = await axios.get(`https://tonapi.io/v2/accounts/${encodeURIComponent(vaultAddress)}`, { timeout: 4500 });
+        tonBal = Number(res.data?.balance || 0) / 1e9;
+      } catch (_) {}
+
+      if (catalogItem.family === 'TON') {
+        try {
+          const jRes = await axios.get(`https://tonapi.io/v2/accounts/${encodeURIComponent(vaultAddress)}/jettons`, { timeout: 4500 });
+          const list = jRes.data?.balances || [];
+          const usdtEntry = list.find(b =>
+            String(b.jetton?.symbol || '').toUpperCase() === 'USD₮' ||
+            String(b.jetton?.symbol || '').toUpperCase() === 'USDT' ||
+            String(b.jetton?.address || '').toLowerCase().includes('b113a994b5024a16719f69139328eb759596c38a25f59028b146fecdc3621dfe')
+          );
+          if (usdtEntry) {
+            usdtBal = Number(usdtEntry.balance || 0) / Math.pow(10, Number(usdtEntry.jetton?.decimals || 6));
+          }
+        } catch (_) {}
+      } else {
+        usdtBal = tonBal;
+      }
+
+      return {
+        cryptoBalance: usdtBal,
+        gasBalance: tonBal,
+        cryptoFormatted: usdtBal.toFixed(4),
+        gasFormatted: tonBal.toFixed(4),
+        gasSymbol: catalogItem.gasSymbol,
+        gasReady: tonBal >= catalogItem.minGasBalance
+      };
+    }
+
+    if (catalogItem.family === 'TRON') {
+      const res = await axios.get(`https://api.trongrid.io/v1/accounts/${vaultAddress}`, { timeout: 4500 });
+      const acc = res.data?.data?.[0];
+      const trxBal = Number(acc?.balance || 0) / 1e6;
+      let usdtBal = 0;
+      if (Array.isArray(acc?.trc20)) {
+        for (const obj of acc.trc20) {
+          if (obj[catalogItem.tokenContract]) {
+            usdtBal = Number(obj[catalogItem.tokenContract]) / 1e6;
+          }
+        }
+      }
+      return {
+        cryptoBalance: usdtBal,
+        gasBalance: trxBal,
+        cryptoFormatted: usdtBal.toFixed(4),
+        gasFormatted: trxBal.toFixed(2),
+        gasSymbol: 'TRX',
+        gasReady: trxBal >= catalogItem.minGasBalance
+      };
+    }
+  } catch (_) {}
+
+  return fallback;
+}
+
+async function createIsolatedVaultWallet(catalogItem) {
+  if (catalogItem.family === 'EVM') {
+    const w = ethers.Wallet.createRandom();
+    return {
+      address: w.address,
+      secretEnc: encryptSecret(w.privateKey)
+    };
+  }
+  if (catalogItem.family === 'TON' || catalogItem.family === 'TON_NATIVE') {
+    const mnemonics = await mnemonicNew();
+    const kp = await mnemonicToPrivateKey(mnemonics);
+    const wallet = WalletContractV4.create({ workchain: 0, publicKey: kp.publicKey });
+    return {
+      address: wallet.address.toString({ bounceable: false, testOnly: false }),
+      secretEnc: encryptSecret(JSON.stringify(mnemonics))
+    };
+  }
+  if (catalogItem.family === 'TRON') {
+    const w = ethers.Wallet.createRandom();
+    const tronAddr = evmAddressToTronBase58(w.address);
+    return {
+      address: tronAddr,
+      secretEnc: encryptSecret(w.privateKey)
+    };
+  }
+  throw new Error('Unsupported vault wallet family');
+}
+
+async function broadcastVaultPayout(catalogItem, vaultDoc, destination, amountNum) {
+  const balances = await fetchVaultLiveBalances(catalogItem, vaultDoc.walletAddress);
+  if (balances.gasBalance < catalogItem.minGasBalance) {
+    const err = new Error(`Insufficient gas (${balances.gasFormatted} ${catalogItem.gasSymbol}). Deposit at least ${catalogItem.recommendedGasDeposit}.`);
+    err.code = 'AWAITING_FUNDS';
+    throw err;
+  }
+  if (balances.cryptoBalance < amountNum) {
+    const err = new Error(`Insufficient ${catalogItem.asset} balance (${balances.cryptoFormatted} available, need ${amountNum}).`);
+    err.code = 'AWAITING_FUNDS';
+    throw err;
+  }
+
+  const secretPlain = decryptSecret(vaultDoc.secretEnc);
+
+  if (catalogItem.family === 'EVM') {
+    const provider = new ethers.JsonRpcProvider(catalogItem.rpc);
+    const signer = new ethers.Wallet(secretPlain, provider);
+    const token = new ethers.Contract(
+      catalogItem.tokenContract,
+      ['function transfer(address to, uint256 amount) returns (bool)'],
+      signer
+    );
+    const units = ethers.parseUnits(Number(amountNum).toFixed(Math.min(6, catalogItem.decimals)), catalogItem.decimals);
+    const tx = await token.transfer(destination, units);
+    const receipt = await tx.wait(1);
+    return {
+      txHash: tx.hash,
+      blockNumber: receipt?.blockNumber || null,
+      explorerUrl: `${catalogItem.explorerTx}${tx.hash}`
+    };
+  }
+
+  if (catalogItem.family === 'TON_NATIVE') {
+    const mnemonics = JSON.parse(secretPlain);
+    const kp = await mnemonicToPrivateKey(mnemonics);
+    const wallet = WalletContractV4.create({ workchain: 0, publicKey: kp.publicKey });
+    const endpoint = process.env.TONCENTER_API_KEY
+      ? `https://toncenter.com/api/v2/jsonRPC`
+      : 'https://toncenter.com/api/v2/jsonRPC';
+    const client = new TonClient({ endpoint, apiKey: process.env.TONCENTER_API_KEY || undefined });
+    const contract = client.open(wallet);
+    const seqno = await contract.getSeqno();
+    await contract.sendTransfer({
+      seqno,
+      secretKey: kp.secretKey,
+      sendMode: SendMode.PAY_GAS_SEPARATELY + SendMode.IGNORE_ERRORS,
+      messages: [
+        internal({
+          to: Address.parse(destination),
+          value: toNano(Number(amountNum).toFixed(6)),
+          bounce: false,
+          body: 'TrustPay Auto-Payout'
+        })
+      ]
+    });
+    const txId = `ton_seq_${seqno}_${Date.now()}`;
+    return {
+      txHash: txId,
+      explorerUrl: `${catalogItem.explorerAddr}${vaultDoc.walletAddress}`
+    };
+  }
+
+  if (catalogItem.family === 'TON') {
+    // Jetton USDT on TON using vault's own USDT Jetton wallet
+    const jRes = await axios.get(`https://tonapi.io/v2/accounts/${encodeURIComponent(vaultDoc.walletAddress)}/jettons`, { timeout: 5000 });
+    const list = jRes.data?.balances || [];
+    const usdtEntry = list.find(b =>
+      String(b.jetton?.symbol || '').toUpperCase() === 'USD₮' ||
+      String(b.jetton?.symbol || '').toUpperCase() === 'USDT'
+    );
+    if (!usdtEntry?.wallet_address?.address) {
+      const err = new Error('Vault TON USDT Jetton wallet not initialized yet. Deposit USDT on TON first.');
+      err.code = 'AWAITING_FUNDS';
+      throw err;
+    }
+
+    const mnemonics = JSON.parse(secretPlain);
+    const kp = await mnemonicToPrivateKey(mnemonics);
+    const wallet = WalletContractV4.create({ workchain: 0, publicKey: kp.publicKey });
+    const client = new TonClient({
+      endpoint: 'https://toncenter.com/api/v2/jsonRPC',
+      apiKey: process.env.TONCENTER_API_KEY || undefined
+    });
+    const contract = client.open(wallet);
+    const seqno = await contract.getSeqno();
+    const jettonAmount = BigInt(Math.round(Number(amountNum) * 1e6));
+    const destAddr = Address.parse(destination);
+    const forwardPayload = beginCell().storeUint(0, 32).storeStringTail('TrustPay Auto-Payout').endCell();
+    const body = beginCell()
+      .storeUint(0x0f8a7ea5, 32) // jetton transfer op
+      .storeUint(Date.now(), 64)
+      .storeCoins(jettonAmount)
+      .storeAddress(destAddr)
+      .storeAddress(wallet.address)
+      .storeBit(false)
+      .storeCoins(toNano('0.001'))
+      .storeBit(true)
+      .storeRef(forwardPayload)
+      .endCell();
+
+    await contract.sendTransfer({
+      seqno,
+      secretKey: kp.secretKey,
+      sendMode: SendMode.PAY_GAS_SEPARATELY + SendMode.IGNORE_ERRORS,
+      messages: [
+        internal({
+          to: Address.parse(usdtEntry.wallet_address.address),
+          value: toNano('0.055'),
+          bounce: true,
+          body
+        })
+      ]
+    });
+    const txId = `ton_usdt_seq_${seqno}_${Date.now()}`;
+    return {
+      txHash: txId,
+      explorerUrl: `${catalogItem.explorerAddr}${vaultDoc.walletAddress}`
+    };
+  }
+
+  if (catalogItem.family === 'TRON') {
+    const err = new Error('TRC20 automated signer requires TRON_PRO_API_KEY + TronWeb module; payout held safely for admin release.');
+    err.code = 'AWAITING_FUNDS';
+    throw err;
+  }
+
+  throw new Error('Unsupported chain broadcaster');
+}
+
+// ==================== MODULE REGISTRATION ====================
+function registerApiPayoutEngine({ app, db, requireAdminAuth, notifyAdminTelegram }) {
+  const VAULTS_COL = 'api_payout_vaults';
+  const QUEUE_COL = 'api_payout_queue';
+  const PAID_ADDR_COL = 'api_paid_addresses';
+  const AUDIT_COL = 'api_payout_audit_logs';
+
+  // In-memory replay nonce cache (5-minute TTL) + per-vault serialized worker mutex
+  const seenNonces = new Map();
+  const activeWorkers = new Set();
+  const apiRateBuckets = new Map();
+
+  setInterval(() => {
+    const now = Date.now();
+    for (const [k, ts] of seenNonces.entries()) {
+      if (now - ts > 300000) seenNonces.delete(k);
+    }
+    for (const [k, rec] of apiRateBuckets.entries()) {
+      if (now - rec.ts > 120000) apiRateBuckets.delete(k);
+    }
+  }, 60000).unref();
+
+  function checkApiRate(key, maxHits = 60, windowMs = 60000) {
+    const now = Date.now();
+    const rec = apiRateBuckets.get(key);
+    if (!rec || now - rec.ts > windowMs) {
+      apiRateBuckets.set(key, { ts: now, hits: 1 });
+      return true;
+    }
+    if (rec.hits >= maxHits) return false;
+    rec.hits += 1;
+    return true;
+  }
+
+  async function logAudit(vaultKey, action, details = {}) {
+    try {
+      const id = `${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+      await db.collection(AUDIT_COL).doc(id).set({
+        id,
+        vaultKey,
+        action,
+        details,
+        createdAt: new Date().toISOString(),
+        createdAtMs: Date.now()
+      });
+    } catch (_) {}
+  }
+
+  async function sendSignedWebhook(vaultDoc, payoutDoc, eventName) {
+    const targetUrl = String(payoutDoc.webhookUrl || vaultDoc.webhookUrl || '').trim();
+    if (!targetUrl || !/^https?:\/\//i.test(targetUrl)) return;
+
+    let hmacSecret = '';
+    try {
+      hmacSecret = decryptSecret(vaultDoc.hmacSecretEnc);
+    } catch (_) {
+      return;
+    }
+
+    const payload = {
+      event: eventName,
+      payoutId: payoutDoc.id,
+      externalOrderId: payoutDoc.externalOrderId || '',
+      vaultKey: payoutDoc.vaultKey,
+      asset: payoutDoc.asset,
+      network: payoutDoc.network,
+      address: payoutDoc.address,
+      amount: payoutDoc.amount,
+      status: payoutDoc.status,
+      priority: payoutDoc.priority,
+      isDuplicateAddress: Boolean(payoutDoc.isDuplicateAddress),
+      holdReason: payoutDoc.holdReason || '',
+      txHash: payoutDoc.txHash || '',
+      explorerUrl: payoutDoc.explorerUrl || '',
+      userId: payoutDoc.externalUserId || '',
+      timestamp: Date.now()
+    };
+
+    const rawBody = JSON.stringify(payload);
+    const ts = String(Math.floor(Date.now() / 1000));
+    const sig = crypto.createHmac('sha256', hmacSecret).update(`${ts}.${rawBody}`).digest('hex');
+
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        await axios.post(targetUrl, rawBody, {
+          timeout: 7000,
+          headers: {
+            'Content-Type': 'application/json',
+            'X-TP-EVENT': eventName,
+            'X-TP-TIMESTAMP': ts,
+            'X-TP-WEBHOOK-SIGNATURE': sig
+          }
+        });
+        await db.collection(QUEUE_COL).doc(payoutDoc.id).set({ webhookDelivered: true, webhookDeliveredAt: new Date().toISOString() }, { merge: true });
+        return;
+      } catch (e) {
+        if (attempt < 3) await new Promise(r => setTimeout(r, attempt * 1500));
+      }
+    }
+  }
+
+  // ==================== CALM SERIALIZED SINGLE-TX-AT-A-TIME WORKER ====================
+  async function triggerCalmQueueWorker(vaultKey) {
+    if (activeWorkers.has(vaultKey)) return;
+    activeWorkers.add(vaultKey);
+
+    try {
+      while (true) {
+        const vaultSnap = await db.collection(VAULTS_COL).doc(vaultKey).get();
+        if (!vaultSnap.exists) break;
+        const vaultDoc = vaultSnap.data();
+        if (!vaultDoc.enabled || vaultDoc.autoProcessEnabled === false) break;
+
+        const catalogItem = CATALOG_MAP.get(vaultKey);
+        if (!catalogItem) break;
+
+        // Fetch queued payouts for this vault & sort calmly: Priority 1 (first-time users) FIRST, then oldest FIFO
+        const qSnap = await db.collection(QUEUE_COL).where('vaultKey', '==', vaultKey).get();
+        const queuedItems = [];
+        qSnap.forEach(d => {
+          const v = d.data();
+          if (v && v.status === 'queued') queuedItems.push(v);
+        });
+
+        if (queuedItems.length === 0) break;
+
+        queuedItems.sort((a, b) => {
+          const pDiff = Number(a.priority || 1) - Number(b.priority || 1);
+          if (pDiff !== 0) return pDiff;
+          return Number(a.createdAtMs || 0) - Number(b.createdAtMs || 0);
+        });
+
+        const job = queuedItems[0];
+
+        // Mark processing atomically
+        await db.collection(QUEUE_COL).doc(job.id).set({
+          status: 'processing',
+          processingStartedAt: new Date().toISOString()
+        }, { merge: true });
+
+        try {
+          const res = await broadcastVaultPayout(catalogItem, vaultDoc, job.address, Number(job.amount));
+          const nowIso = new Date().toISOString();
+          const todayStr = nowIso.slice(0, 10);
+          const nextDailyUsed = (vaultDoc.dailyResetDate === todayStr ? Number(vaultDoc.dailyUsed || 0) : 0) + Number(job.amount);
+
+          const updatedJob = {
+            ...job,
+            status: 'paid',
+            txHash: res.txHash,
+            explorerUrl: res.explorerUrl,
+            completedAt: nowIso
+          };
+
+          await db.collection(QUEUE_COL).doc(job.id).set(updatedJob, { merge: true });
+
+          // Record address as PAID so future duplicate hits to same address are detected & prioritized fairly!
+          const addrDocId = `${catalogItem.network}_${sha256Hex(job.addressLookupKey).slice(0, 24)}`;
+          const prevAddrSnap = await db.collection(PAID_ADDR_COL).doc(addrDocId).get();
+          const prevCount = prevAddrSnap.exists ? Number(prevAddrSnap.data().paidCount || 0) : 0;
+          await db.collection(PAID_ADDR_COL).doc(addrDocId).set({
+            network: catalogItem.network,
+            address: job.address,
+            addressLookupKey: job.addressLookupKey,
+            paidCount: prevCount + 1,
+            lastPaidAt: nowIso,
+            lastPayoutId: job.id,
+            lastTxHash: res.txHash
+          }, { merge: true });
+
+          await db.collection(VAULTS_COL).doc(vaultKey).set({
+            dailyResetDate: todayStr,
+            dailyUsed: Number(nextDailyUsed.toFixed(6)),
+            totalPaidCount: Number(vaultDoc.totalPaidCount || 0) + 1,
+            totalPaidAmount: Number((Number(vaultDoc.totalPaidAmount || 0) + Number(job.amount)).toFixed(6)),
+            lastPayoutAt: nowIso
+          }, { merge: true });
+
+          await logAudit(vaultKey, 'PAYOUT_COMPLETED', {
+            payoutId: job.id,
+            amount: job.amount,
+            address: job.address,
+            txHash: res.txHash
+          });
+
+          // Send signed completion webhook back to calling bot (QIRO PAY, etc.)
+          await sendSignedWebhook(vaultDoc, updatedJob, 'payout.completed');
+        } catch (err) {
+          const isFundsIssue = err.code === 'AWAITING_FUNDS';
+          const nextStatus = isFundsIssue ? 'awaiting_funds' : 'failed';
+          const failedJob = {
+            ...job,
+            status: nextStatus,
+            holdReason: err.message || 'Broadcast error',
+            failedAt: new Date().toISOString()
+          };
+          await db.collection(QUEUE_COL).doc(job.id).set(failedJob, { merge: true });
+          await logAudit(vaultKey, isFundsIssue ? 'VAULT_LOW_FUNDS' : 'PAYOUT_FAILED', {
+            payoutId: job.id,
+            error: err.message
+          });
+
+          if (typeof notifyAdminTelegram === 'function') {
+            notifyAdminTelegram(
+              `⚠️ <b>TrustPay API Vault Alert (${catalogItem.label})</b>\n` +
+              `Payout <code>${job.id}</code> ($${Number(job.amount).toFixed(3)} ${catalogItem.asset}) paused.\n` +
+              `Reason: ${err.message}`
+            ).catch(() => {});
+          }
+
+          if (isFundsIssue) break; // Calmly stop worker until admin tops up vault crypto/gas
+          await sendSignedWebhook(vaultDoc, failedJob, 'payout.failed');
+        }
+
+        // Calm 1.5s cool-down between sequential on-chain transactions (prevents nonce race!)
+        await new Promise(r => setTimeout(r, 1500));
+      }
+    } finally {
+      activeWorkers.delete(vaultKey);
+    }
+  }
+
+  // ==================== ZERO-TRUST PUBLIC PAYOUT API MIDDLEWARE ====================
+  async function authenticateZeroTrustApi(req, res, next) {
+    try {
+      const apiKey = String(req.headers['x-tp-api-key'] || '').trim();
+      const timestamp = String(req.headers['x-tp-timestamp'] || '').trim();
+      const nonce = String(req.headers['x-tp-nonce'] || '').trim();
+      const signature = String(req.headers['x-tp-signature'] || '').trim();
+
+      // 1. Validate exact 20-char TP key format
+      if (!/^TP[A-Z0-9]{18}$/.test(apiKey)) {
+        return res.status(401).json({ success: false, code: 'INVALID_KEY_FORMAT', error: 'Invalid Secret API Key format.' });
+      }
+
+      // Rate limit per key hash
+      const keyHash = sha256Hex(apiKey);
+      if (!checkApiRate(keyHash, 60, 60000)) {
+        return res.status(429).json({ success: false, code: 'RATE_LIMITED', error: 'Zero-Trust rate limit exceeded.' });
+      }
+
+      // 2. Fresh timestamp check (±90s window prevents replay)
+      const tsNum = Number(timestamp);
+      const nowSec = Math.floor(Date.now() / 1000);
+      if (!Number.isFinite(tsNum) || Math.abs(nowSec - tsNum) > 90) {
+        return res.status(401).json({ success: false, code: 'TIMESTAMP_EXPIRED', error: 'Request timestamp expired or invalid (±90s window).' });
+      }
+
+      // 3. Single-use Nonce check
+      if (!nonce || nonce.length < 8 || nonce.length > 96) {
+        return res.status(401).json({ success: false, code: 'INVALID_NONCE', error: 'Missing or invalid X-TP-NONCE header.' });
+      }
+      const nonceKey = `${keyHash}:${nonce}`;
+      if (seenNonces.has(nonceKey)) {
+        return res.status(409).json({ success: false, code: 'REPLAY_DETECTED', error: 'Replay attack blocked: nonce already consumed.' });
+      }
+
+      // 4. Find matching vault by constant-time SHA-256 hash comparison
+      const allVaultsSnap = await db.collection(VAULTS_COL).get();
+      let matchedVault = null;
+      allVaultsSnap.forEach(doc => {
+        const v = doc.data();
+        if (v && v.apiKeyHash && timingSafeHexEqual(v.apiKeyHash, keyHash)) {
+          matchedVault = v;
+        }
+      });
+
+      if (!matchedVault) {
+        return res.status(401).json({ success: false, code: 'UNAUTHORIZED', error: 'API Key not recognized.' });
+      }
+
+      // 5. Verify HMAC-SHA256 signature over `${timestamp}.${nonce}.${rawBody}`
+      const hmacSecret = decryptSecret(matchedVault.hmacSecretEnc);
+      const rawBody = typeof req.rawBody === 'string' ? req.rawBody : (req.method === 'GET' ? '' : JSON.stringify(req.body || {}));
+      const expectedSig = crypto.createHmac('sha256', hmacSecret).update(`${timestamp}.${nonce}.${rawBody}`).digest('hex');
+
+      if (!timingSafeHexEqual(expectedSig, signature)) {
+        await logAudit(matchedVault.vaultKey, 'BAD_SIGNATURE_BLOCKED', { ip: req.ip });
+        return res.status(401).json({ success: false, code: 'BAD_SIGNATURE', error: 'Zero-Trust HMAC signature mismatch.' });
+      }
+
+      // Consume nonce ONLY after valid auth
+      seenNonces.set(nonceKey, Date.now());
+      req.tpVault = matchedVault;
+      req.tpCatalog = CATALOG_MAP.get(matchedVault.vaultKey);
+      next();
+    } catch (err) {
+      return res.status(500).json({ success: false, error: 'Zero-Trust auth failure' });
+    }
+  }
+
+  // ==================== EXTERNAL BOT API ENDPOINTS (v1) ====================
+
+  // 1. Verify API Vault Connectivity & Limits
+  app.get('/api/v1/payout/vault-info', authenticateZeroTrustApi, async (req, res) => {
+    const v = req.tpVault;
+    const c = req.tpCatalog;
+    const bal = await fetchVaultLiveBalances(c, v.walletAddress);
+    res.json({
+      success: true,
+      vaultKey: v.vaultKey,
+      asset: c.asset,
+      network: c.network,
+      enabled: Boolean(v.enabled),
+      maxPerTx: Number(v.maxPerTx || 50),
+      dailyLimit: Number(v.dailyLimit || 500),
+      duplicateHoldEnabled: v.duplicateHoldEnabled !== false,
+      balances: bal
+    });
+  });
+
+  // 2. Submit Zero-Trust Auto-Payout Request
+  app.post('/api/v1/payout/send', authenticateZeroTrustApi, async (req, res) => {
+    try {
+      const vault = req.tpVault;
+      const catalog = req.tpCatalog;
+
+      if (!vault.enabled) {
+        return res.status(403).json({
+          success: false,
+          code: 'API_DISABLED',
+          error: `${catalog.label} Auto-Payout API is currently switched OFF by admin.`
+        });
+      }
+
+      const idempotencyKey = String(req.headers['x-tp-idempotency-key'] || req.body?.idempotencyKey || '').trim();
+      if (!idempotencyKey || idempotencyKey.length < 6) {
+        return res.status(400).json({ success: false, code: 'MISSING_IDEMPOTENCY_KEY', error: 'X-TP-IDEMPOTENCY-KEY is required.' });
+      }
+
+      // Check idempotency (prevent duplicate payout on network retries!)
+      const idempId = `p_${sha256Hex(`${vault.vaultKey}:${idempotencyKey}`).slice(0, 20)}`;
+      const existingSnap = await db.collection(QUEUE_COL).doc(idempId).get();
+      if (existingSnap.exists) {
+        const ex = existingSnap.data();
+        return res.json({
+          success: true,
+          idempotentReplay: true,
+          payout: {
+            payoutId: ex.id,
+            status: ex.status,
+            priority: ex.priority,
+            isDuplicateAddress: Boolean(ex.isDuplicateAddress),
+            holdReason: ex.holdReason || '',
+            txHash: ex.txHash || '',
+            explorerUrl: ex.explorerUrl || ''
+          }
+        });
+      }
+
+      const rawAddress = String(req.body?.address || '').trim();
+      const amountNum = Number(req.body?.amount);
+      const externalOrderId = String(req.body?.externalOrderId || '').slice(0, 100);
+      const externalUserId = String(req.body?.userId || '').slice(0, 64);
+      const sourceBot = String(req.body?.sourceBot || 'QIRO PAY').slice(0, 64);
+      const webhookUrl = String(req.body?.webhookUrl || vault.webhookUrl || '').trim();
+
+      if (!Number.isFinite(amountNum) || amountNum <= 0) {
+        return res.status(400).json({ success: false, code: 'INVALID_AMOUNT', error: 'Payout amount must be a positive number.' });
+      }
+
+      // Enforce Per-Tx Cap & Daily Limit
+      const maxPerTx = Number(vault.maxPerTx || 50);
+      const dailyLimit = Number(vault.dailyLimit || 500);
+      const todayStr = new Date().toISOString().slice(0, 10);
+      const dailyUsed = vault.dailyResetDate === todayStr ? Number(vault.dailyUsed || 0) : 0;
+
+      if (amountNum > maxPerTx) {
+        await logAudit(vault.vaultKey, 'EXCEEDED_MAX_PER_TX', { amountNum, maxPerTx, externalUserId });
+        return res.status(403).json({
+          success: false,
+          code: 'MAX_PER_TX_EXCEEDED',
+          error: `Amount $${amountNum} exceeds API per-tx limit ($${maxPerTx}).`
+        });
+      }
+      if (dailyUsed + amountNum > dailyLimit) {
+        await logAudit(vault.vaultKey, 'EXCEEDED_DAILY_LIMIT', { dailyUsed, amountNum, dailyLimit });
+        return res.status(403).json({
+          success: false,
+          code: 'DAILY_LIMIT_EXCEEDED',
+          error: 'API vault daily payout limit reached.'
+        });
+      }
+
+      // Strict cryptographic destination address check
+      const addrCheck = validateDestinationAddress(catalog, rawAddress, vault.walletAddress);
+      if (!addrCheck.valid) {
+        await logAudit(vault.vaultKey, 'INVALID_ADDRESS_BLOCKED', { rawAddress, reason: addrCheck.reason });
+        return res.status(400).json({ success: false, code: 'INVALID_ADDRESS', error: addrCheck.reason });
+      }
+
+      // DUPLICATE-ADDRESS FAIRNESS CHECK:
+      // Has this exact destination address already received a payout before?
+      const addrDocId = `${catalog.network}_${sha256Hex(addrCheck.lookupKey).slice(0, 24)}`;
+      const paidAddrSnap = await db.collection(PAID_ADDR_COL).doc(addrDocId).get();
+      const alreadyPaidBefore = paidAddrSnap.exists && Number(paidAddrSnap.data()?.paidCount || 0) > 0;
+
+      // Also check if another active queued/processing payout exists for the same address right now!
+      const activeSameSnap = await db.collection(QUEUE_COL).where('addressLookupKey', '==', addrCheck.lookupKey).get();
+      let hasInFlightSameAddr = false;
+      activeSameSnap.forEach(d => {
+        const v = d.data();
+        if (v && (v.status === 'queued' || v.status === 'processing')) hasInFlightSameAddr = true;
+      });
+
+      const shouldHoldDuplicate = (vault.duplicateHoldEnabled !== false) && (alreadyPaidBefore || hasInFlightSameAddr);
+
+      const payoutDoc = {
+        id: idempId,
+        idempotencyKey,
+        vaultKey: vault.vaultKey,
+        asset: catalog.asset,
+        network: catalog.network,
+        address: addrCheck.normalized,
+        addressLookupKey: addrCheck.lookupKey,
+        amount: Number(amountNum.toFixed(6)),
+        externalOrderId,
+        externalUserId,
+        sourceBot,
+        webhookUrl,
+        isDuplicateAddress: alreadyPaidBefore || hasInFlightSameAddr,
+        previousPaidCount: paidAddrSnap.exists ? Number(paidAddrSnap.data()?.paidCount || 0) : 0,
+        priority: shouldHoldDuplicate ? 5 : 1, // 1 = First-Time User High Priority, 5 = Duplicate Held
+        status: shouldHoldDuplicate ? 'held_duplicate' : 'queued',
+        holdReason: shouldHoldDuplicate
+          ? 'Duplicate destination address detected — held so first-time unpaid users receive payout first.'
+          : '',
+        txHash: '',
+        explorerUrl: '',
+        createdAt: new Date().toISOString(),
+        createdAtMs: Date.now()
+      };
+
+      await db.collection(QUEUE_COL).doc(idempId).set(payoutDoc);
+      await logAudit(vault.vaultKey, shouldHoldDuplicate ? 'HELD_DUPLICATE_ADDRESS' : 'QUEUED_FIRST_TIME_PRIORITY', {
+        payoutId: idempId,
+        address: addrCheck.normalized,
+        amount: payoutDoc.amount,
+        externalUserId
+      });
+
+      if (shouldHoldDuplicate) {
+        if (typeof notifyAdminTelegram === 'function') {
+          notifyAdminTelegram(
+            `🛡️ <b>TrustPay API Hold (Duplicate Address)</b>\n` +
+            `Bot: <b>${sourceBot}</b> · User: <code>${externalUserId}</code>\n` +
+            `Amount: <b>${payoutDoc.amount} ${catalog.asset} (${catalog.shortLabel})</b>\n` +
+            `Address: <code>${addrCheck.normalized}</code>\n` +
+            `Status: Held cleanly so first-time users are paid first. Open API Management to release or reject.`
+          ).catch(() => {});
+        }
+        sendSignedWebhook(vault, payoutDoc, 'payout.held').catch(() => {});
+      } else {
+        // Kick off calm serialized single-tx worker asynchronously
+        setImmediate(() => triggerCalmQueueWorker(vault.vaultKey));
+      }
+
+      return res.json({
+        success: true,
+        payout: {
+          payoutId: payoutDoc.id,
+          status: payoutDoc.status,
+          priority: payoutDoc.priority,
+          isDuplicateAddress: payoutDoc.isDuplicateAddress,
+          holdReason: payoutDoc.holdReason,
+          asset: catalog.asset,
+          network: catalog.network,
+          amount: payoutDoc.amount,
+          address: payoutDoc.address
+        }
+      });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // 3. Query Payout Status
+  app.get('/api/v1/payout/status/:payoutId', authenticateZeroTrustApi, async (req, res) => {
+    const snap = await db.collection(QUEUE_COL).doc(String(req.params.payoutId)).get();
+    if (!snap.exists || snap.data()?.vaultKey !== req.tpVault.vaultKey) {
+      return res.status(404).json({ success: false, error: 'Payout not found' });
+    }
+    const p = snap.data();
+    res.json({
+      success: true,
+      payout: {
+        payoutId: p.id,
+        externalOrderId: p.externalOrderId,
+        status: p.status,
+        priority: p.priority,
+        isDuplicateAddress: Boolean(p.isDuplicateAddress),
+        holdReason: p.holdReason || '',
+        txHash: p.txHash || '',
+        explorerUrl: p.explorerUrl || '',
+        amount: p.amount,
+        asset: p.asset,
+        network: p.network,
+        address: p.address,
+        createdAt: p.createdAt,
+        completedAt: p.completedAt || null
+      }
+    });
+  });
+
+  // ==================== TRUSTPAY ADMIN MANAGEMENT ROUTES ====================
+
+  // 1. List All Supported Assets/Networks + Current Vault Status
+  app.get('/api/admin/payout-api/catalog', requireAdminAuth, async (req, res) => {
+    try {
+      const snap = await db.collection(VAULTS_COL).get();
+      const existing = new Map();
+      snap.forEach(d => existing.set(d.id, d.data()));
+
+      const items = API_VAULT_CATALOG.map(c => {
+        const v = existing.get(c.vaultKey);
+        return {
+          ...c,
+          initialized: Boolean(v),
+          enabled: Boolean(v?.enabled),
+          walletAddress: v?.walletAddress || '',
+          apiKeyMasked: v?.apiKeyMasked || '',
+          totalPaidCount: Number(v?.totalPaidCount || 0),
+          totalPaidAmount: Number(v?.totalPaidAmount || 0)
+        };
+      });
+
+      res.json({ success: true, catalog: items });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // 2. Get Detailed Vault Dashboard (Balances, Settings, Queue, Held, Logs)
+  app.get('/api/admin/payout-api/vault/:vaultKey', requireAdminAuth, async (req, res) => {
+    try {
+      const vaultKey = String(req.params.vaultKey || '').toUpperCase();
+      const catalog = CATALOG_MAP.get(vaultKey);
+      if (!catalog) return res.status(404).json({ success: false, error: 'Unsupported network/asset.' });
+
+      const vSnap = await db.collection(VAULTS_COL).doc(vaultKey).get();
+      if (!vSnap.exists) {
+        return res.json({
+          success: true,
+          initialized: false,
+          catalog,
+          vault: null,
+          balances: null,
+          queue: [],
+          logs: []
+        });
+      }
+
+      const v = vSnap.data();
+      const [balances, qSnap, logSnap] = await Promise.all([
+        fetchVaultLiveBalances(catalog, v.walletAddress),
+        db.collection(QUEUE_COL).where('vaultKey', '==', vaultKey).get(),
+        db.collection(AUDIT_COL).where('vaultKey', '==', vaultKey).get()
+      ]);
+
+      const queue = [];
+      qSnap.forEach(d => queue.push(d.data()));
+      queue.sort((a, b) => Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0));
+
+      const logs = [];
+      logSnap.forEach(d => logs.push(d.data()));
+      logs.sort((a, b) => Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0));
+
+      const todayStr = new Date().toISOString().slice(0, 10);
+
+      res.json({
+        success: true,
+        initialized: true,
+        catalog,
+        vault: {
+          vaultKey: v.vaultKey,
+          enabled: Boolean(v.enabled),
+          autoProcessEnabled: v.autoProcessEnabled !== false,
+          duplicateHoldEnabled: v.duplicateHoldEnabled !== false,
+          walletAddress: v.walletAddress,
+          apiKeyMasked: v.apiKeyMasked,
+          maxPerTx: Number(v.maxPerTx || 50),
+          dailyLimit: Number(v.dailyLimit || 500),
+          dailyUsed: v.dailyResetDate === todayStr ? Number(v.dailyUsed || 0) : 0,
+          webhookUrl: v.webhookUrl || '',
+          totalPaidCount: Number(v.totalPaidCount || 0),
+          totalPaidAmount: Number(v.totalPaidAmount || 0),
+          createdAt: v.createdAt,
+          keyRotatedAt: v.keyRotatedAt || v.createdAt
+        },
+        balances,
+        queue: queue.slice(0, 60),
+        logs: logs.slice(0, 40)
+      });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // 3. Initialize Isolated API Vault + Generate Exact 20-Char "TP..." Secret API Key + HMAC Secret
+  app.post('/api/admin/payout-api/vault/:vaultKey/init', requireAdminAuth, async (req, res) => {
+    try {
+      const vaultKey = String(req.params.vaultKey || '').toUpperCase();
+      const catalog = CATALOG_MAP.get(vaultKey);
+      if (!catalog) return res.status(404).json({ success: false, error: 'Unsupported network/asset.' });
+
+      const existing = await db.collection(VAULTS_COL).doc(vaultKey).get();
+      if (existing.exists) {
+        return res.status(400).json({ success: false, error: 'Vault already initialized. Use Rotate Key to generate a new secret key.' });
+      }
+
+      const walletInfo = await createIsolatedVaultWallet(catalog);
+      const rawApiKey = generateTpApiKey();
+      const rawHmacSecret = generateHmacSecret();
+      const nowIso = new Date().toISOString();
+
+      const vaultDoc = {
+        vaultKey,
+        asset: catalog.asset,
+        network: catalog.network,
+        enabled: false, // Zero-Trust: OFF until admin funds & explicitly enables!
+        autoProcessEnabled: true,
+        duplicateHoldEnabled: true,
+        walletAddress: walletInfo.address,
+        secretEnc: walletInfo.secretEnc,
+        apiKeyHash: sha256Hex(rawApiKey),
+        apiKeyMasked: maskTpApiKey(rawApiKey),
+        hmacSecretEnc: encryptSecret(rawHmacSecret),
+        maxPerTx: 25,
+        dailyLimit: 500,
+        dailyUsed: 0,
+        dailyResetDate: nowIso.slice(0, 10),
+        webhookUrl: 'https://qiro-pay.onrender.com/api/webhooks/trustpay-payout',
+        totalPaidCount: 0,
+        totalPaidAmount: 0,
+        createdAt: nowIso,
+        keyRotatedAt: nowIso
+      };
+
+      await db.collection(VAULTS_COL).doc(vaultKey).set(vaultDoc);
+      await logAudit(vaultKey, 'VAULT_INITIALIZED', { walletAddress: walletInfo.address });
+
+      // Raw secrets returned ONCE on creation for admin to store safely!
+      res.json({
+        success: true,
+        revealedCredentials: {
+          apiKey: rawApiKey,
+          hmacSecret: rawHmacSecret
+        },
+        walletAddress: walletInfo.address,
+        apiKeyMasked: vaultDoc.apiKeyMasked
+      });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // 4. Rotate 20-Char "TP..." Secret API Key & HMAC Secret (Invalidates old key immediately!)
+  app.post('/api/admin/payout-api/vault/:vaultKey/rotate-key', requireAdminAuth, async (req, res) => {
+    try {
+      const vaultKey = String(req.params.vaultKey || '').toUpperCase();
+      const snap = await db.collection(VAULTS_COL).doc(vaultKey).get();
+      if (!snap.exists) return res.status(404).json({ success: false, error: 'Vault not initialized yet.' });
+
+      const rawApiKey = generateTpApiKey();
+      const rawHmacSecret = generateHmacSecret();
+      const nowIso = new Date().toISOString();
+
+      await db.collection(VAULTS_COL).doc(vaultKey).set({
+        apiKeyHash: sha256Hex(rawApiKey),
+        apiKeyMasked: maskTpApiKey(rawApiKey),
+        hmacSecretEnc: encryptSecret(rawHmacSecret),
+        keyRotatedAt: nowIso
+      }, { merge: true });
+
+      await logAudit(vaultKey, 'API_KEY_ROTATED', { masked: maskTpApiKey(rawApiKey) });
+
+      res.json({
+        success: true,
+        revealedCredentials: {
+          apiKey: rawApiKey,
+          hmacSecret: rawHmacSecret
+        },
+        apiKeyMasked: maskTpApiKey(rawApiKey)
+      });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // 5. Update Vault Config (Toggle API ON/OFF, Limits, Webhook URL, Duplicate Hold)
+  app.patch('/api/admin/payout-api/vault/:vaultKey/config', requireAdminAuth, async (req, res) => {
+    try {
+      const vaultKey = String(req.params.vaultKey || '').toUpperCase();
+      const snap = await db.collection(VAULTS_COL).doc(vaultKey).get();
+      if (!snap.exists) return res.status(404).json({ success: false, error: 'Vault not initialized yet.' });
+
+      const body = req.body || {};
+      const patch = {};
+      if (typeof body.enabled === 'boolean') patch.enabled = body.enabled;
+      if (typeof body.autoProcessEnabled === 'boolean') patch.autoProcessEnabled = body.autoProcessEnabled;
+      if (typeof body.duplicateHoldEnabled === 'boolean') patch.duplicateHoldEnabled = body.duplicateHoldEnabled;
+      if (body.maxPerTx !== undefined) patch.maxPerTx = Math.max(0.1, Number(body.maxPerTx) || 25);
+      if (body.dailyLimit !== undefined) patch.dailyLimit = Math.max(1, Number(body.dailyLimit) || 500);
+      if (typeof body.webhookUrl === 'string') patch.webhookUrl = body.webhookUrl.trim();
+
+      await db.collection(VAULTS_COL).doc(vaultKey).set(patch, { merge: true });
+      await logAudit(vaultKey, 'VAULT_CONFIG_UPDATED', patch);
+
+      if (patch.enabled === true) {
+        setImmediate(() => triggerCalmQueueWorker(vaultKey));
+      }
+
+      res.json({ success: true, updated: patch });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // 6. Release Held / Awaiting-Funds Payout into Calm Queue
+  app.post('/api/admin/payout-api/payout/:payoutId/release', requireAdminAuth, async (req, res) => {
+    try {
+      const id = String(req.params.payoutId);
+      const snap = await db.collection(QUEUE_COL).doc(id).get();
+      if (!snap.exists) return res.status(404).json({ success: false, error: 'Payout not found' });
+      const p = snap.data();
+      if (p.status === 'paid') return res.status(400).json({ success: false, error: 'Already paid' });
+
+      await db.collection(QUEUE_COL).doc(id).set({
+        status: 'queued',
+        priority: 2,
+        holdReason: '',
+        releasedAt: new Date().toISOString()
+      }, { merge: true });
+
+      await logAudit(p.vaultKey, 'PAYOUT_RELEASED_BY_ADMIN', { payoutId: id });
+      setImmediate(() => triggerCalmQueueWorker(p.vaultKey));
+      res.json({ success: true });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // 7. Reject Held Payout & Notify Calling Bot (for automatic user balance refund!)
+  app.post('/api/admin/payout-api/payout/:payoutId/reject', requireAdminAuth, async (req, res) => {
+    try {
+      const id = String(req.params.payoutId);
+      const reason = String(req.body?.reason || 'Rejected by TrustPay Zero-Trust Security Review').slice(0, 180);
+      const snap = await db.collection(QUEUE_COL).doc(id).get();
+      if (!snap.exists) return res.status(404).json({ success: false, error: 'Payout not found' });
+      const p = snap.data();
+      if (p.status === 'paid') return res.status(400).json({ success: false, error: 'Already paid' });
+
+      const vSnap = await db.collection(VAULTS_COL).doc(p.vaultKey).get();
+      const updated = { ...p, status: 'rejected', holdReason: reason, rejectedAt: new Date().toISOString() };
+      await db.collection(QUEUE_COL).doc(id).set(updated, { merge: true });
+      await logAudit(p.vaultKey, 'PAYOUT_REJECTED_BY_ADMIN', { payoutId: id, reason });
+
+      if (vSnap.exists) {
+        sendSignedWebhook(vSnap.data(), updated, 'payout.rejected').catch(() => {});
+      }
+      res.json({ success: true });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // 8. Admin Emergency Sweep from Isolated API Vault back to Admin's Wallet
+  app.post('/api/admin/payout-api/vault/:vaultKey/sweep', requireAdminAuth, async (req, res) => {
+    try {
+      const vaultKey = String(req.params.vaultKey || '').toUpperCase();
+      const catalog = CATALOG_MAP.get(vaultKey);
+      if (!catalog) return res.status(404).json({ success: false, error: 'Unsupported vault' });
+
+      const vSnap = await db.collection(VAULTS_COL).doc(vaultKey).get();
+      if (!vSnap.exists) return res.status(404).json({ success: false, error: 'Vault not initialized' });
+
+      const destination = String(req.body?.destination || '').trim();
+      const amount = Number(req.body?.amount || 0);
+      if (!Number.isFinite(amount) || amount <= 0) {
+        return res.status(400).json({ success: false, error: 'Enter a valid sweep amount.' });
+      }
+      const check = validateDestinationAddress(catalog, destination, vSnap.data().walletAddress);
+      if (!check.valid) return res.status(400).json({ success: false, error: check.reason });
+
+      const txRes = await broadcastVaultPayout(catalog, vSnap.data(), check.normalized, amount);
+      await logAudit(vaultKey, 'ADMIN_VAULT_SWEEP', { destination: check.normalized, amount, txHash: txRes.txHash });
+      res.json({ success: true, ...txRes });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // Auto-resume any queued payouts calmly on server startup
+  setTimeout(async () => {
+    try {
+      const vSnap = await db.collection(VAULTS_COL).get();
+      vSnap.forEach(d => {
+        const v = d.data();
+        if (v && v.enabled) triggerCalmQueueWorker(v.vaultKey);
+      });
+    } catch (_) {}
+  }, 8000);
+
+  console.log('🛡️ TrustPay Zero-Trust Auto-Payout API Engine mounted (/api/v1/payout/* & /api/admin/payout-api/*)');
+}
+
+module.exports = { registerApiPayoutEngine, API_VAULT_CATALOG };

@@ -1469,7 +1469,12 @@ app.use(smsWebhookPaths, (req, res, next) => {
     });
 });
 
-app.use(express.json({ limit: '10mb' }));
+app.use(express.json({
+    limit: '10mb',
+    verify: (req, _res, buf) => {
+        if (buf && buf.length) req.rawBody = buf.toString('utf8');
+    }
+}));
 
 // Express syntax error fallback
 app.use((err, req, res, next) => {
@@ -8432,9 +8437,16 @@ app.post('/api/withdraw', requireAdminAuth, async (req, res) => {
         if (!privKey) {
             return res.status(500).json({ error: "BOT_EVM_PRIVATE_KEY is not configured in .env" });
         }
+        if (!ethers.isAddress(String(destination).trim())) {
+            return res.status(400).json({ error: `সঠিক ${netCfg.shortName} (0x...) অ্যাড্রেস দিন।` });
+        }
 
         const provider = new ethers.JsonRpcProvider(netCfg.rpc);
         const wallet = new ethers.Wallet(privKey.trim(), provider);
+        const gasBal = await provider.getBalance(wallet.address);
+        if (gasBal <= 0n) {
+            return res.status(400).json({ error: `${netCfg.shortName} নেটওয়ার্কে গ্যাস ফি (${netCfg.nativeSymbol}) নেই!` });
+        }
 
         if (cleanAsset === 'USDT') {
             const usdtContract = new ethers.Contract(
@@ -13909,6 +13921,26 @@ To receive your payout, please send your *TON Address* now:`;
 
 setTimeout(() => { reconcilePendingTonSellIntents().catch(() => {}); }, 15000);
 setInterval(reconcilePendingTonSellIntents, 45000);
+
+// Mount TrustPay Zero-Trust Auto-Payout API Engine (/api/v1/payout/* & /api/admin/payout-api/*)
+try {
+    const { registerApiPayoutEngine } = require('./apiPayoutEngine');
+    registerApiPayoutEngine({
+        app,
+        db,
+        requireAdminAuth,
+        notifyAdminTelegram: async (msgHtml) => {
+            if (typeof sendSecurityAlert === 'function') {
+                return sendSecurityAlert(msgHtml);
+            }
+            if (bot && MASTER_ADMIN_ID) {
+                return bot.sendMessage(MASTER_ADMIN_ID, msgHtml, { parse_mode: 'HTML' }).catch(() => {});
+            }
+        }
+    });
+} catch (apiMountErr) {
+    console.error('[TrustPay Zero-Trust API Mount Error]:', apiMountErr.message);
+}
 
 const PORT = process.env.PORT || 3000; app.listen(PORT, () => { console.log('Server on ' + PORT); });
 
