@@ -13356,116 +13356,139 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'bn', t, 
   };
 
   return (
-    <div className="space-y-3.5 max-w-md mx-auto pb-24 relative">
+    <div className="space-y-4 max-w-md mx-auto pb-28 relative">
       {/* =========================================================================
-          1. UNIFIED EXECUTIVE PROFILE & PAYOUT SUITE CARD
-          (Combines Identity + Inline Payout Wallet + Full-Width 3D Withdraw CTA)
+          1. CARD-LESS LUXURY IDENTITY HERO STAGE (Matches HomePage & TasksPage!)
           ========================================================================= */}
-      <div className={`rounded-[28px] border transition-all p-4 sm:p-5 relative overflow-hidden ${
-        darkMode
-          ? 'bg-[#0D1322]/95 border-white/[0.07] text-white shadow-[0_12px_32px_rgba(0,0,0,0.45)]'
-          : 'bg-white border-slate-200/80 text-slate-900 shadow-[0_12px_32px_-10px_rgba(79,70,229,0.12)]'
-      }`}>
-        {/* Subtle Top-Right Royal Violet Ambient Glow */}
+      <div className="relative pt-1 pb-1 px-0.5 overflow-visible">
+        {/* Soft Signature Violet-Fuchsia Aura Behind Botanical Rose */}
         <div
-          className="absolute -top-16 -right-16 w-56 h-56 rounded-full pointer-events-none"
+          className="pointer-events-none absolute -top-10 -right-10 w-60 h-60 rounded-full"
           style={{
             background: darkMode
-              ? 'radial-gradient(circle, rgba(139,92,246,0.18) 0%, rgba(79,70,229,0.06) 50%, transparent 70%)'
-              : 'radial-gradient(circle, rgba(139,92,246,0.12) 0%, rgba(99,102,241,0.04) 55%, transparent 72%)'
+              ? 'radial-gradient(closest-side, rgba(168,85,247,0.22), rgba(217,70,239,0.08) 55%, transparent)'
+              : 'radial-gradient(closest-side, rgba(192,132,252,0.28), rgba(244,114,182,0.12) 55%, transparent)'
+          }}
+        />
+        {/* Signature Botanical Rose Branch Line-Art on Right */}
+        <img
+          src={roseBranchArt}
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+          className={`pointer-events-none select-none absolute -right-4 -top-5 w-44 h-44 object-contain ${
+            darkMode ? 'opacity-[0.26] brightness-125' : 'opacity-[0.45]'
+          }`}
+          style={{
+            WebkitMaskImage: 'radial-gradient(circle at 75% 35%, black 52%, transparent 94%)',
+            maskImage: 'radial-gradient(circle at 75% 35%, black 52%, transparent 94%)'
           }}
         />
 
-        {/* PART A: USER IDENTITY HEADER */}
-        <div className="relative z-10 flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3.5 min-w-0">
-            {/* Avatar with Gradient Ring & Verified Badge */}
-            <div className="relative shrink-0">
-              <div className={`p-[3px] rounded-[20px] ${
-                darkMode
-                  ? 'bg-gradient-to-tr from-violet-500 via-indigo-500 to-purple-500 shadow-[0_6px_18px_rgba(124,58,237,0.3)]'
-                  : 'bg-gradient-to-tr from-violet-500 via-indigo-500 to-purple-400 shadow-[0_6px_16px_rgba(124,58,237,0.2)]'
-              }`}>
-                <div className="rounded-[17px] overflow-hidden bg-white dark:bg-slate-900">
-                  <UserAvatarBox
-                    userId={user?.id}
-                    photoUrl={user?.photo_url}
-                    name={user?.first_name}
-                    sizeClass="w-14 h-14 rounded-[17px] text-xl"
-                  />
-                </div>
-              </div>
-              <div className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-emerald-500 border-2 border-white dark:border-[#0D1322] flex items-center justify-center text-[10px] text-white shadow-2xs font-bold">
-                ✓
+        <div className="relative z-10 flex items-center gap-3.5">
+          {/* Sculpted Avatar with Luminous Violet-Fuchsia Halo Ring */}
+          <div className="relative shrink-0">
+            <div
+              className="p-[2.5px] rounded-[22px] shadow-[0_10px_24px_-6px_rgba(124,58,237,0.45)]"
+              style={{ background: 'linear-gradient(135deg, #7C3AED 0%, #A855F7 52%, #EC4899 100%)' }}
+            >
+              <div className={`rounded-[19.5px] overflow-hidden ${darkMode ? 'bg-[#0B1020]' : 'bg-white'}`}>
+                <UserAvatarBox
+                  userId={user?.id}
+                  photoUrl={user?.photo_url}
+                  name={user?.first_name}
+                  sizeClass="w-[62px] h-[62px] rounded-[19.5px] text-xl"
+                />
               </div>
             </div>
-
-            {/* User Name, Handle & Copyable MBS ID Pill */}
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <h2 className="text-[17px] font-black leading-tight truncate text-slate-900 dark:text-white">
-                  {user?.first_name || 'User'}
-                </h2>
-                <span className={`px-2 py-0.5 rounded-full text-[9.5px] font-extrabold inline-flex items-center gap-1 shrink-0 border ${
-                  darkMode
-                    ? 'bg-emerald-500/12 text-emerald-400 border-emerald-500/25'
-                    : 'bg-emerald-50 text-emerald-700 border-emerald-200/80'
-                }`}>
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                  <span>{lang === 'bn' ? 'ভেরিফাইড' : 'Verified'}</span>
-                </span>
-              </div>
-
-              <p className="text-slate-400 dark:text-slate-500 text-xs font-semibold truncate mt-0.5">
-                @{user?.username || 'user'}
-              </p>
-
-              <button
-                type="button"
-                onClick={handleCopyId}
-                className={`inline-flex items-center gap-1.5 text-[10.5px] font-mono font-bold px-2.5 py-1 rounded-full cursor-pointer mt-2 transition-all select-none active:scale-95 border ${
-                  copiedId
-                    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/35'
-                    : darkMode
-                      ? 'bg-violet-500/10 text-violet-300 border-violet-500/25 hover:bg-violet-500/20'
-                      : 'bg-violet-50/80 text-violet-700 border-violet-200/80 hover:bg-violet-100/70'
-                }`}
-                title="Copy ID"
-              >
-                <span>ID: {displayId}</span>
-                {copiedId ? (
-                  <Check size={11} className="text-emerald-500" />
-                ) : (
-                  <Copy size={11} className="opacity-75" />
-                )}
-              </button>
+            <div className={`absolute -bottom-1 -right-1 w-[22px] h-[22px] rounded-full bg-gradient-to-br from-emerald-400 to-emerald-600 border-2 flex items-center justify-center text-[10px] text-white font-black shadow-md ${
+              darkMode ? 'border-[#070B14]' : 'border-[#F7F6FF]'
+            }`}>
+              ✓
             </div>
           </div>
 
-          {/* Theme Toggle Pill */}
-          <button
-            type="button"
-            onClick={onToggleDarkMode}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-[11px] font-black transition-all active:scale-95 cursor-pointer shrink-0 ${
-              darkMode
-                ? 'bg-white/[0.06] border-white/10 text-amber-300 hover:bg-white/10'
-                : 'bg-slate-100/80 border-slate-200/80 text-slate-700 hover:bg-slate-200/70'
-            }`}
-          >
-            {darkMode ? <Sun size={13} className="text-amber-300" /> : <CrescentMoonIcon size={13} isDark={false} />}
-            <span>{darkMode ? (lang === 'bn' ? 'লাইট' : 'Light') : (lang === 'bn' ? 'ডার্ক' : 'Dark')}</span>
-          </button>
+          {/* Identity Details + Copyable ID & Balance Strip */}
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <h2 className={`text-[19px] font-black tracking-tight leading-tight truncate ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+                {user?.first_name || 'User'}
+              </h2>
+              <span className={`px-2 py-0.5 rounded-full text-[9.5px] font-extrabold inline-flex items-center gap-1 shrink-0 border ${
+                darkMode
+                  ? 'bg-emerald-500/12 text-emerald-400 border-emerald-500/25'
+                  : 'bg-emerald-50 text-emerald-700 border-emerald-200/80'
+              }`}>
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                <span>{lang === 'bn' ? 'ভেরিফাইড' : 'Verified'}</span>
+              </span>
+            </div>
+
+            <p className={`text-[12px] font-semibold truncate mt-0.5 ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+              @{user?.username || 'user'}
+            </p>
+
+            <div className="flex items-center gap-1.5 flex-wrap mt-2">
+              <button
+                type="button"
+                onClick={handleCopyId}
+                className={`inline-flex items-center gap-1.5 text-[10.5px] font-mono font-bold px-2.5 py-1 rounded-full cursor-pointer transition-all select-none active:scale-95 border backdrop-blur-md ${
+                  copiedId
+                    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/35'
+                    : darkMode
+                      ? 'bg-white/[0.06] text-violet-200 border-white/[0.1] hover:bg-white/[0.1]'
+                      : 'bg-white/90 text-violet-700 border-violet-200/80 shadow-2xs hover:bg-violet-50'
+                }`}
+                title="Copy ID"
+              >
+                <span>{displayId}</span>
+                {copiedId ? <Check size={11} className="text-emerald-500" /> : <Copy size={11} className="opacity-70" />}
+              </button>
+
+              <span className={`inline-flex items-center gap-1 text-[10.5px] font-mono font-extrabold px-2.5 py-1 rounded-full border backdrop-blur-md ${
+                darkMode
+                  ? 'bg-violet-500/12 text-fuchsia-200 border-violet-400/25'
+                  : 'bg-white/90 text-slate-800 border-slate-200/90 shadow-2xs'
+              }`}>
+                <span className="text-violet-500 font-sans font-black">৳</span>
+                <span>{Number(balance || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+              </span>
+            </div>
+          </div>
         </div>
+      </div>
 
-        {/* Soft Gradient Divider */}
-        <div className={`h-px w-full my-4 ${
-          darkMode
-            ? 'bg-gradient-to-r from-transparent via-white/10 to-transparent'
-            : 'bg-gradient-to-r from-transparent via-slate-200 to-transparent'
-        }`} />
+      {/* =========================================================================
+          2. LUXURY PAYOUT VAULT & SLEEK PILL WITHDRAW CTA
+          ========================================================================= */}
+      <div className={`rounded-[28px] border p-4 relative overflow-hidden transition-all ${
+        darkMode
+          ? 'bg-[#0E1425]/92 border-white/[0.08] text-white shadow-[0_16px_38px_-12px_rgba(0,0,0,0.6)]'
+          : 'bg-white/95 border-violet-200/60 text-slate-900 shadow-[0_14px_34px_-12px_rgba(109,40,217,0.14)]'
+      }`}>
+        {/* Delicate Botanical Lotus Watermark inside Payout Vault */}
+        <img
+          src={lotusLineArt}
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+          className={`pointer-events-none select-none absolute -bottom-7 -right-6 w-36 h-36 object-contain ${
+            darkMode ? 'opacity-[0.12] brightness-125' : 'opacity-[0.16]'
+          }`}
+        />
 
-        {/* PART B: PAYOUT WALLET SLOT OR INLINE DRAWER (Zero Popup Modal) */}
-        <div className="relative z-10 space-y-3">
+        <div className="relative z-10 space-y-3.5">
+          {/* Vault Section Header */}
+          <div className="flex items-center justify-between px-0.5">
+            <span className={`text-[10.5px] font-black uppercase tracking-[0.15em] ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+              {lang === 'bn' ? 'পেআউট ওয়ালেট' : 'Payout Wallets'}
+            </span>
+            <span className={`inline-flex items-center gap-1 text-[10px] font-extrabold ${darkMode ? 'text-emerald-400' : 'text-emerald-600'}`}>
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              <span>{lang === 'bn' ? 'তাৎক্ষণিক পেআউট' : 'Instant Settlement'}</span>
+            </span>
+          </div>
+
           {!isEditingWallet ? (
             <div className="grid grid-cols-2 gap-2.5">
               {[
@@ -13483,46 +13506,70 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'bn', t, 
                       openInlineWalletEditor(item.method);
                     }
                   }}
-                  className={`px-3 py-2.5 rounded-2xl border text-left transition-all flex items-center justify-between gap-2 cursor-pointer active:scale-[0.98] ${
+                  className={`p-3 rounded-[20px] border text-left transition-all cursor-pointer active:scale-[0.98] relative overflow-hidden ${
                     item.active
                       ? item.method === 'bKash'
-                        ? (darkMode ? 'bg-pink-500/15 border-pink-500/60 text-pink-200 shadow-[0_4px_14px_rgba(236,72,153,0.12)]' : 'bg-pink-50/90 border-pink-400 text-pink-900 shadow-2xs')
-                        : (darkMode ? 'bg-orange-500/15 border-orange-500/60 text-orange-200 shadow-[0_4px_14px_rgba(249,115,22,0.12)]' : 'bg-orange-50/90 border-orange-400 text-orange-900 shadow-2xs')
-                      : (darkMode ? 'bg-white/[0.03] border-white/10 text-slate-300 hover:bg-white/[0.06]' : 'bg-slate-50 border-slate-200/80 text-slate-700 hover:bg-slate-100/70')
+                        ? (darkMode
+                            ? 'bg-gradient-to-br from-pink-500/18 to-fuchsia-500/8 border-pink-500/55 shadow-[0_8px_20px_-8px_rgba(236,72,153,0.45)]'
+                            : 'bg-gradient-to-br from-pink-50 to-fuchsia-50/60 border-pink-300 shadow-[0_8px_18px_-8px_rgba(226,19,110,0.22)]')
+                        : (darkMode
+                            ? 'bg-gradient-to-br from-orange-500/18 to-amber-500/8 border-orange-500/55 shadow-[0_8px_20px_-8px_rgba(249,115,22,0.45)]'
+                            : 'bg-gradient-to-br from-orange-50 to-amber-50/60 border-orange-300 shadow-[0_8px_18px_-8px_rgba(234,88,12,0.22)]')
+                      : (darkMode
+                          ? 'bg-white/[0.03] border-white/[0.08] hover:bg-white/[0.06]'
+                          : 'bg-slate-50/85 border-slate-200/80 hover:bg-slate-100/70')
                   }`}
                 >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <div
-                      style={{ backgroundColor: '#ffffff' }}
-                      className="w-7 h-7 rounded-lg bg-white p-1 flex items-center justify-center shrink-0 tp-payment-logo-box border border-slate-200/80 shadow-2xs"
-                    >
-                      <img src={getPaymentLogo(item.method)} alt={item.method} className="w-full h-full object-contain" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-[11px] font-black leading-none flex items-center gap-1">
-                        <span>{item.method}</span>
-                        {item.active && <Check size={11} className="text-emerald-500 shrink-0" strokeWidth={3} />}
+                  <div className="flex items-center justify-between gap-1.5 mb-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div
+                        style={{ backgroundColor: '#ffffff' }}
+                        className="w-7 h-7 rounded-xl bg-white p-1 flex items-center justify-center shrink-0 tp-payment-logo-box border border-slate-200/80 shadow-2xs"
+                      >
+                        <img src={getPaymentLogo(item.method)} alt={item.method} className="w-full h-full object-contain" />
                       </div>
-                      <div className="text-[10.5px] font-mono font-bold opacity-85 truncate mt-1">
-                        {item.num ? item.num : (lang === 'bn' ? '+ নাম্বার যোগ' : '+ Add Number')}
-                      </div>
+                      <span className={`text-[12px] font-black leading-none ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+                        {item.method}
+                      </span>
                     </div>
+
+                    {item.num ? (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openInlineWalletEditor(item.method);
+                        }}
+                        className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 transition cursor-pointer ${
+                          darkMode ? 'bg-white/10 hover:bg-white/20 text-slate-200' : 'bg-white hover:bg-slate-50 text-slate-600 border border-slate-200/80 shadow-2xs'
+                        }`}
+                        title="Edit"
+                      >
+                        <Edit3 size={10.5} />
+                      </button>
+                    ) : (
+                      <span className={`text-[9.5px] font-extrabold px-1.5 py-0.5 rounded-full ${
+                        darkMode ? 'bg-white/10 text-slate-300' : 'bg-white text-slate-500 border border-slate-200'
+                      }`}>
+                        +
+                      </span>
+                    )}
                   </div>
-                  {item.num && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        openInlineWalletEditor(item.method);
-                      }}
-                      className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 transition cursor-pointer ${
-                        darkMode ? 'bg-white/10 hover:bg-white/20 text-slate-300' : 'bg-white/80 hover:bg-white text-slate-600 border border-slate-200/70'
-                      }`}
-                      title="Edit"
-                    >
-                      <Edit3 size={11} />
-                    </button>
-                  )}
+
+                  <div className="flex items-center justify-between gap-1">
+                    <span className={`text-[11px] font-mono font-bold truncate ${
+                      item.num
+                        ? (darkMode ? 'text-slate-200' : 'text-slate-700')
+                        : (darkMode ? 'text-slate-400' : 'text-slate-400')
+                    }`}>
+                      {item.num ? item.num : (lang === 'bn' ? 'নাম্বার যোগ করুন' : 'Add number')}
+                    </span>
+                    {item.active && (
+                      <span className="w-4 h-4 rounded-full bg-emerald-500 text-white flex items-center justify-center shrink-0">
+                        <Check size={10} strokeWidth={3.2} />
+                      </span>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
@@ -13546,7 +13593,7 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'bn', t, 
                 </button>
               </div>
 
-              {/* 1-Tap Method Switcher (bKash / Nagad) with Separate Per-Method Number Memory */}
+              {/* 1-Tap Method Switcher (bKash / Nagad) */}
               <div className="grid grid-cols-2 gap-2">
                 {['bKash', 'Nagad'].map((method) => {
                   const active = walletMethod === method;
@@ -13598,23 +13645,17 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'bn', t, 
                 })}
               </div>
 
-              {/* Notice when bKash or Nagad Withdraw is Disabled by Admin */}
               {((walletMethod === 'bKash' && !isBkashAllowed) || (walletMethod === 'Nagad' && !isNagadAllowed)) && (
                 <div className="px-2.5 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 flex items-center gap-2 text-[11px] leading-snug text-amber-900 dark:text-amber-300 font-bold animate-in fade-in duration-150">
                   <AlertTriangle size={13} className="text-amber-600 dark:text-amber-400 shrink-0" />
                   <span>
                     {walletMethod === 'bKash'
-                      ? (lang === 'bn'
-                          ? 'বিকাশ উইথড্র বন্ধ (শুধু ওয়ালেট সেভ করা যাবে)'
-                          : 'bKash withdraw is off (Wallet save only)')
-                      : (lang === 'bn'
-                          ? 'নগদ উইথড্র বন্ধ (শুধু ওয়ালেট সেভ করা যাবে)'
-                          : 'Nagad withdraw is off (Wallet save only)')}
+                      ? (lang === 'bn' ? 'বিকাশ উইথড্র বন্ধ (শুধু ওয়ালেট সেভ করা যাবে)' : 'bKash withdraw is off (Wallet save only)')
+                      : (lang === 'bn' ? 'নগদ উইথড্র বন্ধ (শুধু ওয়ালেট সেভ করা যাবে)' : 'Nagad withdraw is off (Wallet save only)')}
                   </span>
                 </div>
               )}
 
-              {/* Clean Compact Inputs (Per-Method Separate Phone Number State) */}
               <div className="grid grid-cols-1 gap-2">
                 <input
                   type="tel"
@@ -13644,12 +13685,11 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'bn', t, 
                 />
               </div>
 
-              {/* Distinct Tactile Emerald-Teal 3D Save Wallet Button (Never clashes with Purple Withdraw button) */}
               <button
                 type="button"
                 onClick={handleSaveWallet}
                 disabled={(!bkashInputNumber.trim() && !nagadInputNumber.trim()) || !walletName.trim() || isSaving}
-                className="w-full h-11 rounded-xl bg-gradient-to-r from-emerald-500 via-teal-500 to-emerald-600 text-white font-black text-xs flex items-center justify-center gap-1.5 border-t border-emerald-300/40 shadow-[0_4px_0_#047857,0_8px_18px_rgba(16,185,129,0.28)] active:translate-y-0.5 active:shadow-[0_1px_0_#047857] transition-all disabled:opacity-50 disabled:shadow-none disabled:translate-y-0 cursor-pointer select-none"
+                className="w-full h-11 rounded-full bg-gradient-to-r from-emerald-500 via-emerald-600 to-teal-600 text-white font-black text-xs flex items-center justify-center gap-1.5 shadow-[0_10px_22px_-6px_rgba(16,185,129,0.5)] active:scale-[0.98] transition-all disabled:opacity-50 cursor-pointer select-none"
               >
                 {isSaving ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} strokeWidth={2.5} />}
                 <span>{lang === 'bn' ? 'ওয়ালেট সেভ করুন (Save Wallet)' : 'Save Wallet'}</span>
@@ -13657,198 +13697,237 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'bn', t, 
             </div>
           )}
 
-          {/* Primary Withdraw Action Button (Tactile 3D Button with Vibrant Purple-Indigo-Violet Gradient — hidden while inline setup drawer is open so two buttons never stack) */}
+          {/* ULTRA-SLEEK LUXURY PILL WITHDRAW CTA (Matches Home, Tasks & Add Money Signature Pill!) */}
           {!isEditingWallet && (
             <button
               type="button"
               onClick={handleWithdrawClick}
               disabled={withdrawing}
-              className="w-full h-[52px] rounded-2xl bg-gradient-to-r from-purple-600 via-indigo-600 to-violet-600 text-white font-black text-sm flex items-center justify-center gap-2.5 border-t border-purple-300/40 shadow-[0_5px_0_#3730a3,0_12px_24px_rgba(79,70,229,0.35)] active:translate-y-1 active:shadow-[0_1px_0_#3730a3,0_6px_12px_rgba(79,70,229,0.25)] transition-all duration-150 disabled:opacity-50 disabled:shadow-none disabled:translate-y-0 cursor-pointer select-none"
+              style={{
+                background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)',
+                boxShadow: darkMode
+                  ? '0 14px 28px -8px rgba(139, 92, 246, 0.58), inset 0 1px 0 rgba(255,255,255,0.42)'
+                  : '0 14px 26px -8px rgba(124, 58, 237, 0.45), inset 0 1px 0 rgba(255,255,255,0.55)'
+              }}
+              className="group relative overflow-hidden w-full h-[52px] px-2.5 rounded-full text-white flex items-center justify-between gap-2 active:scale-[0.98] transition-all duration-200 disabled:opacity-50 cursor-pointer select-none"
             >
-              <Wallet size={18} />
-              <span>{lang === 'bn' ? 'টাকা তুলুন (WITHDRAW)' : 'WITHDRAW FUNDS'}</span>
+              <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/20 to-transparent rounded-t-full" />
+              <span className="relative z-10 w-9 h-9 rounded-full bg-white/18 backdrop-blur-md border border-white/25 flex items-center justify-center shrink-0">
+                <Wallet size={16} strokeWidth={2.3} />
+              </span>
+              <span className="relative z-10 flex-1 text-center font-black text-[13.5px] tracking-wide">
+                {lang === 'bn' ? 'টাকা উত্তোলন করুন' : 'Withdraw Funds'}
+              </span>
+              <span className="relative z-10 w-9 h-9 rounded-full bg-white/20 backdrop-blur-md border border-white/25 flex items-center justify-center shrink-0 group-hover:translate-x-0.5 transition-transform">
+                <ArrowRight size={16} strokeWidth={2.5} />
+              </span>
             </button>
           )}
         </div>
       </div>
 
       {/* =========================================================================
-          2. SERVICES & SETTINGS MENU CARD (Original 6 Essential Profile Rows)
+          3. 2-COLUMN BENTO QUICK HIGHLIGHTS (Refer & Earn + 2-Step Security)
           ========================================================================= */}
-      <div className={`p-2.5 rounded-[28px] border transition-all shadow-sm space-y-1 ${
-        darkMode
-          ? 'bg-[#0D1322]/95 border-white/[0.07] text-white'
-          : 'bg-white border-slate-200/80 text-slate-900'
-      }`}>
-        {/* 1. Refer & Earn Row */}
-        <div
+      <div className="grid grid-cols-2 gap-2.5">
+        {/* Bento 1: Refer Friends & Earn */}
+        <button
+          type="button"
           onClick={onGoToReferral}
-          className="p-3 rounded-2xl hover:bg-slate-50 dark:hover:bg-slate-800/60 flex items-center justify-between cursor-pointer active:scale-[0.99] transition-all group"
+          className={`relative overflow-hidden text-left p-3.5 rounded-[24px] border transition-all active:scale-[0.97] cursor-pointer group ${
+            darkMode
+              ? 'bg-[#0E1425]/92 border-white/[0.08] hover:border-fuchsia-500/40'
+              : 'bg-white/95 border-fuchsia-200/70 shadow-[0_10px_24px_-12px_rgba(217,70,239,0.2)] hover:border-fuchsia-300'
+          }`}
         >
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-fuchsia-50 dark:bg-fuchsia-950/50 flex items-center justify-center text-fuchsia-600 dark:text-fuchsia-400 group-hover:scale-105 transition-transform shrink-0 border border-fuchsia-100 dark:border-fuchsia-800/60 shadow-2xs">
-              <Gift size={17} />
+          <div className="flex items-center justify-between gap-1 mb-2.5">
+            <div
+              className="w-9 h-9 rounded-2xl text-white flex items-center justify-center shadow-[0_6px_14px_-4px_rgba(217,70,239,0.55)]"
+              style={{ background: 'linear-gradient(135deg, #D946EF 0%, #9333EA 100%)' }}
+            >
+              <Gift size={16} />
             </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="font-black text-slate-900 dark:text-white block text-xs leading-tight">
-                  {lang === 'bn' ? 'রেফার করুন এবং আয় করুন' : 'Refer Friends & Earn'}
-                </span>
-                <span className="px-1.5 py-0.5 rounded-md text-[9px] font-black border bg-fuchsia-500/15 text-fuchsia-600 dark:text-fuchsia-400 border-fuchsia-500/30">
-                  +৳5 / REF
-                </span>
-              </div>
-              <span className="text-[10.5px] text-slate-400 dark:text-slate-500 font-medium block truncate">
-                {lang === 'bn' ? 'প্রতি সক্রিয় রেফারে ইনস্ট্যান্ট ৳৫ বোনাস পান' : 'Get instant ৳5 BDT per active referral'}
-              </span>
-            </div>
+            <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-fuchsia-500/15 text-fuchsia-600 dark:text-fuchsia-300 border border-fuchsia-500/25">
+              +৳5 / REF
+            </span>
           </div>
-          <ChevronRight size={16} className="text-slate-400 group-hover:text-fuchsia-600 dark:group-hover:text-fuchsia-400 transition-colors shrink-0" />
-        </div>
+          <p className={`text-[12.5px] font-black leading-tight ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+            {lang === 'bn' ? 'রেফার ও আয়' : 'Refer & Earn'}
+          </p>
+          <p className={`text-[10px] font-medium mt-0.5 leading-snug ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+            {lang === 'bn' ? 'প্রতি রেফারে ৳৫ বোনাস' : 'Instant ৳5 per friend'}
+          </p>
+        </button>
 
-        <div className="h-px bg-slate-100 dark:bg-slate-800/80 w-full" />
-
-        {/* 2. Language Selection Row */}
-        <div
-          onClick={() => setShowLanguageModal(true)}
-          className="p-3 rounded-2xl hover:bg-slate-50 dark:hover:bg-slate-800/60 flex items-center justify-between cursor-pointer active:scale-[0.99] transition-all group"
-        >
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/50 flex items-center justify-center text-blue-600 dark:text-blue-400 group-hover:scale-105 transition-transform shrink-0 border border-blue-100 dark:border-blue-800/60 shadow-2xs">
-              <Globe size={17} />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 flex-nowrap">
-                <span className="font-black text-slate-900 dark:text-white block text-xs leading-tight truncate">
-                  {lang === 'bn' ? 'ভাষা পরিবর্তন (Language)' : 'Language Setting'}
-                </span>
-                <span className="px-2 py-0.5 rounded-md text-[9px] font-black border shrink-0 bg-blue-500/15 text-blue-600 dark:text-blue-400 border-blue-500/30 flex items-center gap-1">
-                  <span>{lang === 'bn' ? '🇧🇩 বাংলা' : '🇺🇸 English'}</span>
-                </span>
-              </div>
-              <span className="text-[10.5px] text-slate-400 dark:text-slate-500 font-medium block truncate">
-                {lang === 'bn' ? 'বাংলা অথবা English নির্বাচন করুন' : 'Select Bengali or English interface'}
-              </span>
-            </div>
-          </div>
-          <ChevronRight size={16} className="text-slate-400 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors shrink-0" />
-        </div>
-
-        <div className="h-px bg-slate-100 dark:bg-slate-800/80 w-full" />
-
-        {/* 3. 2-Step Security Verification Row */}
-        <div
+        {/* Bento 2: 2-Step Security */}
+        <button
+          type="button"
           onClick={onGoToTwoStep}
-          className="p-3 rounded-2xl hover:bg-slate-50 dark:hover:bg-slate-800/60 flex items-center justify-between cursor-pointer active:scale-[0.99] transition-all group"
+          className={`relative overflow-hidden text-left p-3.5 rounded-[24px] border transition-all active:scale-[0.97] cursor-pointer group ${
+            darkMode
+              ? 'bg-[#0E1425]/92 border-white/[0.08] hover:border-emerald-500/40'
+              : 'bg-white/95 border-emerald-200/70 shadow-[0_10px_24px_-12px_rgba(16,185,129,0.18)] hover:border-emerald-300'
+          }`}
         >
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 flex items-center justify-center text-emerald-600 dark:text-emerald-400 group-hover:scale-105 transition-transform shrink-0 border border-emerald-100 dark:border-emerald-800/60 shadow-2xs">
-              <ShieldCheck size={17} />
+          <div className="flex items-center justify-between gap-1 mb-2.5">
+            <div
+              className="w-9 h-9 rounded-2xl text-white flex items-center justify-center shadow-[0_6px_14px_-4px_rgba(16,185,129,0.5)]"
+              style={{ background: 'linear-gradient(135deg, #10B981 0%, #0D9488 100%)' }}
+            >
+              <ShieldCheck size={16} />
             </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 flex-nowrap">
-                <span className="font-black text-slate-900 dark:text-white block text-xs leading-tight truncate">
-                  {lang === 'bn' ? '২-স্টেপ ভেরিফিকেশন' : '2-Step Verification'}
-                </span>
-                <span className={`px-1.5 py-0.5 rounded-md text-[9px] font-black border shrink-0 ${
-                  twoStepEnabled
-                    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
-                    : 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30'
-                }`}>
-                  {twoStepEnabled ? (lang === 'bn' ? `${twoStepLength} ডিজিট চালু` : `${twoStepLength}-Digit ON`) : (lang === 'bn' ? 'বন্ধ আছে' : 'OFF')}
+            <span className={`px-2 py-0.5 rounded-full text-[9px] font-black border ${
+              twoStepEnabled
+                ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/25'
+                : 'bg-amber-500/15 text-amber-600 dark:text-amber-300 border-amber-500/25'
+            }`}>
+              {twoStepEnabled ? (lang === 'bn' ? `${twoStepLength} পিন ON` : `${twoStepLength}-PIN ON`) : (lang === 'bn' ? 'বন্ধ' : 'OFF')}
+            </span>
+          </div>
+          <p className={`text-[12.5px] font-black leading-tight ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+            {lang === 'bn' ? '২-স্টেপ পিন' : '2-Step Security'}
+          </p>
+          <p className={`text-[10px] font-medium mt-0.5 leading-snug ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+            {lang === 'bn' ? 'ওয়ালেট ও উইথড্র সুরক্ষা' : 'PIN lock protection'}
+          </p>
+        </button>
+      </div>
+
+      {/* =========================================================================
+          4. SCULPTED ACCOUNT & SUPPORT SUITE (Clean Modern Rows + Sakura Accent)
+          ========================================================================= */}
+      <div className={`relative overflow-hidden p-2 rounded-[26px] border transition-all ${
+        darkMode
+          ? 'bg-[#0E1425]/92 border-white/[0.08] text-white'
+          : 'bg-white/95 border-slate-200/80 text-slate-900 shadow-[0_10px_28px_-14px_rgba(79,70,229,0.12)]'
+      }`}>
+        <img
+          src={sakuraBranchArt}
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+          className={`pointer-events-none select-none absolute -top-4 -right-4 w-28 h-28 object-contain ${
+            darkMode ? 'opacity-[0.12] brightness-125' : 'opacity-[0.18]'
+          }`}
+        />
+
+        <div className={`relative z-10 divide-y ${darkMode ? 'divide-white/[0.05]' : 'divide-slate-100'}`}>
+          {/* 1. Language Setting */}
+          <div
+            onClick={() => setShowLanguageModal(true)}
+            className="p-3 rounded-2xl hover:bg-violet-50/50 dark:hover:bg-white/[0.04] flex items-center justify-between cursor-pointer active:scale-[0.99] transition-all group"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${
+                darkMode ? 'bg-blue-500/12 border-blue-500/25 text-blue-400' : 'bg-blue-50 border-blue-100 text-blue-600'
+              }`}>
+                <Globe size={16} />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 flex-nowrap">
+                  <span className="font-extrabold text-slate-900 dark:text-white text-[12.5px] leading-tight truncate">
+                    {lang === 'bn' ? 'ভাষা পরিবর্তন' : 'Language Setting'}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full text-[9px] font-black border shrink-0 bg-blue-500/12 text-blue-600 dark:text-blue-300 border-blue-500/25">
+                    {lang === 'bn' ? '🇧🇩 বাংলা' : '🇺🇸 English'}
+                  </span>
+                </div>
+                <span className="text-[10.5px] text-slate-400 dark:text-slate-500 font-medium block truncate mt-0.5">
+                  {lang === 'bn' ? 'বাংলা অথবা English নির্বাচন করুন' : 'Switch Bengali or English UI'}
                 </span>
               </div>
-              <span className="text-[10.5px] text-slate-400 dark:text-slate-500 font-medium block truncate">
-                {lang === 'bn' ? 'লেনদেন ও উইথড্রয়ের সিকিউরিটি পাসওয়ার্ড' : 'Protect Buy, Withdraw & Transfer with PIN'}
-              </span>
             </div>
+            <ChevronRight size={15} className="text-slate-400 group-hover:text-violet-500 transition-colors shrink-0" />
           </div>
-          <ChevronRight size={16} className="text-slate-400 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors shrink-0" />
-        </div>
 
-        <div className="h-px bg-slate-100 dark:bg-slate-800/80 w-full" />
-
-        {/* 4. History Row */}
-        <div
-          onClick={onGoToHistory}
-          className="p-3 rounded-2xl hover:bg-slate-50 dark:hover:bg-slate-800/60 flex items-center justify-between cursor-pointer active:scale-[0.99] transition-all group"
-        >
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-purple-50 dark:bg-purple-950/50 flex items-center justify-center text-purple-600 dark:text-purple-400 group-hover:scale-105 transition-transform shrink-0 border border-purple-100 dark:border-purple-800/60 shadow-2xs">
-              <Clock size={17} />
+          {/* 2. Transaction History */}
+          <div
+            onClick={onGoToHistory}
+            className="p-3 rounded-2xl hover:bg-violet-50/50 dark:hover:bg-white/[0.04] flex items-center justify-between cursor-pointer active:scale-[0.99] transition-all group"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${
+                darkMode ? 'bg-violet-500/12 border-violet-500/25 text-violet-400' : 'bg-violet-50 border-violet-100 text-violet-600'
+              }`}>
+                <Clock size={16} />
+              </div>
+              <div className="min-w-0">
+                <span className="font-extrabold text-slate-900 dark:text-white block text-[12.5px] leading-tight">
+                  {lang === 'bn' ? 'ট্রানজ্যাকশন হিস্ট্রি' : 'Transaction History'}
+                </span>
+                <span className="text-[10.5px] text-slate-400 dark:text-slate-500 font-medium block truncate mt-0.5">
+                  {lang === 'bn' ? 'সকল লেনদেন ও উইথড্রয়ের বিবরণ' : 'All buys, sells & withdrawals'}
+                </span>
+              </div>
             </div>
-            <div>
-              <span className="font-black text-slate-900 dark:text-white block text-xs leading-tight">
-                {lang === 'bn' ? 'ট্রানজ্যাকশন হিস্ট্রি' : 'Transaction History'}
-              </span>
-              <span className="text-[10.5px] text-slate-400 dark:text-slate-500 font-medium">
-                {lang === 'bn' ? 'সকল লেনদেন ও উইথড্রয়ের বিস্তারিত বিবরণ' : 'All buys, sells & withdrawals'}
-              </span>
-            </div>
+            <ChevronRight size={15} className="text-slate-400 group-hover:text-violet-500 transition-colors shrink-0" />
           </div>
-          <ChevronRight size={16} className="text-slate-400 group-hover:text-purple-600 dark:group-hover:text-purple-400 transition-colors" />
-        </div>
 
-        <div className="h-px bg-slate-100 dark:bg-slate-800/80 w-full" />
-
-        {/* 5. Customer Support Row */}
-        <div
-          onClick={onGoToSupport}
-          className="p-3 rounded-2xl hover:bg-slate-50 dark:hover:bg-slate-800/60 flex items-center justify-between cursor-pointer active:scale-[0.99] transition-all group"
-        >
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 flex items-center justify-center text-indigo-600 dark:text-indigo-400 group-hover:scale-105 transition-transform shrink-0 border border-indigo-100 dark:border-indigo-800/60 shadow-2xs">
-              <Headphones size={17} />
+          {/* 3. Customer Support */}
+          <div
+            onClick={onGoToSupport}
+            className="p-3 rounded-2xl hover:bg-violet-50/50 dark:hover:bg-white/[0.04] flex items-center justify-between cursor-pointer active:scale-[0.99] transition-all group"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${
+                darkMode ? 'bg-indigo-500/12 border-indigo-500/25 text-indigo-400' : 'bg-indigo-50 border-indigo-100 text-indigo-600'
+              }`}>
+                <Headphones size={16} />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span className="font-extrabold text-slate-900 dark:text-white text-[12.5px] leading-tight">
+                    {lang === 'bn' ? 'কাস্টমার সাপোর্ট' : 'Customer Support'}
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded-full text-[8.5px] font-black bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
+                    24/7
+                  </span>
+                </div>
+                <span className="text-[10.5px] text-slate-400 dark:text-slate-500 font-medium block truncate mt-0.5">
+                  {lang === 'bn' ? 'হেল্পলাইন ও টিকেট সেন্টার' : 'Live helpline & ticket center'}
+                </span>
+              </div>
             </div>
-            <div>
-              <span className="font-black text-slate-900 dark:text-white block text-xs leading-tight">
-                {lang === 'bn' ? 'কাস্টমার সাপোর্ট' : 'Customer Support'}
-              </span>
-              <span className="text-[10.5px] text-slate-400 dark:text-slate-500 font-medium">
-                {lang === 'bn' ? '২৪/৭ হেল্পলাইন ও টিকেট সেন্টার' : '24/7 Helpline & Ticket Center'}
-              </span>
-            </div>
+            <ChevronRight size={15} className="text-slate-400 group-hover:text-indigo-500 transition-colors shrink-0" />
           </div>
-          <ChevronRight size={16} className="text-slate-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors" />
-        </div>
 
-        <div className="h-px bg-slate-100 dark:bg-slate-800/80 w-full" />
-
-        {/* 6. Video Guide Row */}
-        <div
-          onClick={() => {
-            if (window.Telegram?.WebApp?.openLink) {
-              window.Telegram.WebApp.openLink('https://youtu.be/n1yri5vWLWE');
-            } else {
-              window.open('https://youtu.be/n1yri5vWLWE', '_blank');
-            }
-          }}
-          className="p-3 rounded-2xl hover:bg-slate-50 dark:hover:bg-slate-800/60 flex items-center justify-between cursor-pointer active:scale-[0.99] transition-all group"
-        >
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-rose-50 dark:bg-rose-950/50 flex items-center justify-center text-rose-600 dark:text-rose-400 group-hover:scale-105 transition-transform shrink-0 border border-rose-100 dark:border-rose-800/60 shadow-2xs">
-              <PlayCircle size={17} />
+          {/* 4. Video Guide */}
+          <div
+            onClick={() => {
+              if (window.Telegram?.WebApp?.openLink) {
+                window.Telegram.WebApp.openLink('https://youtu.be/n1yri5vWLWE');
+              } else {
+                window.open('https://youtu.be/n1yri5vWLWE', '_blank');
+              }
+            }}
+            className="p-3 rounded-2xl hover:bg-violet-50/50 dark:hover:bg-white/[0.04] flex items-center justify-between cursor-pointer active:scale-[0.99] transition-all group"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${
+                darkMode ? 'bg-rose-500/12 border-rose-500/25 text-rose-400' : 'bg-rose-50 border-rose-100 text-rose-600'
+              }`}>
+                <PlayCircle size={16} />
+              </div>
+              <div className="min-w-0">
+                <span className="font-extrabold text-slate-900 dark:text-white block text-[12.5px] leading-tight">
+                  {lang === 'bn' ? 'কীভাবে কেনাবেচা করবেন?' : 'How to Buy & Sell?'}
+                </span>
+                <span className="text-[10.5px] text-slate-400 dark:text-slate-500 font-medium block truncate mt-0.5">
+                  {lang === 'bn' ? 'ভিডিও টিউটোরিয়াল দেখে সহজে শিখুন' : 'Watch step-by-step video guide'}
+                </span>
+              </div>
             </div>
-            <div>
-              <span className="font-black text-slate-900 dark:text-white block text-xs leading-tight">
-                {lang === 'bn' ? 'কীভাবে কেনাবেচা করবেন?' : 'How to Buy & Sell?'}
-              </span>
-              <span className="text-[10.5px] text-slate-400 dark:text-slate-500 font-medium">
-                {lang === 'bn' ? 'ভিডিও টিউটোরিয়াল দেখে সহজে শিখুন' : 'Watch step-by-step video tutorial'}
-              </span>
-            </div>
+            <ChevronRight size={15} className="text-slate-400 group-hover:text-rose-500 transition-colors shrink-0" />
           </div>
-          <ChevronRight size={16} className="text-slate-400 group-hover:text-rose-500 dark:group-hover:text-rose-400 transition-colors" />
         </div>
       </div>
 
-      {/* Live GRAM Payment Proofs Section (Profile Bottom — Prominent Button on Top + GRAM-Only Live Proofs Below) */}
+      {/* Live GRAM Payment Proofs Section (Sleek Pill CTA + Live Feed) */}
       <div className={`rounded-[26px] p-4 border transition-all ${
         darkMode
-          ? 'bg-[#0D1322] border-emerald-500/20 shadow-[0_10px_28px_rgba(0,0,0,0.32)]'
-          : 'bg-white border-emerald-200/80 shadow-[0_10px_28px_-12px_rgba(16,185,129,0.18)]'
+          ? 'bg-[#0E1425]/92 border-emerald-500/20 shadow-[0_10px_28px_rgba(0,0,0,0.32)]'
+          : 'bg-white/95 border-emerald-200/80 shadow-[0_10px_28px_-12px_rgba(16,185,129,0.18)]'
       }`}>
-        {/* Header */}
         <div className="flex items-center justify-between gap-2 mb-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${
@@ -13873,13 +13952,12 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'bn', t, 
           </div>
         </div>
 
-        {/* Prominent Live Payment Proofs Button (On Top) */}
         <button
           type="button"
           onClick={handleOpenLiveProofs}
-          className="w-full h-11 rounded-2xl bg-gradient-to-r from-emerald-500 via-emerald-600 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white font-extrabold text-[12.5px] flex items-center justify-center gap-2 shadow-[0_8px_20px_-6px_rgba(16,185,129,0.55)] active:scale-[0.98] transition-all cursor-pointer mb-3.5"
+          className="w-full h-11 px-3 rounded-full bg-gradient-to-r from-emerald-500 via-emerald-600 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white font-extrabold text-[12.5px] flex items-center justify-center gap-2 shadow-[0_10px_22px_-6px_rgba(16,185,129,0.5)] active:scale-[0.98] transition-all cursor-pointer mb-3.5"
         >
-          <CheckCircle2 size={16} strokeWidth={2.4} />
+          <CheckCircle2 size={15} strokeWidth={2.4} />
           <span>{lang === 'bn' ? 'লাইভ পেমেন্ট প্রুফ চ্যানেল দেখুন' : 'View Live Payment Proofs'}</span>
           <ExternalLink size={13} />
         </button>
