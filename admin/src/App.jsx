@@ -7123,16 +7123,6 @@ function BroadcastCenter() {
                   <span>&ldquo;📢 পেআউট চ্যানেল&rdquo; বাটন</span>
                 </label>
 
-                <label className="flex items-center gap-2 text-xs font-bold text-emerald-500 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={alsoSendToPayoutChannel}
-                    onChange={(e) => setAlsoSendToPayoutChannel(e.target.checked)}
-                    className="accent-emerald-500 w-3.5 h-3.5 rounded"
-                  />
-                  <span>পেআউট চ্যানেলেও পোস্ট করুন</span>
-                </label>
-
                 <div className="grid grid-cols-2 gap-1.5 pt-0.5">
                   <input
                     type="text"

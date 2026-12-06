@@ -10584,7 +10584,7 @@ app.get('/referral-banner.jpg', (req, res) => {
     if (fs.existsSync(p)) {
         return res.sendFile(p);
     }
-    return res.redirect('/app/trustpay-official-banner.jpg?v=2');
+    return res.redirect('/app/trustpay-official-banner.jpg?v=3');
 });
 
 const userReferralsMemoryCache = new Map();
@@ -10598,7 +10598,7 @@ app.get('/api/miniapp/referrals/:userId', async (req, res) => {
                 botReferralLink: `https://t.me/${BOT_USERNAME}?start=ref_0`,
                 miniAppReferralLink: `https://t.me/${BOT_USERNAME}/app?startapp=ref_0`,
                 sharePreviewUrl: `https://trustpay-bot.com/invite/0`,
-                bannerUrl: `https://trustpay-bot.com/app/trustpay-official-banner.jpg?v=2`,
+                bannerUrl: `https://trustpay-bot.com/app/trustpay-official-banner.jpg?v=3`,
                 totalReferrals: 0,
                 activeReferrals: 0,
                 pendingReferrals: 0,
@@ -10668,7 +10668,7 @@ app.get('/api/miniapp/referrals/:userId', async (req, res) => {
             botReferralLink: `https://t.me/${BOT_USERNAME}?start=ref_${cleanUserId}`,
             miniAppReferralLink: `https://t.me/${BOT_USERNAME}/app?startapp=ref_${cleanUserId}`,
             sharePreviewUrl: `https://trustpay-bot.com/invite/${cleanUserId}`,
-            bannerUrl: `https://trustpay-bot.com/app/trustpay-official-banner.jpg?v=2`,
+            bannerUrl: `https://trustpay-bot.com/app/trustpay-official-banner.jpg?v=3`,
             botUsername: BOT_USERNAME,
             totalReferrals: referralsList.length,
             activeReferrals: activeCount,
@@ -10844,15 +10844,12 @@ app.post('/api/miniapp/prepare-referral-share', async (req, res) => {
 
         const botStartLink = `https://t.me/${BOT_USERNAME}?start=ref_${cleanUserId}`;
         const sharePreviewUrl = `https://trustpay-bot.com/invite/${cleanUserId}`;
-        const bannerUrl = `https://trustpay-bot.com/app/trustpay-official-banner.jpg?v=2`;
+        const bannerUrl = `https://trustpay-bot.com/app/trustpay-official-banner.jpg?v=3`;
 
-        const inlineCleanCaption = `💎 <b>Trust Pay — বাংলাদেশের সেরা Instant Crypto Buy & Sell Bot!</b> 🇧🇩✨\n\n` +
-            `<blockquote>🔥 <b>ঘরে বসেই মুহূর্তে ক্রিপ্টো কেনা-বেচা (Buy & Sell) করুন:</b>\n` +
-            `• <b>TON, USDT ও GRAM</b> সবচেয়ে সেরা মার্কেট রেটে বাই ও সেল করুন!\n` +
-            `• <b>bKash ও Nagad</b>-এ মাত্র ২ মিনিটে ১০০% অটোমেটিক পেমেন্ট!\n` +
-            `• সম্পূর্ণ নিরাপদ লেনদেন, P2P মানি ট্রান্সফার ও ২৪/৭ সাপোর্ট 🛡️\n\n` +
-            `🎁 <b>লিংকে জয়েন করে প্রথম লেনদেনেই স্পেশাল রিওয়ার্ড!</b></blockquote>\n\n` +
-            `👇 <b>নিচের বাটনে ক্লিক করে এখনই ক্রিপ্টো কেনা-বেচা শুরু করুন:</b>`;
+        const inlineCleanCaption =
+            `💎 <b>TrustPay — Instant Crypto Exchange</b>\n\n` +
+            `Sell USDT &amp; GRAM at top rates with fast automated bKash &amp; Nagad payouts.\n` +
+            `Tap below to join &amp; start trading 👇`;
 
         let preparedMessageId = null;
 
@@ -10867,13 +10864,13 @@ app.post('/api/miniapp/prepare-referral-share', async (req, res) => {
                     thumb_url: bannerUrl,
                     photo_width: 1280,
                     photo_height: 720,
-                    title: 'Trust Pay — Instant Crypto Buy & Sell Bot',
-                    description: 'ঘরে বসেই TON, USDT ও GRAM কেনা-বেচা করুন বিকাশ ও নগদে!',
+                    title: 'TrustPay — Instant Crypto Exchange',
+                    description: 'Sell USDT & GRAM with fast bKash & Nagad payouts.',
                     caption: inlineCleanCaption,
                     parse_mode: 'HTML',
                     reply_markup: {
                         inline_keyboard: [
-                            [{ text: '🚀 জয়েন করুন — Trust Pay Crypto Bot', url: botStartLink }]
+                            [{ text: '🚀 Join TrustPay', url: botStartLink }]
                         ]
                     }
                 },
@@ -10891,11 +10888,8 @@ app.post('/api/miniapp/prepare-referral-share', async (req, res) => {
         }
 
         const shareTextPlain =
-            `💎 Trust Pay — বাংলাদেশের সেরা Instant Crypto Buy & Sell Bot! 🇧🇩✨\n\n` +
-            `🔥 ঘরে বসেই খুব সহজে TON, USDT ও GRAM কেনা-বেচা (Buy & Sell) করুন!\n` +
-            `⚡ bKash ও Nagad-এ মাত্র ২ মিনিটে ১০০% অটোমেটিক পেমেন্ট!\n` +
-            `🛡️ শতভাগ নিরাপদ লেনদেন ও ২৪/৭ লাইভ সাপোর্ট।\n\n` +
-            `🎁 নিচের লিংকে ক্লিক করে এখনই বটে জয়েন করুন 👇\n${botStartLink}`;
+            `💎 TrustPay — Instant Crypto Exchange\n` +
+            `Sell USDT & GRAM at top rates with fast bKash & Nagad payouts. Join now 👇`;
         const telegramShareUrl = `https://t.me/share/url?url=${encodeURIComponent(sharePreviewUrl)}&text=${encodeURIComponent(shareTextPlain)}`;
 
         res.json({
@@ -11614,36 +11608,36 @@ app.post('/api/admin/adsgram-config', requireAdminAuth, async (req, res) => {
 app.get('/invite/:referrerId', (req, res) => {
     const rawRef = (req.params.referrerId || '').toString().replace(/[^0-9]/g, '');
     const botStartLink = rawRef ? `https://t.me/${BOT_USERNAME}?start=ref_${rawRef}` : `https://t.me/${BOT_USERNAME}`;
-    const bannerUrl = `https://trustpay-bot.com/app/trustpay-official-banner.jpg?v=2`;
+    const bannerUrl = `https://trustpay-bot.com/app/trustpay-official-banner.jpg?v=3`;
 
     const html = `<!DOCTYPE html>
-<html lang="bn">
+<html lang="en">
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>💎 Trust Pay — Instant Crypto Buy & Sell Bot (bKash & Nagad)</title>
+    <title>TrustPay — Instant Crypto Exchange</title>
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="Trust Pay Official Crypto Bot" />
-    <meta property="og:title" content="💎 Trust Pay — বাংলাদেশের সেরা Instant Crypto Buy & Sell Bot!" />
-    <meta property="og:description" content="🔥 ঘরে বসেই TON, USDT ও GRAM কেনা-বেচা (Buy & Sell) করুন! bKash ও Nagad-এ মাত্র ২ মিনিটে ১০০% অটোমেটিক পেমেন্ট ⚡ এখনই জয়েন করুন 👇" />
+    <meta property="og:site_name" content="TrustPay Official" />
+    <meta property="og:title" content="💎 TrustPay — Instant Crypto Exchange" />
+    <meta property="og:description" content="Sell USDT & GRAM at top rates with fast bKash & Nagad payouts. Join now!" />
     <meta property="og:image" content="${bannerUrl}" />
     <meta property="og:image:width" content="1280" />
     <meta property="og:image:height" content="720" />
     <meta property="og:url" content="https://trustpay-bot.com/invite/${rawRef}" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="💎 Trust Pay — Instant Crypto Buy & Sell Bot (bKash & Nagad)" />
-    <meta name="twitter:description" content="🚀 ঘরে বসেই TON, USDT ও GRAM কেনা-বেচা করুন বিকাশ ও নগদে! এখনই জয়েন করুন 👇" />
+    <meta name="twitter:title" content="💎 TrustPay — Instant Crypto Exchange" />
+    <meta name="twitter:description" content="Sell USDT & GRAM with fast automated bKash & Nagad payouts." />
     <meta name="twitter:image" content="${bannerUrl}" />
     <meta http-equiv="refresh" content="0;url=${botStartLink}" />
     <script>
         window.location.replace(${JSON.stringify(botStartLink)});
     </script>
 </head>
-<body style="background:#0f172a;color:#fff;font-family:sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:20px;text-align:center;">
-    <img src="${bannerUrl}" alt="Trust Pay" style="max-width:340px;width:100%;border-radius:16px;box-shadow:0 12px 32px rgba(0,0,0,0.4);margin-bottom:20px;" />
-    <h2 style="margin:0 0 8px;font-size:20px;">💎 Trust Pay — ট্রাস্ট পে</h2>
-    <p style="margin:0 0 20px;font-size:14px;color:#cbd5e1;">টেলিগ্রাম বটে নিয়ে যাওয়া হচ্ছে...</p>
-    <a href="${botStartLink}" style="display:inline-block;padding:14px 28px;background:linear-gradient(90deg,#4f46e5,#9333ea);color:#fff;text-decoration:none;font-weight:bold;border-radius:12px;font-size:15px;">🚀 জয়েন করুন — Open Trust Pay Bot</a>
+<body style="background:#090617;color:#fff;font-family:sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:20px;text-align:center;">
+    <img src="${bannerUrl}" alt="TrustPay" style="max-width:360px;width:100%;border-radius:16px;box-shadow:0 12px 32px rgba(139,92,246,0.35);margin-bottom:20px;" />
+    <h2 style="margin:0 0 8px;font-size:20px;">💎 TrustPay — Instant Crypto Exchange</h2>
+    <p style="margin:0 0 20px;font-size:14px;color:#cbd5e1;">Opening TrustPay Bot on Telegram...</p>
+    <a href="${botStartLink}" style="display:inline-block;padding:14px 28px;background:linear-gradient(100deg,#6D28D9,#8B5CF6,#D946EF);color:#fff;text-decoration:none;font-weight:bold;border-radius:999px;font-size:15px;">🚀 Open TrustPay Bot</a>
 </body>
 </html>`;
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
@@ -12286,14 +12280,8 @@ app.post('/api/admin/broadcast/send', requireAdminAuth, async (req, res) => {
             }
         }
 
-        let payoutChannelSent = false;
-        if (alsoSendToPayoutChannel) {
-            const primaryTarget = (botConfig.payoutGroupId && botConfig.payoutGroupId !== '@bd_trustpay_payout' && botConfig.payoutGroupId !== '-1004483837390') ? botConfig.payoutGroupId : '-1004405147138';
-            payoutChannelSent = await sendToSingleChat(primaryTarget);
-            if (!payoutChannelSent && primaryTarget !== '-1004405147138') {
-                payoutChannelSent = await sendToSingleChat('-1004405147138');
-            }
-        }
+        // Payout Channel is strictly reserved for Live Payment Proofs — NEVER send broadcasts there!
+        const payoutChannelSent = false;
 
         const logEntry = {
             id: 'BC' + Date.now().toString().slice(-8),

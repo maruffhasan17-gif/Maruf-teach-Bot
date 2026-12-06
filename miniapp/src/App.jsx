@@ -14088,7 +14088,7 @@ function ReferralPage({ user, lang = 'bn', darkMode = false, onBack, reloadData 
     referralLink: defaultBotLink,
     miniAppReferralLink: `https://t.me/bd_trust_pay_bot/app?startapp=ref_${userId}`,
     sharePreviewUrl: `${window.location.origin}/invite/${userId}`,
-    bannerUrl: `${window.location.origin}/app/trustpay-official-banner.jpg?v=2`,
+    bannerUrl: `${window.location.origin}/app/trustpay-official-banner.jpg?v=3`,
     rewardPerReferral: 5,
     minVolumeBdt: 20,
     totalReferrals: 0,
@@ -14176,12 +14176,8 @@ function ReferralPage({ user, lang = 'bn', darkMode = false, onBack, reloadData 
         });
       } else {
         const fallbackShareText =
-          `💎 Trust Pay — বাংলাদেশের সেরা Instant Crypto Buy & Sell Bot! 🇧🇩✨\n\n` +
-          `🔥 ঘরে বসেই খুব সহজে TON, USDT ও GRAM কেনা-বেচা (Buy & Sell) করুন সবচেয়ে সেরা রেটে!\n` +
-          `⚡ bKash ও Nagad-এ মাত্র ২ মিনিটে ১০০% অটোমেটিক পেমেন্ট!\n` +
-          `🛡️ শতভাগ নিরাপদ লেনদেন ও ২৪/৭ লাইভ সাপোর্ট।\n\n` +
-          `🎁 নিচের লিংকে ক্লিক করে এখনই বটে জয়েন করুন 👇\n` +
-          `${activeReferralLink}`;
+          `💎 TrustPay — Instant Crypto Exchange\n` +
+          `Sell USDT & GRAM at top rates with fast bKash & Nagad payouts. Join now 👇`;
         const shareUrl =
           res?.telegramShareUrl ||
           `https://t.me/share/url?url=${encodeURIComponent(refData.sharePreviewUrl || activeReferralLink)}&text=${encodeURIComponent(fallbackShareText)}`;
@@ -14194,7 +14190,7 @@ function ReferralPage({ user, lang = 'bn', darkMode = false, onBack, reloadData 
       }
     } catch (err) {
       console.error('Share error:', err);
-      const fallbackUrl = `https://t.me/share/url?url=${encodeURIComponent(activeReferralLink)}&text=${encodeURIComponent('💎 Trust Pay — বাংলাদেশের সেরা Instant Crypto Buy & Sell Bot! ঘরে বসেই TON, USDT ও GRAM কেনা-বেচা করুন বিকাশ ও নগদে। নিচের লিংকে ক্লিক করে জয়েন করুন 👇')}`;
+      const fallbackUrl = `https://t.me/share/url?url=${encodeURIComponent(refData.sharePreviewUrl || activeReferralLink)}&text=${encodeURIComponent('💎 TrustPay — Instant Crypto Exchange. Sell USDT & GRAM with fast bKash & Nagad payouts. Join now 👇')}`;
       if (window.Telegram?.WebApp?.openTelegramLink) {
         window.Telegram.WebApp.openTelegramLink(fallbackUrl);
       } else {
