@@ -3092,8 +3092,8 @@ async function getDailyProfitAudit(targetDateStr = null) {
     const endMs = new Date(dateKey + 'T23:59:59.999+06:00').getTime();
 
     // Dynamically retrieve current settings rates
-    const buyRates = cachedMarketRates?.buyRates || { USDT: 130, GRAM: 160, TON: 160 };
-    const sellRates = cachedMarketRates?.sellRates || { USDT: 115, GRAM: 110, TON: 110 };
+    const buyRates = cachedMarketRates?.buyRates || { USDT: 137, GRAM: 100, TON: 100 };
+    const sellRates = cachedMarketRates?.sellRates || { USDT: 118, GRAM: 80, TON: 80 };
 
     let depositOrdersCount = 0;
     let depositVolumeBdt = 0;
@@ -3198,8 +3198,8 @@ async function getDailyProfitAudit(targetDateStr = null) {
                     const crypto = parseFloat(b.amount || b.cryptoAmount || 0) || 0;
                     buyVolumeBdt += bdt;
 
-                    const bRate = Number(buyRates[asset]) || (asset === 'USDT' ? 130 : 160);
-                    const sRate = Number(sellRates[asset]) || (asset === 'USDT' ? 115 : 110);
+                    const bRate = Number(buyRates[asset]) || (asset === 'USDT' ? 137 : 100);
+                    const sRate = Number(sellRates[asset]) || (asset === 'USDT' ? 118 : 80);
                     const spread = Math.max(0, bRate - sRate);
 
                     if (asset === 'USDT') {
@@ -3352,12 +3352,12 @@ async function getDailyProfitAudit(targetDateStr = null) {
         referralBonusesCount,
         gasFeeAdminPocket: 0,
         ratesApplied: {
-            GRAM_BUY: buyRates.GRAM || 160,
-            GRAM_SELL: sellRates.GRAM || 110,
-            GRAM_SPREAD: (buyRates.GRAM || 160) - (sellRates.GRAM || 110),
-            USDT_BUY: buyRates.USDT || 130,
-            USDT_SELL: sellRates.USDT || 115,
-            USDT_SPREAD: (buyRates.USDT || 130) - (sellRates.USDT || 115)
+            GRAM_BUY: buyRates.GRAM || 100,
+            GRAM_SELL: sellRates.GRAM || 80,
+            GRAM_SPREAD: (buyRates.GRAM || 100) - (sellRates.GRAM || 80),
+            USDT_BUY: buyRates.USDT || 137,
+            USDT_SELL: sellRates.USDT || 118,
+            USDT_SPREAD: (buyRates.USDT || 137) - (sellRates.USDT || 118)
         },
         updatedAt: Date.now()
     };
@@ -4216,24 +4216,34 @@ const { ethers } = require('ethers');
 
 
 // ==================== HOURLY MARKET RATES TRACKER ====================
+const BUY_CRYPTO_ENABLED = false; // Buy OFF — Sell ONLY mode per Admin
+const SELL_CRYPTO_ENABLED = true;
+
 let cachedMarketRates = {
-    realUsdtBdt: 130, // Fixed Buy Rate per Admin (130 BDT)
+    realUsdtBdt: 137, // Fixed Buy Rate per Admin (137 BDT)
     realGramUsdt: 1.25,
-    realGramBdt: 160, // Fixed Buy Rate per Admin (160 BDT)
+    realGramBdt: 100, // Fixed Buy Rate per Admin (100 BDT)
+    buyEnabled: BUY_CRYPTO_ENABLED,
+    sellEnabled: SELL_CRYPTO_ENABLED,
+    minSellAmounts: {
+        USDT: 2,
+        GRAM: 2,
+        TON: 2
+    },
     buyRates: {
-        USDT: 130, // Fixed 130 BDT
-        GRAM: 160, // Fixed 160 BDT
-        TON: 160
+        USDT: 137, // Fixed 137 BDT
+        GRAM: 100, // Fixed 100 BDT
+        TON: 100
     },
     sellRates: {
-        USDT: 115, // Fixed 115 BDT
-        GRAM: 110, // Fixed 110 BDT
-        TON: 110
+        USDT: 118, // Fixed 118 BDT
+        GRAM: 80,  // Fixed 80 BDT
+        TON: 80
     },
     profitMargins: {
-        GRAM: 50, // 160 - 110 = ৳50 TK Profit
-        USDT: 15, // 130 - 115 = ৳15 TK Profit
-        TON: 50
+        GRAM: 20, // 100 - 80 = ৳20 TK Profit
+        USDT: 19, // 137 - 118 = ৳19 TK Profit
+        TON: 20
     },
     lastUpdated: Date.now()
 };
@@ -4241,12 +4251,12 @@ let cachedMarketRates = {
 async function updateMarketRates() {
     try {
         // PERMANENTLY FIXED RATES PER ADMIN SPECIFICATION (NO FLUCTUATION):
-        // Sell Rates: GRAM = 110 TK, USDT = 115 TK, TON = 110 TK
-        // Buy Rates:  GRAM = 160 TK, USDT = 130 TK, TON = 160 TK
-        const sellUsdt = 115;
-        const sellGram = 110;
-        const buyUsdt = 130;
-        const buyGram = 160;
+        // Sell Rates: GRAM = 80 TK, USDT = 118 TK, TON = 80 TK (Sell ON, Min Sell: 2 USDT / 2 GRAM)
+        // Buy Rates:  GRAM = 100 TK, USDT = 137 TK, TON = 100 TK (Buy OFF)
+        const sellUsdt = 118;
+        const sellGram = 80;
+        const buyUsdt = 137;
+        const buyGram = 100;
 
         let tonUsdt = 1.25;
         try {
@@ -4257,31 +4267,38 @@ async function updateMarketRates() {
         } catch (_) {}
 
         const realGramUsdt = Number(tonUsdt.toFixed(4));
-        const liveUsdToBdt = 130.0; // Valuation at Fixed Buy Rate per Admin
-        const realLiveGramBdt = 160.0; // Valuation at Fixed Buy Rate per Admin
+        const liveUsdToBdt = 137.0; // Valuation at Fixed Buy Rate per Admin
+        const realLiveGramBdt = 100.0; // Valuation at Fixed Buy Rate per Admin
 
         cachedMarketRates = {
             realUsdtBdt: liveUsdToBdt,
             realGramUsdt,
             realGramBdt: realLiveGramBdt,
+            buyEnabled: BUY_CRYPTO_ENABLED,
+            sellEnabled: SELL_CRYPTO_ENABLED,
+            minSellAmounts: {
+                USDT: 2,
+                GRAM: 2,
+                TON: 2
+            },
             buyRates: {
-                USDT: buyUsdt, // Fixed 130 TK
-                GRAM: buyGram, // Fixed 160 TK
+                USDT: buyUsdt, // Fixed 137 TK
+                GRAM: buyGram, // Fixed 100 TK
                 TON: buyGram
             },
             sellRates: {
-                USDT: sellUsdt, // Fixed 115 TK
-                GRAM: sellGram, // Fixed 110 TK
+                USDT: sellUsdt, // Fixed 118 TK
+                GRAM: sellGram, // Fixed 80 TK
                 TON: sellGram
             },
             profitMargins: {
-                GRAM: buyGram - sellGram, // 50 TK
-                USDT: buyUsdt - sellUsdt, // 15 TK
+                GRAM: buyGram - sellGram, // 20 TK
+                USDT: buyUsdt - sellUsdt, // 19 TK
                 TON: buyGram - sellGram
             },
             lastUpdated: Date.now()
         };
-        console.log(`[RATES UPDATED - FIXED] Sell: USDT ৳${sellUsdt}, GRAM ৳${sellGram} | Buy: USDT ৳${buyUsdt}, GRAM ৳${buyGram}`);
+        console.log(`[RATES UPDATED - FIXED] Sell (ON, Min 2): USDT ৳${sellUsdt}, GRAM ৳${sellGram} | Buy (OFF): USDT ৳${buyUsdt}, GRAM ৳${buyGram}`);
     } catch(err) {
         console.error("Rates update error:", err.message);
     }
@@ -5710,7 +5727,7 @@ async function generateUniqueSellCommentCode(preferredLength = 10) {
     return (randPart + timePart).slice(0, 15);
 }
 
-const MIN_SELL_CRYPTO_AMOUNT = 0.2;
+const MIN_SELL_CRYPTO_AMOUNT = 2; // Minimum 2 USDT & 2 GRAM per Admin
 
 app.post('/api/miniapp/build-tx', async (req, res) => {
     try {
@@ -5731,7 +5748,7 @@ app.post('/api/miniapp/build-tx', async (req, res) => {
         amount = parseFloat(amount) || 0;
         asset = (asset || 'GRAM').toUpperCase();
         if (!Number.isFinite(amount) || amount < MIN_SELL_CRYPTO_AMOUNT) {
-            return res.status(400).json({ error: `নূন্যতম ০.২ ${asset} বিক্রি করা যাবে (Minimum sell: ${MIN_SELL_CRYPTO_AMOUNT} ${asset})` });
+            return res.status(400).json({ error: `নূন্যতম ২ ${asset} বিক্রি করা যাবে (Minimum sell: ${MIN_SELL_CRYPTO_AMOUNT} ${asset})` });
         }
         const adminWallet = process.env.BOT_TON_ADDRESS || "UQC7hYHfrVJ_uT_esMr7vCv1bVh5ytQxYUUjRDiTUiG9s5Fb";
 
@@ -5947,8 +5964,8 @@ async function creditVerifiedSellOrder({ userId, normAsset, numAmount, wallet, c
 
     try {
         const serverSellRate = normAsset === 'USDT'
-            ? (Number(cachedMarketRates?.sellRates?.USDT) || 115)
-            : (Number(cachedMarketRates?.sellRates?.GRAM) || 110);
+            ? (Number(cachedMarketRates?.sellRates?.USDT) || 118)
+            : (Number(cachedMarketRates?.sellRates?.GRAM) || 80);
 
         const baseAmount = numAmount > 0 ? numAmount : (Number(match.amount) || 0);
         const verifiedCryptoAmt = Math.min(Number(match.amount) || baseAmount, baseAmount * 1.05);
@@ -6328,12 +6345,12 @@ app.post('/api/miniapp/sell', async (req, res) => {
         const cleanSellCode = String(sellCode || '').trim().toUpperCase();
 
         if (!Number.isFinite(numAmount) || numAmount < MIN_SELL_CRYPTO_AMOUNT) {
-            return res.status(400).json({ error: `নূন্যতম বিক্রয় ০.২ ${normAsset} (Minimum sell: ${MIN_SELL_CRYPTO_AMOUNT} ${normAsset})` });
+            return res.status(400).json({ error: `নূন্যতম বিক্রয় ২ ${normAsset} (Minimum sell: ${MIN_SELL_CRYPTO_AMOUNT} ${normAsset})` });
         }
 
         const serverSellRate = normAsset === 'USDT'
-            ? (Number(cachedMarketRates?.sellRates?.USDT) || 115)
-            : (Number(cachedMarketRates?.sellRates?.GRAM) || 110);
+            ? (Number(cachedMarketRates?.sellRates?.USDT) || 118)
+            : (Number(cachedMarketRates?.sellRates?.GRAM) || 80);
         const serverExpectedTk = roundBdt(numAmount * serverSellRate);
         if (!Number.isFinite(serverExpectedTk) || serverExpectedTk < 1) {
             return res.status(400).json({ error: 'নূন্যতম বিক্রয় ১ টাকা' });
@@ -6677,7 +6694,7 @@ app.post('/api/miniapp/check-evm-deposit', async (req, res) => {
             previouslyCredited += Number(d.data().amount || 0);
         });
 
-        const serverSellRate = Number(cachedMarketRates?.sellRates?.USDT) || 115;
+        const serverSellRate = Number(cachedMarketRates?.sellRates?.USDT) || 118;
         const ledgerRef = db.collection('evm_deposit_ledgers').doc(`${cleanNet}_${userEvmAddress.toLowerCase()}`);
         const userRef = db.collection('users').doc(userId.toString());
         const sellDocRef = db.collection('miniapp_sells').doc();
@@ -7935,14 +7952,14 @@ app.get('/api/stats', async (req, res) => {
             evmAddress: evmAddr,
             tonAddress: tonAddr,
             liveTonUsdtRate: cachedMarketRates?.realGramUsdt || 1.25,
-            realGramBdt: Number(cachedMarketRates?.buyRates?.GRAM) || 160.00,
-            realUsdtBdt: Number(cachedMarketRates?.buyRates?.USDT) || 130.00,
+            realGramBdt: Number(cachedMarketRates?.buyRates?.GRAM) || 100.00,
+            realUsdtBdt: Number(cachedMarketRates?.buyRates?.USDT) || 137.00,
             realGramUsdt: cachedMarketRates?.realGramUsdt || 1.25,
             marketRates: cachedMarketRates,
-            rates: cachedMarketRates?.buyRates || { USDT: 130, GRAM: 160, TON: 160 },
-            buyRates: cachedMarketRates?.buyRates || { USDT: 130, GRAM: 160, TON: 160 },
-            sellRates: cachedMarketRates?.sellRates || { USDT: 115, GRAM: 110, TON: 110 },
-            profitMargins: cachedMarketRates?.profitMargins || { GRAM: 50, USDT: 15, TON: 50 }
+            rates: cachedMarketRates?.buyRates || { USDT: 137, GRAM: 100, TON: 100 },
+            buyRates: cachedMarketRates?.buyRates || { USDT: 137, GRAM: 100, TON: 100 },
+            sellRates: cachedMarketRates?.sellRates || { USDT: 118, GRAM: 80, TON: 80 },
+            profitMargins: cachedMarketRates?.profitMargins || { GRAM: 20, USDT: 19, TON: 20 }
         };
 
         statsCache = { data: resultData, timestamp: now };
@@ -8908,10 +8925,10 @@ app.post('/api/miniapp/buy-crypto', async (req, res) => {
         if (cleanAsset === 'TON') cleanAsset = 'GRAM';
         asset = cleanAsset;
 
-        // ⛔ USDT Buying paused per admin request (GRAM remains fully open)
-        if (cleanAsset === 'USDT') {
-            return res.status(400).json({
-                error: 'সম্মানিত গ্রাহক, রিজার্ভ স্বল্পতার কারণে USDT ক্রয় সাময়িকভাবে বন্ধ রয়েছে। আপনি GRAM ক্রয় করতে পারেন।'
+        // ⛔ ALL Crypto Buying OFF per Admin (Users can ONLY Sell right now)
+        if (!BUY_CRYPTO_ENABLED) {
+            return res.status(403).json({
+                error: 'সম্মানিত গ্রাহক, ক্রিপ্টো ক্রয় (Buy) বর্তমানে সাময়িকভাবে বন্ধ রয়েছে। আপনি এখন শুধু ক্রিপ্টো বিক্রয় (Sell) করতে পারবেন।'
             });
         }
         receiveAddress = String(receiveAddress || '').trim();
@@ -8932,8 +8949,8 @@ app.post('/api/miniapp/buy-crypto', async (req, res) => {
         // CRITICAL SECURITY & SLIPPAGE PROTECTION:
         // Calculate cryptoAmount with ±3% rate lock protection for instant clicks
         const serverBuyRate = asset === 'USDT'
-            ? (Number(cachedMarketRates?.buyRates?.USDT) || 130)
-            : (Number(cachedMarketRates?.buyRates?.GRAM) || 160);
+            ? (Number(cachedMarketRates?.buyRates?.USDT) || 137)
+            : (Number(cachedMarketRates?.buyRates?.GRAM) || 100);
 
         let effectiveRate = serverBuyRate;
         const clientExpectedRate = parseFloat(req.body.expectedRate);

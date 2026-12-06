@@ -5835,20 +5835,23 @@ export default function App() {
   const [buyInitialAsset, setBuyInitialAsset] = useState('GRAM');
   const [sellInitialAsset, setSellInitialAsset] = useState('GRAM');
   const [cryptoModalState, setCryptoModalState] = useState({ isOpen: false, mode: 'buy' });
+  const BUY_CRYPTO_ENABLED = false; // Buy OFF — Users can ONLY Sell per Admin
   const [appMarketRates, setAppMarketRates] = useState(() => {
     try {
-      const cachedBuy = localStorage.getItem('maruf_buyer_rates_v4');
-      const cachedSell = localStorage.getItem('maruf_seller_rates_v4');
+      const cachedBuy = localStorage.getItem('maruf_buyer_rates_v5');
+      const cachedSell = localStorage.getItem('maruf_seller_rates_v5');
       const parsedBuy = cachedBuy ? JSON.parse(cachedBuy) : null;
       const parsedSell = cachedSell ? JSON.parse(cachedSell) : null;
       const isBuyFresh = parsedBuy && (Date.now() - (parsedBuy.timestamp || 0) < 30 * 1000) && parsedBuy.rates?.GRAM;
       const isSellFresh = parsedSell && (Date.now() - (parsedSell.timestamp || 0) < 30 * 1000) && parsedSell.rates?.GRAM;
       return {
-        buyRates: isBuyFresh ? parsedBuy.rates : { GRAM: 160, USDT: 130 },
-        sellRates: isSellFresh ? parsedSell.rates : { GRAM: 110, USDT: 115 }
+        buyEnabled: BUY_CRYPTO_ENABLED,
+        sellEnabled: true,
+        buyRates: isBuyFresh ? parsedBuy.rates : { GRAM: 100, USDT: 137 },
+        sellRates: isSellFresh ? parsedSell.rates : { GRAM: 80, USDT: 118 }
       };
     } catch(e) {
-      return { buyRates: { GRAM: 160, USDT: 130 }, sellRates: { GRAM: 110, USDT: 115 } };
+      return { buyEnabled: BUY_CRYPTO_ENABLED, sellEnabled: true, buyRates: { GRAM: 100, USDT: 137 }, sellRates: { GRAM: 80, USDT: 118 } };
     }
   });
 
@@ -5858,21 +5861,23 @@ export default function App() {
       fetchMarketRates().then(data => {
         if (!isMounted || !data) return;
         const nextBuy = {
-          GRAM: Number(data.buyRates?.GRAM) || 160,
-          USDT: Number(data.buyRates?.USDT) || 130
+          GRAM: Number(data.buyRates?.GRAM) || 100,
+          USDT: Number(data.buyRates?.USDT) || 137
         };
         const nextSell = {
-          GRAM: Number(data.sellRates?.GRAM) || 110,
-          USDT: Number(data.sellRates?.USDT) || 115
+          GRAM: Number(data.sellRates?.GRAM) || 80,
+          USDT: Number(data.sellRates?.USDT) || 118
         };
         setAppMarketRates({
+          buyEnabled: data.buyEnabled !== undefined ? Boolean(data.buyEnabled) : BUY_CRYPTO_ENABLED,
+          sellEnabled: data.sellEnabled !== undefined ? Boolean(data.sellEnabled) : true,
           buyRates: nextBuy,
           sellRates: nextSell
         });
         try {
-          localStorage.setItem('maruf_market_rates_v4', JSON.stringify({ rates: nextBuy, timestamp: Date.now() }));
-          localStorage.setItem('maruf_buyer_rates_v4', JSON.stringify({ rates: { ...nextBuy, sellRates: nextSell }, timestamp: Date.now() }));
-          localStorage.setItem('maruf_seller_rates_v4', JSON.stringify({ rates: nextSell, timestamp: Date.now() }));
+          localStorage.setItem('maruf_market_rates_v5', JSON.stringify({ rates: nextBuy, timestamp: Date.now() }));
+          localStorage.setItem('maruf_buyer_rates_v5', JSON.stringify({ rates: { ...nextBuy, sellRates: nextSell }, timestamp: Date.now() }));
+          localStorage.setItem('maruf_seller_rates_v5', JSON.stringify({ rates: nextSell, timestamp: Date.now() }));
         } catch (_) {}
       }).catch(() => {});
     };
@@ -6438,8 +6443,11 @@ export default function App() {
                   fiatWithdrawPending={fiatWithdrawPending} 
                   onGoToClaim={() => setActiveTab('claim')} 
                   onOpenBuyCrypto={(asset) => {
-                    if (asset === 'USDT') {
-                      const msg = lang === 'bn' ? 'সম্মানিত গ্রাহক, রিজার্ভ মেইনটেন্যান্সের কারণে সাময়িকভাবে USDT ক্রয় বন্ধ রয়েছে। আপনি GRAM ক্রয় করতে পারেন।' : 'USDT purchase is temporarily paused. Please buy GRAM.';
+                    if (!appMarketRates.buyEnabled) {
+                      playAppSound('error');
+                      const msg = lang === 'bn'
+                        ? 'সম্মানিত গ্রাহক, ক্রিপ্টো ক্রয় (Buy) বর্তমানে বন্ধ রয়েছে। আপনি এখন শুধু ক্রিপ্টো বিক্রয় (Sell) করতে পারবেন।'
+                        : 'Crypto Buy is currently OFF. Only Crypto Sell is available right now.';
                       if (window.Telegram?.WebApp?.showAlert) {
                         window.Telegram.WebApp.showAlert(msg);
                       } else {
@@ -6503,11 +6511,11 @@ export default function App() {
                           setIsModalOpen(false);
                           setActiveTab('home');
                       }}
-                      onGoToBuyCrypto={() => {
+                      onGoToBuyCrypto={appMarketRates.buyEnabled ? () => {
                           setAddMoneyStep(1);
                           setIsModalOpen(false);
                           setActiveTab('buy');
-                      }}
+                      } : undefined}
                       reloadData={() => loadData(user?.id || 123456789)}
                   />
               )}
@@ -7013,8 +7021,9 @@ function CryptoAssetSelectModal({
   if (!isOpen) return null;
 
   const isBuy = mode === 'buy';
-  const gramRate = isBuy ? (liveRates?.GRAM || 160) : (sellRates?.GRAM || 110);
-  const usdtRate = isBuy ? (liveRates?.USDT || 130) : (sellRates?.USDT || 115);
+  const buyDisabled = true; // Buy OFF per Admin — Sell ONLY
+  const gramRate = isBuy ? (liveRates?.GRAM || 100) : (sellRates?.GRAM || 80);
+  const usdtRate = isBuy ? (liveRates?.USDT || 137) : (sellRates?.USDT || 118);
   const flowerImg = isBuy ? sakuraBranchArt : wisteriaCascadeArt;
 
   return (
@@ -7083,8 +7092,21 @@ function CryptoAssetSelectModal({
         <div className="relative z-10 space-y-2.5 mb-4">
           {/* GRAM */}
           <div 
-            onClick={() => onSelectAsset('GRAM', mode)}
+            onClick={() => {
+              if (isBuy && buyDisabled) {
+                const msg = lang === 'bn' ? 'সম্মানিত গ্রাহক, ক্রিপ্টো ক্রয় (Buy) বর্তমানে বন্ধ রয়েছে। আপনি এখন শুধু ক্রিপ্টো বিক্রয় (Sell) করতে পারবেন।' : 'Crypto Buy is currently OFF. Only Crypto Sell is available right now.';
+                if (window.Telegram?.WebApp?.showAlert) {
+                  window.Telegram.WebApp.showAlert(msg);
+                } else {
+                  alert(msg);
+                }
+                return;
+              }
+              onSelectAsset('GRAM', mode);
+            }}
             className={`relative overflow-hidden p-3.5 rounded-2xl border flex items-center justify-between gap-3 cursor-pointer transition-all active:scale-[0.98] ${
+              isBuy && buyDisabled ? 'opacity-75' : ''
+            } ${
               darkMode 
                 ? 'bg-gradient-to-r from-slate-900 via-slate-900 to-indigo-950/40 border-slate-800 hover:border-indigo-500/60' 
                 : 'bg-gradient-to-r from-white via-white/95 to-indigo-50/70 border-indigo-200/80 hover:border-indigo-400'
@@ -7108,20 +7130,25 @@ function CryptoAssetSelectModal({
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <span className="font-black text-[16px] leading-tight block">GRAM</span>
+                  {isBuy && buyDisabled && (
+                    <span className="px-1.5 py-0.2 rounded-md bg-rose-500/15 border border-rose-500/35 text-rose-500 text-[9px] font-black uppercase">
+                      {lang === 'bn' ? 'বন্ধ (OFF)' : 'OFF'}
+                    </span>
+                  )}
                 </div>
                 <span className={`text-[11.5px] font-bold block mt-0.5 ${darkMode ? 'text-indigo-400' : 'text-indigo-600'}`}>
                   ১ GRAM ≈ ৳{gramRate} BDT
                 </span>
                 <span className={`text-[9.5px] font-medium block truncate ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                  {isBuy ? (lang === 'bn' ? '⚡ ইনস্ট্যান্ট অন-চেইন ট্রান্সফার' : '⚡ Instant on-chain transfer') : (lang === 'bn' ? '⚡ সরাসরি বিকাশ/নগদ/ব্যালেন্সে টাকা' : '⚡ Instant cashout to bKash/Nagad')}
+                  {isBuy ? (lang === 'bn' ? '⚡ ইনস্ট্যান্ট অন-চেইন ট্রান্সফার' : '⚡ Instant on-chain transfer') : (lang === 'bn' ? '⚡ নূন্যতম ২ GRAM • সরাসরি ব্যালেন্সে টাকা' : '⚡ Min 2 GRAM • Instant BDT credit')}
                 </span>
               </div>
             </div>
             <div className="relative z-10 flex items-center gap-2 shrink-0">
-              <span className="text-[12px] font-black text-indigo-600 dark:text-indigo-400 group-hover:translate-x-0.5 transition-transform">
-                {isBuy ? (lang === 'bn' ? 'কিনুন' : 'Buy') : (lang === 'bn' ? 'বিক্রি' : 'Sell')}
+              <span className={`text-[12px] font-black transition-transform ${isBuy && buyDisabled ? 'text-rose-500' : 'text-indigo-600 dark:text-indigo-400 group-hover:translate-x-0.5'}`}>
+                {isBuy ? (buyDisabled ? (lang === 'bn' ? 'বন্ধ' : 'OFF') : (lang === 'bn' ? 'কিনুন' : 'Buy')) : (lang === 'bn' ? 'বিক্রি' : 'Sell')}
               </span>
-              <div className="w-8 h-8 rounded-full bg-indigo-600 text-white flex items-center justify-center shadow-md shadow-indigo-600/35 group-hover:bg-indigo-700 group-hover:scale-110 active:scale-95 transition-all">
+              <div className={`w-8 h-8 rounded-full text-white flex items-center justify-center shadow-md transition-all ${isBuy && buyDisabled ? 'bg-slate-400 dark:bg-slate-700' : 'bg-indigo-600 shadow-indigo-600/35 group-hover:bg-indigo-700 group-hover:scale-110 active:scale-95'}`}>
                 <ArrowRight size={15} strokeWidth={2.8} />
               </div>
             </div>
@@ -7130,8 +7157,8 @@ function CryptoAssetSelectModal({
           {/* USDT */}
           <div 
             onClick={() => {
-              if (isBuy) {
-                const msg = lang === 'bn' ? 'সম্মানিত গ্রাহক, রিজার্ভ মেইনটেন্যান্সের কারণে সাময়িকভাবে USDT ক্রয় বন্ধ রয়েছে। আপনি GRAM ক্রয় করতে পারেন।' : 'USDT purchase is temporarily paused. Please buy GRAM.';
+              if (isBuy && buyDisabled) {
+                const msg = lang === 'bn' ? 'সম্মানিত গ্রাহক, ক্রিপ্টো ক্রয় (Buy) বর্তমানে বন্ধ রয়েছে। আপনি এখন শুধু ক্রিপ্টো বিক্রয় (Sell) করতে পারবেন।' : 'Crypto Buy is currently OFF. Only Crypto Sell is available right now.';
                 if (window.Telegram?.WebApp?.showAlert) {
                   window.Telegram.WebApp.showAlert(msg);
                 } else {
@@ -7142,7 +7169,7 @@ function CryptoAssetSelectModal({
               onSelectAsset('USDT', mode);
             }}
             className={`relative overflow-hidden p-3.5 rounded-2xl border flex items-center justify-between gap-3 cursor-pointer transition-all active:scale-[0.98] ${
-              isBuy ? 'opacity-80' : ''
+              isBuy ? 'opacity-75' : ''
             } ${
               darkMode 
                 ? 'bg-gradient-to-r from-slate-900 via-slate-900 to-emerald-950/40 border-slate-800 hover:border-emerald-500/60' 
@@ -7168,8 +7195,8 @@ function CryptoAssetSelectModal({
                 <div className="flex items-center gap-2">
                   <span className="font-black text-[16px] leading-tight block">USDT</span>
                   {isBuy && (
-                    <span className="px-1.5 py-0.2 rounded-md bg-amber-500/20 border border-amber-500/40 text-amber-500 text-[9px] font-black uppercase">
-                      {lang === 'bn' ? 'সাময়িক বন্ধ' : 'Paused'}
+                    <span className="px-1.5 py-0.2 rounded-md bg-rose-500/15 border border-rose-500/35 text-rose-500 text-[9px] font-black uppercase">
+                      {lang === 'bn' ? 'বন্ধ (OFF)' : 'OFF'}
                     </span>
                   )}
                 </div>
@@ -7177,13 +7204,13 @@ function CryptoAssetSelectModal({
                   ১ USDT ≈ ৳{usdtRate} BDT
                 </span>
                 <span className={`text-[9.5px] font-medium block truncate ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                  {isBuy ? 'TON • BEP-20 • Arbitrum One' : (lang === 'bn' ? 'বাইনান্স/ওয়ালেট থেকে সরাসরি সেল' : 'Sell from Binance/Trust Wallet')}
+                  {isBuy ? 'TON • BEP-20 • Arbitrum One' : (lang === 'bn' ? 'নূন্যতম ২ USDT • সরাসরি সেল' : 'Min 2 USDT • Instant Sell')}
                 </span>
               </div>
             </div>
             <div className="relative z-10 flex items-center gap-2 shrink-0">
-              <span className={`text-[12px] font-black transition-transform ${isBuy ? 'text-amber-500 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400 group-hover:translate-x-0.5'}`}>
-                {isBuy ? (lang === 'bn' ? 'বন্ধ (Paused)' : 'Paused') : (lang === 'bn' ? 'বিক্রি' : 'Sell')}
+              <span className={`text-[12px] font-black transition-transform ${isBuy ? 'text-rose-500' : 'text-emerald-600 dark:text-emerald-400 group-hover:translate-x-0.5'}`}>
+                {isBuy ? (lang === 'bn' ? 'বন্ধ' : 'OFF') : (lang === 'bn' ? 'বিক্রি' : 'Sell')}
               </span>
               <div className={`w-8 h-8 rounded-full text-white flex items-center justify-center shadow-md transition-all ${isBuy ? 'bg-slate-400 dark:bg-slate-700 shadow-slate-500/20' : 'bg-emerald-600 shadow-emerald-600/35 group-hover:bg-emerald-700 group-hover:scale-110 active:scale-95'}`}>
                 <ArrowRight size={15} strokeWidth={2.8} />
@@ -7262,24 +7289,24 @@ function HomePage({
   const [activeFilter, setActiveFilter] = useState('all');
   const [marketRates, setMarketRates] = useState(() => {
     try {
-      const cached = localStorage.getItem('maruf_buyer_rates_v4');
+      const cached = localStorage.getItem('maruf_buyer_rates_v5');
       if (cached) {
         const parsed = JSON.parse(cached);
         if (Date.now() - (parsed.timestamp || 0) < 30 * 1000 && parsed.rates?.USDT) return parsed.rates;
       }
     } catch (_) {}
-    return { USDT: 130, GRAM: 160, sellRates: { USDT: 115, GRAM: 110 } };
+    return { USDT: 137, GRAM: 100, sellRates: { USDT: 118, GRAM: 80 } };
   });
 
   useEffect(() => {
     if (!appMarketRates?.buyRates) return;
     setMarketRates(prev => ({
       ...prev,
-      USDT: Number(appMarketRates.buyRates.USDT) || 130,
-      GRAM: Number(appMarketRates.buyRates.GRAM) || 160,
+      USDT: Number(appMarketRates.buyRates.USDT) || 137,
+      GRAM: Number(appMarketRates.buyRates.GRAM) || 100,
       sellRates: {
-        USDT: Number(appMarketRates.sellRates?.USDT) || 115,
-        GRAM: Number(appMarketRates.sellRates?.GRAM) || 110
+        USDT: Number(appMarketRates.sellRates?.USDT) || 118,
+        GRAM: Number(appMarketRates.sellRates?.GRAM) || 80
       }
     }));
   }, [appMarketRates]);
@@ -7418,8 +7445,8 @@ function HomePage({
 
   // ---- Supported coins (only what the bot trades: GRAM and USDT) ----
   const coins = [
-    { symbol: 'USDT', name: 'Tether USD • TRC20 / TON', Logo: TetherLogo, buy: marketRates.USDT || 130, sell: marketRates.sellRates?.USDT || 115 },
-    { symbol: 'GRAM', name: 'Gram • The Open Network', Logo: GramTokenLogo, buy: marketRates.GRAM || 160, sell: marketRates.sellRates?.GRAM || 110 },
+    { symbol: 'USDT', name: 'Tether USD • TRC20 / TON', Logo: TetherLogo, buy: marketRates.USDT || 137, sell: marketRates.sellRates?.USDT || 118 },
+    { symbol: 'GRAM', name: 'Gram • The Open Network', Logo: GramTokenLogo, buy: marketRates.GRAM || 100, sell: marketRates.sellRates?.GRAM || 80 },
   ];
   const q = searchQuery.trim().toLowerCase();
   const visibleCoins = q ? coins.filter(c => c.symbol.toLowerCase().includes(q) || c.name.toLowerCase().includes(q)) : coins;
@@ -7587,23 +7614,25 @@ function HomePage({
 
         {/* 3D action buttons: Crypto Buy & Crypto Sell (Ultra-Premium Luxury Fintech 3D) */}
         <div className="relative z-10 grid grid-cols-2 gap-3 mt-7 pb-2">
-          {/* 1. Crypto Buy Button */}
+          {/* 1. Crypto Buy Button (Currently OFF — Sell ONLY) */}
           <button
             type="button"
             onClick={onOpenBuyCrypto}
-            className="tp-btn-3d relative overflow-hidden h-[54px] rounded-[20px] text-white cursor-pointer select-none"
+            className="tp-btn-3d relative overflow-hidden h-[54px] rounded-[20px] text-white cursor-pointer select-none opacity-75"
             style={{
-              background: 'linear-gradient(135deg, #7C3AED 0%, #6366F1 50%, #4338CA 100%)',
-              '--tp-3d-edge': '#312E81',
-              '--tp-3d-glow': 'rgba(99, 102, 241, 0.52)'
+              background: 'linear-gradient(135deg, #64748B 0%, #475569 50%, #334155 100%)',
+              '--tp-3d-edge': '#1E293B',
+              '--tp-3d-glow': 'rgba(100, 116, 139, 0.35)'
             }}
           >
-            <span className="tp-sweep-beam" />
+            <span className="absolute top-1 right-1.5 z-20 px-1.5 py-[1px] rounded-full bg-rose-500 text-white text-[8px] font-black uppercase tracking-wider shadow-sm">
+              OFF
+            </span>
             <span className="relative z-10 flex items-center justify-center gap-2.5 px-3">
-              <span className="w-8 h-8 rounded-xl bg-gradient-to-b from-white/35 to-white/10 backdrop-blur-md border border-white/50 shadow-[inset_0_1.5px_1px_rgba(255,255,255,0.7),0_2px_5px_rgba(0,0,0,0.2)] flex items-center justify-center shrink-0">
-                <ArrowDownLeft size={16} strokeWidth={2.6} className="text-white drop-shadow-[0_1px_1.5px_rgba(0,0,0,0.3)]" />
+              <span className="w-8 h-8 rounded-xl bg-gradient-to-b from-white/25 to-white/10 backdrop-blur-md border border-white/35 flex items-center justify-center shrink-0">
+                <ArrowDownLeft size={16} strokeWidth={2.6} className="text-white/90" />
               </span>
-              <span className="tp-shine-text text-[14.5px] font-extrabold tracking-wide">
+              <span className="text-[14px] font-extrabold tracking-wide text-white/90">
                 {lang === 'bn' ? 'ক্রিপ্টো ক্রয়' : 'Buy Crypto'}
               </span>
             </span>
@@ -7725,7 +7754,7 @@ function HomePage({
               <button
                 key={c.symbol}
                 type="button"
-                onClick={() => onOpenBuyCrypto && onOpenBuyCrypto(c.symbol)}
+                onClick={() => onGoToSell && onGoToSell(c.symbol)}
                 className={`w-full flex items-center justify-between px-2 py-3 rounded-2xl text-left transition cursor-pointer ${
                   darkMode ? 'hover:bg-white/[0.04]' : 'hover:bg-slate-50'
                 }`}
@@ -7738,9 +7767,11 @@ function HomePage({
                   </div>
                 </div>
                 <div className="text-right shrink-0">
-                  <p className={`text-[14px] font-semibold leading-tight ${darkMode ? 'text-white' : 'text-slate-900'}`}>৳{c.buy}</p>
+                  <p className={`text-[14px] font-semibold leading-tight text-emerald-500`}>
+                    {lang === 'bn' ? 'বিক্রয়' : 'Sell'} ৳{c.sell}
+                  </p>
                   <p className="text-[11px] mt-0.5 text-slate-400">
-                    {lang === 'bn' ? 'বিক্রয়' : 'Sell'} <span className="text-emerald-500 font-medium">৳{c.sell}</span>
+                    {lang === 'bn' ? 'ক্রয়' : 'Buy'} ৳{c.buy} <span className="text-rose-500 font-bold">(OFF)</span>
                   </p>
                 </div>
               </button>
@@ -11188,13 +11219,13 @@ function BuyCryptoPage({ user, balance = 0, lang = 'bn', t, reloadData, onGoToAd
 
     const [rates, setRates] = useState(() => {
         try {
-            const cached = localStorage.getItem('maruf_market_rates_v4');
+            const cached = localStorage.getItem('maruf_market_rates_v5');
             if (cached) {
                 const parsed = JSON.parse(cached);
                 if (Date.now() - (parsed.timestamp || 0) < 30 * 1000 && parsed.rates) return parsed.rates;
             }
         } catch (_) {}
-        return { GRAM: 160, USDT: 130 };
+        return { GRAM: 100, USDT: 137 };
     });
 
     useEffect(() => {
@@ -11204,12 +11235,12 @@ function BuyCryptoPage({ user, balance = 0, lang = 'bn', t, reloadData, onGoToAd
             const r = data.buyRates || data.rates;
             if (r) {
                 const normRates = {
-                    GRAM: Number(r.GRAM) || 160,
-                    USDT: Number(r.USDT) || 130
+                    GRAM: Number(r.GRAM) || 100,
+                    USDT: Number(r.USDT) || 137
                 };
                 setRates(normRates);
                 try {
-                    localStorage.setItem('maruf_market_rates_v4', JSON.stringify({ rates: normRates, timestamp: Date.now() }));
+                    localStorage.setItem('maruf_market_rates_v5', JSON.stringify({ rates: normRates, timestamp: Date.now() }));
                 } catch (_) {}
             }
         }).catch(() => {});
@@ -11223,7 +11254,7 @@ function BuyCryptoPage({ user, balance = 0, lang = 'bn', t, reloadData, onGoToAd
     ];
 
     const activeNetworkObj = BUY_NETWORKS.find(n => n.id === selectedNetwork) || BUY_NETWORKS[0];
-    const cryptoRate = rates[selectedAsset] || (selectedAsset === 'GRAM' ? 160 : 130);
+    const cryptoRate = rates[selectedAsset] || (selectedAsset === 'GRAM' ? 100 : 137);
     const numBdt = roundBdt(parseFloat(bdtAmount) || 0);
     const calculatedCrypto = numBdt > 0 ? (numBdt / cryptoRate).toFixed(4) : '';
     const hasInsufficientBalance = numBdt > roundBdt(balance || 0);
@@ -11330,33 +11361,11 @@ function BuyCryptoPage({ user, balance = 0, lang = 'bn', t, reloadData, onGoToAd
     };
 
     const handleConfirmBuy = async () => {
-        if (selectedAsset === 'USDT') {
-            const msg = lang === 'bn' ? 'সম্মানিত গ্রাহক, রিজার্ভ মেইনটেন্যান্সের কারণে সাময়িকভাবে USDT ক্রয় বন্ধ রয়েছে। অনুগ্রহ করে GRAM ক্রয় করুন।' : 'USDT purchase is temporarily paused. Please buy GRAM.';
-            return window.Telegram?.WebApp?.showAlert ? window.Telegram.WebApp.showAlert(msg) : alert(msg);
-        }
-        const targetAddress = destMode === 'connected' ? (userTonAddress || receiveAddress) : receiveAddress;
-        if (!numBdt || isNaN(numBdt) || numBdt < 20) {
-            return window.Telegram?.WebApp?.showAlert 
-                ? window.Telegram.WebApp.showAlert(lang === 'bn' ? "নূন্যতম ২০ টাকার ক্রিপ্টো ক্রয় করতে হবে।" : "Minimum order amount is 20 BDT.")
-                : alert("Minimum order is 20 BDT");
-        }
-        if (!targetAddress || targetAddress.trim().length < 6) {
-            return window.Telegram?.WebApp?.showAlert 
-                ? window.Telegram.WebApp.showAlert(lang === 'bn' ? "সঠিক রিসিভ ওয়ালেট এড্রেস দিন।" : "Please enter a valid wallet address.")
-                : alert("Please enter a valid wallet address.");
-        }
-        if (hasInsufficientBalance) {
-            onGoToAddMoney();
-            return;
-        }
-
-        if (twoStepEnabled) {
-            playAppSound('confirm');
-            setBuyPinError('');
-            setShowBuyPinModal(true);
-            return;
-        }
-        await executeBuyWithOptionalPin('');
+        const msg = lang === 'bn'
+            ? 'সম্মানিত গ্রাহক, ক্রিপ্টো ক্রয় (Buy) বর্তমানে বন্ধ রয়েছে। আপনি এখন শুধু ক্রিপ্টো বিক্রয় (Sell) করতে পারবেন।'
+            : 'Crypto Buy is currently OFF. Only Crypto Sell is available right now.';
+        playAppSound('error');
+        return window.Telegram?.WebApp?.showAlert ? window.Telegram.WebApp.showAlert(msg) : alert(msg);
     };
 
     return (
@@ -11841,15 +11850,15 @@ function SellCryptoPage({
 
     const [liveRates, setLiveRates] = useState(() => {
         try {
-            const cached = localStorage.getItem('maruf_seller_rates_v2');
+            const cached = localStorage.getItem('maruf_seller_rates_v5');
             if (cached) {
                 const parsed = JSON.parse(cached);
                 if (Date.now() - (parsed.timestamp || 0) < 30 * 1000 && parsed.rates?.USDT) {
-                    return { GRAM: parsed.rates.GRAM || 110, USDT: parsed.rates.USDT || 115 };
+                    return { GRAM: parsed.rates.GRAM || 80, USDT: parsed.rates.USDT || 118 };
                 }
             }
         } catch (_) {}
-        return { GRAM: 110, USDT: 115 };
+        return { GRAM: 80, USDT: 118 };
     });
 
     useEffect(() => {
@@ -11857,12 +11866,12 @@ function SellCryptoPage({
         fetchMarketRates().then(data => {
             if (!isMounted || !data?.sellRates) return;
             const newRates = {
-                GRAM: Number(data.sellRates.GRAM) || 110,
-                USDT: Number(data.sellRates.USDT) || 115
+                GRAM: Number(data.sellRates.GRAM) || 80,
+                USDT: Number(data.sellRates.USDT) || 118
             };
             setLiveRates(newRates);
             try {
-                localStorage.setItem('maruf_seller_rates_v2', JSON.stringify({ rates: newRates, timestamp: Date.now() }));
+                localStorage.setItem('maruf_seller_rates_v5', JSON.stringify({ rates: newRates, timestamp: Date.now() }));
             } catch (_) {}
         }).catch(() => {});
         return () => { isMounted = false; };
@@ -11870,11 +11879,11 @@ function SellCryptoPage({
 
     const botWalletAddress = "UQC7hYHfrVJ_uT_esMr7vCv1bVh5ytQxYUUjRDiTUiG9s5Fb";
     const depositTargetAddress = selectedNetwork === 'TON' ? (userTonAddress || botWalletAddress) : (userEvmAddress || '');
-    const currentRate = asset === 'USDT' ? (liveRates?.USDT || 115) : (liveRates?.GRAM || 110);
-    const MIN_SELL_CRYPTO_AMOUNT = 0.2;
+    const currentRate = asset === 'USDT' ? (liveRates?.USDT || 118) : (liveRates?.GRAM || 80);
+    const MIN_SELL_CRYPTO_AMOUNT = 2;
     const numAmount = parseFloat(cryptoAmount) || 0;
     const estimatedTk = numAmount > 0 ? roundBdt(numAmount * currentRate) : 0;
-    const quickAmounts = asset === 'GRAM' ? [0.2, 0.5, 1, 5, 10] : [5, 10, 25, 50, 100];
+    const quickAmounts = asset === 'GRAM' ? [2, 5, 10, 25, 50] : [2, 5, 10, 25, 50];
 
     const SELL_NETWORKS = [
         { id: 'TON', name: 'The Open Network (TON)', shortName: 'TON', gasFee: '~0.015 TON', disabled: false },
@@ -11940,7 +11949,7 @@ function SellCryptoPage({
             const actionModal = document.querySelector('[data-tc-actions-modal-container]');
             if (actionModal) actionModal.remove();
         } catch (_) {}
-        const fallbackRate = resolvedAsset === 'USDT' ? (liveRates?.USDT || 115) : (liveRates?.GRAM || 110);
+        const fallbackRate = resolvedAsset === 'USDT' ? (liveRates?.USDT || 118) : (liveRates?.GRAM || 80);
         const finalCreditedTk = res.creditedTk != null ? roundBdt(res.creditedTk) : roundBdt((Number(resolvedAmt) || 0) * fallbackRate);
         setLastSellAmount(Number(resolvedAmt) || lastSellAmount);
         setLastSellAsset(resolvedAsset || asset);
@@ -12054,8 +12063,8 @@ function SellCryptoPage({
         }
         if (!numAmount || isNaN(numAmount) || numAmount < MIN_SELL_CRYPTO_AMOUNT) {
             return window.Telegram?.WebApp?.showAlert 
-                ? window.Telegram.WebApp.showAlert(lang === 'bn' ? "নূন্যতম ০.২ পরিমাণ ক্রিপ্টো দিন" : `Minimum sell amount is ${MIN_SELL_CRYPTO_AMOUNT}`) 
-                : alert(`Minimum sell amount is ${MIN_SELL_CRYPTO_AMOUNT}`);
+                ? window.Telegram.WebApp.showAlert(lang === 'bn' ? `নূন্যতম ২ ${asset} বিক্রি করা যাবে` : `Minimum sell amount is ${MIN_SELL_CRYPTO_AMOUNT} ${asset}`) 
+                : alert(`Minimum sell amount is ${MIN_SELL_CRYPTO_AMOUNT} ${asset}`);
         }
         if (estimatedTk < 1) {
             return window.Telegram?.WebApp?.showAlert 
@@ -12523,7 +12532,7 @@ function SellCryptoPage({
 
                     {cryptoAmount !== '' && (!numAmount || numAmount < MIN_SELL_CRYPTO_AMOUNT) && (
                         <p className="mt-1.5 text-[11px] font-bold text-rose-500 dark:text-rose-400">
-                            {lang === 'bn' ? `নূন্যতম ০.২ ${asset} বিক্রি করা যাবে` : `Minimum sell amount is ${MIN_SELL_CRYPTO_AMOUNT} ${asset}`}
+                            {lang === 'bn' ? `নূন্যতম ২ ${asset} বিক্রি করা যাবে` : `Minimum sell amount is ${MIN_SELL_CRYPTO_AMOUNT} ${asset}`}
                         </p>
                     )}
 
