@@ -16,7 +16,7 @@ import mapleBranchArt from './assets/maple-branch-art.webp';
 import wisteriaCascadeArt from './assets/wisteria-cascade-art.webp';
 import roseBotanicalArt from './assets/rose-botanical-art.webp';
 import marufFrameImg from './assets/frame-maruf.png';
-import { TrustPaySnowfall, TrustPaySantaHat, SnowflakeIcon } from './components/TrustPayWinter';
+import { TrustPaySnowfall, TrustPaySantaHat, SnowflakeIcon, SnowfallContext, ButtonSnowCap } from './components/TrustPayWinter';
 
 const stickerJsonCache = new Map();
 const roundBdt = (v) => Math.round(((Number(v) || 0) + Number.EPSILON) * 100) / 100;
@@ -6340,6 +6340,7 @@ export default function App() {
         }
       }}
     >
+      <SnowfallContext.Provider value={snowfallEnabled}>
       <TonConnectStyles />
       <div className={`min-h-screen bg-[var(--color-bg-primary)] text-[var(--color-text-primary)] pb-28 relative overflow-x-hidden font-sans selection:bg-[var(--color-brand)]/20 transition-colors duration-200`}>
         <PageBackgroundFlowers page={activeTab} darkMode={darkMode} />
@@ -6905,6 +6906,7 @@ export default function App() {
           darkMode={darkMode}
         />
 
+      </SnowfallContext.Provider>
       </TonConnectUIProvider>
   );
 }
@@ -7638,50 +7640,56 @@ function HomePage({
         {/* 3D action buttons: Crypto Buy & Crypto Sell (Ultra-Premium Luxury Fintech 3D) */}
         <div className="relative z-10 grid grid-cols-2 gap-3 mt-7 pb-2">
           {/* 1. Crypto Buy Button (Currently OFF — Sell ONLY) */}
-          <button
-            type="button"
-            onClick={onOpenBuyCrypto}
-            className="tp-btn-3d relative overflow-hidden h-[54px] rounded-[20px] text-white cursor-pointer select-none opacity-75"
-            style={{
-              background: 'linear-gradient(135deg, #64748B 0%, #475569 50%, #334155 100%)',
-              '--tp-3d-edge': '#1E293B',
-              '--tp-3d-glow': 'rgba(100, 116, 139, 0.35)'
-            }}
-          >
-            <span className="absolute top-1 right-1.5 z-20 px-1.5 py-[1px] rounded-full bg-rose-500 text-white text-[8px] font-black uppercase tracking-wider shadow-sm">
-              OFF
-            </span>
-            <span className="relative z-10 flex items-center justify-center gap-2.5 px-3">
-              <span className="w-8 h-8 rounded-xl bg-gradient-to-b from-white/25 to-white/10 backdrop-blur-md border border-white/35 flex items-center justify-center shrink-0">
-                <ArrowDownLeft size={16} strokeWidth={2.6} className="text-white/90" />
+          <div className="relative">
+            <ButtonSnowCap variant="rect" />
+            <button
+              type="button"
+              onClick={onOpenBuyCrypto}
+              className="tp-btn-3d relative overflow-hidden w-full h-[54px] rounded-[20px] text-white cursor-pointer select-none opacity-75"
+              style={{
+                background: 'linear-gradient(135deg, #64748B 0%, #475569 50%, #334155 100%)',
+                '--tp-3d-edge': '#1E293B',
+                '--tp-3d-glow': 'rgba(100, 116, 139, 0.35)'
+              }}
+            >
+              <span className="absolute top-1 right-1.5 z-20 px-1.5 py-[1px] rounded-full bg-rose-500 text-white text-[8px] font-black uppercase tracking-wider shadow-sm">
+                OFF
               </span>
-              <span className="text-[14px] font-extrabold tracking-wide text-white/90">
-                {lang === 'bn' ? 'ক্রিপ্টো ক্রয়' : 'Buy Crypto'}
+              <span className="relative z-10 flex items-center justify-center gap-2.5 px-3">
+                <span className="w-8 h-8 rounded-xl bg-gradient-to-b from-white/25 to-white/10 backdrop-blur-md border border-white/35 flex items-center justify-center shrink-0">
+                  <ArrowDownLeft size={16} strokeWidth={2.6} className="text-white/90" />
+                </span>
+                <span className="text-[14px] font-extrabold tracking-wide text-white/90">
+                  {lang === 'bn' ? 'ক্রিপ্টো ক্রয়' : 'Buy Crypto'}
+                </span>
               </span>
-            </span>
-          </button>
+            </button>
+          </div>
 
           {/* 2. Crypto Sell Button */}
-          <button
-            type="button"
-            onClick={onGoToSell}
-            className="tp-btn-3d relative overflow-hidden h-[54px] rounded-[20px] text-white cursor-pointer select-none"
-            style={{
-              background: 'linear-gradient(135deg, #EC4899 0%, #D946EF 50%, #9333EA 100%)',
-              '--tp-3d-edge': '#701A75',
-              '--tp-3d-glow': 'rgba(217, 70, 239, 0.5)'
-            }}
-          >
-            <span className="tp-sweep-beam tp-sweep-delay" />
-            <span className="relative z-10 flex items-center justify-center gap-2.5 px-3">
-              <span className="w-8 h-8 rounded-xl bg-gradient-to-b from-white/35 to-white/10 backdrop-blur-md border border-white/50 shadow-[inset_0_1.5px_1px_rgba(255,255,255,0.7),0_2px_5px_rgba(0,0,0,0.2)] flex items-center justify-center shrink-0">
-                <ArrowUpRight size={16} strokeWidth={2.6} className="text-white drop-shadow-[0_1px_1.5px_rgba(0,0,0,0.3)]" />
+          <div className="relative">
+            <ButtonSnowCap variant="rect" />
+            <button
+              type="button"
+              onClick={onGoToSell}
+              className="tp-btn-3d relative overflow-hidden w-full h-[54px] rounded-[20px] text-white cursor-pointer select-none"
+              style={{
+                background: 'linear-gradient(135deg, #EC4899 0%, #D946EF 50%, #9333EA 100%)',
+                '--tp-3d-edge': '#701A75',
+                '--tp-3d-glow': 'rgba(217, 70, 239, 0.5)'
+              }}
+            >
+              <span className="tp-sweep-beam tp-sweep-delay" />
+              <span className="relative z-10 flex items-center justify-center gap-2.5 px-3">
+                <span className="w-8 h-8 rounded-xl bg-gradient-to-b from-white/35 to-white/10 backdrop-blur-md border border-white/50 shadow-[inset_0_1.5px_1px_rgba(255,255,255,0.7),0_2px_5px_rgba(0,0,0,0.2)] flex items-center justify-center shrink-0">
+                  <ArrowUpRight size={16} strokeWidth={2.6} className="text-white drop-shadow-[0_1px_1.5px_rgba(0,0,0,0.3)]" />
+                </span>
+                <span className="tp-shine-text tp-sweep-delay text-[14.5px] font-extrabold tracking-wide">
+                  {lang === 'bn' ? 'ক্রিপ্টো বিক্রয়' : 'Sell Crypto'}
+                </span>
               </span>
-              <span className="tp-shine-text tp-sweep-delay text-[14.5px] font-extrabold tracking-wide">
-                {lang === 'bn' ? 'ক্রিপ্টো বিক্রয়' : 'Sell Crypto'}
-              </span>
-            </span>
-          </button>
+            </button>
+          </div>
         </div>
       </section>
 
@@ -8483,52 +8491,55 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
               <span>{lang === 'bn' ? `আজকের ${totalSlots}টি অ্যাড সম্পন্ন হয়েছে ✓` : `All ${totalSlots} Daily Rewards Claimed ✓`}</span>
             </div>
           ) : (
-            <button
-              type="button"
-              disabled={watchingAd || cooldownSec > 0}
-              onClick={handleWatchAdsgramAd}
-              style={{
-                background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)',
-                boxShadow: darkMode
-                  ? '0 14px 28px -8px rgba(139, 92, 246, 0.58), inset 0 1px 0 rgba(255,255,255,0.42)'
-                  : '0 14px 26px -8px rgba(124, 58, 237, 0.45), inset 0 1px 0 rgba(255,255,255,0.55)'
-              }}
-              className="group relative overflow-hidden flex-1 h-[52px] px-2.5 rounded-full text-white flex items-center justify-between gap-2 active:scale-[0.98] transition-all cursor-pointer select-none disabled:opacity-65 touch-manipulation"
-            >
-              <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/20 to-transparent rounded-t-full" />
-              {!watchingAd && cooldownSec <= 0 && (
-                <span
-                  className="tp-btn-glint pointer-events-none absolute -inset-y-6 left-0 w-24 opacity-30"
-                  style={{ background: 'linear-gradient(90deg, transparent, #ffffff, transparent)' }}
-                />
-              )}
-              <span className="relative z-10 w-9 h-9 rounded-full bg-white/18 backdrop-blur-md border border-white/25 flex items-center justify-center shrink-0">
-                {watchingAd ? (
-                  <Loader2 size={16} className="animate-spin text-white" />
-                ) : cooldownSec > 0 ? (
-                  <Clock size={16} className="text-white" />
-                ) : (
-                  <PlayCircle size={17} strokeWidth={2.3} className="text-white" />
-                )}
-              </span>
-              <span className="relative z-10 flex-1 text-center flex items-center justify-center gap-1.5 text-[13.5px] font-black tracking-wide whitespace-nowrap">
-                <span>
-                  {watchingAd
-                    ? (lang === 'bn' ? 'অ্যাড লোড হচ্ছে...' : 'Loading Ad...')
-                    : cooldownSec > 0
-                      ? (lang === 'bn' ? `পরবর্তী অ্যাড ${cooldownSec}s` : `Next Ad ${cooldownSec}s`)
-                      : (lang === 'bn' ? 'অ্যাড দেখুন' : 'Watch Ad')}
-                </span>
+            <div className="relative flex-1">
+              <ButtonSnowCap variant="pill" />
+              <button
+                type="button"
+                disabled={watchingAd || cooldownSec > 0}
+                onClick={handleWatchAdsgramAd}
+                style={{
+                  background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)',
+                  boxShadow: darkMode
+                    ? '0 14px 28px -8px rgba(139, 92, 246, 0.58), inset 0 1px 0 rgba(255,255,255,0.42)'
+                    : '0 14px 26px -8px rgba(124, 58, 237, 0.45), inset 0 1px 0 rgba(255,255,255,0.55)'
+                }}
+                className="group relative overflow-hidden w-full h-[52px] px-2.5 rounded-full text-white flex items-center justify-between gap-2 active:scale-[0.98] transition-all cursor-pointer select-none disabled:opacity-65 touch-manipulation"
+              >
+                <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/20 to-transparent rounded-t-full" />
                 {!watchingAd && cooldownSec <= 0 && (
-                  <span className="px-2 py-0.5 rounded-full bg-white/20 border border-white/30 text-[10.5px] font-black font-mono text-white">
-                    +৳{adsConfig.rewardBdt}
-                  </span>
+                  <span
+                    className="tp-btn-glint pointer-events-none absolute -inset-y-6 left-0 w-24 opacity-30"
+                    style={{ background: 'linear-gradient(90deg, transparent, #ffffff, transparent)' }}
+                  />
                 )}
-              </span>
-              <span className="relative z-10 w-9 h-9 rounded-full bg-white/20 backdrop-blur-md border border-white/25 flex items-center justify-center shrink-0 group-hover:translate-x-0.5 transition-transform">
-                <ArrowRight size={15} strokeWidth={2.5} />
-              </span>
-            </button>
+                <span className="relative z-10 w-9 h-9 rounded-full bg-white/18 backdrop-blur-md border border-white/25 flex items-center justify-center shrink-0">
+                  {watchingAd ? (
+                    <Loader2 size={16} className="animate-spin text-white" />
+                  ) : cooldownSec > 0 ? (
+                    <Clock size={16} className="text-white" />
+                  ) : (
+                    <PlayCircle size={17} strokeWidth={2.3} className="text-white" />
+                  )}
+                </span>
+                <span className="relative z-10 flex-1 text-center flex items-center justify-center gap-1.5 text-[13.5px] font-black tracking-wide whitespace-nowrap">
+                  <span>
+                    {watchingAd
+                      ? (lang === 'bn' ? 'অ্যাড লোড হচ্ছে...' : 'Loading Ad...')
+                      : cooldownSec > 0
+                        ? (lang === 'bn' ? `পরবর্তী অ্যাড ${cooldownSec}s` : `Next Ad ${cooldownSec}s`)
+                        : (lang === 'bn' ? 'অ্যাড দেখুন' : 'Watch Ad')}
+                  </span>
+                  {!watchingAd && cooldownSec <= 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-white/20 border border-white/30 text-[10.5px] font-black font-mono text-white">
+                      +৳{adsConfig.rewardBdt}
+                    </span>
+                  )}
+                </span>
+                <span className="relative z-10 w-9 h-9 rounded-full bg-white/20 backdrop-blur-md border border-white/25 flex items-center justify-center shrink-0 group-hover:translate-x-0.5 transition-transform">
+                  <ArrowRight size={15} strokeWidth={2.5} />
+                </span>
+              </button>
+            </div>
           )}
 
           <button
@@ -10217,44 +10228,47 @@ function AddMoneyPage({
                         )}
 
                         {/* 1-TAP LUXURY FULL-PILL PROCEED CTA (MATCHES PROFILE & TASKS SIGNATURE PILL!) */}
-                        <button
-                            type="button"
-                            onClick={handleGoToStep2}
-                            disabled={!isValidAmt}
-                            style={isValidAmt ? { background: metalTheme.accentGrad, boxShadow: metalTheme.ctaShadow } : undefined}
-                            className={`group relative overflow-hidden w-full h-[52px] rounded-full px-2.5 font-black text-[13.5px] flex items-center justify-between gap-2 transition-all duration-300 active:scale-[0.98] cursor-pointer touch-manipulation ${
-                                isValidAmt
-                                    ? 'text-white'
-                                    : darkMode
-                                        ? 'bg-slate-800/80 text-slate-500 cursor-not-allowed'
-                                        : 'bg-slate-200/80 text-slate-400 cursor-not-allowed'
-                            }`}
-                        >
-                            {isValidAmt && (
-                                <>
-                                    <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/20 to-transparent rounded-t-full" />
-                                    <span
-                                        className="tp-foil-sweep pointer-events-none absolute -inset-y-6 w-24 opacity-30"
-                                        style={{ background: 'linear-gradient(90deg, transparent, #ffffff, transparent)' }}
-                                    />
-                                </>
-                            )}
-                            <span className={`relative z-10 w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
-                                isValidAmt ? 'bg-white/18 backdrop-blur-md border border-white/25 text-white' : 'bg-black/5 text-slate-400'
-                            }`}>
-                                <Plus size={16} strokeWidth={2.8} />
-                            </span>
-                            <span className="relative z-10 flex-1 text-center whitespace-nowrap tracking-wide">
-                                {isValidAmt
-                                    ? (lang === 'bn' ? `৳${numAmt.toLocaleString()} পেমেন্ট করুন` : `Proceed with ৳${numAmt.toLocaleString()}`)
-                                    : (lang === 'bn' ? 'উপর থেকে পরিমাণ বাছুন' : 'Choose Deposit Tier')}
-                            </span>
-                            <span className={`relative z-10 w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-transform ${
-                                isValidAmt ? 'bg-white/20 backdrop-blur-md border border-white/25 text-white group-hover:translate-x-0.5' : 'bg-black/5 text-slate-400'
-                            }`}>
-                                <ArrowRight size={16} strokeWidth={2.5} />
-                            </span>
-                        </button>
+                        <div className="relative">
+                            {isValidAmt && <ButtonSnowCap variant="pill" />}
+                            <button
+                                type="button"
+                                onClick={handleGoToStep2}
+                                disabled={!isValidAmt}
+                                style={isValidAmt ? { background: metalTheme.accentGrad, boxShadow: metalTheme.ctaShadow } : undefined}
+                                className={`group relative overflow-hidden w-full h-[52px] rounded-full px-2.5 font-black text-[13.5px] flex items-center justify-between gap-2 transition-all duration-300 active:scale-[0.98] cursor-pointer touch-manipulation ${
+                                    isValidAmt
+                                        ? 'text-white'
+                                        : darkMode
+                                            ? 'bg-slate-800/80 text-slate-500 cursor-not-allowed'
+                                            : 'bg-slate-200/80 text-slate-400 cursor-not-allowed'
+                                }`}
+                            >
+                                {isValidAmt && (
+                                    <>
+                                        <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/20 to-transparent rounded-t-full" />
+                                        <span
+                                            className="tp-foil-sweep pointer-events-none absolute -inset-y-6 w-24 opacity-30"
+                                            style={{ background: 'linear-gradient(90deg, transparent, #ffffff, transparent)' }}
+                                        />
+                                    </>
+                                )}
+                                <span className={`relative z-10 w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
+                                    isValidAmt ? 'bg-white/18 backdrop-blur-md border border-white/25 text-white' : 'bg-black/5 text-slate-400'
+                                }`}>
+                                    <Plus size={16} strokeWidth={2.8} />
+                                </span>
+                                <span className="relative z-10 flex-1 text-center whitespace-nowrap tracking-wide">
+                                    {isValidAmt
+                                        ? (lang === 'bn' ? `৳${numAmt.toLocaleString()} পেমেন্ট করুন` : `Proceed with ৳${numAmt.toLocaleString()}`)
+                                        : (lang === 'bn' ? 'উপর থেকে পরিমাণ বাছুন' : 'Choose Deposit Tier')}
+                                </span>
+                                <span className={`relative z-10 w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-transform ${
+                                    isValidAmt ? 'bg-white/20 backdrop-blur-md border border-white/25 text-white group-hover:translate-x-0.5' : 'bg-black/5 text-slate-400'
+                                }`}>
+                                    <ArrowRight size={16} strokeWidth={2.5} />
+                                </span>
+                            </button>
+                        </div>
                     </div>
                 </div>
 
@@ -10664,48 +10678,51 @@ function AddMoneyPage({
                 )}
 
                 {/* C. PROFILE-MATCHED LUXURY FULL-PILL VERIFY & CREDIT BALANCE CTA */}
-                <button
-                    type="button"
-                    onClick={handleSubmit}
-                    disabled={!canVerify}
-                    style={canVerify ? { background: metalTheme.accentGrad, boxShadow: metalTheme.ctaShadow } : undefined}
-                    className={`relative z-10 overflow-hidden w-full h-[54px] rounded-full px-2 font-black text-[13.5px] flex items-center justify-between gap-2 transition-all duration-300 active:scale-[0.97] touch-manipulation ${
-                        canVerify
-                            ? 'text-white cursor-pointer'
-                            : darkMode
-                                ? 'bg-violet-950/45 border border-violet-400/20 text-violet-300/60 cursor-not-allowed'
-                                : 'bg-violet-100/75 border border-violet-200/80 text-violet-400 cursor-not-allowed'
-                    }`}
-                >
-                    {canVerify && (
-                        <>
-                            <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/20 to-transparent rounded-t-full" />
-                            <span
-                                className="tp-foil-sweep pointer-events-none absolute -inset-y-6 w-24 opacity-30"
-                                style={{ background: 'linear-gradient(90deg, transparent, #ffffff, transparent)' }}
-                            />
-                        </>
-                    )}
-                    <span className={`relative z-10 w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
-                        canVerify
-                            ? 'bg-white/18 backdrop-blur-md border border-white/25 text-white'
-                            : darkMode ? 'bg-violet-500/15 text-violet-300/60' : 'bg-white/80 text-violet-400'
-                    }`}>
-                        {loading ? <Loader2 size={16} className="animate-spin" /> : <Zap size={15} fill="currentColor" />}
-                    </span>
-                    <span className="relative z-10 flex-1 text-center whitespace-nowrap tracking-wide">
-                        {loading
-                            ? (lang === 'bn' ? 'ভেরিফাই হচ্ছে...' : 'Verifying TrxID...')
-                            : (lang === 'bn' ? 'কনফার্ম ও অ্যাড মানি' : 'Verify & Credit Balance')}
-                    </span>
-                    <span className={`relative z-10 w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
-                        canVerify
-                            ? 'bg-white/20 backdrop-blur-md border border-white/25 text-white'
-                            : darkMode ? 'bg-violet-500/15 text-violet-300/60' : 'bg-white/80 text-violet-400'
-                    }`}>
-                        <ArrowRight size={15} strokeWidth={2.5} />
-                    </span>
-                </button>
+                <div className="relative z-10">
+                    <ButtonSnowCap variant="pill" />
+                    <button
+                        type="button"
+                        onClick={handleSubmit}
+                        disabled={!canVerify}
+                        style={canVerify ? { background: metalTheme.accentGrad, boxShadow: metalTheme.ctaShadow } : undefined}
+                        className={`relative overflow-hidden w-full h-[54px] rounded-full px-2 font-black text-[13.5px] flex items-center justify-between gap-2 transition-all duration-300 active:scale-[0.97] touch-manipulation ${
+                            canVerify
+                                ? 'text-white cursor-pointer'
+                                : darkMode
+                                    ? 'bg-violet-950/45 border border-violet-400/20 text-violet-300/60 cursor-not-allowed'
+                                    : 'bg-violet-100/75 border border-violet-200/80 text-violet-400 cursor-not-allowed'
+                        }`}
+                    >
+                        {canVerify && (
+                            <>
+                                <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/20 to-transparent rounded-t-full" />
+                                <span
+                                    className="tp-foil-sweep pointer-events-none absolute -inset-y-6 w-24 opacity-30"
+                                    style={{ background: 'linear-gradient(90deg, transparent, #ffffff, transparent)' }}
+                                />
+                            </>
+                        )}
+                        <span className={`relative z-10 w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
+                            canVerify
+                                ? 'bg-white/18 backdrop-blur-md border border-white/25 text-white'
+                                : darkMode ? 'bg-violet-500/15 text-violet-300/60' : 'bg-white/80 text-violet-400'
+                        }`}>
+                            {loading ? <Loader2 size={16} className="animate-spin" /> : <Zap size={15} fill="currentColor" />}
+                        </span>
+                        <span className="relative z-10 flex-1 text-center whitespace-nowrap tracking-wide">
+                            {loading
+                                ? (lang === 'bn' ? 'ভেরিফাই হচ্ছে...' : 'Verifying TrxID...')
+                                : (lang === 'bn' ? 'কনফার্ম ও অ্যাড মানি' : 'Verify & Credit Balance')}
+                        </span>
+                        <span className={`relative z-10 w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
+                            canVerify
+                                ? 'bg-white/20 backdrop-blur-md border border-white/25 text-white'
+                                : darkMode ? 'bg-violet-500/15 text-violet-300/60' : 'bg-white/80 text-violet-400'
+                        }`}>
+                            <ArrowRight size={15} strokeWidth={2.5} />
+                        </span>
+                    </button>
+                </div>
 
                 {/* Subtle Safety Reminder Pill */}
                 <div className={`relative z-10 flex items-center justify-center gap-1.5 py-2 px-3 rounded-full text-[10.5px] font-bold ${
@@ -13530,29 +13547,32 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'bn', t, 
 
           {/* ULTRA-SLEEK LUXURY PILL WITHDRAW CTA (Matches Home, Tasks & Add Money Signature Pill!) */}
           {!isEditingWallet && (
-            <button
-              type="button"
-              onClick={handleWithdrawClick}
-              disabled={withdrawing}
-              style={{
-                background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)',
-                boxShadow: darkMode
-                  ? '0 14px 28px -8px rgba(139, 92, 246, 0.58), inset 0 1px 0 rgba(255,255,255,0.42)'
-                  : '0 14px 26px -8px rgba(124, 58, 237, 0.45), inset 0 1px 0 rgba(255,255,255,0.55)'
-              }}
-              className="group relative overflow-hidden w-full h-[52px] px-2.5 rounded-full text-white flex items-center justify-between gap-2 active:scale-[0.98] transition-all duration-200 disabled:opacity-50 cursor-pointer select-none"
-            >
-              <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/20 to-transparent rounded-t-full" />
-              <span className="relative z-10 w-9 h-9 rounded-full bg-white/18 backdrop-blur-md border border-white/25 flex items-center justify-center shrink-0">
-                <Wallet size={16} strokeWidth={2.3} />
-              </span>
-              <span className="relative z-10 flex-1 text-center font-black text-[13.5px] tracking-wide">
-                {lang === 'bn' ? 'টাকা উত্তোলন করুন' : 'Withdraw Funds'}
-              </span>
-              <span className="relative z-10 w-9 h-9 rounded-full bg-white/20 backdrop-blur-md border border-white/25 flex items-center justify-center shrink-0 group-hover:translate-x-0.5 transition-transform">
-                <ArrowRight size={16} strokeWidth={2.5} />
-              </span>
-            </button>
+            <div className="relative">
+              <ButtonSnowCap variant="pill" />
+              <button
+                type="button"
+                onClick={handleWithdrawClick}
+                disabled={withdrawing}
+                style={{
+                  background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)',
+                  boxShadow: darkMode
+                    ? '0 14px 28px -8px rgba(139, 92, 246, 0.58), inset 0 1px 0 rgba(255,255,255,0.42)'
+                    : '0 14px 26px -8px rgba(124, 58, 237, 0.45), inset 0 1px 0 rgba(255,255,255,0.55)'
+                }}
+                className="group relative overflow-hidden w-full h-[52px] px-2.5 rounded-full text-white flex items-center justify-between gap-2 active:scale-[0.98] transition-all duration-200 disabled:opacity-50 cursor-pointer select-none"
+              >
+                <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/20 to-transparent rounded-t-full" />
+                <span className="relative z-10 w-9 h-9 rounded-full bg-white/18 backdrop-blur-md border border-white/25 flex items-center justify-center shrink-0">
+                  <Wallet size={16} strokeWidth={2.3} />
+                </span>
+                <span className="relative z-10 flex-1 text-center font-black text-[13.5px] tracking-wide">
+                  {lang === 'bn' ? 'টাকা উত্তোলন করুন' : 'Withdraw Funds'}
+                </span>
+                <span className="relative z-10 w-9 h-9 rounded-full bg-white/20 backdrop-blur-md border border-white/25 flex items-center justify-center shrink-0 group-hover:translate-x-0.5 transition-transform">
+                  <ArrowRight size={16} strokeWidth={2.5} />
+                </span>
+              </button>
+            </div>
           )}
         </div>
       </div>
@@ -14545,30 +14565,33 @@ function ReferralPage({ user, lang = 'bn', darkMode = false, onBack, reloadData 
         </div>
 
         {/* Profile-Matched Luxury Full-Pill Share CTA */}
-        <button
-          type="button"
-          onClick={handleShareRichMessage}
-          disabled={sharing}
-          style={{ background: brandGrad, boxShadow: brandCtaShadow }}
-          className="group relative z-10 overflow-hidden w-full h-[54px] rounded-full px-2 font-black text-[13.5px] text-white flex items-center justify-between gap-2 transition-all active:scale-[0.97] cursor-pointer touch-manipulation disabled:opacity-65"
-        >
-          <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/22 to-transparent rounded-t-full" />
-          <span
-            className="tp-ref-foil pointer-events-none absolute -inset-y-6 w-24 opacity-30"
-            style={{ background: 'linear-gradient(90deg, transparent, #ffffff, transparent)' }}
-          />
-          <span className="relative z-10 w-9 h-9 rounded-full bg-white/18 backdrop-blur-md border border-white/25 flex items-center justify-center shrink-0">
-            {sharing ? <Loader2 size={16} className="animate-spin" /> : <Send size={15} strokeWidth={2.4} />}
-          </span>
-          <span className="relative z-10 flex-1 text-center whitespace-nowrap tracking-wide">
-            {sharing
-              ? (lang === 'bn' ? 'প্রস্তুত হচ্ছে...' : 'Preparing Share...')
-              : (lang === 'bn' ? 'বন্ধুদের ইনভাইট শেয়ার করুন' : 'Share Referral Link')}
-          </span>
-          <span className="relative z-10 w-9 h-9 rounded-full bg-white/20 backdrop-blur-md border border-white/25 flex items-center justify-center shrink-0 transition-transform group-hover:translate-x-0.5">
-            <ArrowRight size={15} strokeWidth={2.6} />
-          </span>
-        </button>
+        <div className="relative z-10">
+          <ButtonSnowCap variant="pill" />
+          <button
+            type="button"
+            onClick={handleShareRichMessage}
+            disabled={sharing}
+            style={{ background: brandGrad, boxShadow: brandCtaShadow }}
+            className="group relative overflow-hidden w-full h-[54px] rounded-full px-2 font-black text-[13.5px] text-white flex items-center justify-between gap-2 transition-all active:scale-[0.97] cursor-pointer touch-manipulation disabled:opacity-65"
+          >
+            <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/22 to-transparent rounded-t-full" />
+            <span
+              className="tp-ref-foil pointer-events-none absolute -inset-y-6 w-24 opacity-30"
+              style={{ background: 'linear-gradient(90deg, transparent, #ffffff, transparent)' }}
+            />
+            <span className="relative z-10 w-9 h-9 rounded-full bg-white/18 backdrop-blur-md border border-white/25 flex items-center justify-center shrink-0">
+              {sharing ? <Loader2 size={16} className="animate-spin" /> : <Send size={15} strokeWidth={2.4} />}
+            </span>
+            <span className="relative z-10 flex-1 text-center whitespace-nowrap tracking-wide">
+              {sharing
+                ? (lang === 'bn' ? 'প্রস্তুত হচ্ছে...' : 'Preparing Share...')
+                : (lang === 'bn' ? 'বন্ধুদের ইনভাইট শেয়ার করুন' : 'Share Referral Link')}
+            </span>
+            <span className="relative z-10 w-9 h-9 rounded-full bg-white/20 backdrop-blur-md border border-white/25 flex items-center justify-center shrink-0 transition-transform group-hover:translate-x-0.5">
+              <ArrowRight size={15} strokeWidth={2.6} />
+            </span>
+          </button>
+        </div>
 
         {shareToast && (
           <div className="relative z-10 py-2 px-3 rounded-full bg-emerald-500/12 border border-emerald-500/25 text-emerald-600 dark:text-emerald-400 text-[11px] font-bold flex items-center justify-center gap-1.5 text-center">

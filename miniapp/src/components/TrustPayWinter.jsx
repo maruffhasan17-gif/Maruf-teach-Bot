@@ -1,4 +1,79 @@
-import React, { useEffect, useRef } from 'react';
+import React, { createContext, useContext, useEffect, useId, useRef } from 'react';
+
+export const SnowfallContext = createContext(true);
+
+// Ultra-realistic, delicately sculpted 3D snowdrift settled along the top crest
+// of primary CTA buttons (auto-hides cleanly when user switches Snowfall OFF).
+export function ButtonSnowCap({ variant = 'pill', className = '' }) {
+  const enabled = useContext(SnowfallContext);
+  const uid = useId().replace(/:/g, '');
+  if (!enabled) return null;
+
+  const isPill = variant === 'pill';
+  const posClass = isPill
+    ? 'left-[22px] right-[22px] -top-[4px] h-[13px]'
+    : 'left-[10px] right-[10px] -top-[4px] h-[13px]';
+
+  return (
+    <svg
+      viewBox="0 0 260 22"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+      className={`pointer-events-none select-none absolute z-30 ${posClass} ${className}`}
+    >
+      <defs>
+        {/* 3D Sunlit Snow-Top to Soft Glacier-Blue Subsurface Underside */}
+        <linearGradient id={`tpSnowFill-${uid}`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.98" />
+          <stop offset="56%" stopColor="#F8FAFF" stopOpacity="0.96" />
+          <stop offset="100%" stopColor="#D6E0FF" stopOpacity="0.90" />
+        </linearGradient>
+        {/* Secondary Soft Snow Layer for Realistic Drift Depth */}
+        <linearGradient id={`tpSnowRidge-${uid}`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#FFFFFF" stopOpacity="1" />
+          <stop offset="100%" stopColor="#EEF2FF" stopOpacity="0.82" />
+        </linearGradient>
+        {/* Soft Ambient Occlusion Contact Shadow Resting on Button Surface */}
+        <filter id={`tpSnowShadow-${uid}`} x="-4%" y="-10%" width="108%" height="150%">
+          <feDropShadow dx="0" dy="1.8" stdDeviation="1.4" floodColor="#1E1B4B" floodOpacity="0.24" />
+        </filter>
+      </defs>
+
+      <g filter={`url(#tpSnowShadow-${uid})`}>
+        {/* Natural Asymmetric Drifted Snow Bank — Left Shoulder Mound + Thin Center + Right Drift */}
+        <path
+          d="M 4 11 C 14 2, 34 1, 52 5 C 66 8, 82 9, 98 6 C 114 3, 128 7, 146 8 C 166 9, 182 3, 204 2 C 224 1, 242 3, 256 11 C 246 14, 232 15, 218 13 C 204 11, 192 16, 176 14 C 162 12, 148 11, 132 13 C 118 15, 106 11, 90 12 C 74 13, 62 17, 46 14 C 32 11, 16 15, 4 11 Z"
+          fill={`url(#tpSnowFill-${uid})`}
+        />
+        {/* Sculpted Sunlit Upper Crest Highlight */}
+        <path
+          d="M 10 9 C 22 3, 38 3, 52 6 C 64 9, 78 10, 94 7 C 110 4, 126 8, 144 9 C 164 10, 184 4, 204 3.5 C 222 3, 238 5, 250 9 C 236 8, 222 6.5, 204 7 C 184 7.5, 164 12, 144 11 C 126 10, 110 7, 94 9.5 C 78 12, 64 11, 50 8.5 C 36 6, 22 6.5, 10 9 Z"
+          fill={`url(#tpSnowRidge-${uid})`}
+        />
+        {/* Crisp Specular Top Rim Glint */}
+        <path
+          d="M 16 6.2 C 28 2.8, 42 3.2, 54 6"
+          stroke="#FFFFFF"
+          strokeWidth="1.2"
+          strokeLinecap="round"
+          strokeOpacity="0.95"
+        />
+        <path
+          d="M 188 4.4 C 204 2.2, 224 2.5, 240 6"
+          stroke="#FFFFFF"
+          strokeWidth="1.2"
+          strokeLinecap="round"
+          strokeOpacity="0.95"
+        />
+      </g>
+
+      {/* Delicate Frost Crystal Micro-Sparkles */}
+      <circle cx="34" cy="5.5" r="1.2" fill="#FFFFFF" fillOpacity="0.98" />
+      <circle cx="208" cy="4.8" r="1.3" fill="#FFFFFF" fillOpacity="0.98" />
+      <circle cx="114" cy="6.8" r="0.95" fill="#FFFFFF" fillOpacity="0.9" />
+    </svg>
+  );
+}
 
 // ============================================================================
 // TRUSTPAY WINTER EDITION:
