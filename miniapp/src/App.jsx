@@ -552,46 +552,8 @@ const FloralWatermark = HomeLotusPattern;
 
 const PageBackgroundFlowers = ({ page = 'home', darkMode = false }) => (
   <div className="fixed inset-0 pointer-events-none select-none z-0 overflow-hidden">
-    {/* Ambient Dark Mode Glow Auras behind the botanical flower art (Zero-Blur GPU Radial Gradients) */}
-    {darkMode && (
-      <>
-        <div
-          className={`absolute -top-24 -right-24 w-96 h-96 rounded-full ${page === 'buy' || page === 'sell' ? 'opacity-10' : 'opacity-30'}`}
-          style={{
-            background:
-              page === 'referral'
-                ? 'radial-gradient(circle, rgba(168,85,247,0.5) 0%, transparent 70%)'
-                : page === 'add-money'
-                ? 'radial-gradient(circle, rgba(124,58,237,0.45) 0%, transparent 70%)'
-                : page === 'withdraw'
-                ? 'radial-gradient(circle, rgba(245,158,11,0.4) 0%, transparent 70%)'
-                : 'radial-gradient(circle, rgba(99,102,241,0.35) 0%, transparent 70%)'
-          }}
-        />
-        <div
-          className="absolute bottom-8 -left-24 w-96 h-96 rounded-full opacity-25"
-          style={{
-            background:
-              page === 'referral'
-                ? 'radial-gradient(circle, rgba(99,102,241,0.45) 0%, transparent 70%)'
-                : page === 'sell'
-                ? 'radial-gradient(circle, rgba(168,85,247,0.45) 0%, transparent 70%)'
-                : 'radial-gradient(circle, rgba(56,189,248,0.4) 0%, transparent 70%)'
-          }}
-        />
-      </>
-    )}
-
-    {/* Persistently mounted primary tab backgrounds (Home, Add Money, Profile) for 0ms instant tab switching */}
+    {/* Persistently mounted primary tab backgrounds (Home, Add Money, Profile) — crisp botanical art on clean background */}
     <div className={`transform-gpu will-change-[opacity] pointer-events-none ${page === 'home' || page === 'add-money' ? 'opacity-100' : 'opacity-0'}`}>
-      <div
-        className="absolute -top-16 -right-16 w-[340px] h-[360px] pointer-events-none"
-        style={{
-          background: darkMode
-            ? 'radial-gradient(closest-side, rgba(99,102,241,0.2), transparent)'
-            : 'radial-gradient(closest-side, rgba(238,242,255,0.85), rgba(224,231,255,0.3) 60%, transparent)'
-        }}
-      />
       <div
         className="absolute -left-6 bottom-16 w-[230px] pointer-events-none select-none overflow-hidden transform-gpu"
         style={{
@@ -612,15 +574,6 @@ const PageBackgroundFlowers = ({ page = 'home', darkMode = false }) => (
     </div>
 
     <div className={`transform-gpu will-change-[opacity] pointer-events-none ${page === 'add-money' ? 'opacity-100' : 'opacity-0'}`}>
-      {/* Soft Rose-Violet Botanical Ambient Aura */}
-      <div
-        className="absolute -top-10 -right-10 w-[280px] h-[280px] pointer-events-none"
-        style={{
-          background: darkMode
-            ? 'radial-gradient(closest-side, rgba(226,19,110,0.16), rgba(147,51,234,0.08) 55%, transparent)'
-            : 'radial-gradient(closest-side, rgba(244,114,182,0.22), rgba(216,180,254,0.18) 58%, transparent)'
-        }}
-      />
       {/* Top-Right Signature Rose Botanical Art */}
       <div
         className="absolute -right-3 -top-2 w-[235px] pointer-events-none select-none overflow-hidden transform-gpu"
@@ -661,14 +614,6 @@ const PageBackgroundFlowers = ({ page = 'home', darkMode = false }) => (
 
     <div className={`transform-gpu will-change-[opacity] pointer-events-none ${page === 'profile' ? 'opacity-100' : 'opacity-0'}`}>
       <div
-        className="absolute -top-12 -right-12 w-[300px] h-[340px] pointer-events-none"
-        style={{
-          background: darkMode
-            ? 'radial-gradient(closest-side, rgba(168,85,247,0.18), transparent)'
-            : 'radial-gradient(closest-side, rgba(233,213,255,0.7), rgba(243,232,255,0.25) 60%, transparent)'
-        }}
-      />
-      <div
         className="absolute -right-3 top-2 w-[210px] pointer-events-none select-none overflow-hidden transform-gpu"
         style={{
           WebkitMaskImage: 'linear-gradient(to bottom, black 82%, transparent 100%)',
@@ -688,105 +633,58 @@ const PageBackgroundFlowers = ({ page = 'home', darkMode = false }) => (
     </div>
 
     {(page === 'buy' || page === 'sell') && (
-      <>
-        {/* Soft lavender aura glow behind botanical branch */}
-        <div
-          className="absolute -top-12 -right-12 w-[260px] h-[260px] pointer-events-none"
-          style={{
-            background: darkMode
-              ? 'radial-gradient(closest-side, rgba(124,58,237,0.08), transparent)'
-              : 'radial-gradient(closest-side, rgba(233,213,255,0.6), rgba(243,232,255,0.2) 60%, transparent)'
-          }}
+      <div
+        className="absolute -right-4 -top-8 w-[190px] pointer-events-none select-none overflow-hidden"
+        style={{
+          WebkitMaskImage: 'linear-gradient(to bottom, black 65%, transparent 100%)',
+          maskImage: 'linear-gradient(to bottom, black 65%, transparent 100%)'
+        }}
+      >
+        <img
+          src={page === 'buy' ? sakuraBranchArt : wisteriaCascadeArt}
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+          className={`w-full h-auto ${darkMode ? 'opacity-[0.14]' : 'opacity-[0.65]'}`}
         />
-
-        {/* Soft botanical artwork shifted upward to avoid clashing with address box */}
-        <div
-          className="absolute -right-4 -top-8 w-[190px] pointer-events-none select-none overflow-hidden"
-          style={{
-            WebkitMaskImage: 'linear-gradient(to bottom, black 65%, transparent 100%)',
-            maskImage: 'linear-gradient(to bottom, black 65%, transparent 100%)'
-          }}
-        >
-          <img
-            src={page === 'buy' ? sakuraBranchArt : wisteriaCascadeArt}
-            alt=""
-            aria-hidden="true"
-            draggable={false}
-            className={`w-full h-auto ${darkMode ? 'opacity-[0.14]' : 'opacity-[0.65]'}`}
-          />
-        </div>
-      </>
+      </div>
     )}
     {page === 'withdraw' && (
-      <>
-        {/* Soft purple aura glow */}
-        <div
-          className="absolute -top-12 -right-12 w-[320px] h-[340px] pointer-events-none"
-          style={{
-            background: darkMode
-              ? 'radial-gradient(closest-side, rgba(168,85,247,0.22), transparent)'
-              : 'radial-gradient(closest-side, rgba(233,213,255,0.75), rgba(243,232,255,0.3) 60%, transparent)'
-          }}
+      <div
+        className="absolute -right-3 top-2 w-[220px] pointer-events-none select-none overflow-hidden"
+        style={{
+          WebkitMaskImage: 'linear-gradient(to bottom, black 82%, transparent 100%)',
+          maskImage: 'linear-gradient(to bottom, black 82%, transparent 100%)'
+        }}
+      >
+        <img
+          src={wisteriaCascadeArt}
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+          className={`w-full h-auto ${darkMode ? 'opacity-[0.45] brightness-125' : 'opacity-[0.85]'}`}
         />
-        {/* Soft botanical artwork */}
-        <div
-          className="absolute -right-3 top-2 w-[220px] pointer-events-none select-none overflow-hidden"
-          style={{
-            WebkitMaskImage: 'linear-gradient(to bottom, black 82%, transparent 100%)',
-            maskImage: 'linear-gradient(to bottom, black 82%, transparent 100%)'
-          }}
-        >
-          <img
-            src={wisteriaCascadeArt}
-            alt=""
-            aria-hidden="true"
-            draggable={false}
-            className={`w-full h-auto ${darkMode ? 'opacity-[0.45] brightness-125' : 'opacity-[0.85]'}`}
-          />
-        </div>
-      </>
+      </div>
     )}
     {page === 'notifications' && (
-      <>
-        {/* Soft lavender aura glow */}
-        <div
-          className="absolute -top-12 -right-12 w-[320px] h-[340px] pointer-events-none"
-          style={{
-            background: darkMode
-              ? 'radial-gradient(closest-side, rgba(168,85,247,0.2), transparent)'
-              : 'radial-gradient(closest-side, rgba(233,213,255,0.7), rgba(243,232,255,0.25) 60%, transparent)'
-          }}
+      <div
+        className="absolute -right-3 top-2 w-[220px] pointer-events-none select-none overflow-hidden"
+        style={{
+          WebkitMaskImage: 'linear-gradient(to bottom, black 82%, transparent 100%)',
+          maskImage: 'linear-gradient(to bottom, black 82%, transparent 100%)'
+        }}
+      >
+        <img
+          src={sakuraBranchArt}
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+          className={`w-full h-auto ${darkMode ? 'opacity-[0.42] brightness-125' : 'opacity-[0.8]'}`}
         />
-        {/* Soft botanical sakura branch */}
-        <div
-          className="absolute -right-3 top-2 w-[220px] pointer-events-none select-none overflow-hidden"
-          style={{
-            WebkitMaskImage: 'linear-gradient(to bottom, black 82%, transparent 100%)',
-            maskImage: 'linear-gradient(to bottom, black 82%, transparent 100%)'
-          }}
-        >
-          <img
-            src={sakuraBranchArt}
-            alt=""
-            aria-hidden="true"
-            draggable={false}
-            className={`w-full h-auto ${darkMode ? 'opacity-[0.42] brightness-125' : 'opacity-[0.8]'}`}
-          />
-        </div>
-      </>
+      </div>
     )}
     {page === 'referral' && (
       <>
-        {/* Soft rose botanical aura */}
-        <div
-          className="absolute -top-12 -right-12 w-[330px] h-[350px] pointer-events-none"
-          style={{
-            background: darkMode
-              ? 'radial-gradient(closest-side, rgba(244,63,94,0.22), rgba(168,85,247,0.12) 60%, transparent)'
-              : 'radial-gradient(closest-side, rgba(254,205,211,0.75), rgba(252,231,243,0.35) 60%, transparent)'
-          }}
-        />
-        {/* User's custom botanical flower art in top-right */}
         <div
           className="absolute -right-3 top-2 w-[230px] pointer-events-none select-none overflow-hidden"
           style={{
@@ -802,7 +700,6 @@ const PageBackgroundFlowers = ({ page = 'home', darkMode = false }) => (
             className={`w-full h-auto ${darkMode ? 'opacity-[0.48] brightness-125' : 'opacity-[0.88]'}`}
           />
         </div>
-        {/* User's custom rose branch art in lower-left */}
         <div
           className="absolute -left-6 bottom-24 w-[190px] pointer-events-none select-none overflow-hidden"
           style={{
@@ -821,43 +718,21 @@ const PageBackgroundFlowers = ({ page = 'home', darkMode = false }) => (
       </>
     )}
     {(page === 'transfer' || page === 'two-step' || page === 'support') && (
-      <>
-        <div
-          className="absolute -top-12 -right-12 w-[330px] h-[350px] pointer-events-none"
-          style={{
-            background: darkMode
-              ? 'radial-gradient(closest-side, rgba(168,85,247,0.24), transparent)'
-              : 'radial-gradient(closest-side, rgba(233,213,255,0.78), rgba(243,232,255,0.32) 60%, transparent)'
-          }}
+      <div
+        className="absolute -right-3 top-2 w-[225px] pointer-events-none select-none overflow-hidden"
+        style={{
+          WebkitMaskImage: 'linear-gradient(to bottom, black 82%, transparent 100%)',
+          maskImage: 'linear-gradient(to bottom, black 82%, transparent 100%)'
+        }}
+      >
+        <img
+          src={page === 'transfer' ? wisteriaCascadeArt : sakuraBranchArt}
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+          className={`w-full h-auto ${darkMode ? 'opacity-[0.46] brightness-125' : 'opacity-[0.86]'}`}
         />
-        <div
-          className="absolute -right-3 top-2 w-[225px] pointer-events-none select-none overflow-hidden"
-          style={{
-            WebkitMaskImage: 'linear-gradient(to bottom, black 82%, transparent 100%)',
-            maskImage: 'linear-gradient(to bottom, black 82%, transparent 100%)'
-          }}
-        >
-          <img
-            src={page === 'transfer' ? wisteriaCascadeArt : sakuraBranchArt}
-            alt=""
-            aria-hidden="true"
-            draggable={false}
-            className={`w-full h-auto ${darkMode ? 'opacity-[0.46] brightness-125' : 'opacity-[0.86]'}`}
-          />
-        </div>
-      </>
-    )}
-    {page !== 'home' && page !== 'add-money' && page !== 'sell' && page !== 'buy' && page !== 'profile' && page !== 'withdraw' && page !== 'referral' && page !== 'notifications' && page !== 'transfer' && page !== 'two-step' && page !== 'support' && (
-      <>
-        <div
-          className="absolute -top-12 -right-12 w-80 h-80 pointer-events-none"
-          style={{
-            background: darkMode
-              ? 'radial-gradient(closest-side, rgba(99,102,241,0.15), transparent)'
-              : 'radial-gradient(closest-side, rgba(238,242,255,0.7), transparent)'
-          }}
-        />
-      </>
+      </div>
     )}
   </div>
 );
@@ -7162,16 +7037,6 @@ function CryptoAssetSelectModal({
         {/* Drag Handle */}
         <div className="w-12 h-1.5 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto mb-3.5 shrink-0" />
 
-        {/* Ambient Glow */}
-        <div 
-          className="absolute -right-6 top-0 w-[240px] h-[240px] pointer-events-none select-none"
-          style={{
-            background: darkMode
-              ? 'radial-gradient(closest-side, rgba(168,85,247,0.35), transparent)'
-              : 'radial-gradient(closest-side, rgba(233,213,255,0.85), rgba(243,232,255,0.4) 60%, transparent)'
-          }}
-        />
-
         {/* Botanical Branch Art — PROMINENT & VISIBLE */}
         <div 
           className="absolute -right-2 top-0 w-[170px] sm:w-[190px] h-[250px] overflow-hidden pointer-events-none select-none flex items-center justify-end"
@@ -7644,16 +7509,6 @@ function HomePage({
           BALANCE HERO — card-less • balance on the LEFT • lotus line-art on the RIGHT
           ========================================================================= */}
       <section className="relative pt-2 pb-1">
-        {/* Soft violet glow behind the flower (no edges, no card) */}
-        <div
-          className="absolute -right-6 top-0 w-[260px] h-[230px] pointer-events-none"
-          style={{
-            background: darkMode
-              ? 'radial-gradient(closest-side, rgba(139,92,246,0.22), transparent)'
-              : 'radial-gradient(closest-side, rgba(221,214,254,0.75), rgba(237,233,254,0.3) 60%, transparent)'
-          }}
-        />
-
         {/* Lotus line-art (right side) */}
         <div
           className="absolute -right-4 -top-5 w-[172px] h-[262px] overflow-hidden pointer-events-none select-none"
@@ -8351,16 +8206,6 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
           1. CARD-LESS REWARDS STAGE — EXACT HOMEPAGE PALETTE (ROYAL VIOLET-INDIGO + FUCHSIA-PURPLE)
           ========================================================================= */}
       <section className="relative pt-1 px-0.5">
-        {/* Soft Lavender-Fuchsia Ambient Halo matching HomePage */}
-        <div
-          className="pointer-events-none absolute -right-4 -top-3 w-48 h-48 rounded-full blur-3xl"
-          style={{
-            background: darkMode
-              ? 'radial-gradient(closest-side, rgba(139,92,246,0.24), rgba(217,70,239,0.10) 60%, transparent)'
-              : 'radial-gradient(closest-side, rgba(221,214,254,0.78), rgba(245,208,254,0.32) 60%, transparent)'
-          }}
-        />
-
         {/* Signature TrustPay Wisteria Botanical Line-Art (gracefully masked behind top-right hero) */}
         <div
           className="absolute -right-5 -top-7 w-[176px] h-[230px] overflow-hidden pointer-events-none select-none"
@@ -10087,15 +9932,6 @@ function AddMoneyPage({
 
                 {/* 1. AIRY CARD-LESS BOTANICAL DEPOSIT HERO (NO HEAVY VISA CARD — MATCHES HOME & PROFILE!) */}
                 <section className="relative pt-1 pb-1 px-0.5 overflow-visible">
-                    <div
-                        className="pointer-events-none absolute -top-10 -right-10 w-60 h-60 rounded-full"
-                        style={{
-                            background: darkMode
-                                ? 'radial-gradient(closest-side, rgba(168,85,247,0.22), rgba(217,70,239,0.10) 55%, transparent)'
-                                : 'radial-gradient(closest-side, rgba(192,132,252,0.30), rgba(244,114,182,0.14) 55%, transparent)'
-                        }}
-                    />
-
                     <div className="relative z-10 flex items-center justify-between gap-3">
                         <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-1.5 flex-wrap">
@@ -10389,15 +10225,6 @@ function AddMoneyPage({
 
             {/* 1. AIRY CARD-LESS BOTANICAL PAYMENT HERO (NO BOXY TOP STRIP!) */}
             <section className="tp-step2-in relative pt-1 pb-0.5 px-0.5 overflow-visible" style={{ animationDelay: '0ms' }}>
-                <div
-                    className="pointer-events-none absolute -top-10 -right-10 w-60 h-60 rounded-full"
-                    style={{
-                        background: darkMode
-                            ? 'radial-gradient(closest-side, rgba(168,85,247,0.22), rgba(217,70,239,0.10) 55%, transparent)'
-                            : 'radial-gradient(closest-side, rgba(192,132,252,0.30), rgba(244,114,182,0.14) 55%, transparent)'
-                    }}
-                />
-
                 <div className="relative z-10 flex items-center justify-between gap-3">
                     <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5 flex-wrap">
@@ -11534,15 +11361,7 @@ function BuyCryptoPage({ user, balance = 0, lang = 'bn', t, reloadData, onGoToAd
 
     return (
         <div className={`min-h-screen pb-24 ${darkMode ? 'text-white' : 'text-slate-900'} relative`}>
-            {/* Top background glow & flower art placed higher up */}
-            <div
-                className="absolute -right-4 -top-8 w-[190px] h-[170px] pointer-events-none"
-                style={{
-                    background: darkMode
-                        ? 'radial-gradient(closest-side, rgba(124,58,237,0.10), rgba(79,70,229,0.03) 65%, transparent)'
-                        : 'radial-gradient(closest-side, rgba(233,213,255,0.6), rgba(243,232,255,0.2) 60%, transparent)'
-                }}
-            />
+            {/* Top crisp flower art placed higher up */}
             <div
                 className="absolute -right-2 -top-8 w-[120px] h-[160px] overflow-hidden pointer-events-none select-none flex items-center justify-end"
                 style={{ WebkitMaskImage: 'linear-gradient(to bottom, black 65%, transparent 100%)', maskImage: 'linear-gradient(to bottom, black 65%, transparent 100%)' }}
@@ -12476,15 +12295,7 @@ function SellCryptoPage({
 
     return (
         <div className={`min-h-screen pb-24 ${darkMode ? 'text-white' : 'text-slate-900'} relative`}>
-            {/* Top background glow & flower art placed higher up */}
-            <div
-                className="absolute -right-4 -top-8 w-[190px] h-[170px] pointer-events-none"
-                style={{
-                    background: darkMode
-                        ? 'radial-gradient(closest-side, rgba(124,58,237,0.10), rgba(79,70,229,0.03) 65%, transparent)'
-                        : 'radial-gradient(closest-side, rgba(233,213,255,0.6), rgba(243,232,255,0.2) 60%, transparent)'
-                }}
-            />
+            {/* Top crisp flower art placed higher up */}
             <div
                 className="absolute -right-2 -top-8 w-[120px] h-[160px] overflow-hidden pointer-events-none select-none flex items-center justify-end"
                 style={{ WebkitMaskImage: 'linear-gradient(to bottom, black 65%, transparent 100%)', maskImage: 'linear-gradient(to bottom, black 65%, transparent 100%)' }}
@@ -13350,15 +13161,6 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'bn', t, 
           1. CARD-LESS LUXURY IDENTITY HERO STAGE (Matches HomePage & TasksPage!)
           ========================================================================= */}
       <div className="relative pt-1 pb-1 px-0.5 overflow-visible">
-        {/* Soft Signature Violet-Fuchsia Aura Behind Botanical Rose */}
-        <div
-          className="pointer-events-none absolute -top-10 -right-10 w-60 h-60 rounded-full"
-          style={{
-            background: darkMode
-              ? 'radial-gradient(closest-side, rgba(168,85,247,0.22), rgba(217,70,239,0.08) 55%, transparent)'
-              : 'radial-gradient(closest-side, rgba(192,132,252,0.28), rgba(244,114,182,0.12) 55%, transparent)'
-          }}
-        />
         {/* Signature Botanical Rose Branch Line-Art on Right */}
         <img
           src={roseBranchArt}
@@ -14365,15 +14167,6 @@ function ReferralPage({ user, lang = 'bn', darkMode = false, onBack, reloadData 
 
       {/* 1. AIRY CARD-LESS BOTANICAL HERO + FLOATING VECTOR REWARD EMBLEM (NO BANNER IMAGE!) */}
       <section className="tp-ref-in relative pt-1.5 pb-1 px-0.5 overflow-visible" style={{ animationDelay: '50ms' }}>
-        {/* Soft TrustPay Violet-Fuchsia Radial Aura */}
-        <div
-          className="pointer-events-none absolute -top-12 -right-8 w-64 h-64 rounded-full"
-          style={{
-            background: darkMode
-              ? 'radial-gradient(closest-side, rgba(168,85,247,0.24), rgba(217,70,239,0.10) 55%, transparent)'
-              : 'radial-gradient(closest-side, rgba(192,132,252,0.32), rgba(244,114,182,0.14) 55%, transparent)'
-          }}
-        />
         {/* Delicate Botanical Rose Art Behind Hero */}
         <img
           src={addmoneyRoseArt}
