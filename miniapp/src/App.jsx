@@ -613,11 +613,21 @@ const PageBackgroundFlowers = ({ page = 'home', darkMode = false }) => (
     </div>
 
     <div className={`transform-gpu will-change-[opacity] pointer-events-none ${page === 'add-money' ? 'opacity-100' : 'opacity-0'}`}>
+      {/* Soft Rose-Violet Botanical Ambient Aura */}
       <div
-        className="absolute -right-4 top-1 w-[210px] pointer-events-none select-none overflow-hidden transform-gpu"
+        className="absolute -top-10 -right-10 w-[280px] h-[280px] pointer-events-none"
         style={{
-          WebkitMaskImage: 'linear-gradient(to bottom, black 70%, transparent 100%)',
-          maskImage: 'linear-gradient(to bottom, black 70%, transparent 100%)'
+          background: darkMode
+            ? 'radial-gradient(closest-side, rgba(226,19,110,0.16), rgba(147,51,234,0.08) 55%, transparent)'
+            : 'radial-gradient(closest-side, rgba(244,114,182,0.22), rgba(216,180,254,0.18) 58%, transparent)'
+        }}
+      />
+      {/* Top-Right Signature Rose Botanical Art */}
+      <div
+        className="absolute -right-3 -top-2 w-[235px] pointer-events-none select-none overflow-hidden transform-gpu"
+        style={{
+          WebkitMaskImage: 'linear-gradient(to bottom, black 74%, transparent 100%)',
+          maskImage: 'linear-gradient(to bottom, black 74%, transparent 100%)'
         }}
       >
         <img
@@ -627,7 +637,25 @@ const PageBackgroundFlowers = ({ page = 'home', darkMode = false }) => (
           loading="eager"
           decoding="async"
           draggable={false}
-          className={`w-full h-auto ${darkMode ? 'opacity-[0.36] brightness-125' : 'opacity-[0.75]'}`}
+          className={`w-full h-auto ${darkMode ? 'opacity-[0.42] brightness-125' : 'opacity-[0.82]'}`}
+        />
+      </div>
+      {/* Lower-Left Delicate Botanical Blossom Peeking Beside Cards */}
+      <div
+        className="absolute -left-8 bottom-24 w-[210px] pointer-events-none select-none overflow-hidden transform-gpu"
+        style={{
+          WebkitMaskImage: 'radial-gradient(ellipse 85% 85% at 35% 55%, black 55%, transparent 100%)',
+          maskImage: 'radial-gradient(ellipse 85% 85% at 35% 55%, black 55%, transparent 100%)'
+        }}
+      >
+        <img
+          src={roseBotanicalArt}
+          alt=""
+          aria-hidden="true"
+          loading="eager"
+          decoding="async"
+          draggable={false}
+          className={`w-full h-auto -scale-x-100 ${darkMode ? 'opacity-[0.26] brightness-125' : 'opacity-[0.52]'}`}
         />
       </div>
     </div>
@@ -10128,6 +10156,18 @@ function AddMoneyPage({
                         className="pointer-events-none absolute inset-0 opacity-[0.07]"
                         style={{ backgroundImage: 'repeating-linear-gradient(120deg, #ffffff 0px, #ffffff 1px, transparent 1px, transparent 5px)' }}
                     />
+                    {/* Signature Luminous Botanical Lotus & Rose Engraving Inside Vault Card */}
+                    <img
+                        src={lotusLineArt}
+                        alt=""
+                        aria-hidden="true"
+                        draggable={false}
+                        className="pointer-events-none select-none absolute -right-5 -bottom-6 w-48 h-48 object-contain opacity-[0.26] mix-blend-screen brightness-150"
+                        style={{
+                            WebkitMaskImage: 'radial-gradient(circle at 65% 65%, black 42%, transparent 88%)',
+                            maskImage: 'radial-gradient(circle at 65% 65%, black 42%, transparent 88%)'
+                        }}
+                    />
                     {/* Animated Diagonal Holographic Foil Sheen */}
                     <div
                         className="tp-foil-sweep pointer-events-none absolute -inset-y-12 w-28 opacity-25"
@@ -10290,9 +10330,26 @@ function AddMoneyPage({
                             alt=""
                             aria-hidden="true"
                             draggable={false}
-                            className={`pointer-events-none select-none absolute -top-4 -right-5 w-36 h-36 object-contain ${
-                                darkMode ? 'opacity-[0.14] brightness-125' : 'opacity-[0.22]'
+                            className={`pointer-events-none select-none absolute -top-5 -right-5 w-44 h-44 object-contain ${
+                                darkMode ? 'opacity-[0.24] brightness-125' : 'opacity-[0.38]'
                             }`}
+                            style={{
+                                WebkitMaskImage: 'radial-gradient(circle at 75% 25%, black 48%, transparent 92%)',
+                                maskImage: 'radial-gradient(circle at 75% 25%, black 48%, transparent 92%)'
+                            }}
+                        />
+                        <img
+                            src={sakuraBranchArt}
+                            alt=""
+                            aria-hidden="true"
+                            draggable={false}
+                            className={`pointer-events-none select-none absolute -bottom-6 -left-6 w-36 h-36 object-contain -scale-x-100 ${
+                                darkMode ? 'opacity-[0.16] brightness-125' : 'opacity-[0.26]'
+                            }`}
+                            style={{
+                                WebkitMaskImage: 'radial-gradient(circle at 25% 75%, black 45%, transparent 90%)',
+                                maskImage: 'radial-gradient(circle at 25% 75%, black 45%, transparent 90%)'
+                            }}
                         />
                         <div className="relative z-10 space-y-1.5">
                             <div className="flex items-center justify-between">
@@ -10491,15 +10548,32 @@ function AddMoneyPage({
                     isCardInFlight ? 'opacity-0 translate-y-4 pointer-events-none' : 'opacity-100 translate-y-0'
                 }`}
             >
-                {/* Delicate Botanical Rose Corner Accent on Step 2 Card */}
+                {/* Delicate Botanical Rose Corner Accents on Step 2 Card */}
                 <img
                     src={addmoneyRoseArt}
                     alt=""
                     aria-hidden="true"
                     draggable={false}
-                    className={`pointer-events-none select-none absolute -bottom-5 -right-5 w-36 h-36 object-contain ${
-                        darkMode ? 'opacity-[0.13] brightness-125' : 'opacity-[0.2]'
+                    className={`pointer-events-none select-none absolute -bottom-5 -right-5 w-44 h-44 object-contain ${
+                        darkMode ? 'opacity-[0.22] brightness-125' : 'opacity-[0.36]'
                     }`}
+                    style={{
+                        WebkitMaskImage: 'radial-gradient(circle at 75% 75%, black 48%, transparent 92%)',
+                        maskImage: 'radial-gradient(circle at 75% 75%, black 48%, transparent 92%)'
+                    }}
+                />
+                <img
+                    src={lotusLineArt}
+                    alt=""
+                    aria-hidden="true"
+                    draggable={false}
+                    className={`pointer-events-none select-none absolute -top-6 -left-6 w-36 h-36 object-contain ${
+                        darkMode ? 'opacity-[0.14] brightness-125' : 'opacity-[0.24]'
+                    }`}
+                    style={{
+                        WebkitMaskImage: 'radial-gradient(circle at 25% 25%, black 45%, transparent 90%)',
+                        maskImage: 'radial-gradient(circle at 25% 25%, black 45%, transparent 90%)'
+                    }}
                 />
                 {/* Receiver Account Vault Well + CELEBRATORY SHOCKWAVE COPY ANIMATION */}
                 <div className="relative">
