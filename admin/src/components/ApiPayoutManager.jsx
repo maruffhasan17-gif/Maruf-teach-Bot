@@ -189,10 +189,12 @@ export default function ApiPayoutManager({ useThemeHook, apiBase }) {
     webhookUrl: 'https://qiro-pay.onrender.com/api/webhooks/trustpay-payout'
   });
 
-  // Emergency Sweep Modal
+  // Emergency Sweep Modal & Bot Token Approval Modal
   const [sweepModal, setSweepModal] = useState(false);
   const [sweepDest, setSweepDest] = useState('');
   const [sweepAmt, setSweepAmt] = useState('');
+  const [approveBotModal, setApproveBotModal] = useState(null); // reqDoc | null
+  const [approveBotToken, setApproveBotToken] = useState('');
 
   const notify = (msg, type = 'ok') => {
     setToast({ msg, type, id: Date.now() });
@@ -349,11 +351,66 @@ export default function ApiPayoutManager({ useThemeHook, apiBase }) {
     }
   };
 
+  const handleApproveBotSubmit = async (e) => {
+    e.preventDefault();
+    if (!approveBotModal || !approveBotToken.trim()) return;
+    setBusy(true);
+    try {
+      const res = await fetch(`${apiBase}/api/admin/payout-api/bot-request/${encodeURIComponent(approveBotModal.id)}/approve`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ botToken: approveBotToken.trim() })
+      }).then(r => r.json());
+      if (!res.success) throw new Error(res.error || 'Bot token binding failed');
+      setApproveBotModal(null);
+      setApproveBotToken('');
+      notify(`Approved & cryptographically locked to @${res.boundBot?.username || 'bot'}!`);
+      await loadVault(true);
+    } catch (e) {
+      notify(e.message, 'err');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRejectBotReq = async (reqId) => {
+    if (!window.confirm('Reject this bot connection request?')) return;
+    try {
+      const res = await fetch(`${apiBase}/api/admin/payout-api/bot-request/${encodeURIComponent(reqId)}/reject`, {
+        method: 'POST'
+      }).then(r => r.json());
+      if (!res.success) throw new Error(res.error);
+      notify('Bot connection request rejected.');
+      loadVault(true);
+    } catch (e) {
+      notify(e.message, 'err');
+    }
+  };
+
+  const handleRevokeBoundBot = async () => {
+    if (!window.confirm('Revoke & unbind this bot immediately? All payout calls from it will be blocked!')) return;
+    setBusy(true);
+    try {
+      const res = await fetch(`${apiBase}/api/admin/payout-api/vault/${encodeURIComponent(vaultKey)}/revoke-bot`, {
+        method: 'POST'
+      }).then(r => r.json());
+      if (!res.success) throw new Error(res.error);
+      notify('Bound bot revoked immediately!');
+      loadVault(true);
+    } catch (e) {
+      notify(e.message, 'err');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const catalogItem = data?.catalog;
   const vault = data?.vault;
   const balances = data?.balances;
   const queue = data?.queue || [];
   const logs = data?.logs || [];
+  const botRequests = data?.botRequests || [];
+  const pendingBotCount = botRequests.filter(r => r.status === 'pending').length;
   const heldCount = queue.filter(q => q.status === 'held_duplicate' || q.status === 'awaiting_funds').length;
   const endpointUrl = `${(apiBase || 'https://trustpay-bot.com').replace(/\/+$/, '')}/api/v1/payout/send`;
 
@@ -591,6 +648,46 @@ export default function ApiPayoutManager({ useThemeHook, apiBase }) {
                   </span>
                 </div>
               </div>
+
+              {/* CRYPTOGRAPHIC BOUND BOT TOKEN STATUS */}
+              <div className={`p-3 rounded-2xl border flex items-center justify-between gap-2 ${
+                vault.boundBotApproved
+                  ? 'bg-emerald-500/10 border-emerald-500/30'
+                  : 'bg-amber-500/10 border-amber-500/30'
+              }`}>
+                <div className="min-w-0">
+                  <span className="text-[9.5px] font-black uppercase tracking-wider text-slate-400 block">
+                    Authorized Bot Lock
+                  </span>
+                  {vault.boundBotApproved ? (
+                    <p className="text-xs font-black text-emerald-300 truncate mt-0.5">
+                      🔒 @{vault.boundBotUsername || vault.boundBotName} (ID {vault.boundBotId})
+                    </p>
+                  ) : (
+                    <p className="text-xs font-bold text-amber-300 mt-0.5">
+                      No Bot Bound — Waiting for Request
+                    </p>
+                  )}
+                </div>
+                {vault.boundBotApproved ? (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={handleRevokeBoundBot}
+                    className="px-2.5 py-1 rounded-lg bg-rose-500/15 border border-rose-500/30 text-rose-300 text-[10.5px] font-bold shrink-0 cursor-pointer"
+                  >
+                    Revoke
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setTab('bots')}
+                    className="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 text-[10.5px] font-black shrink-0 cursor-pointer"
+                  >
+                    Requests ({pendingBotCount})
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* CARD 2: ISOLATED API WALLET DEPOSIT (CRYPTO + GAS FEE!) */}
@@ -764,13 +861,14 @@ export default function ApiPayoutManager({ useThemeHook, apiBase }) {
             </form>
           </div>
 
-          {/* BOTTOM TABS: LIVE QUEUE & HOLDS | SETUP GUIDE | SECURITY LOGS */}
+          {/* BOTTOM TABS: BOT REQUESTS | LIVE QUEUE & HOLDS | SETUP GUIDE | SECURITY LOGS */}
           <div className="space-y-4">
             <div className="flex items-center gap-2 flex-wrap">
               {[
-                { id: 'queue', label: `Payout Queue & Holds (${queue.length})`, badge: heldCount, icon: Layers },
-                { id: 'guide', label: 'API Setup Instructions (QIRO PAY & Any Bot)', icon: BookOpen },
-                { id: 'logs', label: `Zero-Trust Audit Logs (${logs.length})`, icon: Activity }
+                { id: 'bots', label: `Bot Requests (${botRequests.length})`, badge: pendingBotCount, badgeLabel: 'Pending', icon: ShieldCheck },
+                { id: 'queue', label: `Payout Queue & Holds (${queue.length})`, badge: heldCount, badgeLabel: 'Held', icon: Layers },
+                { id: 'guide', label: 'Env-Var Setup Guide', icon: BookOpen },
+                { id: 'logs', label: `Audit Logs (${logs.length})`, icon: Activity }
               ].map(t => {
                 const Icon = t.icon;
                 return (
@@ -790,13 +888,81 @@ export default function ApiPayoutManager({ useThemeHook, apiBase }) {
                     <span>{t.label}</span>
                     {t.badge > 0 && (
                       <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-slate-950 text-[10px] font-black">
-                        {t.badge} Held
+                        {t.badge} {t.badgeLabel}
                       </span>
                     )}
                   </button>
                 );
               })}
             </div>
+
+            {/* TAB 0: INCOMING BOT CONNECTION REQUESTS (ACCEPT & BIND BOT_TOKEN) */}
+            {tab === 'bots' && (
+              <div className={`rounded-3xl border overflow-hidden ${cardCls}`}>
+                {botRequests.length === 0 ? (
+                  <div className="py-12 px-4 text-center space-y-2">
+                    <ShieldCheck size={28} className="mx-auto text-indigo-400 opacity-70" />
+                    <p className="text-xs font-bold text-slate-300">No Bot Connection Requests Yet</p>
+                    <p className="text-[11px] text-slate-500 max-w-md mx-auto">
+                      When a bot owner adds your 20-char TP Key & HMAC Secret into their server Environment Variables and clicks &ldquo;Check API Status&rdquo;, their request appears here for you to Accept & bind their official BOT_TOKEN.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-white/[0.06]">
+                    {botRequests.map(req => (
+                      <div key={req.id} className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-sm font-black text-white">{req.botName}</span>
+                            {req.botUsername && (
+                              <span className="text-xs font-mono text-indigo-300">@{req.botUsername}</span>
+                            )}
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase border ${
+                              req.status === 'approved'
+                                ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                                : req.status === 'rejected'
+                                  ? 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+                                  : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                            }`}>
+                              {req.status}
+                            </span>
+                          </div>
+                          <p className="text-[11px] font-mono text-slate-400 truncate">
+                            Webhook: {req.webhookUrl || 'N/A'} · IP: {req.requestIp || 'N/A'}
+                          </p>
+                          <p className="text-[10.5px] font-mono text-slate-500">
+                            Token Hash: {req.botTokenHash ? `${req.botTokenHash.slice(0, 18)}...` : 'Pending'} · {new Date(req.createdAt).toLocaleString()}
+                          </p>
+                        </div>
+
+                        {req.status === 'pending' && (
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setApproveBotToken('');
+                                setApproveBotModal(req);
+                              }}
+                              className="h-9 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black cursor-pointer active:scale-95 flex items-center gap-1.5"
+                            >
+                              <Lock size={13} />
+                              <span>Accept & Bind BOT_TOKEN</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleRejectBotReq(req.id)}
+                              className="h-9 px-3.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-bold cursor-pointer active:scale-95"
+                            >
+                              Reject
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* TAB 1: LIVE PAYOUT QUEUE & DUPLICATE HOLD REVIEW */}
             {tab === 'queue' && (
@@ -889,15 +1055,15 @@ export default function ApiPayoutManager({ useThemeHook, apiBase }) {
                     </p>
                   </div>
                   <div className="p-4 rounded-2xl bg-black/25 border border-white/[0.07] space-y-1.5">
-                    <span className="text-[10px] font-black text-indigo-400 uppercase">Step 2 · Configure QIRO PAY Admin</span>
+                    <span className="text-[10px] font-black text-indigo-400 uppercase">Step 2 · Set Server Environment Variables</span>
                     <p className="text-slate-300 leading-relaxed">
-                      Open <b>QIRO PAY Admin → Control → Payouts</b>, paste the <b>Endpoint URL</b>, your <b>20-char TP... Secret API Key</b>, and <b>HMAC Signing Secret</b>, then enable <b>Auto Payout</b>.
+                      In your bot server (Render / <code>.env</code>), set <code>TRUSTPAY_API_URL</code>, <code>TRUSTPAY_API_KEY</code> (20-char <code>TP...</code>), and <code>TRUSTPAY_HMAC_SECRET</code>. Never put keys in the browser UI.
                     </p>
                   </div>
                   <div className="p-4 rounded-2xl bg-black/25 border border-white/[0.07] space-y-1.5">
-                    <span className="text-[10px] font-black text-cyan-400 uppercase">Step 3 · Zero-Trust Verification Flow</span>
+                    <span className="text-[10px] font-black text-cyan-400 uppercase">Step 3 · Click Check → Bind BOT_TOKEN</span>
                     <p className="text-slate-300 leading-relaxed">
-                      QIRO PAY checks Telegram Bot HMAC auth + anti-glitch velocity first, then signs the payout with HMAC-SHA256 + Nonce + Idempotency Key. TrustPay re-validates address, checks duplicate-address priority, and pays 1-by-1 calmly.
+                      Click <b>Check API Status</b> in QIRO PAY Admin. It sends a Pending Request here under <b>Bot Requests</b>. Accept it & enter that bot&apos;s official Telegram <code>BOT_TOKEN</code> — every payout will require a live cryptographic signature from that exact bot!
                     </p>
                   </div>
                   <div className="p-4 rounded-2xl bg-black/25 border border-white/[0.07] space-y-1.5">
@@ -990,6 +1156,45 @@ async function sendTrustPayPayout({ apiKey, hmacSecret, address, amount, orderId
               </div>
             )}
           </div>
+        </div>
+      )}
+
+      {/* APPROVE & BIND OFFICIAL TELEGRAM BOT TOKEN MODAL */}
+      {approveBotModal && (
+        <div onClick={() => setApproveBotModal(null)} className="fixed inset-0 z-[135] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <form onClick={e => e.stopPropagation()} onSubmit={handleApproveBotSubmit} className={`w-full max-w-md rounded-3xl border p-5 space-y-4 ${cardCls}`}>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Lock size={17} className="text-emerald-400" />
+                <h3 className="text-base font-black">Accept & Bind Bot Token</h3>
+              </div>
+              <button type="button" onClick={() => setApproveBotModal(null)} className="text-slate-400 cursor-pointer"><X size={16} /></button>
+            </div>
+            <div className="p-3 rounded-2xl bg-black/30 border border-white/[0.08] text-xs space-y-1">
+              <p className="text-white font-bold">{approveBotModal.botName} {approveBotModal.botUsername ? `(@${approveBotModal.botUsername})` : ''}</p>
+              <p className="text-[11px] text-slate-400">
+                Enter this bot&apos;s official Telegram <b>BOT_TOKEN</b>. TrustPay verifies it live via Telegram API, checks its cryptographic hash, encrypts it with AES-256-GCM, and blocks ALL requests from any other bot or hacker as FAKE.
+              </p>
+            </div>
+            <div>
+              <label className="text-[11px] font-bold text-slate-400 block mb-1">Official Telegram BOT_TOKEN</label>
+              <input
+                type="password"
+                required
+                value={approveBotToken}
+                onChange={e => setApproveBotToken(e.target.value)}
+                placeholder="1234567890:AAHxxxxxxxxxxxxxxxxxxxxxxxx"
+                className="w-full h-11 px-3.5 rounded-xl bg-black/35 border border-emerald-500/35 text-xs font-mono text-white outline-none focus:border-emerald-400"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={busy}
+              className="w-full h-11 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs cursor-pointer disabled:opacity-50"
+            >
+              {busy ? 'Verifying with Telegram & Binding...' : 'Verify & Approve Bot Token'}
+            </button>
+          </form>
         </div>
       )}
 

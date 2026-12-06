@@ -600,6 +600,7 @@ function registerApiPayoutEngine({ app, db, requireAdminAuth, notifyAdminTelegra
   const QUEUE_COL = 'api_payout_queue';
   const PAID_ADDR_COL = 'api_paid_addresses';
   const AUDIT_COL = 'api_payout_audit_logs';
+  const BOT_REQ_COL = 'api_bot_requests';
 
   // In-memory replay nonce cache (5-minute TTL) + per-vault serialized worker mutex
   const seenNonces = new Map();
@@ -879,13 +880,139 @@ function registerApiPayoutEngine({ app, db, requireAdminAuth, notifyAdminTelegra
       seenNonces.set(nonceKey, Date.now());
       req.tpVault = matchedVault;
       req.tpCatalog = CATALOG_MAP.get(matchedVault.vaultKey);
+      req.tpRawBody = rawBody;
+      req.tpTimestamp = timestamp;
+      req.tpNonce = nonce;
       next();
     } catch (err) {
       return res.status(500).json({ success: false, error: 'Zero-Trust auth failure' });
     }
   }
 
+  // Verify Bound Bot Cryptographic Proof (X-TP-BOT-SIGNATURE = HMAC_SHA256(boundBotToken, "ts.nonce.rawBody"))
+  function verifyBoundBotProof(vault, req) {
+    if (!vault.boundBotApproved || !vault.boundBotTokenEnc) {
+      return { ok: false, code: 'BOT_NOT_APPROVED', error: 'This API vault has not approved & bound a Telegram Bot Token yet.' };
+    }
+    const botSig = String(req.headers['x-tp-bot-signature'] || '').trim();
+    if (!botSig) {
+      return { ok: false, code: 'FAKE_BOT_BLOCKED', error: 'Zero-Trust Firewall: Missing cryptographic Bot Token proof header (fake request blocked).' };
+    }
+    let boundToken = '';
+    try {
+      boundToken = decryptSecret(vault.boundBotTokenEnc);
+    } catch (_) {
+      return { ok: false, code: 'VAULT_BIND_ERROR', error: 'Bound bot token vault error.' };
+    }
+    const expectedBotSig = crypto
+      .createHmac('sha256', boundToken)
+      .update(`${req.tpTimestamp}.${req.tpNonce}.${req.tpRawBody}`)
+      .digest('hex');
+
+    if (!timingSafeHexEqual(expectedBotSig, botSig)) {
+      return { ok: false, code: 'FAKE_BOT_BLOCKED', error: 'Zero-Trust Firewall: Bot Token signature mismatch — fake/unauthorized bot blocked!' };
+    }
+    return { ok: true };
+  }
+
   // ==================== EXTERNAL BOT API ENDPOINTS (v1) ====================
+
+  // 0. Bot Connection & Verification Handshake (Triggered when bot admin clicks "Check"!)
+  app.post('/api/v1/payout/bot-handshake', authenticateZeroTrustApi, async (req, res) => {
+    try {
+      const vault = req.tpVault;
+      const catalog = req.tpCatalog;
+      const botName = String(req.body?.botName || 'External Bot').slice(0, 80);
+      const botUsername = String(req.body?.botUsername || '').replace(/^@/, '').slice(0, 64);
+      const webhookUrl = String(req.body?.webhookUrl || '').trim().slice(0, 300);
+      const botTokenHash = String(req.body?.botTokenHash || '').trim().toLowerCase();
+      const clientIp = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown').split(',')[0].trim();
+
+      // Case A: Vault ALREADY has an approved bound bot — verify cryptographic proof!
+      if (vault.boundBotApproved && vault.boundBotTokenEnc) {
+        const proof = verifyBoundBotProof(vault, req);
+        if (proof.ok) {
+          return res.json({
+            success: true,
+            status: 'approved',
+            enabled: Boolean(vault.enabled),
+            vaultKey: vault.vaultKey,
+            asset: catalog.asset,
+            network: catalog.network,
+            boundBotUsername: vault.boundBotUsername || '',
+            boundBotName: vault.boundBotName || '',
+            message: `Verified & bound to @${vault.boundBotUsername || 'bot'}!`
+          });
+        }
+        await logAudit(vault.vaultKey, 'FAKE_HANDSHAKE_BLOCKED', { botName, botUsername, clientIp });
+        if (typeof notifyAdminTelegram === 'function') {
+          notifyAdminTelegram(
+            `🚨 <b>TrustPay Zero-Trust Alert: Fake Bot Blocked!</b>\n` +
+            `Vault: <b>${catalog.label}</b>\n` +
+            `Unauthorized handshake attempt from IP <code>${clientIp}</code> (${botName}). Blocked immediately.`
+          ).catch(() => {});
+        }
+        return res.status(403).json({
+          success: false,
+          status: 'rejected_fake',
+          code: 'FAKE_BOT_BLOCKED',
+          error: 'Unauthorized bot! This API key is cryptographically locked to another approved Telegram Bot Token.'
+        });
+      }
+
+      // Case B: Not yet approved -> create or refresh a Pending Bot Request for TrustPay Owner!
+      const reqId = `breq_${vault.vaultKey}_${sha256Hex(botTokenHash || botUsername || clientIp).slice(0, 14)}`;
+      const existingReq = await db.collection(BOT_REQ_COL).doc(reqId).get();
+      const nowIso = new Date().toISOString();
+
+      if (existingReq.exists && existingReq.data()?.status === 'rejected') {
+        return res.status(403).json({
+          success: false,
+          status: 'rejected',
+          error: 'Connection request was rejected by TrustPay Admin. Contact @DevByMaruf.'
+        });
+      }
+
+      const reqDoc = {
+        id: reqId,
+        vaultKey: vault.vaultKey,
+        asset: catalog.asset,
+        network: catalog.network,
+        botName,
+        botUsername,
+        webhookUrl,
+        botTokenHash,
+        requestIp: clientIp,
+        status: 'pending',
+        createdAt: existingReq.exists ? existingReq.data().createdAt : nowIso,
+        updatedAt: nowIso,
+        createdAtMs: existingReq.exists ? existingReq.data().createdAtMs : Date.now()
+      };
+
+      await db.collection(BOT_REQ_COL).doc(reqId).set(reqDoc, { merge: true });
+      await logAudit(vault.vaultKey, 'BOT_APPROVAL_REQUESTED', { reqId, botName, botUsername, clientIp });
+
+      if (!existingReq.exists && typeof notifyAdminTelegram === 'function') {
+        notifyAdminTelegram(
+          `🔔 <b>New TrustPay Auto-Payout Bot Request!</b>\n` +
+          `Vault: <b>${catalog.label}</b>\n` +
+          `Bot: <b>${botName}</b> (@${botUsername || 'unknown'})\n` +
+          `Webhook: <code>${webhookUrl || 'N/A'}</code>\n` +
+          `Open TrustPay Admin → Wallet → API → <b>Bot Requests</b> to Accept & bind its BOT_TOKEN.`
+        ).catch(() => {});
+      }
+
+      return res.json({
+        success: true,
+        status: 'pending',
+        requestId: reqId,
+        vaultKey: vault.vaultKey,
+        message: 'API found in Environment Variables! Request sent to TrustPay Admin Wallet — waiting for owner approval & Bot Token binding.'
+      });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
 
   // 1. Verify API Vault Connectivity & Limits
   app.get('/api/v1/payout/vault-info', authenticateZeroTrustApi, async (req, res) => {
@@ -910,6 +1037,24 @@ function registerApiPayoutEngine({ app, db, requireAdminAuth, notifyAdminTelegra
     try {
       const vault = req.tpVault;
       const catalog = req.tpCatalog;
+
+      // LAYER 8: STRICT CRYPTOGRAPHIC BOUND BOT TOKEN PROOF (Blocks ALL fake/public API calls!)
+      const botProof = verifyBoundBotProof(vault, req);
+      if (!botProof.ok) {
+        await logAudit(vault.vaultKey, botProof.code, {
+          ip: req.ip,
+          address: req.body?.address || '',
+          amount: req.body?.amount || 0
+        });
+        if (typeof notifyAdminTelegram === 'function') {
+          notifyAdminTelegram(
+            `🚨 <b>FAKE API PAYOUT BLOCKED (${catalog.label})</b>\n` +
+            `Reason: ${botProof.error}\n` +
+            `Attacker IP: <code>${req.ip}</code> · Target: <code>${req.body?.address || 'N/A'}</code>`
+          ).catch(() => {});
+        }
+        return res.status(403).json({ success: false, code: botProof.code, error: botProof.error });
+      }
 
       if (!vault.enabled) {
         return res.status(403).json({
@@ -1147,10 +1292,11 @@ function registerApiPayoutEngine({ app, db, requireAdminAuth, notifyAdminTelegra
       }
 
       const v = vSnap.data();
-      const [balances, qSnap, logSnap] = await Promise.all([
+      const [balances, qSnap, logSnap, reqSnap] = await Promise.all([
         fetchVaultLiveBalances(catalog, v.walletAddress),
         db.collection(QUEUE_COL).where('vaultKey', '==', vaultKey).get(),
-        db.collection(AUDIT_COL).where('vaultKey', '==', vaultKey).get()
+        db.collection(AUDIT_COL).where('vaultKey', '==', vaultKey).get(),
+        db.collection(BOT_REQ_COL).where('vaultKey', '==', vaultKey).get()
       ]);
 
       const queue = [];
@@ -1160,6 +1306,10 @@ function registerApiPayoutEngine({ app, db, requireAdminAuth, notifyAdminTelegra
       const logs = [];
       logSnap.forEach(d => logs.push(d.data()));
       logs.sort((a, b) => Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0));
+
+      const botRequests = [];
+      reqSnap.forEach(d => botRequests.push(d.data()));
+      botRequests.sort((a, b) => Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0));
 
       const todayStr = new Date().toISOString().slice(0, 10);
 
@@ -1180,10 +1330,16 @@ function registerApiPayoutEngine({ app, db, requireAdminAuth, notifyAdminTelegra
           webhookUrl: v.webhookUrl || '',
           totalPaidCount: Number(v.totalPaidCount || 0),
           totalPaidAmount: Number(v.totalPaidAmount || 0),
+          boundBotApproved: Boolean(v.boundBotApproved),
+          boundBotId: v.boundBotId || '',
+          boundBotUsername: v.boundBotUsername || '',
+          boundBotName: v.boundBotName || '',
+          boundAt: v.boundAt || null,
           createdAt: v.createdAt,
           keyRotatedAt: v.keyRotatedAt || v.createdAt
         },
         balances,
+        botRequests: botRequests.slice(0, 30),
         queue: queue.slice(0, 60),
         logs: logs.slice(0, 40)
       });
@@ -1307,6 +1463,113 @@ function registerApiPayoutEngine({ app, db, requireAdminAuth, notifyAdminTelegra
       }
 
       res.json({ success: true, updated: patch });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // 5B. Approve Bot Connection Request & Bind Official Telegram BOT_TOKEN (Zero-Trust Lock!)
+  app.post('/api/admin/payout-api/bot-request/:reqId/approve', requireAdminAuth, async (req, res) => {
+    try {
+      const reqId = String(req.params.reqId);
+      const botToken = String(req.body?.botToken || '').trim();
+      if (!/^\d+:[A-Za-z0-9_-]{25,}$/.test(botToken)) {
+        return res.status(400).json({ success: false, error: 'Enter a valid Telegram BOT_TOKEN (format: 123456:ABC...).' });
+      }
+
+      const rSnap = await db.collection(BOT_REQ_COL).doc(reqId).get();
+      if (!rSnap.exists) return res.status(404).json({ success: false, error: 'Bot request not found.' });
+      const rDoc = rSnap.data();
+
+      // Verify BOT_TOKEN live with Telegram getMe API!
+      let tgBotInfo = null;
+      try {
+        const tgRes = await axios.get(`https://api.telegram.org/bot${botToken}/getMe`, { timeout: 6000 });
+        if (!tgRes.data?.ok || !tgRes.data?.result?.id) {
+          return res.status(400).json({ success: false, error: 'Telegram rejected this BOT_TOKEN (invalid or revoked token).' });
+        }
+        tgBotInfo = tgRes.data.result;
+      } catch (e) {
+        return res.status(400).json({ success: false, error: 'Could not verify BOT_TOKEN with Telegram API. Check the token and try again.' });
+      }
+
+      const tokenHash = sha256Hex(botToken);
+      if (rDoc.botTokenHash && rDoc.botTokenHash !== tokenHash) {
+        return res.status(400).json({
+          success: false,
+          error: `BOT_TOKEN mismatch! The token you entered (@${tgBotInfo.username}) does NOT match the bot that sent this request.`
+        });
+      }
+
+      const nowIso = new Date().toISOString();
+      await db.collection(VAULTS_COL).doc(rDoc.vaultKey).set({
+        boundBotApproved: true,
+        boundBotTokenEnc: encryptSecret(botToken),
+        boundBotTokenHash: tokenHash,
+        boundBotId: String(tgBotInfo.id),
+        boundBotUsername: String(tgBotInfo.username || rDoc.botUsername || ''),
+        boundBotName: String(tgBotInfo.first_name || rDoc.botName || ''),
+        webhookUrl: rDoc.webhookUrl || undefined,
+        boundAt: nowIso
+      }, { merge: true });
+
+      await db.collection(BOT_REQ_COL).doc(reqId).set({
+        status: 'approved',
+        boundBotId: String(tgBotInfo.id),
+        boundBotUsername: String(tgBotInfo.username || ''),
+        approvedAt: nowIso
+      }, { merge: true });
+
+      await logAudit(rDoc.vaultKey, 'BOT_TOKEN_BOUND_APPROVED', {
+        reqId,
+        boundBotId: String(tgBotInfo.id),
+        boundBotUsername: String(tgBotInfo.username || '')
+      });
+
+      res.json({
+        success: true,
+        boundBot: {
+          id: String(tgBotInfo.id),
+          username: String(tgBotInfo.username || ''),
+          name: String(tgBotInfo.first_name || '')
+        }
+      });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // 5C. Reject Bot Connection Request
+  app.post('/api/admin/payout-api/bot-request/:reqId/reject', requireAdminAuth, async (req, res) => {
+    try {
+      const reqId = String(req.params.reqId);
+      const rSnap = await db.collection(BOT_REQ_COL).doc(reqId).get();
+      if (!rSnap.exists) return res.status(404).json({ success: false, error: 'Request not found.' });
+      await db.collection(BOT_REQ_COL).doc(reqId).set({
+        status: 'rejected',
+        rejectedAt: new Date().toISOString()
+      }, { merge: true });
+      await logAudit(rSnap.data().vaultKey, 'BOT_REQUEST_REJECTED', { reqId });
+      res.json({ success: true });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // 5D. Revoke / Unbind Authorized Bot Token Immediately
+  app.post('/api/admin/payout-api/vault/:vaultKey/revoke-bot', requireAdminAuth, async (req, res) => {
+    try {
+      const vaultKey = String(req.params.vaultKey || '').toUpperCase();
+      await db.collection(VAULTS_COL).doc(vaultKey).set({
+        boundBotApproved: false,
+        boundBotTokenEnc: '',
+        boundBotTokenHash: '',
+        boundBotId: '',
+        boundBotUsername: '',
+        boundBotName: ''
+      }, { merge: true });
+      await logAudit(vaultKey, 'BOUND_BOT_REVOKED', {});
+      res.json({ success: true });
     } catch (err) {
       res.status(500).json({ success: false, error: err.message });
     }
