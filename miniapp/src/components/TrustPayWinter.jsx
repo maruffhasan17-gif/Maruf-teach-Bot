@@ -1,18 +1,20 @@
 import React, { createContext, useContext, useEffect, useId, useRef } from 'react';
 
-export const SnowfallContext = createContext(true);
+export const SnowfallContext = createContext({ enabled: true, darkMode: false });
 
 // Ultra-realistic, delicately sculpted 3D snowdrift settled along the top crest
 // of primary CTA buttons (auto-hides cleanly when user switches Snowfall OFF).
 export function ButtonSnowCap({ variant = 'pill', className = '' }) {
-  const enabled = useContext(SnowfallContext);
+  const ctx = useContext(SnowfallContext);
+  const enabled = typeof ctx === 'boolean' ? ctx : ctx?.enabled !== false;
+  const darkMode = typeof ctx === 'object' ? Boolean(ctx?.darkMode) : false;
   const uid = useId().replace(/:/g, '');
   if (!enabled) return null;
 
   const isPill = variant === 'pill';
   const posClass = isPill
-    ? 'left-[22px] right-[22px] -top-[4px] h-[13px]'
-    : 'left-[10px] right-[10px] -top-[4px] h-[13px]';
+    ? 'left-[22px] right-[22px] -top-[4.5px] h-[14px]'
+    : 'left-[10px] right-[10px] -top-[4.5px] h-[14px]';
 
   return (
     <svg
@@ -22,28 +24,36 @@ export function ButtonSnowCap({ variant = 'pill', className = '' }) {
       className={`pointer-events-none select-none absolute z-30 ${posClass} ${className}`}
     >
       <defs>
-        {/* 3D Sunlit Snow-Top to Soft Glacier-Blue Subsurface Underside */}
+        {/* 3D Sunlit Snow-Top to Soft Glacier-Blue Subsurface Underside (Higher ice contrast in Light Mode!) */}
         <linearGradient id={`tpSnowFill-${uid}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.98" />
-          <stop offset="56%" stopColor="#F8FAFF" stopOpacity="0.96" />
-          <stop offset="100%" stopColor="#D6E0FF" stopOpacity="0.90" />
+          <stop offset="0%" stopColor="#FFFFFF" stopOpacity="1" />
+          <stop offset="52%" stopColor={darkMode ? '#F8FAFF' : '#EFF6FF'} stopOpacity="0.98" />
+          <stop offset="100%" stopColor={darkMode ? '#D6E0FF' : '#BFDBFE'} stopOpacity="0.95" />
         </linearGradient>
         {/* Secondary Soft Snow Layer for Realistic Drift Depth */}
         <linearGradient id={`tpSnowRidge-${uid}`} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="#FFFFFF" stopOpacity="1" />
-          <stop offset="100%" stopColor="#EEF2FF" stopOpacity="0.82" />
+          <stop offset="100%" stopColor={darkMode ? '#EEF2FF' : '#DBEAFE'} stopOpacity="0.88" />
         </linearGradient>
         {/* Soft Ambient Occlusion Contact Shadow Resting on Button Surface */}
-        <filter id={`tpSnowShadow-${uid}`} x="-4%" y="-10%" width="108%" height="150%">
-          <feDropShadow dx="0" dy="1.8" stdDeviation="1.4" floodColor="#1E1B4B" floodOpacity="0.24" />
+        <filter id={`tpSnowShadow-${uid}`} x="-4%" y="-12%" width="108%" height="155%">
+          <feDropShadow
+            dx="0"
+            dy="1.8"
+            stdDeviation="1.4"
+            floodColor={darkMode ? '#1E1B4B' : '#312E81'}
+            floodOpacity={darkMode ? '0.24' : '0.36'}
+          />
         </filter>
       </defs>
 
       <g filter={`url(#tpSnowShadow-${uid})`}>
-        {/* Natural Asymmetric Drifted Snow Bank — Left Shoulder Mound + Thin Center + Right Drift */}
+        {/* Natural Asymmetric Drifted Snow Bank */}
         <path
           d="M 4 11 C 14 2, 34 1, 52 5 C 66 8, 82 9, 98 6 C 114 3, 128 7, 146 8 C 166 9, 182 3, 204 2 C 224 1, 242 3, 256 11 C 246 14, 232 15, 218 13 C 204 11, 192 16, 176 14 C 162 12, 148 11, 132 13 C 118 15, 106 11, 90 12 C 74 13, 62 17, 46 14 C 32 11, 16 15, 4 11 Z"
           fill={`url(#tpSnowFill-${uid})`}
+          stroke={darkMode ? 'none' : 'rgba(99, 102, 241, 0.36)'}
+          strokeWidth={darkMode ? '0' : '1.15'}
         />
         {/* Sculpted Sunlit Upper Crest Highlight */}
         <path
@@ -209,11 +219,12 @@ function buildSnowSprites(darkMode) {
 
   // Palette tuned so flakes look genuinely crystalline & clearly visible
   // on BOTH crisp white/lavender Light Mode AND deep midnight Dark Mode!
-  const strokeMain = darkMode ? 'rgba(255, 255, 255, 0.96)' : 'rgba(124, 138, 246, 0.78)';
-  const strokeInner = darkMode ? 'rgba(224, 242, 254, 0.95)' : 'rgba(255, 255, 255, 0.98)';
-  const haloInner = darkMode ? 'rgba(255, 255, 255, 0.92)' : 'rgba(255, 255, 255, 0.95)';
-  const haloMid = darkMode ? 'rgba(186, 230, 253, 0.42)' : 'rgba(167, 139, 250, 0.32)';
-  const haloEdge = darkMode ? 'rgba(186, 230, 253, 0)' : 'rgba(167, 139, 250, 0)';
+  const strokeMain = darkMode ? 'rgba(255, 255, 255, 0.96)' : 'rgba(59, 130, 246, 0.92)';
+  const strokeMid = darkMode ? 'rgba(224, 242, 254, 0.95)' : 'rgba(99, 102, 241, 0.85)';
+  const strokeInner = darkMode ? 'rgba(224, 242, 254, 0.95)' : 'rgba(255, 255, 255, 0.96)';
+  const haloInner = darkMode ? 'rgba(255, 255, 255, 0.92)' : 'rgba(255, 255, 255, 0.92)';
+  const haloMid = darkMode ? 'rgba(186, 230, 253, 0.42)' : 'rgba(96, 165, 250, 0.34)';
+  const haloEdge = darkMode ? 'rgba(186, 230, 253, 0)' : 'rgba(129, 140, 248, 0)';
 
   // 1. Detailed 6-Point Dendritic Snowflake Crystal
   const dendrite1 = makeSprite(64, (ctx, s) => {
@@ -235,10 +246,19 @@ function buildSnowSprites(darkMode) {
     ctx.translate(cx, cy);
     ctx.lineCap = 'round';
 
-    // Outer subtle icy-violet/blue crystal edge (for Light Mode contrast & realism)
+    // Crisp glacial ice-blue crystal rim + shadow in Light Mode, diamond-white in Dark Mode
     for (let pass = 0; pass < 2; pass++) {
+      if (!darkMode && pass === 0) {
+        ctx.shadowColor = 'rgba(59, 130, 246, 0.45)';
+        ctx.shadowBlur = 4;
+        ctx.shadowOffsetY = 1.2;
+      } else {
+        ctx.shadowColor = 'transparent';
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetY = 0;
+      }
       ctx.strokeStyle = pass === 0 ? strokeMain : strokeInner;
-      ctx.lineWidth = pass === 0 ? (darkMode ? 2.4 : 2.9) : 1.35;
+      ctx.lineWidth = pass === 0 ? (darkMode ? 2.4 : 3.4) : (darkMode ? 1.35 : 1.15);
 
       for (let i = 0; i < 6; i++) {
         ctx.save();
@@ -270,9 +290,9 @@ function buildSnowSprites(darkMode) {
     }
 
     // Center ice crystal core dot
-    ctx.fillStyle = '#FFFFFF';
+    ctx.fillStyle = darkMode ? '#FFFFFF' : '#EFF6FF';
     ctx.beginPath();
-    ctx.arc(0, 0, 2.6, 0, Math.PI * 2);
+    ctx.arc(0, 0, 2.8, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   });
@@ -297,8 +317,17 @@ function buildSnowSprites(darkMode) {
     ctx.lineCap = 'round';
 
     for (let pass = 0; pass < 2; pass++) {
-      ctx.strokeStyle = pass === 0 ? strokeMain : strokeInner;
-      ctx.lineWidth = pass === 0 ? (darkMode ? 2.2 : 2.7) : 1.25;
+      if (!darkMode && pass === 0) {
+        ctx.shadowColor = 'rgba(79, 70, 229, 0.42)';
+        ctx.shadowBlur = 4;
+        ctx.shadowOffsetY = 1.2;
+      } else {
+        ctx.shadowColor = 'transparent';
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetY = 0;
+      }
+      ctx.strokeStyle = pass === 0 ? strokeMid : strokeInner;
+      ctx.lineWidth = pass === 0 ? (darkMode ? 2.2 : 3.2) : (darkMode ? 1.25 : 1.1);
 
       // Inner hexagonal crystal ring
       ctx.beginPath();
@@ -329,11 +358,11 @@ function buildSnowSprites(darkMode) {
     ctx.restore();
   });
 
-  // 3. Soft Atmospheric Bokeh / Snow Puff (Near & Far depth of field)
+  // 3. Soft Atmospheric Bokeh / Glacier Frost Droplet (Clearly visible on white Light Mode!)
   const bokehPuff = makeSprite(48, (ctx, s) => {
     const cx = s / 2;
     const cy = s / 2;
-    const r = s * 0.46;
+    const r = s * 0.44;
     const g = ctx.createRadialGradient(cx, cy, 0.5, cx, cy, r);
     if (darkMode) {
       g.addColorStop(0, 'rgba(255, 255, 255, 0.96)');
@@ -341,15 +370,23 @@ function buildSnowSprites(darkMode) {
       g.addColorStop(0.7, 'rgba(186, 230, 253, 0.18)');
       g.addColorStop(1, 'rgba(186, 230, 253, 0)');
     } else {
-      g.addColorStop(0, 'rgba(255, 255, 255, 0.98)');
-      g.addColorStop(0.36, 'rgba(196, 181, 253, 0.56)');
-      g.addColorStop(0.68, 'rgba(147, 197, 253, 0.28)');
-      g.addColorStop(1, 'rgba(147, 197, 253, 0)');
+      g.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+      g.addColorStop(0.32, 'rgba(147, 197, 253, 0.72)');
+      g.addColorStop(0.64, 'rgba(99, 102, 241, 0.38)');
+      g.addColorStop(1, 'rgba(99, 102, 241, 0)');
     }
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.fill();
+
+    if (!darkMode) {
+      ctx.strokeStyle = 'rgba(59, 130, 246, 0.42)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.52, 0, Math.PI * 2);
+      ctx.stroke();
+    }
   });
 
   return [dendrite1, dendrite2, bokehPuff];
@@ -570,7 +607,7 @@ export function TrustPaySnowfall({ enabled = true, darkMode = false }) {
         const tiltSquish = f.layer === 1 ? 0.68 + 0.32 * Math.abs(Math.cos(f.tiltPhase)) : 1;
 
         ctx.save();
-        ctx.globalAlpha = f.alpha;
+        ctx.globalAlpha = darkModeRef.current ? f.alpha : Math.min(1, f.alpha * 1.18);
         ctx.translate(f.x, f.y);
         if (f.layer === 1) {
           ctx.rotate(f.rot);

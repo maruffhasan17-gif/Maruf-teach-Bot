@@ -6342,7 +6342,7 @@ export default function App() {
         }
       }}
     >
-      <SnowfallContext.Provider value={snowfallEnabled}>
+      <SnowfallContext.Provider value={{ enabled: snowfallEnabled, darkMode }}>
       <TonConnectStyles />
       <div className={`min-h-screen bg-[var(--color-bg-primary)] text-[var(--color-text-primary)] pb-28 relative overflow-x-hidden font-sans selection:bg-[var(--color-brand)]/20 transition-colors duration-200`}>
         <PageBackgroundFlowers page={activeTab} darkMode={darkMode} />
