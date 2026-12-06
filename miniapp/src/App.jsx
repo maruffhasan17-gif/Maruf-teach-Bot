@@ -8,6 +8,7 @@ import { fetchUserData, syncUserProfile, submitFreeTonTask, saveFiatWallet, with
 import lottie from 'lottie-web/build/player/lottie_light';
 import confetti from 'canvas-confetti';
 import brandLogo from './assets/trustpaylogo.png';
+import splashBrandIcon from './assets/trustpay-splash-icon.jpg';
 import lotusLineArt from './assets/lotus-line-art.webp';
 import roseBranchArt from './assets/rose-branch-art.webp';
 import addmoneyRoseArt from './assets/addmoney-rose-art.webp';
@@ -841,32 +842,25 @@ const BloomingFlowerGraphic = ({ size = 145 }) => {
         />
       </svg>
 
-      {/* Frosted Glass Squircle Pedestal Card */}
+      {/* Glowing Dark Squircle Pedestal Card with Official TP Icon */}
       <div
-        className="relative z-10 flex items-center justify-center rounded-[28px] bg-white/90 dark:bg-slate-900/90 border border-white/90 dark:border-slate-700/80 shadow-[0_18px_40px_-10px_rgba(79,70,229,0.28),inset_0_1px_1px_rgba(255,255,255,0.9)] backdrop-blur-xl"
+        className="relative z-10 flex items-center justify-center rounded-[26px] overflow-hidden bg-[#090617] border border-violet-400/55 shadow-[0_18px_40px_-10px_rgba(124,58,237,0.48),0_0_24px_rgba(217,70,239,0.24)]"
         style={{
           width: `${cardSize}px`,
-          height: `${cardSize}px`
+          height: `${cardSize}px`,
+          animation: 'tpLogoFloat 2.6s infinite ease-in-out'
         }}
       >
-        <div
+        <img
+          src={splashBrandIcon}
+          alt="Trust Pay"
           style={{
-            width: `${logoSize}px`,
-            height: `${logoSize}px`,
-            animation: 'tpLogoFloat 2.6s infinite ease-in-out'
+            width: '100%',
+            height: '100%',
+            objectFit: 'cover',
+            display: 'block'
           }}
-        >
-          <img
-            src={brandLogo}
-            alt="Trust Pay"
-            style={{
-              width: '100%',
-              height: '100%',
-              objectFit: 'contain',
-              filter: 'drop-shadow(0 8px 18px rgba(79, 70, 229, 0.35))'
-            }}
-          />
-        </div>
+        />
       </div>
     </div>
   );
