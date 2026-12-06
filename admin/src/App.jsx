@@ -67,7 +67,7 @@ import TreasuryDepositPage, { NetworkLogo, AssetLogo, ExchangeLogo } from './com
 import FinancialHistoryHub from './components/FinancialHistoryHub';
 import DailyProfitLedger from './components/DailyProfitLedger';
 import TasksAdsManager from './components/TasksAdsManager';
-import ApiPayoutManager, { ApiNetworkSelectorModal } from './components/ApiPayoutManager';
+import ApiPayoutManager from './components/ApiPayoutManager';
 import brandLogo from './assets/logo.png';
 
 export const API_BASE = (function() {
@@ -1596,7 +1596,6 @@ function BotWallet() {
   const [depositing, setDepositing] = useState(false);
   const [withdrawing, setWithdrawing] = useState(false);
   const [infoModalOpen, setInfoModalOpen] = useState(false);
-  const [apiModalOpen, setApiModalOpen] = useState(false);
 
   // Manual / Instant On-Chain Swap States
   const [swapDirection, setSwapDirection] = useState('USDT_TO_GRAM'); // 'USDT_TO_GRAM' | 'GRAM_TO_USDT'
@@ -2048,12 +2047,6 @@ function BotWallet() {
       {/* ================================================================ */}
       {/* 1. WALLET-SPECIFIC HEADER WITH LIVE ACTIONS (API, DEPOSIT & WITHDRAW) */}
       {/* ================================================================ */}
-      <ApiNetworkSelectorModal
-        isOpen={apiModalOpen}
-        onClose={() => setApiModalOpen(false)}
-        apiBase={API_BASE}
-        isDark={isDark}
-      />
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 text-xs font-bold text-purple-400 uppercase tracking-widest mb-1">
@@ -2068,10 +2061,10 @@ function BotWallet() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {/* ZERO-TRUST CRYPTO AUTO-PAYOUT API TRIGGER BUTTON */}
+          {/* ZERO-TRUST CRYPTO AUTO-PAYOUT API PAGE TRIGGER BUTTON */}
           <button
             type="button"
-            onClick={() => setApiModalOpen(true)}
+            onClick={() => navigate('/api-management')}
             className="px-4 py-2 rounded-2xl text-xs font-black bg-gradient-to-r from-indigo-600 via-purple-600 to-fuchsia-600 hover:from-indigo-500 hover:to-fuchsia-500 text-white shadow-lg shadow-purple-600/35 border border-white/20 flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
           >
             <ShieldCheck size={15} />

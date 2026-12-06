@@ -13799,6 +13799,26 @@ app.get('/api/my-ip', (req, res) => {
 </html>`);
 });
 
+// Mount TrustPay Zero-Trust Auto-Payout API Engine BEFORE static SPA & 404 catch-all!
+try {
+    const { registerApiPayoutEngine } = require('./apiPayoutEngine');
+    registerApiPayoutEngine({
+        app,
+        db,
+        requireAdminAuth,
+        notifyAdminTelegram: async (msgHtml) => {
+            if (typeof sendSecurityAlert === 'function') {
+                return sendSecurityAlert(msgHtml);
+            }
+            if (bot && MASTER_ADMIN_ID) {
+                return bot.sendMessage(MASTER_ADMIN_ID, msgHtml, { parse_mode: 'HTML' }).catch(() => {});
+            }
+        }
+    });
+} catch (apiMountErr) {
+    console.error('[TrustPay Zero-Trust API Mount Error]:', apiMountErr.message);
+}
+
 // Serve Admin Panel Static Assets EXCLUSIVELY under ADMIN_SECRET_PATH (IP Whitelisted & Desktop Only)
 app.use(ADMIN_SECRET_PATH, requireAdminIpWhitelist, express.static(path.join(__dirname, 'admin/dist'), {
     maxAge: 0,
@@ -13921,26 +13941,6 @@ To receive your payout, please send your *TON Address* now:`;
 
 setTimeout(() => { reconcilePendingTonSellIntents().catch(() => {}); }, 15000);
 setInterval(reconcilePendingTonSellIntents, 45000);
-
-// Mount TrustPay Zero-Trust Auto-Payout API Engine (/api/v1/payout/* & /api/admin/payout-api/*)
-try {
-    const { registerApiPayoutEngine } = require('./apiPayoutEngine');
-    registerApiPayoutEngine({
-        app,
-        db,
-        requireAdminAuth,
-        notifyAdminTelegram: async (msgHtml) => {
-            if (typeof sendSecurityAlert === 'function') {
-                return sendSecurityAlert(msgHtml);
-            }
-            if (bot && MASTER_ADMIN_ID) {
-                return bot.sendMessage(MASTER_ADMIN_ID, msgHtml, { parse_mode: 'HTML' }).catch(() => {});
-            }
-        }
-    });
-} catch (apiMountErr) {
-    console.error('[TrustPay Zero-Trust API Mount Error]:', apiMountErr.message);
-}
 
 const PORT = process.env.PORT || 3000; app.listen(PORT, () => { console.log('Server on ' + PORT); });
 
