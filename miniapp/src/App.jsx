@@ -9865,8 +9865,8 @@ function AddMoneyPage({
                             />
                         </div>
 
-                        <div className="tp-logo-plate w-12 h-12 rounded-2xl p-2 border border-violet-100/90 shadow-md flex items-center justify-center shrink-0">
-                            <img src={brandLogo} alt="TrustPay" className="w-full h-full object-contain" />
+                        <div className="w-12 h-12 flex items-center justify-center shrink-0">
+                            <img src={brandLogo} alt="TrustPay" className="w-full h-full object-contain drop-shadow-[0_4px_14px_rgba(168,85,247,0.55)]" />
                         </div>
                     </div>
 
@@ -10064,8 +10064,8 @@ function AddMoneyPage({
                             <div className="w-4 h-4 rounded-full bg-gradient-to-br from-[#6D28D9] to-[#D946EF] text-white flex items-center justify-center shadow-sm">
                                 <ArrowDown size={10} strokeWidth={3} />
                             </div>
-                            <div className="tp-logo-plate w-9 h-9 rounded-xl p-1.5 border border-violet-200/80 shadow-2xs flex items-center justify-center">
-                                <img src={brandLogo} alt="TrustPay" className="w-full h-full object-contain" />
+                            <div className="w-10 h-10 flex items-center justify-center">
+                                <img src={brandLogo} alt="TrustPay" className="w-full h-full object-contain drop-shadow-[0_4px_12px_rgba(168,85,247,0.5)]" />
                             </div>
                         </div>
                     </div>

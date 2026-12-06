@@ -42,7 +42,7 @@ export function ButtonSnowCap({ variant = 'pill', className = '' }) {
             dy="1.8"
             stdDeviation="1.4"
             floodColor={darkMode ? '#1E1B4B' : '#312E81'}
-            floodOpacity={darkMode ? '0.24' : '0.36'}
+            floodOpacity={darkMode ? '0.24' : '0.26'}
           />
         </filter>
       </defs>
@@ -52,8 +52,8 @@ export function ButtonSnowCap({ variant = 'pill', className = '' }) {
         <path
           d="M 4 11 C 14 2, 34 1, 52 5 C 66 8, 82 9, 98 6 C 114 3, 128 7, 146 8 C 166 9, 182 3, 204 2 C 224 1, 242 3, 256 11 C 246 14, 232 15, 218 13 C 204 11, 192 16, 176 14 C 162 12, 148 11, 132 13 C 118 15, 106 11, 90 12 C 74 13, 62 17, 46 14 C 32 11, 16 15, 4 11 Z"
           fill={`url(#tpSnowFill-${uid})`}
-          stroke={darkMode ? 'none' : 'rgba(99, 102, 241, 0.36)'}
-          strokeWidth={darkMode ? '0' : '1.15'}
+          stroke={darkMode ? 'none' : 'rgba(129, 140, 248, 0.24)'}
+          strokeWidth={darkMode ? '0' : '1'}
         />
         {/* Sculpted Sunlit Upper Crest Highlight */}
         <path
@@ -218,13 +218,13 @@ function buildSnowSprites(darkMode) {
   };
 
   // Palette tuned so flakes look genuinely crystalline & clearly visible
-  // on BOTH crisp white/lavender Light Mode AND deep midnight Dark Mode!
-  const strokeMain = darkMode ? 'rgba(255, 255, 255, 0.96)' : 'rgba(59, 130, 246, 0.92)';
-  const strokeMid = darkMode ? 'rgba(224, 242, 254, 0.95)' : 'rgba(99, 102, 241, 0.85)';
+  // on BOTH crisp white/lavender Light Mode (whisper-soft frost) AND deep midnight Dark Mode!
+  const strokeMain = darkMode ? 'rgba(255, 255, 255, 0.96)' : 'rgba(116, 152, 232, 0.56)';
+  const strokeMid = darkMode ? 'rgba(224, 242, 254, 0.95)' : 'rgba(134, 142, 236, 0.50)';
   const strokeInner = darkMode ? 'rgba(224, 242, 254, 0.95)' : 'rgba(255, 255, 255, 0.96)';
-  const haloInner = darkMode ? 'rgba(255, 255, 255, 0.92)' : 'rgba(255, 255, 255, 0.92)';
-  const haloMid = darkMode ? 'rgba(186, 230, 253, 0.42)' : 'rgba(96, 165, 250, 0.34)';
-  const haloEdge = darkMode ? 'rgba(186, 230, 253, 0)' : 'rgba(129, 140, 248, 0)';
+  const haloInner = darkMode ? 'rgba(255, 255, 255, 0.92)' : 'rgba(255, 255, 255, 0.88)';
+  const haloMid = darkMode ? 'rgba(186, 230, 253, 0.42)' : 'rgba(147, 197, 253, 0.22)';
+  const haloEdge = darkMode ? 'rgba(186, 230, 253, 0)' : 'rgba(147, 197, 253, 0)';
 
   // 1. Detailed 6-Point Dendritic Snowflake Crystal
   const dendrite1 = makeSprite(64, (ctx, s) => {
@@ -249,16 +249,16 @@ function buildSnowSprites(darkMode) {
     // Crisp glacial ice-blue crystal rim + shadow in Light Mode, diamond-white in Dark Mode
     for (let pass = 0; pass < 2; pass++) {
       if (!darkMode && pass === 0) {
-        ctx.shadowColor = 'rgba(59, 130, 246, 0.45)';
-        ctx.shadowBlur = 4;
-        ctx.shadowOffsetY = 1.2;
+        ctx.shadowColor = 'rgba(99, 130, 235, 0.26)';
+        ctx.shadowBlur = 3;
+        ctx.shadowOffsetY = 1;
       } else {
         ctx.shadowColor = 'transparent';
         ctx.shadowBlur = 0;
         ctx.shadowOffsetY = 0;
       }
       ctx.strokeStyle = pass === 0 ? strokeMain : strokeInner;
-      ctx.lineWidth = pass === 0 ? (darkMode ? 2.4 : 3.4) : (darkMode ? 1.35 : 1.15);
+      ctx.lineWidth = pass === 0 ? (darkMode ? 2.4 : 2.9) : (darkMode ? 1.35 : 1.2);
 
       for (let i = 0; i < 6; i++) {
         ctx.save();
@@ -318,16 +318,16 @@ function buildSnowSprites(darkMode) {
 
     for (let pass = 0; pass < 2; pass++) {
       if (!darkMode && pass === 0) {
-        ctx.shadowColor = 'rgba(79, 70, 229, 0.42)';
-        ctx.shadowBlur = 4;
-        ctx.shadowOffsetY = 1.2;
+        ctx.shadowColor = 'rgba(115, 118, 235, 0.24)';
+        ctx.shadowBlur = 3;
+        ctx.shadowOffsetY = 1;
       } else {
         ctx.shadowColor = 'transparent';
         ctx.shadowBlur = 0;
         ctx.shadowOffsetY = 0;
       }
       ctx.strokeStyle = pass === 0 ? strokeMid : strokeInner;
-      ctx.lineWidth = pass === 0 ? (darkMode ? 2.2 : 3.2) : (darkMode ? 1.25 : 1.1);
+      ctx.lineWidth = pass === 0 ? (darkMode ? 2.2 : 2.75) : (darkMode ? 1.25 : 1.15);
 
       // Inner hexagonal crystal ring
       ctx.beginPath();
@@ -371,9 +371,9 @@ function buildSnowSprites(darkMode) {
       g.addColorStop(1, 'rgba(186, 230, 253, 0)');
     } else {
       g.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
-      g.addColorStop(0.32, 'rgba(147, 197, 253, 0.72)');
-      g.addColorStop(0.64, 'rgba(99, 102, 241, 0.38)');
-      g.addColorStop(1, 'rgba(99, 102, 241, 0)');
+      g.addColorStop(0.35, 'rgba(165, 200, 250, 0.44)');
+      g.addColorStop(0.68, 'rgba(148, 163, 240, 0.18)');
+      g.addColorStop(1, 'rgba(148, 163, 240, 0)');
     }
     ctx.fillStyle = g;
     ctx.beginPath();
@@ -381,10 +381,10 @@ function buildSnowSprites(darkMode) {
     ctx.fill();
 
     if (!darkMode) {
-      ctx.strokeStyle = 'rgba(59, 130, 246, 0.42)';
-      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = 'rgba(129, 140, 248, 0.22)';
+      ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.arc(cx, cy, r * 0.52, 0, Math.PI * 2);
+      ctx.arc(cx, cy, r * 0.5, 0, Math.PI * 2);
       ctx.stroke();
     }
   });
@@ -607,7 +607,7 @@ export function TrustPaySnowfall({ enabled = true, darkMode = false }) {
         const tiltSquish = f.layer === 1 ? 0.68 + 0.32 * Math.abs(Math.cos(f.tiltPhase)) : 1;
 
         ctx.save();
-        ctx.globalAlpha = darkModeRef.current ? f.alpha : Math.min(1, f.alpha * 1.18);
+        ctx.globalAlpha = darkModeRef.current ? f.alpha : f.alpha * 0.90;
         ctx.translate(f.x, f.y);
         if (f.layer === 1) {
           ctx.rotate(f.rot);
