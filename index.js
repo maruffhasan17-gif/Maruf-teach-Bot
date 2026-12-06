@@ -245,7 +245,7 @@ let botConfig = {
     userLogGroupId: '-1004477003451',
     profitGroupId: process.env.PROFIT_GROUP_ID || '',
     withdrawEnabled: true,
-    bkashWithdrawEnabled: false,
+    bkashWithdrawEnabled: true,
     nagadWithdrawEnabled: true,
     withdrawDisabledNotice: 'উইথড্র সিস্টেম সাময়িকভাবে রক্ষণাবেক্ষণের জন্য বন্ধ রয়েছে। অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন।',
     bkashDisabledNotice: 'বিকাশ লিমিট সাময়িকভাবে শেষ! বর্তমানে শুধুমাত্র নগদ (Nagad) ওয়ালেটে উইথড্র চালু রয়েছে।',
@@ -688,7 +688,7 @@ async function loadConfig() {
             botConfig.adminNagad = '9856000927953436';
         }
         if (botConfig.withdrawEnabled === undefined) botConfig.withdrawEnabled = true;
-        if (botConfig.bkashWithdrawEnabled === undefined) botConfig.bkashWithdrawEnabled = false;
+        if (botConfig.bkashWithdrawEnabled === undefined) botConfig.bkashWithdrawEnabled = true;
         if (botConfig.nagadWithdrawEnabled === undefined) botConfig.nagadWithdrawEnabled = true;
     } catch(e) { console.error("Config load error:", e); }
 }

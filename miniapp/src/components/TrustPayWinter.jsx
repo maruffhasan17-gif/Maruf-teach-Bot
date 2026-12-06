@@ -1,0 +1,530 @@
+import React, { useEffect, useRef } from 'react';
+
+// ============================================================================
+// TRUSTPAY WINTER EDITION:
+// 1. Ultra-Realistic Slow 60fps Aerodynamic Physics Snowfall (Light + Dark tuned)
+// 2. Sculpted 3D-Shaded Santa Hat (Strictly for Profile Avatar Top-Left Corner)
+// 3. Crisp 6-Point Vector Snowflake Icon for User ON/OFF Toggle
+// ============================================================================
+
+export function SnowflakeIcon({ size = 16, className = '' }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+    >
+      <path d="M12 2v20M2 12h20" />
+      <path d="m4.93 4.93 14.14 14.14M19.07 4.93 4.93 19.07" />
+      <path d="m10 4 2 2 2-2M10 20l2-2 2 2M4 10l2 2-2 2M20 10l-2 2 2 2" />
+    </svg>
+  );
+}
+
+// Sculpted, realistic velvety Santa Hat designed to perch naturally on the
+// top-left rounded corner of the Profile Page user avatar card.
+export function TrustPaySantaHat({ className = '' }) {
+  return (
+    <svg
+      viewBox="0 0 88 76"
+      fill="none"
+      aria-hidden="true"
+      className={`tp-santa-hat-sway pointer-events-none select-none ${className}`}
+      style={{ transformOrigin: '58% 68%' }}
+    >
+      <defs>
+        {/* Velvety Crimson Crown Gradient */}
+        <radialGradient id="tpHatVelvet" cx="56%" cy="32%" r="65%" fx="60%" fy="24%">
+          <stop offset="0%" stopColor="#FF5B6E" />
+          <stop offset="38%" stopColor="#E11D48" />
+          <stop offset="76%" stopColor="#B91C1C" />
+          <stop offset="100%" stopColor="#7F1D1D" />
+        </radialGradient>
+        {/* Deep Fold Shadow */}
+        <linearGradient id="tpHatCrease" x1="22" y1="22" x2="48" y2="48" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#5C0B16" stopOpacity="0.62" />
+          <stop offset="100%" stopColor="#991B1B" stopOpacity="0" />
+        </linearGradient>
+        {/* Soft Specular Velvet Sheen */}
+        <linearGradient id="tpHatSheen" x1="42" y1="10" x2="64" y2="34" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FFE4E6" stopOpacity="0.52" />
+          <stop offset="100%" stopColor="#FFE4E6" stopOpacity="0" />
+        </linearGradient>
+        {/* Fluffy Faux-Fur Trim Gradient */}
+        <linearGradient id="tpHatFur" x1="32" y1="30" x2="54" y2="62" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FFFFFF" />
+          <stop offset="58%" stopColor="#F8FAFC" />
+          <stop offset="100%" stopColor="#CBD5E1" />
+        </linearGradient>
+        {/* Plush Pom-Pom Gradient */}
+        <radialGradient id="tpHatPom" cx="38%" cy="34%" r="68%">
+          <stop offset="0%" stopColor="#FFFFFF" />
+          <stop offset="62%" stopColor="#F1F5F9" />
+          <stop offset="100%" stopColor="#CBD5E1" />
+        </radialGradient>
+        {/* Soft Grounding Contact Shadow */}
+        <filter id="tpHatShadow" x="-15%" y="-15%" width="135%" height="140%">
+          <feDropShadow dx="0" dy="2.5" stdDeviation="2.2" floodColor="#1E1B4B" floodOpacity="0.28" />
+        </filter>
+      </defs>
+
+      <g filter="url(#tpHatShadow)">
+        {/* Main Velvet Crown Draping Naturally to the Top-Left */}
+        <path
+          d="M27 52 C24 34, 33 15, 51 11 C61 9, 71 14, 75 24 C63 22, 54 27, 48 36 C41 44, 35 49, 27 52 Z"
+          fill="url(#tpHatVelvet)"
+        />
+        {/* Trailing Drooped Hat Tail Flowing Left toward Pom-Pom */}
+        <path
+          d="M52 11 C36 9, 20 18, 13 33 C12 36, 15 40, 19 38 C24 35, 29 31, 35 31 C40 24, 46 17, 52 11 Z"
+          fill="url(#tpHatVelvet)"
+        />
+        {/* Natural Velvet Fold Shadow */}
+        <path
+          d="M36 30 C42 22, 48 16, 56 14 C47 21, 41 29, 36 39 C34 36, 34 33, 36 30 Z"
+          fill="url(#tpHatCrease)"
+        />
+        {/* Subtle Specular Velvet Highlight */}
+        <path
+          d="M46 14 C54 12, 62 15, 67 21 C60 19, 53 20, 47 24 C44 20, 44 16, 46 14 Z"
+          fill="url(#tpHatSheen)"
+        />
+
+        {/* Sculpted Multi-Puff Lambskin Fur Cuff Band */}
+        <path
+          d="M24 55 C21 51, 24 45, 29 45 C31 40, 38 38, 43 41 C47 36, 55 34, 60 37 C66 34, 73 36, 76 41 C79 45, 76 51, 71 51 C66 53, 60 54, 54 55 C47 57, 39 59, 32 59 C27 60, 25 58, 24 55 Z"
+          fill="url(#tpHatFur)"
+          stroke="#E2E8F0"
+          strokeWidth="0.9"
+        />
+        {/* Fur Soft Inner Puff Highlights */}
+        <path
+          d="M29 49 C34 46, 41 45, 48 44 C56 43, 64 41, 71 42"
+          stroke="#FFFFFF"
+          strokeOpacity="0.85"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+        />
+
+        {/* Fluffy Pom-Pom on Left Tip */}
+        <circle cx="13.5" cy="36.5" r="8.2" fill="url(#tpHatPom)" stroke="#E2E8F0" strokeWidth="0.9" />
+        <circle cx="11.2" cy="33.8" r="2.6" fill="#FFFFFF" fillOpacity="0.9" />
+      </g>
+    </svg>
+  );
+}
+
+// Build high-DPI pre-rendered snowflake crystal & bokeh sprites so 60fps canvas
+// rendering stays ultra-crisp on retina mobile screens with minimal CPU/battery load.
+function buildSnowSprites(darkMode) {
+  const makeSprite = (size, drawFn) => {
+    const c = document.createElement('canvas');
+    c.width = size;
+    c.height = size;
+    const ctx = c.getContext('2d');
+    if (ctx) drawFn(ctx, size);
+    return c;
+  };
+
+  // Palette tuned so flakes look genuinely crystalline & clearly visible
+  // on BOTH crisp white/lavender Light Mode AND deep midnight Dark Mode!
+  const strokeMain = darkMode ? 'rgba(255, 255, 255, 0.96)' : 'rgba(124, 138, 246, 0.78)';
+  const strokeInner = darkMode ? 'rgba(224, 242, 254, 0.95)' : 'rgba(255, 255, 255, 0.98)';
+  const haloInner = darkMode ? 'rgba(255, 255, 255, 0.92)' : 'rgba(255, 255, 255, 0.95)';
+  const haloMid = darkMode ? 'rgba(186, 230, 253, 0.42)' : 'rgba(167, 139, 250, 0.32)';
+  const haloEdge = darkMode ? 'rgba(186, 230, 253, 0)' : 'rgba(167, 139, 250, 0)';
+
+  // 1. Detailed 6-Point Dendritic Snowflake Crystal
+  const dendrite1 = makeSprite(64, (ctx, s) => {
+    const cx = s / 2;
+    const cy = s / 2;
+    const r = s * 0.41;
+
+    // Soft atmospheric frost halo
+    const g = ctx.createRadialGradient(cx, cy, 1, cx, cy, r * 1.15);
+    g.addColorStop(0, haloInner);
+    g.addColorStop(0.42, haloMid);
+    g.addColorStop(1, haloEdge);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 1.15, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.lineCap = 'round';
+
+    // Outer subtle icy-violet/blue crystal edge (for Light Mode contrast & realism)
+    for (let pass = 0; pass < 2; pass++) {
+      ctx.strokeStyle = pass === 0 ? strokeMain : strokeInner;
+      ctx.lineWidth = pass === 0 ? (darkMode ? 2.4 : 2.9) : 1.35;
+
+      for (let i = 0; i < 6; i++) {
+        ctx.save();
+        ctx.rotate((Math.PI / 3) * i);
+        // Main spine
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(0, -r);
+        ctx.stroke();
+
+        // Outer branches
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 0.68);
+        ctx.lineTo(-r * 0.23, -r * 0.87);
+        ctx.moveTo(0, -r * 0.68);
+        ctx.lineTo(r * 0.23, -r * 0.87);
+        ctx.stroke();
+
+        // Mid branches
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 0.38);
+        ctx.lineTo(-r * 0.24, -r * 0.56);
+        ctx.moveTo(0, -r * 0.38);
+        ctx.lineTo(r * 0.24, -r * 0.56);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+    }
+
+    // Center ice crystal core dot
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(0, 0, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  });
+
+  // 2. Stellar 6-Point Star Plate Crystal
+  const dendrite2 = makeSprite(64, (ctx, s) => {
+    const cx = s / 2;
+    const cy = s / 2;
+    const r = s * 0.39;
+
+    const g = ctx.createRadialGradient(cx, cy, 1, cx, cy, r * 1.12);
+    g.addColorStop(0, haloInner);
+    g.addColorStop(0.45, haloMid);
+    g.addColorStop(1, haloEdge);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 1.12, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.lineCap = 'round';
+
+    for (let pass = 0; pass < 2; pass++) {
+      ctx.strokeStyle = pass === 0 ? strokeMain : strokeInner;
+      ctx.lineWidth = pass === 0 ? (darkMode ? 2.2 : 2.7) : 1.25;
+
+      // Inner hexagonal crystal ring
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI / 3) * i - Math.PI / 2;
+        const px = Math.cos(a) * r * 0.34;
+        const py = Math.sin(a) * r * 0.34;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.stroke();
+
+      for (let i = 0; i < 6; i++) {
+        ctx.save();
+        ctx.rotate((Math.PI / 3) * i);
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 0.32);
+        ctx.lineTo(0, -r);
+        ctx.moveTo(0, -r * 0.62);
+        ctx.lineTo(-r * 0.19, -r * 0.78);
+        ctx.moveTo(0, -r * 0.62);
+        ctx.lineTo(r * 0.19, -r * 0.78);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+  });
+
+  // 3. Soft Atmospheric Bokeh / Snow Puff (Near & Far depth of field)
+  const bokehPuff = makeSprite(48, (ctx, s) => {
+    const cx = s / 2;
+    const cy = s / 2;
+    const r = s * 0.46;
+    const g = ctx.createRadialGradient(cx, cy, 0.5, cx, cy, r);
+    if (darkMode) {
+      g.addColorStop(0, 'rgba(255, 255, 255, 0.96)');
+      g.addColorStop(0.35, 'rgba(224, 242, 254, 0.62)');
+      g.addColorStop(0.7, 'rgba(186, 230, 253, 0.18)');
+      g.addColorStop(1, 'rgba(186, 230, 253, 0)');
+    } else {
+      g.addColorStop(0, 'rgba(255, 255, 255, 0.98)');
+      g.addColorStop(0.36, 'rgba(196, 181, 253, 0.56)');
+      g.addColorStop(0.68, 'rgba(147, 197, 253, 0.28)');
+      g.addColorStop(1, 'rgba(147, 197, 253, 0)');
+    }
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  return [dendrite1, dendrite2, bokehPuff];
+}
+
+export function TrustPaySnowfall({ enabled = true, darkMode = false }) {
+  const canvasRef = useRef(null);
+  const darkModeRef = useRef(darkMode);
+  const spritesRef = useRef(null);
+
+  useEffect(() => {
+    darkModeRef.current = darkMode;
+    if (typeof document !== 'undefined') {
+      spritesRef.current = buildSnowSprites(darkMode);
+    }
+  }, [darkMode]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d', { alpha: true });
+    if (!ctx) return;
+
+    if (!spritesRef.current) {
+      spritesRef.current = buildSnowSprites(darkModeRef.current);
+    }
+
+    let width = window.innerWidth || 390;
+    let height = window.innerHeight || 844;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    const resize = () => {
+      width = window.innerWidth || 390;
+      height = window.innerHeight || 844;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    resize();
+
+    // Serene, slow 3-layer parallax snowflake field
+    const isNarrow = width < 520;
+    const layerCounts = isNarrow ? [22, 22, 9] : [32, 30, 14];
+    const flakes = [];
+
+    const createFlake = (layer, scatterY = false) => {
+      const rand = (min, max) => min + Math.random() * (max - min);
+      if (layer === 0) {
+        // Far background: tiny, ultra-slow atmospheric specks
+        return {
+          layer: 0,
+          spriteIdx: 2,
+          x: rand(-20, width + 20),
+          y: scatterY ? rand(-20, height) : rand(-36, -6),
+          size: rand(4.5, 7.5),
+          vy: rand(0.14, 0.25),
+          windFactor: rand(0.35, 0.55),
+          swayAmp: rand(0.08, 0.18),
+          swayFreq: rand(0.45, 0.9),
+          phase: rand(0, Math.PI * 2),
+          rot: rand(0, Math.PI * 2),
+          rotSpeed: rand(-0.004, 0.004),
+          tiltPhase: rand(0, Math.PI * 2),
+          tiltSpeed: rand(0.008, 0.016),
+          alpha: rand(0.48, 0.70),
+          vxImp: 0,
+          vyImp: 0
+        };
+      }
+      if (layer === 1) {
+        // Midground hero: crisp 6-point dendritic crystals tumbling gently
+        return {
+          layer: 1,
+          spriteIdx: Math.random() < 0.58 ? 0 : 1,
+          x: rand(-24, width + 24),
+          y: scatterY ? rand(-24, height) : rand(-48, -10),
+          size: rand(10.5, 16.5),
+          vy: rand(0.24, 0.42),
+          windFactor: rand(0.75, 1.1),
+          swayAmp: rand(0.14, 0.30),
+          swayFreq: rand(0.55, 1.15),
+          phase: rand(0, Math.PI * 2),
+          rot: rand(0, Math.PI * 2),
+          rotSpeed: rand(-0.012, 0.012),
+          tiltPhase: rand(0, Math.PI * 2),
+          tiltSpeed: rand(0.012, 0.025),
+          alpha: rand(0.76, 0.95),
+          vxImp: 0,
+          vyImp: 0
+        };
+      }
+      // Foreground near: soft translucent bokeh flakes
+      return {
+        layer: 2,
+        spriteIdx: Math.random() < 0.35 ? 0 : 2,
+        x: rand(-30, width + 30),
+        y: scatterY ? rand(-30, height) : rand(-60, -14),
+        size: rand(14, 21),
+        vy: rand(0.35, 0.54),
+        windFactor: rand(1.15, 1.5),
+        swayAmp: rand(0.20, 0.36),
+        swayFreq: rand(0.45, 0.95),
+        phase: rand(0, Math.PI * 2),
+        rot: rand(0, Math.PI * 2),
+        rotSpeed: rand(-0.009, 0.009),
+        tiltPhase: rand(0, Math.PI * 2),
+        tiltSpeed: rand(0.01, 0.02),
+        alpha: rand(0.44, 0.64),
+        vxImp: 0,
+        vyImp: 0
+      };
+    };
+
+    layerCounts.forEach((count, layer) => {
+      for (let i = 0; i < count; i++) {
+        flakes.push(createFlake(layer, true));
+      }
+    });
+
+    // Subtle pointer / touch breeze so flakes gently react to finger movement
+    let lastPtr = null;
+    const handlePointer = (clientX, clientY) => {
+      if (lastPtr) {
+        const dx = Math.max(-18, Math.min(18, clientX - lastPtr.x));
+        const dy = Math.max(-18, Math.min(18, clientY - lastPtr.y));
+        const rSq = 95 * 95;
+        for (let i = 0; i < flakes.length; i++) {
+          const f = flakes[i];
+          const fx = f.x - clientX;
+          const fy = f.y - clientY;
+          const distSq = fx * fx + fy * fy;
+          if (distSq < rSq) {
+            const strength = (1 - Math.sqrt(distSq) / 95) * 0.08;
+            f.vxImp += dx * strength;
+            f.vyImp += dy * strength * 0.5;
+          }
+        }
+      }
+      lastPtr = { x: clientX, y: clientY };
+    };
+
+    const onPointerMove = (e) => {
+      handlePointer(e.clientX, e.clientY);
+    };
+    const onTouchMove = (e) => {
+      if (e.touches && e.touches[0]) {
+        handlePointer(e.touches[0].clientX, e.touches[0].clientY);
+      }
+    };
+    const onPointerEnd = () => {
+      lastPtr = null;
+    };
+
+    window.addEventListener('resize', resize, { passive: true });
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('touchmove', onTouchMove, { passive: true });
+    window.addEventListener('pointerup', onPointerEnd, { passive: true });
+    window.addEventListener('touchend', onPointerEnd, { passive: true });
+
+    let rafId = 0;
+    let lastTime = performance.now();
+    let elapsed = 0;
+
+    const tick = (now) => {
+      rafId = requestAnimationFrame(tick);
+      if (document.hidden) {
+        lastTime = now;
+        return;
+      }
+
+      // Frame-rate independent delta normalized to 60fps
+      const dt = Math.min(2.2, Math.max(0.25, (now - lastTime) / 16.667));
+      lastTime = now;
+      elapsed += dt * 0.01667;
+
+      ctx.clearRect(0, 0, width, height);
+
+      const sprites = spritesRef.current;
+      if (!sprites) return;
+
+      // Calm organic outdoor winter breeze (multi-harmonic smooth wave)
+      const globalWind =
+        Math.sin(elapsed * 0.24) * 0.22 +
+        Math.sin(elapsed * 0.61 + 1.3) * 0.09 +
+        0.05;
+
+      for (let i = 0; i < flakes.length; i++) {
+        const f = flakes[i];
+
+        // Gentle aerodynamic flutter + vertical terminal velocity
+        const sway = Math.sin(elapsed * f.swayFreq + f.phase) * f.swayAmp;
+        f.x += (globalWind * f.windFactor + sway + f.vxImp) * dt;
+        f.y += (f.vy + f.vyImp) * dt;
+
+        // Smooth air drag damping on touch impulses
+        f.vxImp *= Math.pow(0.94, dt);
+        f.vyImp *= Math.pow(0.94, dt);
+
+        f.rot += f.rotSpeed * dt;
+        f.tiltPhase += f.tiltSpeed * dt;
+
+        // Seamless wrap-around
+        if (f.y > height + f.size + 12) {
+          const reset = createFlake(f.layer, false);
+          flakes[i] = reset;
+          continue;
+        }
+        if (f.x > width + f.size + 24) f.x = -f.size - 16;
+        else if (f.x < -f.size - 24) f.x = width + f.size + 16;
+
+        // Draw with subtle 3D perspective tumble squish on crystal layers
+        const sprite = sprites[f.spriteIdx];
+        const half = f.size * 0.5;
+        const tiltSquish = f.layer === 1 ? 0.68 + 0.32 * Math.abs(Math.cos(f.tiltPhase)) : 1;
+
+        ctx.save();
+        ctx.globalAlpha = f.alpha;
+        ctx.translate(f.x, f.y);
+        if (f.layer === 1) {
+          ctx.rotate(f.rot);
+          ctx.scale(1, tiltSquish);
+        }
+        ctx.drawImage(sprite, -half, -half, f.size, f.size);
+        ctx.restore();
+      }
+    };
+
+    rafId = requestAnimationFrame(tick);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', resize);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('pointerup', onPointerEnd);
+      window.removeEventListener('touchend', onPointerEnd);
+    };
+  }, [enabled]);
+
+  if (!enabled) return null;
+
+  return (
+    <canvas
+      ref={canvasRef}
+      aria-hidden="true"
+      className="fixed inset-0 pointer-events-none select-none z-[45]"
+    />
+  );
+}

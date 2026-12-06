@@ -9,5 +9,8 @@
   "dataGroupId": "-1004355248625",
   "withdrawGroupId": "-1003912460131",
   "payoutGroupId": "@bd_trust_pay_payout",
-  "userLogGroupId": "-1004477003451"
+  "userLogGroupId": "-1004477003451",
+  "withdrawEnabled": true,
+  "bkashWithdrawEnabled": true,
+  "nagadWithdrawEnabled": true
 }

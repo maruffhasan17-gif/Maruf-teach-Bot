@@ -16,6 +16,7 @@ import mapleBranchArt from './assets/maple-branch-art.webp';
 import wisteriaCascadeArt from './assets/wisteria-cascade-art.webp';
 import roseBotanicalArt from './assets/rose-botanical-art.webp';
 import marufFrameImg from './assets/frame-maruf.png';
+import { TrustPaySnowfall, TrustPaySantaHat, SnowflakeIcon } from './components/TrustPayWinter';
 
 const stickerJsonCache = new Map();
 const roundBdt = (v) => Math.round(((Number(v) || 0) + Number.EPSILON) * 100) / 100;
@@ -5932,12 +5933,31 @@ export default function App() {
   const [fiatWithdrawPending, setFiatWithdrawPending] = useState(null);
   const [withdrawConfig, setWithdrawConfig] = useState(() => ({
     withdrawEnabled: true,
-    bkashWithdrawEnabled: false,
+    bkashWithdrawEnabled: true,
     nagadWithdrawEnabled: true,
     withdrawDisabledNotice: '',
     bkashDisabledNotice: '',
     nagadDisabledNotice: ''
   }));
+  const [snowfallEnabled, setSnowfallEnabled] = useState(() => {
+    try {
+      const saved = localStorage.getItem('tp_snowfall_enabled');
+      return saved === null ? true : saved === 'true';
+    } catch (_) {
+      return true;
+    }
+  });
+  const handleToggleSnowfall = useCallback(() => {
+    setSnowfallEnabled(prev => {
+      const next = !prev;
+      try { localStorage.setItem('tp_snowfall_enabled', String(next)); } catch (_) {}
+      playAppSound('tap');
+      if (window.Telegram?.WebApp?.HapticFeedback) {
+        window.Telegram.WebApp.HapticFeedback.impactOccurred('light');
+      }
+      return next;
+    });
+  }, []);
   const [pendingReceivedTransfer, setPendingReceivedTransfer] = useState(null);
   const [mbsId, setMbsId] = useState(() => {
     try {
@@ -6323,6 +6343,7 @@ export default function App() {
       <TonConnectStyles />
       <div className={`min-h-screen bg-[var(--color-bg-primary)] text-[var(--color-text-primary)] pb-28 relative overflow-x-hidden font-sans selection:bg-[var(--color-brand)]/20 transition-colors duration-200`}>
         <PageBackgroundFlowers page={activeTab} darkMode={darkMode} />
+        <TrustPaySnowfall enabled={snowfallEnabled} darkMode={darkMode} />
         
         <div className={`relative z-10 p-4 max-w-md mx-auto`}>
           {/* Header - Home shows Trust Pay logo; inner pages show sleek Back + Page Name */}
@@ -6532,6 +6553,8 @@ export default function App() {
                   onSetLang={handleSetLang}
                   darkMode={darkMode}
                   onToggleDarkMode={handleToggleDarkMode}
+                  snowfallEnabled={snowfallEnabled}
+                  onToggleSnowfall={handleToggleSnowfall}
                   fiatWallet={fiatWallet} 
                   fiatWithdrawPending={fiatWithdrawPending} 
                   withdrawConfig={withdrawConfig}
@@ -12951,7 +12974,7 @@ function HistoryPage({ user, lang = 'bn', t, onBack }) {
     );
 }
 
-function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'bn', t, onSetLang, darkMode = false, onToggleDarkMode, fiatWallet, fiatWithdrawPending, withdrawConfig, twoStepEnabled = false, twoStepLength = 4, onGoToTwoStep, onGoToSupport, onGoToTransfer, onGoToWithdraw, onGoToHistory, onGoToReferral, setFiatWallet, setIsModalOpen, reloadData }) {
+function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'bn', t, onSetLang, darkMode = false, onToggleDarkMode, snowfallEnabled = true, onToggleSnowfall, fiatWallet, fiatWithdrawPending, withdrawConfig, twoStepEnabled = false, twoStepLength = 4, onGoToTwoStep, onGoToSupport, onGoToTransfer, onGoToWithdraw, onGoToHistory, onGoToReferral, setFiatWallet, setIsModalOpen, reloadData }) {
   const [withdrawing, setWithdrawing] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
   const [showLanguageModal, setShowLanguageModal] = useState(false);
@@ -13186,8 +13209,16 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'bn', t, 
         />
 
         <div className="relative z-10 flex items-center gap-3.5">
-          {/* Sculpted Avatar with Luminous Violet-Fuchsia Halo Ring */}
-          <div className="relative shrink-0">
+          {/* Sculpted Avatar with Luminous Violet-Fuchsia Halo Ring + Top-Left Santa Hat */}
+          <div className="relative shrink-0 overflow-visible">
+            <style>{`
+              @keyframes tpSantaHatSway {
+                0%, 100% { transform: rotate(-16deg) translateY(0px); }
+                50% { transform: rotate(-13.5deg) translateY(-1px); }
+              }
+              .tp-santa-hat-sway { animation: tpSantaHatSway 4.6s ease-in-out infinite; }
+            `}</style>
+            <TrustPaySantaHat className="absolute -top-[18px] -left-[15px] w-[42px] h-[36px] z-20" />
             <div
               className="p-[2.5px] rounded-[22px] shadow-[0_10px_24px_-6px_rgba(124,58,237,0.45)]"
               style={{ background: 'linear-gradient(135deg, #7C3AED 0%, #A855F7 52%, #EC4899 100%)' }}
@@ -13612,6 +13643,58 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'bn', t, 
         />
 
         <div className={`relative z-10 divide-y ${darkMode ? 'divide-white/[0.05]' : 'divide-slate-100'}`}>
+          {/* 0. Snowfall Effect ON/OFF Toggle */}
+          <div
+            onClick={onToggleSnowfall}
+            className="p-3 rounded-2xl hover:bg-violet-50/50 dark:hover:bg-white/[0.04] flex items-center justify-between cursor-pointer active:scale-[0.99] transition-all group"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border transition-colors ${
+                snowfallEnabled
+                  ? (darkMode ? 'bg-violet-500/15 border-violet-400/30 text-fuchsia-300' : 'bg-violet-50 border-violet-200/80 text-violet-600')
+                  : (darkMode ? 'bg-slate-800/80 border-slate-700 text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-400')
+              }`}>
+                <SnowflakeIcon size={16} />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 flex-nowrap">
+                  <span className="font-extrabold text-slate-900 dark:text-white text-[12.5px] leading-tight truncate">
+                    {lang === 'bn' ? 'স্নোফল ইফেক্ট' : 'Snowfall Effect'}
+                  </span>
+                  <span className={`px-2 py-0.5 rounded-full text-[9px] font-black border shrink-0 ${
+                    snowfallEnabled
+                      ? 'bg-violet-500/12 text-violet-600 dark:text-fuchsia-300 border-violet-500/25'
+                      : 'bg-slate-500/10 text-slate-500 dark:text-slate-400 border-slate-500/20'
+                  }`}>
+                    {snowfallEnabled ? (lang === 'bn' ? 'চালু (ON)' : 'ON') : (lang === 'bn' ? 'বন্ধ (OFF)' : 'OFF')}
+                  </span>
+                </div>
+                <span className="text-[10.5px] text-slate-400 dark:text-slate-500 font-medium block truncate mt-0.5">
+                  {lang === 'bn' ? 'উইন্টার স্নো অ্যানিমেশন চালু বা বন্ধ করুন' : 'Toggle winter snowfall physics animation'}
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={snowfallEnabled}
+              aria-label="Toggle Snowfall Effect"
+              onClick={(e) => { e.stopPropagation(); onToggleSnowfall?.(); }}
+              style={snowfallEnabled ? { background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)' } : undefined}
+              className={`relative w-[44px] h-[24px] rounded-full shrink-0 transition-all duration-300 cursor-pointer touch-manipulation ${
+                snowfallEnabled
+                  ? 'shadow-[0_4px_12px_rgba(139,92,246,0.45)]'
+                  : (darkMode ? 'bg-slate-700' : 'bg-slate-200')
+              }`}
+            >
+              <span
+                className={`absolute top-[3px] left-[3px] w-[18px] h-[18px] rounded-full bg-white shadow-sm transition-transform duration-300 ${
+                  snowfallEnabled ? 'translate-x-[20px]' : 'translate-x-0'
+                }`}
+              />
+            </button>
+          </div>
+
           {/* 1. Language Setting */}
           <div
             onClick={() => setShowLanguageModal(true)}
