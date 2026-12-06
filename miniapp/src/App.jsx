@@ -8031,7 +8031,7 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
         setSnowClaimEvent({ key: evtKey, rewardBdt: res.rewardBdt, title: task.title });
         setTimeout(() => {
           setSnowClaimEvent(prev => (prev && prev.key === evtKey ? null : prev));
-        }, 2450);
+        }, 3200);
         setTasks(prev => prev.map(t => t.id === task.id ? { ...t, completed: true, completedCount: (t.completedCount || 0) + 1 } : t));
         setTaskFeedback(prev => ({
           ...prev,

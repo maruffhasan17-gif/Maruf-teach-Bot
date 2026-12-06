@@ -689,178 +689,242 @@ export function TaskFrostCap({ completed = false }) {
   );
 }
 
-// Magical Winter Snow-Crystal Celebration Overlay on Successful Channel Task Claim!
+// Magical 60fps Rising Soft Red & Blue Snow Flurry Celebration on Successful Task Claim!
+// Launches realistic crystalline snow upward from the bottom edge with dreamy soft rose-red & glacier-blue glow.
 export function SnowClaimCelebration({ event, darkMode = false, lang = 'bn' }) {
-  const flakes = useMemo(() => {
-    if (!event) return [];
-    const arr = [];
-    for (let i = 0; i < 30; i++) {
-      const angle = (Math.PI * 2 * i) / 30 + (Math.random() - 0.5) * 0.24;
-      const dist = 75 + Math.random() * 145;
-      const tx = Math.cos(angle) * dist;
-      const ty = Math.sin(angle) * dist - 28;
-      const fallY = ty + 115 + Math.random() * 95;
-      arr.push({
-        id: i,
-        tx: tx.toFixed(1),
-        ty: ty.toFixed(1),
-        fallY: fallY.toFixed(1),
-        size: Math.round(11 + Math.random() * 12),
-        delay: (Math.random() * 0.16).toFixed(2),
-        dur: (1.55 + Math.random() * 0.75).toFixed(2),
-        rot: Math.round(120 + Math.random() * 240) * (i % 2 === 0 ? 1 : -1),
-        isCrystal: i % 3 !== 0
+  const canvasRef = useRef(null);
+
+  useEffect(() => {
+    if (!event) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d', { alpha: true });
+    if (!ctx) return;
+
+    const width = window.innerWidth || 390;
+    const height = window.innerHeight || 844;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.floor(width * dpr);
+    canvas.height = Math.floor(height * dpr);
+    canvas.style.width = `${width}px`;
+    canvas.style.height = `${height}px`;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // Build 3 crisp glowing snow crystal sprites: Soft Rose-Red, Soft Glacier-Blue, Pure Frost-White
+    const makeCrystalSprite = (glowRgb, strokeRgb, isCrystal) => {
+      const s = 56;
+      const c = document.createElement('canvas');
+      c.width = s;
+      c.height = s;
+      const gctx = c.getContext('2d');
+      if (!gctx) return c;
+      const cx = s / 2;
+      const cy = s / 2;
+      const r = s * 0.42;
+
+      const rad = gctx.createRadialGradient(cx, cy, 1, cx, cy, r * 1.15);
+      rad.addColorStop(0, 'rgba(255,255,255,0.96)');
+      rad.addColorStop(0.38, `rgba(${glowRgb}, ${darkMode ? 0.65 : 0.52})`);
+      rad.addColorStop(0.75, `rgba(${glowRgb}, ${darkMode ? 0.22 : 0.18})`);
+      rad.addColorStop(1, `rgba(${glowRgb}, 0)`);
+      gctx.fillStyle = rad;
+      gctx.beginPath();
+      gctx.arc(cx, cy, r * 1.15, 0, Math.PI * 2);
+      gctx.fill();
+
+      if (isCrystal) {
+        gctx.save();
+        gctx.translate(cx, cy);
+        gctx.lineCap = 'round';
+        for (let pass = 0; pass < 2; pass++) {
+          gctx.strokeStyle = pass === 0 ? `rgba(${strokeRgb}, 0.92)` : 'rgba(255,255,255,0.98)';
+          gctx.lineWidth = pass === 0 ? 2.8 : 1.25;
+          for (let i = 0; i < 6; i++) {
+            gctx.save();
+            gctx.rotate((Math.PI / 3) * i);
+            gctx.beginPath();
+            gctx.moveTo(0, 0);
+            gctx.lineTo(0, -r * 0.92);
+            gctx.moveTo(0, -r * 0.62);
+            gctx.lineTo(-r * 0.22, -r * 0.80);
+            gctx.moveTo(0, -r * 0.62);
+            gctx.lineTo(r * 0.22, -r * 0.80);
+            gctx.moveTo(0, -r * 0.34);
+            gctx.lineTo(-r * 0.20, -r * 0.50);
+            gctx.moveTo(0, -r * 0.34);
+            gctx.lineTo(r * 0.20, -r * 0.50);
+            gctx.stroke();
+            gctx.restore();
+          }
+        }
+        gctx.restore();
+      }
+      return c;
+    };
+
+    const sprites = [
+      makeCrystalSprite('251, 113, 133', '244, 63, 94', true),   // Soft Rose-Red crystal
+      makeCrystalSprite('96, 165, 250', '56, 189, 248', true),   // Soft Glacier-Blue crystal
+      makeCrystalSprite('253, 164, 175', '251, 113, 133', false),// Soft Rose-Red glowing snow orb
+      makeCrystalSprite('125, 211, 252', '96, 165, 250', false), // Soft Glacier-Blue glowing snow orb
+      makeCrystalSprite('224, 242, 254', '147, 197, 253', true)  // Pure Frost-White ice crystal
+    ];
+
+    const rand = (min, max) => min + Math.random() * (max - min);
+    const totalFlakes = 82;
+    const particles = [];
+
+    for (let i = 0; i < totalFlakes; i++) {
+      const spriteIdx = i % 5;
+      const isOrb = spriteIdx === 2 || spriteIdx === 3;
+      particles.push({
+        spriteIdx,
+        x: rand(8, width - 8),
+        y: height + rand(4, 90),
+        vx: rand(-0.45, 0.45),
+        vy: -rand(2.4, 5.8), // Graceful upward rise from bottom!
+        drag: rand(0.986, 0.994),
+        buoyancy: -rand(0.015, 0.045), // Gentle weightless floating lift
+        swayAmp: rand(0.45, 1.35),
+        swayFreq: rand(1.4, 2.8),
+        phase: rand(0, Math.PI * 2),
+        size: isOrb ? rand(10, 20) : rand(13, 25),
+        rot: rand(0, Math.PI * 2),
+        rotSpeed: rand(-0.04, 0.04),
+        tiltPhase: rand(0, Math.PI * 2),
+        tiltSpeed: rand(0.03, 0.07),
+        delaySec: rand(0, 0.65),
+        lifeSec: rand(1.9, 2.85),
+        ageSec: 0,
+        maxAlpha: rand(0.75, 0.98)
       });
     }
-    return arr;
-  }, [event]);
+
+    let rafId = 0;
+    let lastTime = performance.now();
+    let elapsed = 0;
+
+    const tick = (now) => {
+      const dt = Math.min(2.2, Math.max(0.25, (now - lastTime) / 16.667));
+      lastTime = now;
+      const dtSec = dt * 0.01667;
+      elapsed += dtSec;
+
+      ctx.clearRect(0, 0, width, height);
+
+      // Soft dreamy Rose-Red & Glacier-Blue bottom mist wave
+      const mistEnv = elapsed < 0.35
+        ? elapsed / 0.35
+        : elapsed < 2.2
+          ? 1
+          : Math.max(0, 1 - (elapsed - 2.2) / 0.85);
+
+      if (mistEnv > 0.01) {
+        const gLeft = ctx.createRadialGradient(width * 0.24, height + 10, 10, width * 0.24, height - 30, width * 0.72);
+        gLeft.addColorStop(0, `rgba(251, 113, 133, ${(darkMode ? 0.26 : 0.20) * mistEnv})`);
+        gLeft.addColorStop(1, 'rgba(251, 113, 133, 0)');
+        ctx.fillStyle = gLeft;
+        ctx.fillRect(0, height * 0.45, width, height * 0.55);
+
+        const gRight = ctx.createRadialGradient(width * 0.76, height + 10, 10, width * 0.76, height - 30, width * 0.72);
+        gRight.addColorStop(0, `rgba(56, 189, 248, ${(darkMode ? 0.28 : 0.22) * mistEnv})`);
+        gRight.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        ctx.fillStyle = gRight;
+        ctx.fillRect(0, height * 0.45, width, height * 0.55);
+      }
+
+      let aliveCount = 0;
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        if (elapsed < p.delaySec) {
+          aliveCount++;
+          continue;
+        }
+        p.ageSec += dtSec;
+        if (p.ageSec >= p.lifeSec) continue;
+        aliveCount++;
+
+        const prog = p.ageSec / p.lifeSec;
+        // Fade in quickly at bottom, stay luminous, dissolve smoothly near top
+        const alpha = prog < 0.14
+          ? (prog / 0.14) * p.maxAlpha
+          : prog > 0.65
+            ? ((1 - prog) / 0.35) * p.maxAlpha
+            : p.maxAlpha;
+
+        // Rising aerodynamic physics: buoyant upward deceleration + smooth sinusoidal swirl
+        p.vy = p.vy * Math.pow(p.drag, dt) + p.buoyancy * dt;
+        const swirlX = Math.sin(p.ageSec * p.swayFreq + p.phase) * p.swayAmp;
+        p.x += (p.vx + swirlX) * dt;
+        p.y += p.vy * dt;
+        p.rot += p.rotSpeed * dt;
+        p.tiltPhase += p.tiltSpeed * dt;
+
+        const sprite = sprites[p.spriteIdx];
+        const half = p.size * 0.5;
+        const tiltY = 0.72 + 0.28 * Math.abs(Math.cos(p.tiltPhase));
+
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        ctx.scale(1, tiltY);
+        ctx.drawImage(sprite, -half, -half, p.size, p.size);
+        ctx.restore();
+      }
+
+      if (aliveCount > 0 && elapsed < 3.4) {
+        rafId = requestAnimationFrame(tick);
+      } else {
+        ctx.clearRect(0, 0, width, height);
+      }
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [event, darkMode]);
 
   if (!event || typeof document === 'undefined') return null;
 
   return createPortal(
-    <div
-      key={event.key}
-      className="fixed inset-0 z-[99992] pointer-events-none flex items-center justify-center overflow-hidden"
-    >
+    <div key={event.key} className="fixed inset-0 z-[99992] pointer-events-none overflow-hidden">
       <style>{`
-        @keyframes tpSnowBurstParticle {
-          0% {
-            opacity: 0;
-            transform: translate(0px, 0px) scale(0.25) rotate(0deg);
-          }
-          16% {
-            opacity: 1;
-            transform: translate(calc(var(--tx) * 0.65), calc(var(--ty) * 0.65)) scale(1.08) rotate(calc(var(--rot) * 0.35));
-          }
-          48% {
-            opacity: 0.95;
-            transform: translate(var(--tx), var(--ty)) scale(1) rotate(calc(var(--rot) * 0.68));
-          }
-          100% {
-            opacity: 0;
-            transform: translate(calc(var(--tx) * 1.15), var(--fy)) scale(0.55) rotate(var(--rot));
-          }
+        @keyframes tpSnowTopPill {
+          0% { opacity: 0; transform: translate(-50%, -18px) scale(0.92); }
+          12% { opacity: 1; transform: translate(-50%, 0px) scale(1.02); }
+          20% { opacity: 1; transform: translate(-50%, 0px) scale(1); }
+          84% { opacity: 1; transform: translate(-50%, 0px) scale(1); }
+          100% { opacity: 0; transform: translate(-50%, -12px) scale(0.95); }
         }
-        @keyframes tpSnowClaimCard {
-          0% { opacity: 0; transform: translateY(18px) scale(0.84); }
-          16% { opacity: 1; transform: translateY(-2px) scale(1.03); }
-          26% { opacity: 1; transform: translateY(0px) scale(1); }
-          82% { opacity: 1; transform: translateY(0px) scale(1); }
-          100% { opacity: 0; transform: translateY(-14px) scale(0.95); }
-        }
-        @keyframes tpSnowClaimRing {
-          0% { transform: scale(0.7); opacity: 0.85; }
-          100% { transform: scale(1.85); opacity: 0; }
-        }
-        @keyframes tpSnowCheckStroke {
-          0% { stroke-dashoffset: 24; }
-          100% { stroke-dashoffset: 0; }
-        }
-        .tp-snow-burst-p {
-          animation: tpSnowBurstParticle var(--dur) cubic-bezier(0.16, 1, 0.3, 1) var(--delay) forwards;
-        }
-        .tp-snow-claim-card {
-          animation: tpSnowClaimCard 2.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-        }
-        .tp-snow-claim-ring {
-          animation: tpSnowClaimRing 0.95s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-        }
-        .tp-snow-check {
-          stroke-dasharray: 24;
-          stroke-dashoffset: 24;
-          animation: tpSnowCheckStroke 0.42s cubic-bezier(0.22, 1, 0.36, 1) 0.14s forwards;
+        .tp-snow-top-pill {
+          animation: tpSnowTopPill 2.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
         }
       `}</style>
 
-      {/* Radiating 6-Point Snow Crystals & Glacial Ice Sparkles */}
-      <div className="relative flex items-center justify-center">
-        {flakes.map((f) => (
-          <span
-            key={f.id}
-            className="tp-snow-burst-p absolute flex items-center justify-center"
-            style={{
-              '--tx': `${f.tx}px`,
-              '--ty': `${f.ty}px`,
-              '--fy': `${f.fallY}px`,
-              '--rot': `${f.rot}deg`,
-              '--dur': `${f.dur}s`,
-              '--delay': `${f.delay}s`,
-              width: `${f.size}px`,
-              height: `${f.size}px`,
-              color: darkMode ? '#E0F2FE' : '#7C3AED',
-              filter: darkMode
-                ? 'drop-shadow(0 0 6px rgba(186,230,253,0.9))'
-                : 'drop-shadow(0 2px 5px rgba(139,92,246,0.45))'
-            }}
-          >
-            {f.isCrystal ? (
-              <SnowflakeIcon size={f.size} />
-            ) : (
-              <span
-                className="block rounded-full"
-                style={{
-                  width: `${Math.max(5, Math.round(f.size * 0.48))}px`,
-                  height: `${Math.max(5, Math.round(f.size * 0.48))}px`,
-                  background: darkMode
-                    ? 'radial-gradient(circle, #FFFFFF 0%, #BAE6FD 65%, transparent 100%)'
-                    : 'radial-gradient(circle, #FFFFFF 0%, #C4B5FD 60%, #93C5FD 100%)'
-                }}
-              />
-            )}
-          </span>
-        ))}
+      {/* Full-Screen Rising Soft Rose-Red & Glacier-Blue Snow Flurry Canvas */}
+      <canvas ref={canvasRef} className="absolute inset-0 pointer-events-none" />
 
-        {/* Frosted-Ice Royal Violet -> Fuchsia Claim Toast Card */}
-        <div
-          className={`tp-snow-claim-card relative px-5 py-4 rounded-[28px] border text-center min-w-[235px] max-w-[290px] overflow-hidden ${
-            darkMode
-              ? 'bg-[#0F162B]/94 border-violet-400/40 text-white shadow-[0_24px_60px_-12px_rgba(109,40,217,0.65)]'
-              : 'bg-white/95 border-violet-200 text-slate-900 shadow-[0_24px_56px_-14px_rgba(109,40,217,0.34)]'
-          }`}
-          style={{ backdropFilter: 'blur(18px)', WebkitBackdropFilter: 'blur(18px)' }}
+      {/* Featherlight Floating Reward Pill at Top (Leaves Center Open for Rising Snow!) */}
+      <div
+        className={`tp-snow-top-pill fixed top-[68px] left-1/2 z-10 px-4 py-2 rounded-full border flex items-center gap-2 whitespace-nowrap ${
+          darkMode
+            ? 'bg-[#0F162B]/92 border-sky-400/35 text-white shadow-[0_14px_34px_-8px_rgba(56,189,248,0.45)]'
+            : 'bg-white/95 border-rose-200/90 text-slate-900 shadow-[0_14px_34px_-10px_rgba(244,63,94,0.28)]'
+        }`}
+        style={{ backdropFilter: 'blur(16px)', WebkitBackdropFilter: 'blur(16px)' }}
+      >
+        <span
+          className="w-6 h-6 rounded-full text-white flex items-center justify-center shrink-0 shadow-sm"
+          style={{ background: 'linear-gradient(135deg, #FB7185 0%, #8B5CF6 52%, #38BDF8 100%)' }}
         >
-          {/* Delicate Frost Shimmer Top Rim */}
-          <span
-            className="pointer-events-none absolute inset-x-0 top-0 h-[3px]"
-            style={{ background: 'linear-gradient(90deg, #93C5FD, #8B5CF6, #D946EF, #93C5FD)' }}
-          />
-
-          <div className="relative w-12 h-12 mx-auto mb-2.5 flex items-center justify-center">
-            <span className="tp-snow-claim-ring pointer-events-none absolute inset-0 rounded-full border-2 border-violet-400/75" />
-            <div
-              className="relative z-10 w-12 h-12 rounded-full text-white flex items-center justify-center shadow-lg border border-white/40"
-              style={{ background: 'linear-gradient(115deg, #6D28D9 0%, #8B5CF6 50%, #D946EF 100%)' }}
-            >
-              <svg width="22" height="22" viewBox="0 0 20 20" fill="none">
-                <path
-                  d="M4.2 10.5L8.2 14.4L15.8 6.2"
-                  stroke="currentColor"
-                  strokeWidth="2.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="tp-snow-check"
-                />
-              </svg>
-            </div>
-            <span className="absolute -top-1 -right-1 text-sky-400 dark:text-sky-300">
-              <SnowflakeIcon size={14} />
-            </span>
-          </div>
-
-          <div
-            className="text-[24px] font-black font-mono leading-none bg-clip-text text-transparent"
-            style={{ backgroundImage: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 50%, #D946EF 100%)' }}
-          >
-            +৳{Number(event.rewardBdt || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}
-          </div>
-
-          <p className={`mt-1 text-[12px] font-black tracking-tight truncate ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-            {event.title || (lang === 'bn' ? 'টাস্ক সম্পন্ন!' : 'Task Claimed!')}
-          </p>
-          <p className={`mt-0.5 text-[10.5px] font-semibold ${darkMode ? 'text-sky-300/90' : 'text-violet-600/85'}`}>
-            {lang === 'bn' ? 'আপনার ব্যালেন্সে সফলভাবে যুক্ত হয়েছে' : 'Credited to your TrustPay balance'}
-          </p>
-        </div>
+          <SnowflakeIcon size={13} />
+        </span>
+        <span className="text-[12px] font-black tracking-tight">
+          +৳{Number(event.rewardBdt || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}
+        </span>
+        <span className={`text-[11px] font-bold ${darkMode ? 'text-sky-300' : 'text-slate-500'}`}>
+          · {event.title || (lang === 'bn' ? 'ক্লেইম সম্পন্ন!' : 'Claimed!')}
+        </span>
       </div>
     </div>,
     document.body
