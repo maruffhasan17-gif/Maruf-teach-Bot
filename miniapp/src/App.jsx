@@ -8,7 +8,6 @@ import { fetchUserData, syncUserProfile, submitFreeTonTask, saveFiatWallet, with
 import lottie from 'lottie-web/build/player/lottie_light';
 import confetti from 'canvas-confetti';
 import brandLogo from './assets/trustpaylogo.png';
-import referralBannerImg from './assets/trustpay-official-banner.jpg';
 import lotusLineArt from './assets/lotus-line-art.webp';
 import roseBranchArt from './assets/rose-branch-art.webp';
 import addmoneyRoseArt from './assets/addmoney-rose-art.webp';
@@ -14186,8 +14185,12 @@ function ReferralPage({ user, lang = 'bn', darkMode = false, onBack, reloadData 
   });
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
+  const [copyBurstKey, setCopyBurstKey] = useState(0);
   const [sharing, setSharing] = useState(false);
   const [shareToast, setShareToast] = useState('');
+
+  const brandGrad = 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)';
+  const brandCtaShadow = '0 14px 28px -8px rgba(139, 92, 246, 0.52), inset 0 1px 0 rgba(255,255,255,0.45)';
 
   useEffect(() => {
     let mounted = true;
@@ -14217,10 +14220,16 @@ function ReferralPage({ user, lang = 'bn', darkMode = false, onBack, reloadData 
   }, [userId]);
 
   const activeReferralLink = refData.botReferralLink || refData.referralLink || defaultBotLink;
+  const rewardAmt = refData.rewardPerReferral || 5;
+  const minVolAmt = refData.minVolumeBdt || 20;
 
   const handleCopyLink = () => {
-    navigator.clipboard.writeText(activeReferralLink);
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(activeReferralLink).catch(() => {});
+    }
     setCopied(true);
+    setCopyBurstKey(k => k + 1);
+    playAppSound('success');
     if (window.Telegram?.WebApp?.HapticFeedback) {
       window.Telegram.WebApp.HapticFeedback.notificationOccurred('success');
     }
@@ -14231,6 +14240,7 @@ function ReferralPage({ user, lang = 'bn', darkMode = false, onBack, reloadData 
     if (sharing) return;
     setSharing(true);
     setShareToast('');
+    playAppSound('tap');
     try {
       if (window.Telegram?.WebApp?.HapticFeedback) {
         window.Telegram.WebApp.HapticFeedback.impactOccurred('medium');
@@ -14282,331 +14292,558 @@ function ReferralPage({ user, lang = 'bn', darkMode = false, onBack, reloadData 
   };
 
   return (
-    <div className="space-y-4 animate-in fade-in slide-in-from-right-4 duration-300 max-w-md mx-auto pb-16 relative">
-      {/* Top Navigation & Executive Badge Bar */}
-      <div className="flex items-center justify-between">
+    <div className="space-y-4 max-w-md mx-auto pb-24 relative">
+      <style>{`
+        @keyframes tpRefFloat {
+          0%, 100% { transform: translateY(0px) rotate(0deg); }
+          50% { transform: translateY(-4px) rotate(2deg); }
+        }
+        @keyframes tpRefOrbitSpin {
+          0% { transform: rotate(0deg); }
+          100% { transform: rotate(360deg); }
+        }
+        @keyframes tpRefCopySweep {
+          0% { transform: translateX(-130%) skewX(-20deg); opacity: 0; }
+          20% { opacity: 0.95; }
+          80% { opacity: 0.8; }
+          100% { transform: translateX(250%) skewX(-20deg); opacity: 0; }
+        }
+        @keyframes tpRefPulseRing {
+          0% { transform: scale(0.92); opacity: 0.72; }
+          100% { transform: scale(1.32); opacity: 0; }
+        }
+        @keyframes tpRefCheckDraw {
+          0% { stroke-dashoffset: 22; }
+          100% { stroke-dashoffset: 0; }
+        }
+        @keyframes tpRefFoil {
+          0% { transform: translateX(-130%) rotate(22deg); }
+          100% { transform: translateX(270%) rotate(22deg); }
+        }
+        @keyframes tpRefFadeUp {
+          0% { opacity: 0; transform: translateY(14px); }
+          100% { opacity: 1; transform: translateY(0); }
+        }
+        .tp-ref-float { animation: tpRefFloat 3.6s ease-in-out infinite; }
+        .tp-ref-orbit { animation: tpRefOrbitSpin 16s linear infinite; }
+        .tp-ref-copy-sweep { animation: tpRefCopySweep 0.62s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+        .tp-ref-pulse-ring { animation: tpRefPulseRing 0.52s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+        .tp-ref-check-draw { stroke-dasharray: 22; stroke-dashoffset: 0; animation: tpRefCheckDraw 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+        .tp-ref-foil { animation: tpRefFoil 5.2s ease-in-out infinite; }
+        .tp-ref-in { animation: tpRefFadeUp 0.42s cubic-bezier(0.22, 1, 0.36, 1) both; }
+      `}</style>
+
+      {/* Top Navigation & Brand Pill */}
+      <div className="tp-ref-in flex items-center justify-between" style={{ animationDelay: '0ms' }}>
         <button
           type="button"
-          onClick={onBack}
-          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl border font-bold text-xs shadow-2xs active:scale-95 transition-all cursor-pointer ${
+          onClick={() => { playAppSound('tap'); onBack?.(); }}
+          className={`inline-flex items-center gap-1.5 pl-2.5 pr-3.5 py-2 rounded-full border font-extrabold text-[11.5px] active:scale-95 transition-all cursor-pointer touch-manipulation ${
             darkMode
-              ? 'bg-slate-900 border-slate-800 text-slate-200 hover:bg-slate-800'
-              : 'bg-white border-slate-200/90 text-slate-700 hover:bg-slate-50'
+              ? 'bg-[#121931]/85 border-violet-400/25 text-slate-200 hover:border-violet-400/45 shadow-sm'
+              : 'bg-white/90 border-violet-200/80 text-slate-700 hover:border-violet-300 shadow-[0_6px_18px_-10px_rgba(109,40,217,0.22)]'
           }`}
+          style={{ backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)' }}
         >
-          <ArrowLeft size={15} />
-          <span>{lang === 'bn' ? 'প্রোফাইলে ফিরুন' : 'Back to Profile'}</span>
+          <span className={`w-5 h-5 rounded-full flex items-center justify-center ${
+            darkMode ? 'bg-violet-500/20 text-violet-300' : 'bg-violet-50 text-violet-600'
+          }`}>
+            <ArrowLeft size={12} strokeWidth={2.8} />
+          </span>
+          <span>{lang === 'bn' ? 'প্রোফাইল' : 'Profile'}</span>
         </button>
 
-        <div className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-[11px] font-black shadow-2xs ${
+        <div className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-[10.5px] font-black tracking-wide ${
           darkMode
-            ? 'bg-purple-950/60 border-purple-500/30 text-purple-300'
-            : 'bg-purple-50 border-purple-200/80 text-purple-700'
+            ? 'bg-violet-500/15 border-violet-400/30 text-violet-200'
+            : 'bg-white/90 border-violet-200/80 text-violet-700 shadow-[0_6px_18px_-10px_rgba(109,40,217,0.2)]'
         }`}>
-          <Gift size={13} className="text-purple-600 dark:text-purple-400" />
-          <span>{lang === 'bn' ? 'রেফারেল প্রোগ্রাম' : 'Referral Program'}</span>
+          <Sparkles size={12} className="text-fuchsia-500" />
+          <span>{lang === 'bn' ? `ইনস্ট্যান্ট +৳${rewardAmt} / রেফার` : `Instant +৳${rewardAmt} / Ref`}</span>
         </div>
       </div>
 
-      {/* 1. CLEAN EXECUTIVE HERO BANNER & STATS CARD */}
-      <div className={`rounded-3xl border overflow-hidden transition-all shadow-sm ${
-        darkMode
-          ? 'bg-slate-900/95 border-slate-800 text-white'
-          : 'bg-white border-slate-200/90 text-slate-900'
-      }`}>
-        {/* Clean Full-Bleed Crypto Buy & Sell Promo Banner (No Messy Overlapping Text) */}
-        <div className="relative w-full aspect-[16/9] overflow-hidden bg-slate-950 border-b border-slate-100 dark:border-slate-800">
-          <img
-            src={referralBannerImg}
-            onError={(e) => {
-              e.currentTarget.onerror = null;
-              e.currentTarget.src = `${import.meta.env.BASE_URL || '/app/'}trustpay-official-banner.jpg?v=2`;
-            }}
-            alt="Trust Pay Instant Crypto Buy & Sell Banner"
-            className="w-full h-full object-cover"
-          />
-          <div className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-slate-950/75 backdrop-blur-md border border-purple-400/30 text-white text-[10px] font-black flex items-center gap-1 shadow-md">
-            <Sparkles size={11} className="text-amber-400" />
-            <span>+৳৫ / Active Ref</span>
+      {/* 1. AIRY CARD-LESS BOTANICAL HERO + FLOATING VECTOR REWARD EMBLEM (NO BANNER IMAGE!) */}
+      <section className="tp-ref-in relative pt-1.5 pb-1 px-0.5 overflow-visible" style={{ animationDelay: '50ms' }}>
+        {/* Soft TrustPay Violet-Fuchsia Radial Aura */}
+        <div
+          className="pointer-events-none absolute -top-12 -right-8 w-64 h-64 rounded-full"
+          style={{
+            background: darkMode
+              ? 'radial-gradient(closest-side, rgba(168,85,247,0.24), rgba(217,70,239,0.10) 55%, transparent)'
+              : 'radial-gradient(closest-side, rgba(192,132,252,0.32), rgba(244,114,182,0.14) 55%, transparent)'
+          }}
+        />
+        {/* Delicate Botanical Rose Art Behind Hero */}
+        <img
+          src={addmoneyRoseArt}
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+          className={`pointer-events-none select-none absolute -top-6 -right-5 w-44 h-44 object-contain ${
+            darkMode ? 'opacity-[0.20] brightness-125' : 'opacity-[0.30]'
+          }`}
+          style={{
+            WebkitMaskImage: 'radial-gradient(circle at 70% 45%, black 42%, transparent 88%)',
+            maskImage: 'radial-gradient(circle at 70% 45%, black 42%, transparent 88%)'
+          }}
+        />
+
+        <div className="relative z-10 flex items-center justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[9.5px] font-black uppercase tracking-[0.14em] border ${
+              darkMode
+                ? 'bg-violet-500/15 border-violet-400/30 text-violet-200'
+                : 'bg-white/85 border-violet-200/80 text-violet-700 shadow-2xs'
+            }`}>
+              <span className="relative flex h-1.5 w-1.5">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-fuchsia-400 opacity-75" />
+                <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-fuchsia-500" />
+              </span>
+              {lang === 'bn' ? 'রেফারেল রিওয়ার্ড প্রোগ্রাম' : 'REFERRAL REWARDS'}
+            </span>
+
+            <h2 className={`mt-2 text-[25px] sm:text-[27px] font-black leading-[1.12] tracking-tight ${
+              darkMode ? 'text-white' : 'text-slate-900'
+            }`}>
+              {lang === 'bn' ? (
+                <>
+                  বন্ধু ইনভাইটে{' '}
+                  <span
+                    className="bg-clip-text text-transparent"
+                    style={{ backgroundImage: brandGrad }}
+                  >
+                    +৳{rewardAmt}
+                  </span>{' '}
+                  বোনাস
+                </>
+              ) : (
+                <>
+                  Invite & Earn{' '}
+                  <span
+                    className="bg-clip-text text-transparent"
+                    style={{ backgroundImage: brandGrad }}
+                  >
+                    +৳{rewardAmt}
+                  </span>
+                </>
+              )}
+            </h2>
+
+            <p className={`mt-1.5 text-[11.5px] font-semibold leading-relaxed max-w-[235px] ${
+              darkMode ? 'text-slate-300/85' : 'text-slate-500'
+            }`}>
+              {lang === 'bn'
+                ? 'বন্ধু প্রথম লেনদেন করলেই অটোমেটিক আপনার মেইন ব্যালেন্সে ইনস্ট্যান্ট বোনাস।'
+                : 'Instant cash reward credited straight to your main balance per active friend.'}
+            </p>
+          </div>
+
+          {/* Floating High-DPI Vector Glass Reward Emblem (Replaces Static Banner Photo!) */}
+          <div className="relative shrink-0 w-[86px] h-[86px] flex items-center justify-center">
+            {/* Rotating Dashed Orbital Halo */}
+            <svg viewBox="0 0 96 96" className="tp-ref-orbit absolute inset-0 w-full h-full pointer-events-none">
+              <defs>
+                <linearGradient id="tpRefRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#6D28D9" stopOpacity="0.85" />
+                  <stop offset="50%" stopColor="#8B5CF6" stopOpacity="0.4" />
+                  <stop offset="100%" stopColor="#D946EF" stopOpacity="0.95" />
+                </linearGradient>
+              </defs>
+              <circle cx="48" cy="48" r="42" fill="none" stroke="url(#tpRefRingGrad)" strokeWidth="1.8" strokeDasharray="6 6" />
+              <circle cx="48" cy="6" r="3" fill="#D946EF" />
+              <circle cx="90" cy="48" r="2.2" fill="#8B5CF6" />
+            </svg>
+
+            {/* Floating Frosted Gradient Orb */}
+            <div
+              className="tp-ref-float relative w-[62px] h-[62px] rounded-[22px] flex items-center justify-center text-white border border-white/35"
+              style={{
+                background: brandGrad,
+                boxShadow: '0 16px 32px -8px rgba(139, 92, 246, 0.58), inset 0 1.5px 0 rgba(255,255,255,0.45)'
+              }}
+            >
+              <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 rounded-t-[22px] bg-gradient-to-b from-white/25 to-transparent" />
+              <Gift size={26} strokeWidth={2.2} className="relative z-10 drop-shadow-sm" />
+              {/* Micro Floating Bonus Tag */}
+              <span className={`absolute -bottom-2 -right-2 px-2 py-0.5 rounded-full text-[9.5px] font-black font-mono border shadow-md ${
+                darkMode
+                  ? 'bg-[#0F162B] border-violet-400/45 text-fuchsia-300'
+                  : 'bg-white border-violet-200 text-violet-700'
+              }`}>
+                +৳{rewardAmt}
+              </span>
+            </div>
           </div>
         </div>
+      </section>
 
-        {/* Clean Headline & 3-Column Stats */}
-        <div className="p-4 space-y-4">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 text-[10px] font-black mb-1.5">
-                <span>{lang === 'bn' ? 'ইনস্ট্যান্ট রেফার বোনাস +৳৫ টাকা' : 'Instant Referral Bonus +৳5 BDT'}</span>
-              </div>
-              <h2 className="text-sm sm:text-[15px] font-black text-slate-900 dark:text-white leading-snug">
-                {lang === 'bn'
-                  ? 'বন্ধুদের ইনভাইট করুন এবং প্রতি রেফারে ৫ টাকা বোনাস পান!'
-                  : 'Invite Friends & Earn ৳5 BDT Per Active Referral!'}
-              </h2>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-1 leading-relaxed">
-                {lang === 'bn'
-                  ? 'আপনার বন্ধু বটে জয়েন করে প্রথম ক্রিপ্টো বাই/সেল বা অ্যাড মানি করলেই বোনাস অটোমেটিক আপনার ব্যালেন্সে যোগ হবে।'
-                  : 'Get instant cash rewards directly in your main balance when your friend completes their first transaction.'}
-              </p>
-            </div>
-            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-purple-600 to-indigo-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-purple-500/20">
-              <Gift size={20} />
-            </div>
+      {/* 2. UNIFIED FROSTED 3-METRIC GLASS STATS STRIP (NO BORING SEPARATE BOXES!) */}
+      <div
+        className={`tp-ref-in relative rounded-[26px] p-1.5 border ${
+          darkMode
+            ? 'bg-[#0F162B]/90 border-violet-400/22 shadow-[0_14px_34px_-14px_rgba(0,0,0,0.68)]'
+            : 'bg-white/92 border-violet-200/75 shadow-[0_12px_30px_-14px_rgba(109,40,217,0.18)]'
+        }`}
+        style={{ animationDelay: '100ms', backdropFilter: 'blur(14px)', WebkitBackdropFilter: 'blur(14px)' }}
+      >
+        <div className="grid grid-cols-3 divide-x divide-violet-200/60 dark:divide-violet-400/15">
+          {/* Total Joined */}
+          <div className="py-2.5 px-2 text-center flex flex-col items-center">
+            <span className={`w-7 h-7 rounded-full flex items-center justify-center mb-1.5 ${
+              darkMode ? 'bg-violet-500/15 text-violet-300' : 'bg-violet-50 text-violet-600'
+            }`}>
+              <Users size={13} strokeWidth={2.4} />
+            </span>
+            <span className={`text-[18px] font-black font-mono leading-none ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+              {loading ? '—' : refData.totalReferrals}
+            </span>
+            <span className={`mt-1 text-[9.5px] font-bold uppercase tracking-wider ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+              {lang === 'bn' ? 'মোট জয়েন' : 'Joined'}
+            </span>
           </div>
 
-          <div className="grid grid-cols-3 gap-2.5 text-center">
-            <div className={`p-3 rounded-2xl border ${
-              darkMode
-                ? 'bg-slate-800/70 border-slate-700/80'
-                : 'bg-slate-50/90 border-slate-200/70'
+          {/* Active Refs */}
+          <div className="py-2.5 px-2 text-center flex flex-col items-center">
+            <span className={`w-7 h-7 rounded-full flex items-center justify-center mb-1.5 ${
+              darkMode ? 'bg-emerald-500/15 text-emerald-300' : 'bg-emerald-50 text-emerald-600'
             }`}>
-              <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block">
-                {lang === 'bn' ? 'মোট রেফার' : 'Total Joined'}
-              </span>
-              <span className="text-lg font-black text-slate-900 dark:text-white mt-0.5 block">
-                {loading ? '...' : refData.totalReferrals}
-              </span>
-            </div>
+              <CheckCircle2 size={13} strokeWidth={2.5} />
+            </span>
+            <span className="text-[18px] font-black font-mono leading-none text-emerald-600 dark:text-emerald-400">
+              {loading ? '—' : refData.activeReferrals}
+            </span>
+            <span className={`mt-1 text-[9.5px] font-bold uppercase tracking-wider ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+              {lang === 'bn' ? 'অ্যাক্টিভ' : 'Active'}
+            </span>
+          </div>
 
-            <div className={`p-3 rounded-2xl border ${
-              darkMode
-                ? 'bg-emerald-950/30 border-emerald-500/25'
-                : 'bg-emerald-50/80 border-emerald-200/70'
-            }`}>
-              <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 block">
-                {lang === 'bn' ? 'অ্যাক্টিভ রেফার' : 'Active Refs'}
-              </span>
-              <span className="text-lg font-black text-emerald-600 dark:text-emerald-400 mt-0.5 block">
-                {loading ? '...' : refData.activeReferrals}
-              </span>
-            </div>
-
-            <div className={`p-3 rounded-2xl border ${
-              darkMode
-                ? 'bg-purple-950/35 border-purple-500/30'
-                : 'bg-purple-50/80 border-purple-200/70'
-            }`}>
-              <span className="text-[10px] font-bold text-purple-600 dark:text-purple-400 block">
-                {lang === 'bn' ? 'মোট বোনাস আয়' : 'Total Earned'}
-              </span>
-              <span className="text-lg font-black text-purple-600 dark:text-purple-400 mt-0.5 block">
-                ৳{loading ? '...' : refData.referralEarnings}
-              </span>
-            </div>
+          {/* Total Earned */}
+          <div className="py-2.5 px-2 text-center flex flex-col items-center">
+            <span
+              className="w-7 h-7 rounded-full flex items-center justify-center mb-1.5 text-white shadow-xs"
+              style={{ background: brandGrad }}
+            >
+              <Coins size={13} strokeWidth={2.4} />
+            </span>
+            <span
+              className="text-[18px] font-black font-mono leading-none bg-clip-text text-transparent"
+              style={{ backgroundImage: brandGrad }}
+            >
+              ৳{loading ? '—' : refData.referralEarnings}
+            </span>
+            <span className={`mt-1 text-[9.5px] font-bold uppercase tracking-wider ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+              {lang === 'bn' ? 'মোট আয়' : 'Earned'}
+            </span>
           </div>
         </div>
       </div>
 
-      {/* 2. PERSONAL REFERRAL LINK & TACTILE 3D SHARE CARD */}
-      <div className={`p-4 rounded-3xl border space-y-3.5 transition-all shadow-sm ${
-        darkMode
-          ? 'bg-slate-900/95 border-slate-800 text-white'
-          : 'bg-white border-slate-200/90 text-slate-900'
-      }`}>
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-purple-50 dark:bg-purple-950/60 border border-purple-100 dark:border-purple-800/60 flex items-center justify-center text-purple-600 dark:text-purple-400 shrink-0 shadow-2xs">
-              <Share2 size={17} />
-            </div>
+      {/* 3. SIGNATURE INVITE LINK VAULT + SILKY COPY SWEEP + FULL-PILL SHARE CTA */}
+      <div
+        className={`tp-ref-in relative overflow-hidden rounded-[28px] p-4 space-y-3.5 border ${
+          darkMode
+            ? 'bg-[#0F162B]/92 border-violet-400/22 shadow-[0_20px_46px_-16px_rgba(0,0,0,0.72)]'
+            : 'bg-white/95 border-violet-200/75 shadow-[0_18px_40px_-16px_rgba(109,40,217,0.18)]'
+        }`}
+        style={{ animationDelay: '150ms', backdropFilter: 'blur(14px)', WebkitBackdropFilter: 'blur(14px)' }}
+      >
+        {/* Soft Lotus Corner Watermark */}
+        <img
+          src={lotusLineArt}
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+          className={`pointer-events-none select-none absolute -top-6 -right-5 w-32 h-32 object-contain ${
+            darkMode ? 'opacity-[0.12] brightness-125' : 'opacity-[0.20]'
+          }`}
+          style={{
+            WebkitMaskImage: 'radial-gradient(circle at 75% 25%, black 42%, transparent 88%)',
+            maskImage: 'radial-gradient(circle at 75% 25%, black 42%, transparent 88%)'
+          }}
+        />
+
+        <div className="relative z-10 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span
+              className="w-9 h-9 rounded-full flex items-center justify-center text-white shrink-0 shadow-md"
+              style={{ background: brandGrad }}
+            >
+              <Share2 size={15} strokeWidth={2.5} />
+            </span>
             <div className="min-w-0">
-              <h3 className="text-xs sm:text-[13px] font-black text-slate-900 dark:text-white leading-tight">
-                {lang === 'bn' ? 'আপনার পার্সোনাল রেফারেল লিংক' : 'Your Personal Referral Link'}
+              <h3 className={`text-[13px] font-black leading-tight ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+                {lang === 'bn' ? 'পার্সোনাল ইনভাইট লিংক' : 'Personal Invite Link'}
               </h3>
-              <p className="text-[10.5px] text-slate-400 dark:text-slate-500 font-medium truncate mt-0.5">
-                {lang === 'bn' ? 'লিংক কপি বা সরাসরি টেলিগ্রামে শেয়ার করুন' : 'Copy link or share directly on Telegram'}
+              <p className={`text-[10.5px] font-medium truncate mt-0.5 ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                {lang === 'bn' ? 'কপি করুন অথবা ১-ট্যাপে টেলিগ্রামে শেয়ার করুন' : 'Tap to copy or share instantly on Telegram'}
               </p>
             </div>
           </div>
-          <span className="px-2.5 py-1 rounded-full bg-purple-500/10 text-purple-600 dark:text-purple-400 text-[10px] font-black shrink-0 border border-purple-500/20">
-            +৳5 / Ref
-          </span>
         </div>
 
-        {/* Link Box + Copy Button */}
-        <div className={`flex items-center gap-2 rounded-2xl p-1.5 border ${
-          darkMode
-            ? 'bg-slate-950/80 border-slate-800'
-            : 'bg-slate-50 border-slate-200/90'
-        }`}>
-          <div className="flex-1 min-w-0 px-2.5">
-            <span className="text-[11px] font-mono font-bold text-slate-700 dark:text-slate-300 block truncate select-all">
+        {/* Link Capsule with Silky Sweep & Animated SVG Checkmark Copy */}
+        <div
+          onClick={handleCopyLink}
+          className={`relative z-10 overflow-hidden rounded-[22px] p-2 pl-3.5 flex items-center justify-between gap-2 cursor-pointer active:scale-[0.988] transition-all duration-300 touch-manipulation border ${
+            copied
+              ? darkMode
+                ? 'bg-emerald-950/35 border-emerald-400/55 shadow-[0_0_0_3px_rgba(16,185,129,0.12)]'
+                : 'bg-emerald-50/75 border-emerald-400/65 shadow-[0_8px_22px_-10px_rgba(16,185,129,0.28)]'
+              : darkMode
+                ? 'bg-slate-950/65 border-violet-400/20 hover:border-violet-400/40'
+                : 'bg-violet-50/55 border-violet-200/75 hover:border-violet-300'
+          }`}
+        >
+          {copied && (
+            <span
+              key={`ref-sweep-${copyBurstKey}`}
+              className="tp-ref-copy-sweep pointer-events-none absolute -inset-y-6 left-0 w-36"
+              style={{
+                background: darkMode
+                  ? 'linear-gradient(90deg, transparent, rgba(52,211,153,0.28), rgba(255,255,255,0.34), transparent)'
+                  : 'linear-gradient(90deg, transparent, rgba(16,185,129,0.20), rgba(255,255,255,0.88), transparent)'
+              }}
+            />
+          )}
+
+          <div className="relative z-10 flex-1 min-w-0">
+            <div className="flex items-center gap-1.5">
+              <span className={`text-[9px] font-black uppercase tracking-[0.13em] ${
+                copied ? 'text-emerald-600 dark:text-emerald-400' : darkMode ? 'text-violet-300/80' : 'text-violet-600/80'
+              }`}>
+                {copied ? (lang === 'bn' ? 'লিংক কপি সম্পন্ন' : 'Copied to Clipboard') : (lang === 'bn' ? 'রেফার লিংক' : 'Invite URL')}
+              </span>
+            </div>
+            <span className={`text-[11.5px] font-mono font-bold block truncate mt-0.5 select-all transition-colors ${
+              copied
+                ? (darkMode ? 'text-emerald-200' : 'text-emerald-900')
+                : (darkMode ? 'text-slate-200' : 'text-slate-700')
+            }`}>
               {activeReferralLink}
             </span>
           </div>
-          <button
-            type="button"
-            onClick={handleCopyLink}
-            className={`px-3.5 py-2 rounded-xl text-[11px] font-black flex items-center gap-1.5 shrink-0 transition-all active:scale-95 cursor-pointer ${
-              copied
-                ? 'bg-emerald-600 text-white shadow-sm shadow-emerald-500/30'
-                : 'bg-purple-600/10 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300 hover:bg-purple-600/20 border border-purple-500/20'
-            }`}
-          >
-            {copied ? <Check size={13} /> : <Copy size={13} />}
-            <span>{copied ? (lang === 'bn' ? 'কপি হয়েছে!' : 'Copied!') : (lang === 'bn' ? 'কপি করুন' : 'Copy')}</span>
-          </button>
+
+          <div className="relative z-10 shrink-0">
+            {copied && (
+              <span
+                key={`ref-pulse-${copyBurstKey}`}
+                className="tp-ref-pulse-ring pointer-events-none absolute -inset-0.5 rounded-full border-2 border-emerald-400/80"
+              />
+            )}
+            <button
+              type="button"
+              onClick={(e) => { e.stopPropagation(); handleCopyLink(); }}
+              style={!copied ? { background: brandGrad, boxShadow: '0 8px 18px -6px rgba(139,92,246,0.52)' } : undefined}
+              className={`relative h-[38px] px-4 rounded-full text-[11.5px] font-black text-white flex items-center gap-1.5 active:scale-92 transition-all duration-300 cursor-pointer touch-manipulation ${
+                copied ? 'bg-gradient-to-r from-emerald-500 to-teal-500 shadow-[0_8px_18px_-6px_rgba(16,185,129,0.55)]' : ''
+              }`}
+            >
+              {copied ? (
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" className="shrink-0">
+                  <path
+                    key={`ref-chk-${copyBurstKey}`}
+                    d="M3.2 8.4L6.4 11.6L12.8 4.8"
+                    stroke="currentColor"
+                    strokeWidth="2.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="tp-ref-check-draw"
+                  />
+                </svg>
+              ) : (
+                <Copy size={13} strokeWidth={2.5} className="shrink-0" />
+              )}
+              <span>{copied ? (lang === 'bn' ? 'কপি!' : 'Copied') : (lang === 'bn' ? 'কপি' : 'Copy')}</span>
+            </button>
+          </div>
         </div>
 
-        {/* Tactile 3D Purple Share Button */}
+        {/* Profile-Matched Luxury Full-Pill Share CTA */}
         <button
           type="button"
           onClick={handleShareRichMessage}
           disabled={sharing}
-          className="w-full h-[50px] px-4 rounded-2xl bg-gradient-to-r from-purple-600 via-indigo-600 to-violet-600 text-white font-black text-xs sm:text-[13.5px] border-t border-purple-300/40 shadow-[0_5px_0_#3730a3,0_12px_24px_rgba(79,70,229,0.35)] active:translate-y-1 active:shadow-[0_1px_0_#3730a3,0_6px_12px_rgba(79,70,229,0.25)] flex items-center justify-center gap-2 transition-all duration-150 cursor-pointer disabled:opacity-60"
+          style={{ background: brandGrad, boxShadow: brandCtaShadow }}
+          className="group relative z-10 overflow-hidden w-full h-[54px] rounded-full px-2 font-black text-[13.5px] text-white flex items-center justify-between gap-2 transition-all active:scale-[0.97] cursor-pointer touch-manipulation disabled:opacity-65"
         >
-          {sharing ? (
-            <Loader2 size={17} className="animate-spin" />
-          ) : (
-            <>
-              <Send size={15} />
-              <span>{lang === 'bn' ? 'বন্ধুদের শেয়ার করুন (SHARE NOW)' : 'SHARE REFERRAL LINK'}</span>
-            </>
-          )}
+          <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/22 to-transparent rounded-t-full" />
+          <span
+            className="tp-ref-foil pointer-events-none absolute -inset-y-6 w-24 opacity-30"
+            style={{ background: 'linear-gradient(90deg, transparent, #ffffff, transparent)' }}
+          />
+          <span className="relative z-10 w-9 h-9 rounded-full bg-white/18 backdrop-blur-md border border-white/25 flex items-center justify-center shrink-0">
+            {sharing ? <Loader2 size={16} className="animate-spin" /> : <Send size={15} strokeWidth={2.4} />}
+          </span>
+          <span className="relative z-10 flex-1 text-center whitespace-nowrap tracking-wide">
+            {sharing
+              ? (lang === 'bn' ? 'প্রস্তুত হচ্ছে...' : 'Preparing Share...')
+              : (lang === 'bn' ? 'বন্ধুদের ইনভাইট শেয়ার করুন' : 'Share Referral Link')}
+          </span>
+          <span className="relative z-10 w-9 h-9 rounded-full bg-white/20 backdrop-blur-md border border-white/25 flex items-center justify-center shrink-0 transition-transform group-hover:translate-x-0.5">
+            <ArrowRight size={15} strokeWidth={2.6} />
+          </span>
         </button>
 
         {shareToast && (
-          <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-600 dark:text-emerald-400 text-[11px] font-bold flex items-center justify-center gap-1.5 text-center leading-snug animate-in fade-in">
-            <CheckCircle2 size={14} />
+          <div className="relative z-10 py-2 px-3 rounded-full bg-emerald-500/12 border border-emerald-500/25 text-emerald-600 dark:text-emerald-400 text-[11px] font-bold flex items-center justify-center gap-1.5 text-center">
+            <CheckCircle2 size={14} className="shrink-0" />
             <span>{shareToast}</span>
           </div>
         )}
       </div>
 
-      {/* 3. HOW ACTIVE REFERRAL WORKS (3 CLEAN STEPS) */}
-      <div className={`p-4 rounded-3xl border space-y-3.5 transition-all shadow-sm ${
-        darkMode
-          ? 'bg-slate-900/95 border-slate-800 text-white'
-          : 'bg-white border-slate-200/90 text-slate-900'
-      }`}>
-        <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-100 dark:border-indigo-800/60 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0 shadow-2xs">
-            <Sparkles size={17} />
-          </div>
-          <div>
-            <h3 className="text-xs sm:text-[13px] font-black text-slate-900 dark:text-white leading-snug">
-              {lang === 'bn' ? 'কীভাবে রেফার Active হবে এবং ৫ টাকা পাবেন?' : 'How Referral Becomes Active (+৳5 Bonus)'}
-            </h3>
-            <p className="text-[10.5px] text-slate-400 dark:text-slate-500 font-medium">
-              {lang === 'bn' ? 'নিচের ৩টি সহজ ধাপ সম্পন্ন হলেই বোনাস অটোমেটিক যুক্ত হবে' : 'Complete these 3 simple steps to unlock instant bonus'}
-            </p>
-          </div>
-        </div>
-
-        <div className="space-y-2.5">
-          <div className={`flex items-start gap-3 p-3 rounded-2xl border ${
-            darkMode ? 'bg-slate-800/50 border-slate-800' : 'bg-slate-50/80 border-slate-200/60'
-          }`}>
-            <div className="w-6 h-6 rounded-full bg-purple-600 text-white font-black text-[11px] flex items-center justify-center shrink-0 mt-0.5 shadow-2xs">
-              1
-            </div>
-            <div>
-              <span className="text-xs font-black text-slate-900 dark:text-white block">
-                {lang === 'bn' ? 'রেফারেল লিংকে ক্লিক করে বটে জয়েন' : 'Join via Referral Link or Share Button'}
-              </span>
-              <span className="text-[10.5px] text-slate-500 dark:text-slate-400 font-medium leading-snug block mt-0.5">
-                {lang === 'bn'
-                  ? 'আপনার শেয়ার করা মেসেজের বাটনে বা লিংকে ক্লিক করে নতুন ইউজারকে বটে স্টার্ট করতে হবে।'
-                  : 'Your friend must start the bot using your referral link or join button.'}
-              </span>
-            </div>
-          </div>
-
-          <div className={`flex items-start gap-3 p-3 rounded-2xl border ${
-            darkMode ? 'bg-slate-800/50 border-slate-800' : 'bg-slate-50/80 border-slate-200/60'
-          }`}>
-            <div className="w-6 h-6 rounded-full bg-indigo-600 text-white font-black text-[11px] flex items-center justify-center shrink-0 mt-0.5 shadow-2xs">
-              2
-            </div>
-            <div>
-              <span className="text-xs font-black text-slate-900 dark:text-white block">
-                {lang === 'bn' ? 'ওয়ালেট কানেক্ট বা পেমেন্ট নম্বর সেটআপ' : 'Connect Wallet or Save bKash/Nagad'}
-              </span>
-              <span className="text-[10.5px] text-slate-500 dark:text-slate-400 font-medium leading-snug block mt-0.5">
-                {lang === 'bn'
-                  ? 'ইউজারকে বটে TON Wallet কানেক্ট করতে হবে অথবা bKash/Nagad ওয়ালেট নম্বর যুক্ত করতে হবে।'
-                  : 'Your friend must connect a TON wallet or save a bKash/Nagad wallet.'}
-              </span>
-            </div>
-          </div>
-
-          <div className={`flex items-start gap-3 p-3 rounded-2xl border ${
-            darkMode ? 'bg-emerald-950/25 border-emerald-500/25' : 'bg-emerald-50/70 border-emerald-200/70'
-          }`}>
-            <div className="w-6 h-6 rounded-full bg-emerald-600 text-white font-black text-[11px] flex items-center justify-center shrink-0 mt-0.5 shadow-2xs">
-              3
-            </div>
-            <div>
-              <span className="text-xs font-black text-emerald-950 dark:text-emerald-300 block">
-                {lang === 'bn' ? 'কমপক্ষে ২০ টাকা Add Money বা Crypto Sell' : 'Complete ৳20 Add Money or ৳20 Crypto Sell'}
-              </span>
-              <span className="text-[10.5px] text-emerald-800 dark:text-emerald-400/90 font-medium leading-snug block mt-0.5">
-                {lang === 'bn'
-                  ? 'কমপক্ষে ২০ টাকা অ্যাড মানি অথবা ২০ টাকার ক্রিপ্টো সেল সম্পন্ন করলেই রেফারটি সাথে সাথে Active হবে এবং আপনার মেইন ব্যালেন্সে +৳৫ টাকা যোগ হয়ে যাবে!'
-                  : 'Once they complete at least ৳20 Add Money or ৳20 Crypto Sell, the referral becomes Active and +৳5 BDT is credited instantly!'}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Anti-Clone Security Warning */}
-        <div className={`p-3 rounded-2xl border flex items-start gap-2.5 ${
+      {/* 4. SLEEK CONNECTED 3-STEP REWARD JOURNEY (REPLACES BULKY STACKED BOXES!) */}
+      <div
+        className={`tp-ref-in relative overflow-hidden rounded-[28px] p-4 space-y-3.5 border ${
           darkMode
-            ? 'bg-amber-950/25 border-amber-500/25 text-amber-300'
-            : 'bg-amber-50/80 border-amber-200/80 text-amber-900'
-        }`}>
-          <ShieldCheck size={16} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-          <div className="text-[10.5px] font-medium leading-relaxed">
-            <span className="font-black block mb-0.5">
-              {lang === 'bn' ? 'অ্যান্টি-ক্লোন ও ডিভাইস সিকিউরিটি সতর্কবার্তা:' : 'Anti-Clone & Device Security Notice:'}
+            ? 'bg-[#0F162B]/90 border-violet-400/20 shadow-[0_14px_34px_-14px_rgba(0,0,0,0.62)]'
+            : 'bg-white/92 border-violet-200/75 shadow-[0_12px_30px_-14px_rgba(109,40,217,0.16)]'
+        }`}
+        style={{ animationDelay: '200ms', backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)' }}
+      >
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <span className={`w-7 h-7 rounded-full flex items-center justify-center ${
+              darkMode ? 'bg-violet-500/15 text-fuchsia-300' : 'bg-violet-50 text-violet-600'
+            }`}>
+              <Sparkles size={13} />
             </span>
-            {lang === 'bn'
-              ? 'একই মোবাইলে Clone App বা একাধিক টেলিগ্রাম আইডি খুলে নিজে নিজেকে রেফার করলে সিকিউরিটি সিস্টেম তা অটোমেটিক ব্লক করে দিবে।'
-              : 'Using Clone Apps or multiple accounts on the same phone is strictly blocked by device fingerprint security.'}
+            <h3 className={`text-[12.5px] font-black tracking-tight ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+              {lang === 'bn' ? `কীভাবে +৳${rewardAmt} বোনাস আনলক হবে` : `How +৳${rewardAmt} Unlocks`}
+            </h3>
           </div>
+          <span className={`text-[9.5px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full ${
+            darkMode ? 'bg-violet-500/15 text-violet-300' : 'bg-violet-50 text-violet-600'
+          }`}>
+            {lang === 'bn' ? '৩টি ধাপ' : '3 Steps'}
+          </span>
+        </div>
+
+        {/* Vertical Connected Icon Timeline */}
+        <div className="relative pl-1 space-y-3">
+          <div
+            className="pointer-events-none absolute left-[19px] top-5 bottom-5 w-[2px] rounded-full opacity-45"
+            style={{ background: brandGrad }}
+          />
+          {[
+            {
+              icon: <Send size={13} strokeWidth={2.5} />,
+              title: lang === 'bn' ? 'লিংকে ক্লিক করে জয়েন' : 'Join via Invite Link',
+              desc: lang === 'bn'
+                ? 'বন্ধু আপনার রেফার লিংক বা শেয়ার বাটনে ক্লিক করে বট স্টার্ট করবে।'
+                : 'Your friend starts TrustPay using your invite link or share card.'
+            },
+            {
+              icon: <Wallet size={13} strokeWidth={2.5} />,
+              title: lang === 'bn' ? 'ওয়ালেট কানেক্ট / সেভ' : 'Connect Wallet or bKash/Nagad',
+              desc: lang === 'bn'
+                ? 'TON Wallet কানেক্ট করবে অথবা bKash/Nagad নম্বর সেভ করবে।'
+                : 'Connects a TON wallet or saves a bKash/Nagad payout number.'
+            },
+            {
+              icon: <Zap size={13} strokeWidth={2.5} fill="currentColor" />,
+              highlight: true,
+              title: lang === 'bn' ? `৳${minVolAmt}+ অ্যাড মানি বা সেল → +৳${rewardAmt}` : `৳${minVolAmt}+ Add Money or Sell → +৳${rewardAmt}`,
+              desc: lang === 'bn'
+                ? `কমপক্ষে ৳${minVolAmt} লেনদেন সম্পন্ন হলেই সাথে সাথে আপনার ব্যালেন্সে +৳${rewardAmt} যোগ হবে!`
+                : `Once they complete ৳${minVolAmt}+ Add Money or Sell, +৳${rewardAmt} credits instantly!`
+            }
+          ].map((stepItem, i) => (
+            <div key={i} className="relative z-10 flex items-start gap-3">
+              <div
+                style={{ background: stepItem.highlight ? 'linear-gradient(135deg, #10B981, #059669)' : brandGrad }}
+                className="w-8 h-8 rounded-full text-white flex items-center justify-center shrink-0 shadow-sm mt-0.5 ring-4 ring-white dark:ring-[#0F162B]"
+              >
+                {stepItem.icon}
+              </div>
+              <div className="min-w-0 flex-1 pt-0.5">
+                <span className={`text-[12px] font-black block leading-tight ${
+                  stepItem.highlight
+                    ? 'text-emerald-600 dark:text-emerald-400'
+                    : darkMode ? 'text-white' : 'text-slate-900'
+                }`}>
+                  {stepItem.title}
+                </span>
+                <span className={`text-[10.5px] font-medium block mt-0.5 leading-snug ${
+                  darkMode ? 'text-slate-400' : 'text-slate-500'
+                }`}>
+                  {stepItem.desc}
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Compact Anti-Clone Security Capsule */}
+        <div className={`flex items-start gap-2 px-3 py-2.5 rounded-2xl border text-[10px] font-semibold leading-relaxed ${
+          darkMode
+            ? 'bg-violet-950/35 border-violet-400/20 text-violet-200/85'
+            : 'bg-violet-50/75 border-violet-200/70 text-violet-900/85'
+        }`}>
+          <ShieldCheck size={14} className="text-violet-500 dark:text-fuchsia-400 shrink-0 mt-0.5" />
+          <span>
+            <strong className="font-black">{lang === 'bn' ? 'সিকিউরিটি: ' : 'Anti-Clone Guard: '}</strong>
+            {lang === 'bn'
+              ? 'একই ফোনে Clone App বা একাধিক আইডি দিয়ে নিজে রেফার করলে অটো-ব্লক হয়ে যাবে।'
+              : 'Self-referrals via Clone Apps or duplicate devices are automatically blocked.'}
+          </span>
         </div>
       </div>
 
-      {/* 4. REFERRED USERS LIST CARD */}
-      <div className={`p-4 rounded-3xl border space-y-3 transition-all shadow-sm ${
-        darkMode
-          ? 'bg-slate-900/95 border-slate-800 text-white'
-          : 'bg-white border-slate-200/90 text-slate-900'
-      }`}>
+      {/* 5. REFINED REFERRED FRIENDS LIST */}
+      <div
+        className={`tp-ref-in relative overflow-hidden rounded-[28px] p-4 space-y-3 border ${
+          darkMode
+            ? 'bg-[#0F162B]/90 border-violet-400/20 shadow-[0_14px_34px_-14px_rgba(0,0,0,0.62)]'
+            : 'bg-white/92 border-violet-200/75 shadow-[0_12px_30px_-14px_rgba(109,40,217,0.16)]'
+        }`}
+        style={{ animationDelay: '250ms', backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)' }}
+      >
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-purple-50 dark:bg-purple-950/60 border border-purple-100 dark:border-purple-800/60 flex items-center justify-center text-purple-600 dark:text-purple-400">
-              <Users size={15} />
-            </div>
-            <h3 className="text-xs sm:text-[13px] font-black text-slate-900 dark:text-white">
-              {lang === 'bn' ? 'আপনার রেফার তালিকা' : 'Your Referred Users'}
+          <div className="flex items-center gap-2">
+            <span className={`w-7 h-7 rounded-full flex items-center justify-center ${
+              darkMode ? 'bg-violet-500/15 text-violet-300' : 'bg-violet-50 text-violet-600'
+            }`}>
+              <Users size={13} strokeWidth={2.5} />
+            </span>
+            <h3 className={`text-[12.5px] font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+              {lang === 'bn' ? 'ইনভাইট করা বন্ধুরা' : 'Invited Friends'}
             </h3>
           </div>
-          <span className="px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-500 dark:text-slate-400">
-            {refData.referrals?.length || 0} {lang === 'bn' ? 'জন' : 'Users'}
+          <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black ${
+            darkMode ? 'bg-violet-500/15 text-violet-200' : 'bg-violet-50 text-violet-700'
+          }`}>
+            {refData.referrals?.length || 0} {lang === 'bn' ? 'জন' : 'Friends'}
           </span>
         </div>
 
         {loading ? (
-          <div className="py-8 flex flex-col items-center justify-center text-purple-600 dark:text-purple-400 gap-2">
-            <Loader2 size={22} className="animate-spin" />
-            <span className="text-xs font-bold">{lang === 'bn' ? 'লোড হচ্ছে...' : 'Loading...'}</span>
+          <div className="py-8 flex flex-col items-center justify-center text-violet-600 dark:text-fuchsia-400 gap-2">
+            <Loader2 size={20} className="animate-spin" />
+            <span className="text-[11px] font-bold">{lang === 'bn' ? 'লোড হচ্ছে...' : 'Loading friends...'}</span>
           </div>
         ) : !refData.referrals || refData.referrals.length === 0 ? (
-          <div className={`py-7 px-4 text-center space-y-2 rounded-2xl border border-dashed flex flex-col items-center ${
+          <div className={`py-7 px-4 text-center rounded-[22px] flex flex-col items-center border ${
             darkMode
-              ? 'bg-slate-800/40 border-slate-700/80'
-              : 'bg-slate-50/70 border-slate-200'
+              ? 'bg-slate-950/45 border-violet-400/15'
+              : 'bg-violet-50/45 border-violet-100/90'
           }`}>
-            <div className="w-12 h-12 rounded-2xl bg-purple-500/10 border border-purple-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center">
-              <Users size={22} />
+            <div
+              className="w-12 h-12 rounded-full flex items-center justify-center text-white shadow-md mb-2.5"
+              style={{ background: brandGrad, boxShadow: '0 10px 22px -8px rgba(139,92,246,0.55)' }}
+            >
+              <Users size={20} strokeWidth={2.2} />
             </div>
-            <p className="text-xs font-black text-slate-800 dark:text-slate-200 mt-1">
-              {lang === 'bn' ? 'এখনো কোনো রেফার নেই' : 'No referrals yet'}
+            <p className={`text-[12.5px] font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+              {lang === 'bn' ? 'এখনো কোনো বন্ধু জয়েন করেনি' : 'No invited friends yet'}
             </p>
-            <p className="text-[10.5px] text-slate-500 dark:text-slate-400 max-w-xs leading-relaxed">
+            <p className={`text-[10.5px] mt-1 max-w-[240px] leading-relaxed font-medium ${
+              darkMode ? 'text-slate-400' : 'text-slate-500'
+            }`}>
               {lang === 'bn'
-                ? 'উপরের শেয়ার বাটনে ক্লিক করে বন্ধুদের ইনভাইট করুন এবং প্রতি অ্যাক্টিভ রেফারে ৫ টাকা বোনাস নিন!'
-                : 'Tap the Share button above to invite friends and earn ৳5 per active referral!'}
+                ? `উপরের শেয়ার বাটনে ক্লিক করে ইনভাইট পাঠান এবং প্রতি অ্যাক্টিভ বন্ধুতে +৳${rewardAmt} আয় করুন!`
+                : `Share your invite link above and earn +৳${rewardAmt} for every active friend!`}
             </p>
           </div>
         ) : (
@@ -14614,62 +14851,69 @@ function ReferralPage({ user, lang = 'bn', darkMode = false, onBack, reloadData 
             {refData.referrals.map((item, idx) => {
               const isAct = item.status === 'active';
               const isBlocked = item.status === 'rejected_clone' || item.status === 'blocked_clone';
+              const initial = String(item.name || item.username || 'U').trim().charAt(0).toUpperCase();
               return (
                 <div
                   key={item.userId || item.id || idx}
-                  className={`p-3 rounded-2xl border flex items-center justify-between gap-2 ${
+                  className={`p-3 rounded-[20px] border flex items-center justify-between gap-2.5 transition-all ${
                     darkMode
-                      ? 'bg-slate-800/60 border-slate-700/80'
-                      : 'bg-slate-50/90 border-slate-200/80'
+                      ? 'bg-slate-950/55 border-violet-400/15'
+                      : 'bg-violet-50/40 border-violet-100/90'
                   }`}
                 >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-[12px] font-black text-slate-900 dark:text-white truncate">
-                        {item.name || 'Telegram User'}
-                      </span>
-                      {item.username && (
-                        <span className="text-[10px] text-slate-400 font-medium truncate">
-                          @{item.username}
-                        </span>
-                      )}
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div
+                      style={isAct ? { background: 'linear-gradient(135deg, #10B981, #059669)' } : { background: brandGrad }}
+                      className="w-9 h-9 rounded-full text-white text-[12px] font-black flex items-center justify-center shrink-0 shadow-xs"
+                    >
+                      {initial}
                     </div>
-                    <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
-                      <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                        ✓ ID Joined
-                      </span>
-                      <span
-                        className={`px-1.5 py-0.5 rounded text-[9px] font-bold border ${
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className={`text-[12px] font-black truncate ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+                          {item.name || 'Telegram User'}
+                        </span>
+                        {item.username && (
+                          <span className="text-[10px] text-slate-400 font-medium truncate">
+                            @{item.username}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1 mt-1 flex-wrap">
+                        <span className="px-1.5 py-0.5 rounded-full text-[8.5px] font-extrabold bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
+                          ✓ Joined
+                        </span>
+                        <span className={`px-1.5 py-0.5 rounded-full text-[8.5px] font-extrabold ${
                           item.walletConnected
-                            ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
-                            : 'bg-slate-500/10 text-slate-500 dark:text-slate-400 border-slate-500/20'
-                        }`}
-                      >
-                        {item.walletConnected ? '✓ Wallet' : '⏳ Wallet'}
-                      </span>
-                      <span
-                        className={`px-1.5 py-0.5 rounded text-[9px] font-bold border ${
+                            ? 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400'
+                            : darkMode ? 'bg-slate-800 text-slate-400' : 'bg-white text-slate-500'
+                        }`}>
+                          {item.walletConnected ? '✓ Wallet' : '• Wallet'}
+                        </span>
+                        <span className={`px-1.5 py-0.5 rounded-full text-[8.5px] font-extrabold ${
                           item.qualifyingTxDone
-                            ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
-                            : 'bg-slate-500/10 text-slate-500 dark:text-slate-400 border-slate-500/20'
-                        }`}
-                      >
-                        {item.qualifyingTxDone ? '✓ ৳20+ Tx' : '⏳ ৳20+ Tx'}
-                      </span>
+                            ? 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400'
+                            : darkMode ? 'bg-slate-800 text-slate-400' : 'bg-white text-slate-500'
+                        }`}>
+                          {item.qualifyingTxDone ? `✓ ৳${minVolAmt}+` : `• ৳${minVolAmt}+`}
+                        </span>
+                      </div>
                     </div>
                   </div>
 
                   <div className="shrink-0 text-right">
                     {isAct ? (
-                      <span className="px-2.5 py-1 rounded-xl bg-emerald-600 text-white text-[10px] font-black block">
-                        +৳{item.rewardAmount || item.bonusAmount || 5} Active
+                      <span className="px-2.5 py-1 rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 text-white text-[10px] font-black shadow-xs block">
+                        +৳{item.rewardAmount || item.bonusAmount || rewardAmt}
                       </span>
                     ) : isBlocked ? (
-                      <span className="px-2.5 py-1 rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-400 text-[10px] font-black block">
-                        Clone Blocked
+                      <span className="px-2.5 py-1 rounded-full bg-rose-500/15 text-rose-600 dark:text-rose-400 text-[9.5px] font-black block">
+                        Blocked
                       </span>
                     ) : (
-                      <span className="px-2.5 py-1 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[10px] font-black block">
+                      <span className={`px-2.5 py-1 rounded-full text-[9.5px] font-black block ${
+                        darkMode ? 'bg-violet-500/20 text-violet-300' : 'bg-violet-100 text-violet-700'
+                      }`}>
                         Pending
                       </span>
                     )}
