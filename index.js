@@ -11290,6 +11290,43 @@ async function loadAllPromoTasks(forceFresh = false) {
     return list;
 }
 
+// Cached Telegram Channel / Group Avatar Proxy for MiniApp Tasks
+const channelPhotoCache = new Map();
+app.get('/api/miniapp/channel-photo/:chatRef', async (req, res) => {
+    try {
+        const rawRef = decodeURIComponent(String(req.params.chatRef || '')).trim();
+        if (!rawRef || !/^@?[A-Za-z0-9_]{3,64}$|^-100\d{5,20}$/.test(rawRef)) {
+            return res.status(400).end();
+        }
+        const chatTarget = rawRef.startsWith('-100') ? rawRef : (rawRef.startsWith('@') ? rawRef : `@${rawRef}`);
+        const cacheKey = chatTarget.toLowerCase();
+        const cached = channelPhotoCache.get(cacheKey);
+        if (cached && (Date.now() - cached.ts < 3600000)) {
+            if (!cached.buf) return res.status(404).end();
+            res.setHeader('Content-Type', cached.contentType || 'image/jpeg');
+            res.setHeader('Cache-Control', 'public, max-age=3600');
+            return res.send(cached.buf);
+        }
+
+        const chatInfo = await bot.getChat(chatTarget);
+        const fileId = chatInfo?.photo?.big_file_id || chatInfo?.photo?.small_file_id;
+        if (!fileId) {
+            channelPhotoCache.set(cacheKey, { buf: null, ts: Date.now() });
+            return res.status(404).end();
+        }
+        const fileLink = await bot.getFileLink(fileId);
+        const imgRes = await axios.get(fileLink, { responseType: 'arraybuffer', timeout: 8000 });
+        const buf = Buffer.from(imgRes.data);
+        const contentType = imgRes.headers['content-type'] || 'image/jpeg';
+        channelPhotoCache.set(cacheKey, { buf, contentType, ts: Date.now() });
+        res.setHeader('Content-Type', contentType);
+        res.setHeader('Cache-Control', 'public, max-age=3600');
+        return res.send(buf);
+    } catch (e) {
+        return res.status(404).end();
+    }
+});
+
 // MiniApp: Fetch active tasks + user completion status
 app.get('/api/miniapp/tasks/:userId', async (req, res) => {
     try {
@@ -11313,18 +11350,23 @@ app.get('/api/miniapp/tasks/:userId', async (req, res) => {
         }
 
         const completedSet = new Set(completedIds);
-        const enriched = activeTasks.map(task => ({
-            id: task.id,
-            title: task.title,
-            description: task.description,
-            type: task.type,
-            url: task.url,
-            chatId: task.chatId,
-            rewardBdt: task.rewardBdt,
-            completedCount: task.completedCount,
-            requiresJoinCheck: task.type === 'channel' || task.type === 'group',
-            completed: completedSet.has(task.id)
-        }));
+        const enriched = activeTasks.map(task => {
+            const chatTarget = (task.type === 'channel' || task.type === 'group') ? extractTelegramChatId(task.url, task.chatId) : '';
+            const cleanRef = chatTarget ? chatTarget.replace(/^@/, '') : '';
+            return {
+                id: task.id,
+                title: task.title,
+                description: task.description,
+                type: task.type,
+                url: task.url,
+                chatId: task.chatId,
+                channelPhotoUrl: cleanRef ? `/api/miniapp/channel-photo/${encodeURIComponent(cleanRef)}` : '',
+                rewardBdt: task.rewardBdt,
+                completedCount: task.completedCount,
+                requiresJoinCheck: task.type === 'channel' || task.type === 'group',
+                completed: completedSet.has(task.id)
+            };
+        });
 
         res.json({
             success: true,
@@ -11376,11 +11418,11 @@ app.post('/api/miniapp/tasks/claim', async (req, res) => {
                     error: 'এই চ্যানেল/গ্রুপের ভেরিফিকেশন আইডি কনফিগার করা হয়নি। অনুগ্রহ করে অ্যাডমিনকে জানান।'
                 });
             }
-            const validStatuses = ['creator', 'administrator', 'member', 'restricted'];
             try {
                 const memberInfo = await bot.getChatMember(chatTarget, Number(strUid));
                 const status = String(memberInfo?.status || '').toLowerCase();
-                if (!validStatuses.includes(status)) {
+                const isMemberNow = ['creator', 'administrator', 'member'].includes(status) || (status === 'restricted' && memberInfo?.is_member === true);
+                if (!isMemberNow) {
                     return res.status(400).json({
                         success: false,
                         notJoined: true,

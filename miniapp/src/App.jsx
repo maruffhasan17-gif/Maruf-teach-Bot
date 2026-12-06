@@ -17,7 +17,7 @@ import mapleBranchArt from './assets/maple-branch-art.webp';
 import wisteriaCascadeArt from './assets/wisteria-cascade-art.webp';
 import roseBotanicalArt from './assets/rose-botanical-art.webp';
 import marufFrameImg from './assets/frame-maruf.png';
-import { TrustPaySnowfall, TrustPaySantaHat, SnowflakeIcon, SnowfallContext, ButtonSnowCap } from './components/TrustPayWinter';
+import { TrustPaySnowfall, TrustPaySantaHat, SnowflakeIcon, SnowfallContext, ButtonSnowCap, TaskFrostCap, SnowClaimCelebration } from './components/TrustPayWinter';
 
 const stickerJsonCache = new Map();
 const roundBdt = (v) => Math.round(((Number(v) || 0) + Number.EPSILON) * 100) / 100;
@@ -7907,6 +7907,7 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
   const [waitTimers, setWaitTimers] = useState({});
   const [claimingId, setClaimingId] = useState(null);
   const [taskFeedback, setTaskFeedback] = useState({});
+  const [snowClaimEvent, setSnowClaimEvent] = useState(null);
 
   const loadTasksAndAds = useCallback(async (showSpinner = false) => {
     if (showSpinner) setLoadingTasks(true);
@@ -8025,8 +8026,12 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
           if (window.Telegram?.WebApp?.HapticFeedback) {
             window.Telegram.WebApp.HapticFeedback.notificationOccurred('success');
           }
-          confetti({ particleCount: 45, spread: 60, origin: { y: 0.72 } });
         } catch (_) {}
+        const evtKey = Date.now();
+        setSnowClaimEvent({ key: evtKey, rewardBdt: res.rewardBdt, title: task.title });
+        setTimeout(() => {
+          setSnowClaimEvent(prev => (prev && prev.key === evtKey ? null : prev));
+        }, 2450);
         setTasks(prev => prev.map(t => t.id === task.id ? { ...t, completed: true, completedCount: (t.completedCount || 0) + 1 } : t));
         setTaskFeedback(prev => ({
           ...prev,
@@ -8265,6 +8270,7 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
   return (
     <div className="space-y-4 pb-28 tp-task-in max-w-md mx-auto">
       {taskHubStyles}
+      <SnowClaimCelebration event={snowClaimEvent} darkMode={darkMode} lang={lang} />
 
       {/* =========================================================================
           1. CARD-LESS REWARDS STAGE — EXACT HOMEPAGE PALETTE (ROYAL VIOLET-INDIGO + FUCHSIA-PURPLE)
@@ -8727,32 +8733,68 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
               return (
                 <div
                   key={task.id}
-                  className={`p-3 rounded-[20px] transition-all duration-300 ${
+                  className={`relative mt-1.5 p-3 rounded-[22px] transition-all duration-300 ${
                     task.completed
                       ? (darkMode
-                          ? 'bg-emerald-950/20 border border-emerald-500/25 opacity-85'
-                          : 'bg-emerald-50/50 border border-emerald-200/80 opacity-90')
-                      : 'tp-task-row'
+                          ? 'bg-emerald-950/25 border border-emerald-500/30 opacity-90'
+                          : 'bg-emerald-50/55 border border-emerald-200/85 opacity-95')
+                      : (darkMode
+                          ? 'bg-[#121A30]/92 border border-violet-400/20 shadow-[0_10px_24px_-12px_rgba(0,0,0,0.65)]'
+                          : 'bg-gradient-to-b from-white to-violet-50/35 border border-violet-200/75 shadow-[0_10px_24px_-14px_rgba(109,40,217,0.16)]')
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2.5">
+                  {/* Delicate Sculpted Snow & Frost Cap Perched on Top of Each Task Card */}
+                  <TaskFrostCap completed={task.completed} />
+
+                  {/* Subtle Translucent Ice Crystal Watermark inside Card */}
+                  <span className={`pointer-events-none select-none absolute bottom-1.5 right-2.5 ${
+                    darkMode ? 'text-sky-300/10' : 'text-violet-400/15'
+                  }`}>
+                    <SnowflakeIcon size={28} />
+                  </span>
+
+                  <div className="relative z-10 flex items-center justify-between gap-2.5">
                     <div className="flex items-center gap-2.5 min-w-0">
                       <div
-                        className="w-10 h-10 rounded-[14px] flex items-center justify-center shrink-0 text-white shadow-[0_6px_14px_-4px_rgba(124,58,237,0.4)] border border-white/25"
-                        style={{ background: 'linear-gradient(135deg, #6366F1 0%, #7C3AED 55%, #9333EA 100%)' }}
+                        className="relative w-11 h-11 rounded-[16px] flex items-center justify-center shrink-0 text-white shadow-[0_8px_16px_-6px_rgba(139,92,246,0.52)] border border-white/30 overflow-hidden"
+                        style={{
+                          background: task.completed
+                            ? 'linear-gradient(135deg, #10B981 0%, #059669 100%)'
+                            : 'linear-gradient(115deg, #6D28D9 0%, #8B5CF6 50%, #D946EF 100%)'
+                        }}
                       >
-                        <TypeIcon size={17} strokeWidth={2.3} />
+                        {task.channelPhotoUrl ? (
+                          <img
+                            src={
+                              task.channelPhotoUrl.startsWith('http')
+                                ? task.channelPhotoUrl
+                                : `${(window.location.hostname === 'localhost' || window.location.hostname.includes('192.168')) ? 'http://localhost:3000' : 'https://trustpay-bot.com'}${task.channelPhotoUrl}`
+                            }
+                            alt={task.title}
+                            loading="lazy"
+                            onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                            className="relative z-10 w-full h-full object-cover"
+                          />
+                        ) : null}
+                        <span className="absolute inset-0 flex items-center justify-center">
+                          {task.completed ? <CheckCircle2 size={18} strokeWidth={2.4} /> : <TypeIcon size={17} strokeWidth={2.3} />}
+                        </span>
+                        {task.completed && (
+                          <span className="absolute -bottom-0.5 -right-0.5 z-20 w-4 h-4 rounded-full bg-emerald-500 border border-white text-white flex items-center justify-center shadow-xs">
+                            <Check size={9} strokeWidth={3.5} />
+                          </span>
+                        )}
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className={`px-1.5 py-0.5 rounded-md text-[9px] font-extrabold uppercase tracking-wide border ${
+                          <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wide border ${
                             darkMode
                               ? 'bg-violet-500/18 text-violet-200 border-violet-400/30'
                               : 'bg-violet-50 text-violet-700 border-violet-200/80'
                           }`}>
                             {lang === 'bn' ? meta.labelBn : meta.labelEn}
                           </span>
-                          <span className={`px-2 py-0.5 rounded-md text-[10px] font-black font-mono border ${
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-black font-mono border ${
                             darkMode
                               ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
                               : 'bg-emerald-50 text-emerald-700 border-emerald-200/90'
@@ -8760,7 +8802,7 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
                             +৳{Number(task.rewardBdt || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}
                           </span>
                         </div>
-                        <p className={`text-[13px] font-bold leading-snug truncate mt-1 ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+                        <p className={`text-[13px] font-black leading-snug truncate mt-1 ${darkMode ? 'text-white' : 'text-slate-900'}`}>
                           {task.title}
                         </p>
                         {task.description && (
@@ -8771,10 +8813,10 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
                       </div>
                     </div>
 
-                    {/* Smart Action Button: Join (HomePage Violet) -> Claim (HomePage Fuchsia) -> Claimed */}
+                    {/* Smart Action Buttons: Join -> [Small Link Icon] + [Claim] -> Claimed */}
                     <div className="shrink-0 flex items-center gap-1.5">
                       {task.completed ? (
-                        <div className={`h-8 px-3 rounded-xl text-[11px] font-extrabold flex items-center gap-1 border ${
+                        <div className={`h-8 px-3 rounded-full text-[11px] font-extrabold flex items-center gap-1 border ${
                           darkMode
                             ? 'bg-emerald-500/18 border-emerald-400/35 text-emerald-300'
                             : 'bg-emerald-50 border-emerald-200 text-emerald-700'
@@ -8787,49 +8829,51 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
                           type="button"
                           onClick={() => handleTaskStart(task)}
                           style={{
-                            background: 'linear-gradient(135deg, #7C3AED 0%, #6366F1 55%, #4338CA 100%)',
-                            boxShadow: '0 6px 14px -4px rgba(124, 58, 237, 0.45)'
+                            background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)',
+                            boxShadow: '0 8px 18px -6px rgba(139, 92, 246, 0.55), inset 0 1px 0 rgba(255,255,255,0.4)'
                           }}
-                          className="h-8 px-3.5 rounded-xl text-white text-[11.5px] font-extrabold flex items-center gap-1.5 active:scale-92 transition cursor-pointer touch-manipulation"
+                          className="h-[34px] px-4 rounded-full text-white text-[11.5px] font-black flex items-center gap-1.5 active:scale-92 transition cursor-pointer touch-manipulation"
                         >
                           <span>{lang === 'bn' ? meta.ctaBn : meta.ctaEn}</span>
-                          <ExternalLink size={11} />
+                          <ExternalLink size={11.5} strokeWidth={2.5} />
                         </button>
                       ) : (
                         <>
+                          {/* Small Channel Link Icon Button */}
                           <button
                             type="button"
-                            onClick={() => openTaskLink(task.url)}
-                            className={`w-8 h-8 rounded-xl flex items-center justify-center border transition active:scale-90 cursor-pointer touch-manipulation ${
+                            onClick={() => { playAppSound('tap'); openTaskLink(task.url); }}
+                            className={`w-[34px] h-[34px] rounded-full flex items-center justify-center border transition active:scale-90 cursor-pointer touch-manipulation ${
                               darkMode
-                                ? 'bg-white/[0.08] border-white/15 text-slate-200 hover:bg-white/[0.14]'
-                                : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'
+                                ? 'bg-violet-500/15 border-violet-400/30 text-violet-200 hover:bg-violet-500/25'
+                                : 'bg-white border-violet-200 text-violet-600 hover:bg-violet-50 shadow-2xs'
                             }`}
-                            title={lang === 'bn' ? 'লিংক আবার ওপেন করুন' : 'Open link again'}
+                            title={lang === 'bn' ? 'চ্যানেল লিংক ওপেন করুন' : 'Open channel link'}
                           >
-                            <ExternalLink size={13} />
+                            <ExternalLink size={13.5} strokeWidth={2.4} />
                           </button>
 
+                          {/* Claim & Bot-Verify Pill Button */}
                           <button
                             type="button"
                             disabled={isClaiming || waitLeft > 0}
                             onClick={() => handleTaskClaim(task)}
                             style={{
-                              background: 'linear-gradient(135deg, #EC4899 0%, #D946EF 50%, #9333EA 100%)',
-                              boxShadow: '0 6px 14px -4px rgba(217, 70, 239, 0.45)'
+                              background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)',
+                              boxShadow: '0 8px 18px -6px rgba(217, 70, 239, 0.52), inset 0 1px 0 rgba(255,255,255,0.4)'
                             }}
-                            className="h-8 px-3.5 rounded-xl text-white text-[11.5px] font-extrabold flex items-center gap-1.5 active:scale-92 transition disabled:opacity-60 cursor-pointer touch-manipulation"
+                            className="h-[34px] px-3.5 rounded-full text-white text-[11.5px] font-black flex items-center gap-1.5 active:scale-92 transition disabled:opacity-60 cursor-pointer touch-manipulation"
                           >
                             {isClaiming ? (
                               <>
                                 <Loader2 size={12} className="animate-spin" />
-                                <span>{lang === 'bn' ? 'যাচাই...' : 'Check...'}</span>
+                                <span>{lang === 'bn' ? 'চেক হচ্ছে...' : 'Checking...'}</span>
                               </>
                             ) : waitLeft > 0 ? (
                               <span className="font-mono">{waitLeft}s</span>
                             ) : (
                               <>
-                                <CheckCircle2 size={13} strokeWidth={2.5} />
+                                <CheckCircle2 size={13} strokeWidth={2.6} />
                                 <span>{lang === 'bn' ? 'Claim' : 'Claim'}</span>
                               </>
                             )}

@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useEffect, useId, useRef } from 'react';
+import React, { createContext, useContext, useEffect, useId, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 
 export const SnowfallContext = createContext({ enabled: true, darkMode: false });
 
@@ -638,5 +639,230 @@ export function TrustPaySnowfall({ enabled = true, darkMode = false }) {
       aria-hidden="true"
       className="fixed inset-0 pointer-events-none select-none z-[45]"
     />
+  );
+}
+
+// Delicate sculpted frost & snow crest perched along the top edge of Task Cards
+export function TaskFrostCap({ completed = false }) {
+  const ctx = useContext(SnowfallContext);
+  const enabled = typeof ctx === 'boolean' ? ctx : ctx?.enabled !== false;
+  const darkMode = typeof ctx === 'object' ? Boolean(ctx?.darkMode) : false;
+  const uid = useId().replace(/:/g, '');
+  if (!enabled) return null;
+
+  return (
+    <>
+      <svg
+        viewBox="0 0 280 18"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+        className="pointer-events-none select-none absolute left-[16px] right-[16px] -top-[3.5px] h-[11px] z-20"
+      >
+        <defs>
+          <linearGradient id={`tpTaskSnow-${uid}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.98" />
+            <stop offset="60%" stopColor={darkMode ? '#EEF2FF' : '#F1F5FF'} stopOpacity="0.94" />
+            <stop offset="100%" stopColor={completed ? '#A7F3D0' : (darkMode ? '#C7D2FE' : '#C7D8FF')} stopOpacity="0.86" />
+          </linearGradient>
+          <filter id={`tpTaskSnowSh-${uid}`} x="-4%" y="-10%" width="108%" height="150%">
+            <feDropShadow
+              dx="0"
+              dy="1.4"
+              stdDeviation="1.1"
+              floodColor={darkMode ? '#1E1B4B' : '#3B82F6'}
+              floodOpacity={darkMode ? '0.26' : '0.22'}
+            />
+          </filter>
+        </defs>
+        <g filter={`url(#tpTaskSnowSh-${uid})`}>
+          <path
+            d="M 4 9 C 18 2, 42 1.5, 68 5 C 88 7.5, 112 8, 134 5.5 C 158 3, 178 6.5, 204 5 C 228 3.5, 254 2, 276 9 C 262 12, 244 12.5, 224 10.5 C 204 9, 186 13, 162 11 C 142 9.5, 120 10.5, 98 11.5 C 76 12.5, 58 10, 38 11.5 C 22 12.5, 10 11, 4 9 Z"
+            fill={`url(#tpTaskSnow-${uid})`}
+            stroke={darkMode ? 'none' : 'rgba(129, 140, 248, 0.22)'}
+            strokeWidth={darkMode ? '0' : '0.9'}
+          />
+        </g>
+        <circle cx="48" cy="4.6" r="1.1" fill="#FFFFFF" fillOpacity="0.96" />
+        <circle cx="226" cy="4.5" r="1.15" fill="#FFFFFF" fillOpacity="0.96" />
+      </svg>
+    </>
+  );
+}
+
+// Magical Winter Snow-Crystal Celebration Overlay on Successful Channel Task Claim!
+export function SnowClaimCelebration({ event, darkMode = false, lang = 'bn' }) {
+  const flakes = useMemo(() => {
+    if (!event) return [];
+    const arr = [];
+    for (let i = 0; i < 30; i++) {
+      const angle = (Math.PI * 2 * i) / 30 + (Math.random() - 0.5) * 0.24;
+      const dist = 75 + Math.random() * 145;
+      const tx = Math.cos(angle) * dist;
+      const ty = Math.sin(angle) * dist - 28;
+      const fallY = ty + 115 + Math.random() * 95;
+      arr.push({
+        id: i,
+        tx: tx.toFixed(1),
+        ty: ty.toFixed(1),
+        fallY: fallY.toFixed(1),
+        size: Math.round(11 + Math.random() * 12),
+        delay: (Math.random() * 0.16).toFixed(2),
+        dur: (1.55 + Math.random() * 0.75).toFixed(2),
+        rot: Math.round(120 + Math.random() * 240) * (i % 2 === 0 ? 1 : -1),
+        isCrystal: i % 3 !== 0
+      });
+    }
+    return arr;
+  }, [event]);
+
+  if (!event || typeof document === 'undefined') return null;
+
+  return createPortal(
+    <div
+      key={event.key}
+      className="fixed inset-0 z-[99992] pointer-events-none flex items-center justify-center overflow-hidden"
+    >
+      <style>{`
+        @keyframes tpSnowBurstParticle {
+          0% {
+            opacity: 0;
+            transform: translate(0px, 0px) scale(0.25) rotate(0deg);
+          }
+          16% {
+            opacity: 1;
+            transform: translate(calc(var(--tx) * 0.65), calc(var(--ty) * 0.65)) scale(1.08) rotate(calc(var(--rot) * 0.35));
+          }
+          48% {
+            opacity: 0.95;
+            transform: translate(var(--tx), var(--ty)) scale(1) rotate(calc(var(--rot) * 0.68));
+          }
+          100% {
+            opacity: 0;
+            transform: translate(calc(var(--tx) * 1.15), var(--fy)) scale(0.55) rotate(var(--rot));
+          }
+        }
+        @keyframes tpSnowClaimCard {
+          0% { opacity: 0; transform: translateY(18px) scale(0.84); }
+          16% { opacity: 1; transform: translateY(-2px) scale(1.03); }
+          26% { opacity: 1; transform: translateY(0px) scale(1); }
+          82% { opacity: 1; transform: translateY(0px) scale(1); }
+          100% { opacity: 0; transform: translateY(-14px) scale(0.95); }
+        }
+        @keyframes tpSnowClaimRing {
+          0% { transform: scale(0.7); opacity: 0.85; }
+          100% { transform: scale(1.85); opacity: 0; }
+        }
+        @keyframes tpSnowCheckStroke {
+          0% { stroke-dashoffset: 24; }
+          100% { stroke-dashoffset: 0; }
+        }
+        .tp-snow-burst-p {
+          animation: tpSnowBurstParticle var(--dur) cubic-bezier(0.16, 1, 0.3, 1) var(--delay) forwards;
+        }
+        .tp-snow-claim-card {
+          animation: tpSnowClaimCard 2.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+        .tp-snow-claim-ring {
+          animation: tpSnowClaimRing 0.95s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        .tp-snow-check {
+          stroke-dasharray: 24;
+          stroke-dashoffset: 24;
+          animation: tpSnowCheckStroke 0.42s cubic-bezier(0.22, 1, 0.36, 1) 0.14s forwards;
+        }
+      `}</style>
+
+      {/* Radiating 6-Point Snow Crystals & Glacial Ice Sparkles */}
+      <div className="relative flex items-center justify-center">
+        {flakes.map((f) => (
+          <span
+            key={f.id}
+            className="tp-snow-burst-p absolute flex items-center justify-center"
+            style={{
+              '--tx': `${f.tx}px`,
+              '--ty': `${f.ty}px`,
+              '--fy': `${f.fallY}px`,
+              '--rot': `${f.rot}deg`,
+              '--dur': `${f.dur}s`,
+              '--delay': `${f.delay}s`,
+              width: `${f.size}px`,
+              height: `${f.size}px`,
+              color: darkMode ? '#E0F2FE' : '#7C3AED',
+              filter: darkMode
+                ? 'drop-shadow(0 0 6px rgba(186,230,253,0.9))'
+                : 'drop-shadow(0 2px 5px rgba(139,92,246,0.45))'
+            }}
+          >
+            {f.isCrystal ? (
+              <SnowflakeIcon size={f.size} />
+            ) : (
+              <span
+                className="block rounded-full"
+                style={{
+                  width: `${Math.max(5, Math.round(f.size * 0.48))}px`,
+                  height: `${Math.max(5, Math.round(f.size * 0.48))}px`,
+                  background: darkMode
+                    ? 'radial-gradient(circle, #FFFFFF 0%, #BAE6FD 65%, transparent 100%)'
+                    : 'radial-gradient(circle, #FFFFFF 0%, #C4B5FD 60%, #93C5FD 100%)'
+                }}
+              />
+            )}
+          </span>
+        ))}
+
+        {/* Frosted-Ice Royal Violet -> Fuchsia Claim Toast Card */}
+        <div
+          className={`tp-snow-claim-card relative px-5 py-4 rounded-[28px] border text-center min-w-[235px] max-w-[290px] overflow-hidden ${
+            darkMode
+              ? 'bg-[#0F162B]/94 border-violet-400/40 text-white shadow-[0_24px_60px_-12px_rgba(109,40,217,0.65)]'
+              : 'bg-white/95 border-violet-200 text-slate-900 shadow-[0_24px_56px_-14px_rgba(109,40,217,0.34)]'
+          }`}
+          style={{ backdropFilter: 'blur(18px)', WebkitBackdropFilter: 'blur(18px)' }}
+        >
+          {/* Delicate Frost Shimmer Top Rim */}
+          <span
+            className="pointer-events-none absolute inset-x-0 top-0 h-[3px]"
+            style={{ background: 'linear-gradient(90deg, #93C5FD, #8B5CF6, #D946EF, #93C5FD)' }}
+          />
+
+          <div className="relative w-12 h-12 mx-auto mb-2.5 flex items-center justify-center">
+            <span className="tp-snow-claim-ring pointer-events-none absolute inset-0 rounded-full border-2 border-violet-400/75" />
+            <div
+              className="relative z-10 w-12 h-12 rounded-full text-white flex items-center justify-center shadow-lg border border-white/40"
+              style={{ background: 'linear-gradient(115deg, #6D28D9 0%, #8B5CF6 50%, #D946EF 100%)' }}
+            >
+              <svg width="22" height="22" viewBox="0 0 20 20" fill="none">
+                <path
+                  d="M4.2 10.5L8.2 14.4L15.8 6.2"
+                  stroke="currentColor"
+                  strokeWidth="2.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="tp-snow-check"
+                />
+              </svg>
+            </div>
+            <span className="absolute -top-1 -right-1 text-sky-400 dark:text-sky-300">
+              <SnowflakeIcon size={14} />
+            </span>
+          </div>
+
+          <div
+            className="text-[24px] font-black font-mono leading-none bg-clip-text text-transparent"
+            style={{ backgroundImage: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 50%, #D946EF 100%)' }}
+          >
+            +৳{Number(event.rewardBdt || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}
+          </div>
+
+          <p className={`mt-1 text-[12px] font-black tracking-tight truncate ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+            {event.title || (lang === 'bn' ? 'টাস্ক সম্পন্ন!' : 'Task Claimed!')}
+          </p>
+          <p className={`mt-0.5 text-[10.5px] font-semibold ${darkMode ? 'text-sky-300/90' : 'text-violet-600/85'}`}>
+            {lang === 'bn' ? 'আপনার ব্যালেন্সে সফলভাবে যুক্ত হয়েছে' : 'Credited to your TrustPay balance'}
+          </p>
+        </div>
+      </div>
+    </div>,
+    document.body
   );
 }
