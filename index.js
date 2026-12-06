@@ -11394,53 +11394,68 @@ app.post('/api/miniapp/tasks/claim', async (req, res) => {
         if (!verifyRequestCallerIdentity(req, strUid)) {
             return res.status(403).json({ success: false, error: 'অননুমোদিত রিকোয়েস্ট (Identity verification failed)।' });
         }
-        const activeCheck = await checkUserAccountActive(strUid);
-        if (!activeCheck.ok) {
-            return res.status(403).json({ success: false, error: activeCheck.error });
+        // Fast cached task lookup (avoids extra DB round-trip before verification)
+        let task = (Array.isArray(promoTasksCache.items) && promoTasksCache.items.length > 0)
+            ? promoTasksCache.items.find(t => t && t.id === taskId)
+            : null;
+        if (!task) {
+            const taskDoc = await db.collection('promo_tasks').doc(taskId).get().catch(() => null);
+            if (taskDoc && taskDoc.exists) {
+                task = { id: taskDoc.id, ...(taskDoc.data() || {}) };
+            }
         }
-
-        const taskDoc = await db.collection('promo_tasks').doc(taskId).get().catch(() => null);
-        if (!taskDoc || !taskDoc.exists) {
+        if (!task) {
             return res.status(404).json({ success: false, error: 'টাস্কটি আর চালু নেই বা মুছে ফেলা হয়েছে।' });
         }
-        const task = taskDoc.data() || {};
         if (task.active === false) {
             return res.status(400).json({ success: false, error: 'এই টাস্কটি বর্তমানে বন্ধ আছে।' });
         }
 
-        // Strict Real-Time Telegram Membership Verification for Channel & Group tasks
-        if (task.type === 'channel' || task.type === 'group') {
-            const chatTarget = extractTelegramChatId(task.url, task.chatId);
-            if (!chatTarget) {
-                return res.status(400).json({
-                    success: false,
-                    notJoined: true,
-                    error: 'এই চ্যানেল/গ্রুপের ভেরিফিকেশন আইডি কনফিগার করা হয়নি। অনুগ্রহ করে অ্যাডমিনকে জানান।'
-                });
-            }
-            try {
-                const memberInfo = await bot.getChatMember(chatTarget, Number(strUid));
-                const status = String(memberInfo?.status || '').toLowerCase();
-                const isMemberNow = ['creator', 'administrator', 'member'].includes(status) || (status === 'restricted' && memberInfo?.is_member === true);
-                if (!isMemberNow) {
-                    return res.status(400).json({
-                        success: false,
-                        notJoined: true,
-                        error: task.type === 'channel'
-                            ? 'আপনি এখনো এই চ্যানেলে জয়েন করেননি! আগে চ্যানেলে জয়েন করুন, তারপর আবার Claim চাপুন।'
-                            : 'আপনি এখনো এই গ্রুপে জয়েন করেননি! আগে গ্রুপে জয়েন করুন, তারপর আবার Claim চাপুন।'
-                    });
-                }
-            } catch (tgErr) {
-                const msg = String(tgErr?.message || '');
+        // Run account-active check and Telegram membership check IN PARALLEL for instant Claim response
+        const needsTgCheck = (task.type === 'channel' || task.type === 'group');
+        const chatTarget = needsTgCheck ? extractTelegramChatId(task.url, task.chatId) : '';
+        if (needsTgCheck && !chatTarget) {
+            return res.status(400).json({
+                success: false,
+                notJoined: true,
+                error: 'এই চ্যানেল/গ্রুপের ভেরিফিকেশন আইডি কনফিগার করা হয়নি। অনুগ্রহ করে অ্যাডমিনকে জানান।'
+            });
+        }
+
+        const [activeCheck, tgResult] = await Promise.all([
+            checkUserAccountActive(strUid),
+            needsTgCheck
+                ? bot.getChatMember(chatTarget, Number(strUid))
+                    .then(info => ({ ok: true, info }))
+                    .catch(err => ({ ok: false, err }))
+                : Promise.resolve({ ok: true, skipped: true })
+        ]);
+
+        if (!activeCheck.ok) {
+            return res.status(403).json({ success: false, error: activeCheck.error });
+        }
+
+        if (needsTgCheck) {
+            if (!tgResult.ok) {
+                const msg = String(tgResult.err?.message || '');
                 console.warn(`Task join check error (${chatTarget}, user ${strUid}):`, msg);
-                // If user genuinely not found or bot cannot verify membership, reject safely & prompt to join
                 return res.status(400).json({
                     success: false,
                     notJoined: true,
                     error: task.type === 'channel'
                         ? 'চ্যানেলে আপনার জয়েন পাওয়া যায়নি! অনুগ্রহ করে চ্যানেলে জয়েন করে আবার Claim চাপুন।'
                         : 'গ্রুপে আপনার জয়েন পাওয়া যায়নি! অনুগ্রহ করে গ্রুপে জয়েন করে আবার Claim চাপুন।'
+                });
+            }
+            const status = String(tgResult.info?.status || '').toLowerCase();
+            const isMemberNow = ['creator', 'administrator', 'member'].includes(status) || (status === 'restricted' && tgResult.info?.is_member === true);
+            if (!isMemberNow) {
+                return res.status(400).json({
+                    success: false,
+                    notJoined: true,
+                    error: task.type === 'channel'
+                        ? 'আপনি এখনো এই চ্যানেলে জয়েন করেননি! আগে চ্যানেলে জয়েন করুন, তারপর আবার Claim চাপুন।'
+                        : 'আপনি এখনো এই গ্রুপে জয়েন করেননি! আগে গ্রুপে জয়েন করুন, তারপর আবার Claim চাপুন।'
                 });
             }
         }

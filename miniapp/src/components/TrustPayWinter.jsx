@@ -710,7 +710,7 @@ export function SnowClaimCelebration({ event, darkMode = false, lang = 'bn' }) {
     canvas.style.height = `${height}px`;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    // Build 3 crisp glowing snow crystal sprites: Soft Rose-Red, Soft Glacier-Blue, Pure Frost-White
+    // Build crisp light Claim-Button palette snow sprites (Light Violet, Soft Lavender, Light Fuchsia-Orchid, Frost-White)
     const makeCrystalSprite = (glowRgb, strokeRgb, isCrystal) => {
       const s = 56;
       const c = document.createElement('canvas');
@@ -723,9 +723,9 @@ export function SnowClaimCelebration({ event, darkMode = false, lang = 'bn' }) {
       const r = s * 0.42;
 
       const rad = gctx.createRadialGradient(cx, cy, 1, cx, cy, r * 1.15);
-      rad.addColorStop(0, 'rgba(255,255,255,0.96)');
-      rad.addColorStop(0.38, `rgba(${glowRgb}, ${darkMode ? 0.65 : 0.52})`);
-      rad.addColorStop(0.75, `rgba(${glowRgb}, ${darkMode ? 0.22 : 0.18})`);
+      rad.addColorStop(0, 'rgba(255, 255, 255, 0.98)');
+      rad.addColorStop(0.36, `rgba(${glowRgb}, ${darkMode ? 0.62 : 0.48})`);
+      rad.addColorStop(0.74, `rgba(${glowRgb}, ${darkMode ? 0.20 : 0.16})`);
       rad.addColorStop(1, `rgba(${glowRgb}, 0)`);
       gctx.fillStyle = rad;
       gctx.beginPath();
@@ -737,8 +737,8 @@ export function SnowClaimCelebration({ event, darkMode = false, lang = 'bn' }) {
         gctx.translate(cx, cy);
         gctx.lineCap = 'round';
         for (let pass = 0; pass < 2; pass++) {
-          gctx.strokeStyle = pass === 0 ? `rgba(${strokeRgb}, 0.92)` : 'rgba(255,255,255,0.98)';
-          gctx.lineWidth = pass === 0 ? 2.8 : 1.25;
+          gctx.strokeStyle = pass === 0 ? `rgba(${strokeRgb}, ${darkMode ? 0.88 : 0.82})` : 'rgba(255, 255, 255, 0.98)';
+          gctx.lineWidth = pass === 0 ? 2.7 : 1.25;
           for (let i = 0; i < 6; i++) {
             gctx.save();
             gctx.rotate((Math.PI / 3) * i);
@@ -763,40 +763,58 @@ export function SnowClaimCelebration({ event, darkMode = false, lang = 'bn' }) {
     };
 
     const sprites = [
-      makeCrystalSprite('251, 113, 133', '244, 63, 94', true),   // Soft Rose-Red crystal
-      makeCrystalSprite('96, 165, 250', '56, 189, 248', true),   // Soft Glacier-Blue crystal
-      makeCrystalSprite('253, 164, 175', '251, 113, 133', false),// Soft Rose-Red glowing snow orb
-      makeCrystalSprite('125, 211, 252', '96, 165, 250', false), // Soft Glacier-Blue glowing snow orb
-      makeCrystalSprite('224, 242, 254', '147, 197, 253', true)  // Pure Frost-White ice crystal
+      makeCrystalSprite('196, 181, 253', '167, 139, 250', true),  // Light Royal Violet crystal (#C4B5FD / #A78BFA)
+      makeCrystalSprite('240, 171, 252', '232, 121, 249', true),  // Light Fuchsia-Orchid crystal (#F0ABFC / #E879F9)
+      makeCrystalSprite('221, 214, 254', '139, 92, 246', true),   // Soft Lavender crystal (#DDD6FE / #8B5CF6)
+      makeCrystalSprite('221, 214, 254', '196, 181, 253', false), // Light Lavender glowing snow orb
+      makeCrystalSprite('245, 208, 254', '240, 171, 252', false), // Light Fuchsia glowing snow orb
+      makeCrystalSprite('243, 232, 255', '196, 181, 253', true)   // Pure Frost-White Lavender crystal
     ];
 
     const rand = (min, max) => min + Math.random() * (max - min);
-    const totalFlakes = 82;
+    const totalFlakes = 92;
     const particles = [];
+    const widthScale = Math.max(0.85, Math.min(1.5, width / 390));
 
     for (let i = 0; i < totalFlakes; i++) {
-      const spriteIdx = i % 5;
-      const isOrb = spriteIdx === 2 || spriteIdx === 3;
+      const fromLeft = (i % 2 === 0);
+      const spriteIdx = i % sprites.length;
+      const isOrb = spriteIdx === 3 || spriteIdx === 4;
+
+      // Real Stokes-drag fluid physics:
+      // High-speed twin-side cannon burst -> aerodynamic drag brake at apex -> gentle floating snowfall down!
+      const dragX = rand(0.916, 0.942);
+      const dragY = rand(0.908, 0.936);
+      const terminalVy = rand(0.85, 2.05); // Gentle downward snow drift speed
+      const gravity = terminalVy * (1 - dragY); // Exact steady-state terminal velocity
+
+      // Spread launch height cleanly along both sides (lower-mid to mid screen)
+      const launchY = rand(height * 0.44, height * 0.82);
+      const speedInward = rand(9.5, 26.5) * widthScale;
+      const speedUpward = -rand(9.0, 22.5);
+
       particles.push({
         spriteIdx,
-        x: rand(8, width - 8),
-        y: height + rand(4, 90),
-        vx: rand(-0.45, 0.45),
-        vy: -rand(2.4, 5.8), // Graceful upward rise from bottom!
-        drag: rand(0.986, 0.994),
-        buoyancy: -rand(0.015, 0.045), // Gentle weightless floating lift
-        swayAmp: rand(0.45, 1.35),
-        swayFreq: rand(1.4, 2.8),
+        x: fromLeft ? rand(-6, 6) : rand(width - 6, width + 6),
+        y: launchY,
+        vx: fromLeft ? speedInward : -speedInward,
+        vy: speedUpward,
+        dragX,
+        dragY,
+        gravity,
+        swayAmp: rand(0.55, 1.55),
+        swayFreq: rand(1.6, 3.1),
         phase: rand(0, Math.PI * 2),
-        size: isOrb ? rand(10, 20) : rand(13, 25),
+        size: isOrb ? rand(10, 19) : rand(13, 25),
         rot: rand(0, Math.PI * 2),
-        rotSpeed: rand(-0.04, 0.04),
+        rotSpeed: (fromLeft ? 1 : -1) * rand(0.035, 0.11),
         tiltPhase: rand(0, Math.PI * 2),
-        tiltSpeed: rand(0.03, 0.07),
-        delaySec: rand(0, 0.65),
-        lifeSec: rand(1.9, 2.85),
+        tiltSpeed: rand(0.04, 0.085),
+        // Zero-to-micro delay so burst slams onto screen IMMEDIATELY!
+        delaySec: i < 44 ? 0 : rand(0.01, 0.09),
+        lifeSec: rand(2.55, 3.35),
         ageSec: 0,
-        maxAlpha: rand(0.75, 0.98)
+        maxAlpha: rand(0.82, 0.98)
       });
     }
 
@@ -812,25 +830,25 @@ export function SnowClaimCelebration({ event, darkMode = false, lang = 'bn' }) {
 
       ctx.clearRect(0, 0, width, height);
 
-      // Soft dreamy Rose-Red & Glacier-Blue bottom mist wave
-      const mistEnv = elapsed < 0.35
-        ? elapsed / 0.35
-        : elapsed < 2.2
-          ? 1
-          : Math.max(0, 1 - (elapsed - 2.2) / 0.85);
+      // Instant luminous Light-Violet (left) & Light-Fuchsia (right) side gust shimmer
+      const gustEnv = elapsed < 0.09
+        ? elapsed / 0.09
+        : Math.max(0, 1 - (elapsed - 0.09) / 0.58);
 
-      if (mistEnv > 0.01) {
-        const gLeft = ctx.createRadialGradient(width * 0.24, height + 10, 10, width * 0.24, height - 30, width * 0.72);
-        gLeft.addColorStop(0, `rgba(251, 113, 133, ${(darkMode ? 0.26 : 0.20) * mistEnv})`);
-        gLeft.addColorStop(1, 'rgba(251, 113, 133, 0)');
+      if (gustEnv > 0.01) {
+        const gLeft = ctx.createRadialGradient(0, height * 0.62, 6, 0, height * 0.62, width * 0.58);
+        gLeft.addColorStop(0, `rgba(167, 139, 250, ${(darkMode ? 0.34 : 0.24) * gustEnv})`);
+        gLeft.addColorStop(0.55, `rgba(196, 181, 253, ${(darkMode ? 0.14 : 0.10) * gustEnv})`);
+        gLeft.addColorStop(1, 'rgba(196, 181, 253, 0)');
         ctx.fillStyle = gLeft;
-        ctx.fillRect(0, height * 0.45, width, height * 0.55);
+        ctx.fillRect(0, 0, width * 0.65, height);
 
-        const gRight = ctx.createRadialGradient(width * 0.76, height + 10, 10, width * 0.76, height - 30, width * 0.72);
-        gRight.addColorStop(0, `rgba(56, 189, 248, ${(darkMode ? 0.28 : 0.22) * mistEnv})`);
-        gRight.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        const gRight = ctx.createRadialGradient(width, height * 0.62, 6, width, height * 0.62, width * 0.58);
+        gRight.addColorStop(0, `rgba(232, 121, 249, ${(darkMode ? 0.34 : 0.24) * gustEnv})`);
+        gRight.addColorStop(0.55, `rgba(240, 171, 252, ${(darkMode ? 0.14 : 0.10) * gustEnv})`);
+        gRight.addColorStop(1, 'rgba(240, 171, 252, 0)');
         ctx.fillStyle = gRight;
-        ctx.fillRect(0, height * 0.45, width, height * 0.55);
+        ctx.fillRect(width * 0.35, 0, width * 0.65, height);
       }
 
       let aliveCount = 0;
@@ -841,28 +859,37 @@ export function SnowClaimCelebration({ event, darkMode = false, lang = 'bn' }) {
           continue;
         }
         p.ageSec += dtSec;
-        if (p.ageSec >= p.lifeSec) continue;
+        if (p.ageSec >= p.lifeSec || p.y > height + 40) continue;
         aliveCount++;
 
         const prog = p.ageSec / p.lifeSec;
-        // Fade in quickly at bottom, stay luminous, dissolve smoothly near top
-        const alpha = prog < 0.14
-          ? (prog / 0.14) * p.maxAlpha
-          : prog > 0.65
-            ? ((1 - prog) / 0.35) * p.maxAlpha
+        // Instant pop-in (first 3%) so twin burst is immediately crisp, then smooth fade near end
+        const alpha = prog < 0.03
+          ? (prog / 0.03) * p.maxAlpha
+          : prog > 0.72
+            ? ((1 - prog) / 0.28) * p.maxAlpha
             : p.maxAlpha;
 
-        // Rising aerodynamic physics: buoyant upward deceleration + smooth sinusoidal swirl
-        p.vy = p.vy * Math.pow(p.drag, dt) + p.buoyancy * dt;
-        const swirlX = Math.sin(p.ageSec * p.swayFreq + p.phase) * p.swayAmp;
+        // Exact aerodynamic physics: exponential drag brakes the high-speed cannon burst,
+        // gravity smoothly guides every snowflake into slow downward flutter!
+        p.vx *= Math.pow(p.dragX, dt);
+        p.vy = p.vy * Math.pow(p.dragY, dt) + p.gravity * dt;
+
+        // Flutter ramps in smoothly once initial launch velocity decelerates
+        const flutterWeight = Math.min(1, p.ageSec / 0.52);
+        const swirlX = Math.sin(p.ageSec * p.swayFreq + p.phase) * p.swayAmp * flutterWeight;
+
         p.x += (p.vx + swirlX) * dt;
         p.y += p.vy * dt;
-        p.rot += p.rotSpeed * dt;
+
+        // Spin gently slows down as snow transitions from cannon burst to soft float
+        const spinDamp = 0.45 + 0.55 * Math.max(0, 1 - p.ageSec * 0.9);
+        p.rot += p.rotSpeed * spinDamp * dt;
         p.tiltPhase += p.tiltSpeed * dt;
 
         const sprite = sprites[p.spriteIdx];
         const half = p.size * 0.5;
-        const tiltY = 0.72 + 0.28 * Math.abs(Math.cos(p.tiltPhase));
+        const tiltY = 0.68 + 0.32 * Math.abs(Math.cos(p.tiltPhase));
 
         ctx.save();
         ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
@@ -873,7 +900,7 @@ export function SnowClaimCelebration({ event, darkMode = false, lang = 'bn' }) {
         ctx.restore();
       }
 
-      if (aliveCount > 0 && elapsed < 3.4) {
+      if (aliveCount > 0 && elapsed < 3.6) {
         rafId = requestAnimationFrame(tick);
       } else {
         ctx.clearRect(0, 0, width, height);
@@ -891,38 +918,38 @@ export function SnowClaimCelebration({ event, darkMode = false, lang = 'bn' }) {
       <style>{`
         @keyframes tpSnowTopPill {
           0% { opacity: 0; transform: translate(-50%, -18px) scale(0.92); }
-          12% { opacity: 1; transform: translate(-50%, 0px) scale(1.02); }
-          20% { opacity: 1; transform: translate(-50%, 0px) scale(1); }
+          10% { opacity: 1; transform: translate(-50%, 0px) scale(1.02); }
+          18% { opacity: 1; transform: translate(-50%, 0px) scale(1); }
           84% { opacity: 1; transform: translate(-50%, 0px) scale(1); }
           100% { opacity: 0; transform: translate(-50%, -12px) scale(0.95); }
         }
         .tp-snow-top-pill {
-          animation: tpSnowTopPill 2.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+          animation: tpSnowTopPill 3.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
         }
       `}</style>
 
-      {/* Full-Screen Rising Soft Rose-Red & Glacier-Blue Snow Flurry Canvas */}
+      {/* Full-Screen Twin-Side High-Speed Burst -> Gentle Downward Snowfall Canvas */}
       <canvas ref={canvasRef} className="absolute inset-0 pointer-events-none" />
 
-      {/* Featherlight Floating Reward Pill at Top (Leaves Center Open for Rising Snow!) */}
+      {/* Featherlight Floating Reward Pill at Top (Matches Claim Button Violet-Fuchsia Palette!) */}
       <div
         className={`tp-snow-top-pill fixed top-[68px] left-1/2 z-10 px-4 py-2 rounded-full border flex items-center gap-2 whitespace-nowrap ${
           darkMode
-            ? 'bg-[#0F162B]/92 border-sky-400/35 text-white shadow-[0_14px_34px_-8px_rgba(56,189,248,0.45)]'
-            : 'bg-white/95 border-rose-200/90 text-slate-900 shadow-[0_14px_34px_-10px_rgba(244,63,94,0.28)]'
+            ? 'bg-[#120F26]/92 border-violet-400/40 text-white shadow-[0_14px_34px_-8px_rgba(167,139,250,0.50)]'
+            : 'bg-white/95 border-violet-200/95 text-slate-900 shadow-[0_14px_34px_-10px_rgba(139,92,246,0.32)]'
         }`}
         style={{ backdropFilter: 'blur(16px)', WebkitBackdropFilter: 'blur(16px)' }}
       >
         <span
           className="w-6 h-6 rounded-full text-white flex items-center justify-center shrink-0 shadow-sm"
-          style={{ background: 'linear-gradient(135deg, #FB7185 0%, #8B5CF6 52%, #38BDF8 100%)' }}
+          style={{ background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)' }}
         >
           <SnowflakeIcon size={13} />
         </span>
         <span className="text-[12px] font-black tracking-tight">
           +৳{Number(event.rewardBdt || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}
         </span>
-        <span className={`text-[11px] font-bold ${darkMode ? 'text-sky-300' : 'text-slate-500'}`}>
+        <span className={`text-[11px] font-bold ${darkMode ? 'text-fuchsia-300' : 'text-violet-600'}`}>
           · {event.title || (lang === 'bn' ? 'ক্লেইম সম্পন্ন!' : 'Claimed!')}
         </span>
       </div>
