@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { Home, Calendar, Clipboard, Camera, User, Users, Shield, ShieldCheck, Award, ArrowLeft, ArrowDown, ArrowUp, ArrowRight, ChevronLeft, ChevronRight, Zap, Share2, Copy, X, ArrowRightLeft, Wallet, Gift, ArrowUpRight, ArrowDownLeft, MinusCircle, TrendingUp, Sparkles, Info, CircleDollarSign, Gem, Coins, Delete, ChevronDown, Clock, Save, CheckCircle2 , Volume2, VolumeX, Check, Settings , ClipboardPaste, Loader2, PlusCircle, AlertCircle, AlertTriangle, RefreshCw, Headphones, Send, Edit3, ExternalLink, LogOut, PlayCircle, Moon, Sun, Bell, Eye, EyeOff, Search, QrCode, HelpCircle, FileText, Trophy, Crown, Medal, Flame, Mail, Heart, Globe, Lock } from 'lucide-react';
+import { Home, Calendar, Clipboard, Camera, User, Users, Shield, ShieldCheck, Award, ArrowLeft, ArrowDown, ArrowUp, ArrowRight, ChevronLeft, ChevronRight, Zap, Share2, Copy, X, ArrowRightLeft, Wallet, Gift, ArrowUpRight, ArrowDownLeft, MinusCircle, TrendingUp, Sparkles, Info, CircleDollarSign, Gem, Coins, Delete, ChevronDown, Clock, Save, CheckCircle2 , Volume2, VolumeX, Check, Settings , ClipboardPaste, Loader2, Plus, PlusCircle, AlertCircle, AlertTriangle, RefreshCw, Headphones, Send, Edit3, ExternalLink, LogOut, PlayCircle, Moon, Sun, Bell, Eye, EyeOff, Search, QrCode, HelpCircle, FileText, Trophy, Crown, Medal, Flame, Mail, Heart, Globe, Lock } from 'lucide-react';
 import { TonConnectUIProvider, TonConnectButton, useTonAddress, useTonConnectUI, THEME } from '@tonconnect/ui-react';
 import WebApp from '@twa-dev/sdk';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
@@ -8434,8 +8434,8 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
             <svg width="90" height="90" viewBox="0 0 90 90" className="absolute inset-0 -rotate-90">
               <defs>
                 <linearGradient id="tpBrandOrbitGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#7C3AED" />
-                  <stop offset="55%" stopColor="#6366F1" />
+                  <stop offset="0%" stopColor="#6D28D9" />
+                  <stop offset="50%" stopColor="#8B5CF6" />
                   <stop offset="100%" stopColor="#D946EF" />
                 </linearGradient>
               </defs>
@@ -8478,8 +8478,8 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
             </div>
 
             <div
-              className="relative z-10 w-[52px] h-[52px] rounded-full flex flex-col items-center justify-center text-white shadow-[0_10px_22px_-6px_rgba(124,58,237,0.5)] border border-white/35"
-              style={{ background: 'linear-gradient(135deg, #7C3AED 0%, #6366F1 52%, #9333EA 100%)' }}
+              className="relative z-10 w-[52px] h-[52px] rounded-full flex flex-col items-center justify-center text-white shadow-[0_10px_22px_-6px_rgba(139,92,246,0.55)] border border-white/35"
+              style={{ background: 'linear-gradient(135deg, #6D28D9 0%, #8B5CF6 52%, #D946EF 100%)' }}
             >
               {watchingAd ? (
                 <Loader2 size={20} className="animate-spin text-white" />
@@ -8573,10 +8573,10 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
           </div>
         </div>
 
-        {/* ULTRA-SLEEK LUXURY WATCH AD PILL BUTTON + MATCHED REFRESH */}
-        <div className="relative z-10 flex items-center gap-2 mt-4">
+        {/* ULTRA-SLEEK LUXURY WATCH AD FULL-PILL CTA (EXACT PROFILE PAGE VIOLET -> FUCHSIA SIGNATURE!) */}
+        <div className="relative z-10 flex items-center gap-2.5 mt-4">
           {adsConfig.remainingToday <= 0 ? (
-            <div className={`flex-1 h-[48px] rounded-[18px] flex items-center justify-center gap-2 text-[12.5px] font-extrabold border ${
+            <div className={`flex-1 h-[52px] rounded-full flex items-center justify-center gap-2 text-[12.5px] font-extrabold border ${
               darkMode
                 ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
                 : 'bg-emerald-50 border-emerald-200 text-emerald-700'
@@ -8590,36 +8590,46 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
               disabled={watchingAd || cooldownSec > 0}
               onClick={handleWatchAdsgramAd}
               style={{
-                background: 'linear-gradient(105deg, #6366F1 0%, #7C3AED 50%, #C026D3 100%)',
-                boxShadow: '0 12px 24px -8px rgba(124, 58, 237, 0.48), inset 0 1px 0 rgba(255,255,255,0.28)'
+                background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)',
+                boxShadow: darkMode
+                  ? '0 14px 28px -8px rgba(139, 92, 246, 0.58), inset 0 1px 0 rgba(255,255,255,0.42)'
+                  : '0 14px 26px -8px rgba(124, 58, 237, 0.45), inset 0 1px 0 rgba(255,255,255,0.55)'
               }}
-              className="relative overflow-hidden flex-1 h-[48px] rounded-[18px] px-4 text-white flex items-center justify-center gap-2.5 active:scale-[0.97] transition-all cursor-pointer select-none disabled:opacity-65 touch-manipulation"
+              className="group relative overflow-hidden flex-1 h-[52px] px-2.5 rounded-full text-white flex items-center justify-between gap-2 active:scale-[0.98] transition-all cursor-pointer select-none disabled:opacity-65 touch-manipulation"
             >
+              <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/20 to-transparent rounded-t-full" />
               {!watchingAd && cooldownSec <= 0 && (
                 <span
                   className="tp-btn-glint pointer-events-none absolute -inset-y-6 left-0 w-24 opacity-30"
                   style={{ background: 'linear-gradient(90deg, transparent, #ffffff, transparent)' }}
                 />
               )}
-              {watchingAd ? (
-                <Loader2 size={16} className="relative z-10 animate-spin text-white shrink-0" />
-              ) : cooldownSec > 0 ? (
-                <Clock size={16} className="relative z-10 text-white shrink-0" />
-              ) : (
-                <PlayCircle size={18} strokeWidth={2.3} className="relative z-10 text-white shrink-0" />
-              )}
-              <span className="relative z-10 text-[13.5px] font-extrabold tracking-wide whitespace-nowrap">
-                {watchingAd
-                  ? (lang === 'bn' ? 'অ্যাড লোড হচ্ছে...' : 'Loading Ad...')
-                  : cooldownSec > 0
-                    ? (lang === 'bn' ? `পরবর্তী অ্যাড ${cooldownSec}s পর` : `Next Ad in ${cooldownSec}s`)
-                    : (lang === 'bn' ? 'অ্যাড দেখুন' : 'Watch Ad')}
+              <span className="relative z-10 w-9 h-9 rounded-full bg-white/18 backdrop-blur-md border border-white/25 flex items-center justify-center shrink-0">
+                {watchingAd ? (
+                  <Loader2 size={16} className="animate-spin text-white" />
+                ) : cooldownSec > 0 ? (
+                  <Clock size={16} className="text-white" />
+                ) : (
+                  <PlayCircle size={17} strokeWidth={2.3} className="text-white" />
+                )}
               </span>
-              {!watchingAd && cooldownSec <= 0 && (
-                <span className="relative z-10 px-2.5 py-0.5 rounded-full bg-white/20 border border-white/30 text-[11px] font-black font-mono text-white whitespace-nowrap">
-                  +৳{adsConfig.rewardBdt}
+              <span className="relative z-10 flex-1 text-center flex items-center justify-center gap-1.5 text-[13.5px] font-black tracking-wide whitespace-nowrap">
+                <span>
+                  {watchingAd
+                    ? (lang === 'bn' ? 'অ্যাড লোড হচ্ছে...' : 'Loading Ad...')
+                    : cooldownSec > 0
+                      ? (lang === 'bn' ? `পরবর্তী অ্যাড ${cooldownSec}s` : `Next Ad ${cooldownSec}s`)
+                      : (lang === 'bn' ? 'অ্যাড দেখুন' : 'Watch Ad')}
                 </span>
-              )}
+                {!watchingAd && cooldownSec <= 0 && (
+                  <span className="px-2 py-0.5 rounded-full bg-white/20 border border-white/30 text-[10.5px] font-black font-mono text-white">
+                    +৳{adsConfig.rewardBdt}
+                  </span>
+                )}
+              </span>
+              <span className="relative z-10 w-9 h-9 rounded-full bg-white/20 backdrop-blur-md border border-white/25 flex items-center justify-center shrink-0 group-hover:translate-x-0.5 transition-transform">
+                <ArrowRight size={15} strokeWidth={2.5} />
+              </span>
             </button>
           )}
 
@@ -8630,13 +8640,13 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
               loadTasksAndAds(true);
             }}
             aria-label="Refresh Tasks"
-            className={`w-[48px] h-[48px] rounded-[18px] flex items-center justify-center border transition active:scale-92 shrink-0 cursor-pointer touch-manipulation ${
+            className={`w-[52px] h-[52px] rounded-full flex items-center justify-center border transition active:scale-92 shrink-0 cursor-pointer touch-manipulation ${
               darkMode
-                ? 'bg-[#0D1322] border-white/[0.08] text-slate-300 hover:bg-white/[0.08]'
-                : 'bg-white border-slate-200/80 text-slate-600 shadow-[0_8px_18px_-8px_rgba(15,23,42,0.1)]'
+                ? 'bg-[#0E1425] border-white/[0.08] text-slate-300 hover:bg-white/[0.08]'
+                : 'bg-white border-violet-200/80 text-violet-600 shadow-[0_10px_22px_-10px_rgba(124,58,237,0.22)]'
             }`}
           >
-            <RefreshCw size={15} className={loadingTasks ? 'animate-spin text-violet-600' : ''} />
+            <RefreshCw size={16} className={loadingTasks ? 'animate-spin text-violet-600' : ''} />
           </button>
         </div>
 
@@ -9394,31 +9404,25 @@ function AddMoneyPage({
     const selectedIdx = quickAmounts.indexOf(numAmt);
     const projectedBalance = Number(balance || 0) + (isValidAmt ? numAmt : 0);
 
-    // Sculpted Luxury Metal Card Themes (Pure White Clean Backdrop — Zero Muddy Pink/Orange Tint!)
+    // Unified Profile Page Royal Violet -> Fuchsia Luxury Palette (with signature bKash & Nagad shine waves preserved!)
     const metalTheme = isBkash
         ? {
-            shineGrad: 'linear-gradient(120deg, transparent 0%, rgba(236,72,153,0.18) 32%, rgba(255,255,255,0.68) 50%, rgba(147,51,234,0.22) 68%, transparent 100%)',
-            cardBg: 'radial-gradient(circle at 86% 14%, rgba(236, 72, 153, 0.48) 0%, transparent 48%), radial-gradient(circle at 12% 92%, rgba(99, 102, 241, 0.50) 0%, transparent 52%), linear-gradient(142deg, #0D0B1F 0%, #1E1138 48%, #340C31 100%)',
-            cardBorder: 'rgba(244, 114, 182, 0.42)',
-            cardShadow: '0 22px 44px -14px rgba(30, 17, 56, 0.44), 0 0 0 1px rgba(255,255,255,0.08) inset',
-            beamColor: '#F472B6',
-            accentHex: '#E2136E',
-            accentText: 'text-pink-600 dark:text-pink-400',
-            accentGrad: 'linear-gradient(105deg, #E2136E 0%, #9333EA 52%, #4F46E5 100%)',
-            ctaShadow: '0 14px 30px -8px rgba(147, 51, 234, 0.48)',
-            pillRing: 'rgba(226, 19, 110, 0.25)'
+            shineGrad: 'linear-gradient(120deg, transparent 0%, rgba(217,70,239,0.24) 32%, rgba(255,255,255,0.74) 50%, rgba(109,40,217,0.24) 68%, transparent 100%)',
+            beamColor: '#D946EF',
+            accentHex: '#8B5CF6',
+            accentText: 'text-violet-600 dark:text-fuchsia-400',
+            accentGrad: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)',
+            ctaShadow: '0 14px 28px -8px rgba(139, 92, 246, 0.52), inset 0 1px 0 rgba(255,255,255,0.45)',
+            pillRing: 'rgba(139, 92, 246, 0.35)'
           }
         : {
-            shineGrad: 'linear-gradient(120deg, transparent 0%, rgba(249,115,22,0.20) 32%, rgba(255,255,255,0.72) 50%, rgba(225,29,72,0.22) 68%, transparent 100%)',
-            cardBg: 'radial-gradient(circle at 86% 14%, rgba(249, 115, 22, 0.52) 0%, transparent 48%), radial-gradient(circle at 12% 92%, rgba(225, 29, 72, 0.44) 0%, transparent 52%), linear-gradient(142deg, #180C08 0%, #33160A 48%, #2B0D1D 100%)',
-            cardBorder: 'rgba(251, 146, 60, 0.44)',
-            cardShadow: '0 22px 44px -14px rgba(45, 20, 11, 0.44), 0 0 0 1px rgba(255,255,255,0.08) inset',
-            beamColor: '#FB923C',
-            accentHex: '#EA580C',
-            accentText: 'text-orange-600 dark:text-orange-400',
-            accentGrad: 'linear-gradient(105deg, #F97316 0%, #EA580C 52%, #E11D48 100%)',
-            ctaShadow: '0 14px 30px -8px rgba(234, 88, 12, 0.48)',
-            pillRing: 'rgba(234, 88, 12, 0.25)'
+            shineGrad: 'linear-gradient(120deg, transparent 0%, rgba(249,115,22,0.24) 32%, rgba(255,255,255,0.76) 50%, rgba(217,70,239,0.22) 68%, transparent 100%)',
+            beamColor: '#F97316',
+            accentHex: '#8B5CF6',
+            accentText: 'text-violet-600 dark:text-fuchsia-400',
+            accentGrad: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)',
+            ctaShadow: '0 14px 28px -8px rgba(139, 92, 246, 0.52), inset 0 1px 0 rgba(255,255,255,0.45)',
+            pillRing: 'rgba(139, 92, 246, 0.35)'
           };
 
     const switchPaymentMethod = (nextMethod) => {
@@ -9568,10 +9572,8 @@ function AddMoneyPage({
         });
     };
 
-    // 4-Stage Cinematic Portal Choreography:
-    // 1. Center-Screen Hero Popup -> 2. Smooth Hold & Gleam -> 3. High-Speed Flight to Top Dock Slot -> 4. Tactile Lock + Dual Shine Flash!
+    // Clean, Instant Step 1 -> Step 2 Transition (No heavy Visa popup!)
     const handleGoToStep2 = () => {
-        if (dockPhase === 'popup' || dockPhase === 'flying') return;
         const cleanAmt = parseFloat(String(amount || '').replace(/,/g, '').trim());
         if (!cleanAmt || isNaN(cleanAmt) || !quickAmounts.includes(cleanAmt)) {
             setErrorMessage(lang === 'bn' ? 'অনুগ্রহ করে নিচের কার্ডগুলো থেকে একটি পরিমাণ নির্বাচন করুন' : 'Please select an amount below');
@@ -9580,59 +9582,14 @@ function AddMoneyPage({
         }
         clearFlightTimers();
         setErrorMessage('');
-        setFlightTargetRect(null);
         playAppSound('tap');
         if (window.Telegram?.WebApp?.HapticFeedback) {
             window.Telegram.WebApp.HapticFeedback.impactOccurred('medium');
         }
-
-        // Stage 1: Pop Hero Metal Vault Card dramatically into the center of the viewport
-        setDockPhase('popup');
-
-        // Behind the frosted glass backdrop, silently mount Step 2 & snap scroll to very top (0)
-        const tMountStep2 = setTimeout(() => {
-            setStep(2);
-            scrollAddMoneyToTop();
-            requestAnimationFrame(() => {
-                scrollAddMoneyToTop();
-            });
-        }, 300);
-
-        // Stage 2: Hold Hero Popup for a crisp 2.0s showcase, then measure exact top Dock Slot & launch smooth flight upward!
-        const tLaunchFlight = setTimeout(() => {
-            scrollAddMoneyToTop();
-            const fallbackWidth = Math.min(window.innerWidth - 32, 448);
-            const fallbackLeft = Math.max(16, (window.innerWidth - fallbackWidth) / 2);
-            let rect = { top: 76, left: fallbackLeft, width: fallbackWidth, height: 76 };
-            if (dockSlotRef.current) {
-                const r = dockSlotRef.current.getBoundingClientRect();
-                if (r.width > 40 && r.height > 30) {
-                    rect = { top: r.top, left: r.left, width: r.width, height: r.height };
-                }
-            }
-            setFlightTargetRect(rect);
-            setDockPhase('flying');
-            if (window.Telegram?.WebApp?.HapticFeedback) {
-                window.Telegram.WebApp.HapticFeedback.impactOccurred('light');
-            }
-        }, 2000);
-
-        // Stage 3: Tactile Magnetic Lock-In on Top Card + Dual Metallic Shine Flash!
-        const tImpact = setTimeout(() => {
-            setDockPhase('impact');
-            playAppSound('success');
-            if (window.Telegram?.WebApp?.HapticFeedback) {
-                window.Telegram.WebApp.HapticFeedback.impactOccurred('heavy');
-            }
-        }, 2620);
-
-        // Stage 4: Settle cleanly to idle
-        const tSettle = setTimeout(() => {
-            setDockPhase('idle');
-            setFlightTargetRect(null);
-        }, 3480);
-
-        flightTimersRef.current = [tMountStep2, tLaunchFlight, tImpact, tSettle];
+        setDockPhase('idle');
+        setStep(2);
+        scrollAddMoneyToTop();
+        requestAnimationFrame(() => scrollAddMoneyToTop());
     };
 
     const handleSubmit = async () => {
@@ -10130,157 +10087,98 @@ function AddMoneyPage({
         );
     };
 
-    // ==================== STEP 1: TRUSTPAY METAL VAULT + CERAMIC STAGE ====================
+    // ==================== STEP 1: CARD-LESS BOTANICAL HERO + PROFILE-MATCHED LUXURY STAGE ====================
     if (step === 1) {
-        const isLaunching = dockPhase === 'popup' || dockPhase === 'flying';
         return (
-            <div ref={pageRootRef} className="relative tp-stage-in space-y-3 pb-36 max-w-md mx-auto">
+            <div ref={pageRootRef} className="relative tp-stage-in space-y-4 pb-36 max-w-md mx-auto">
                 {vaultStyles}
                 {renderScreenShineWave()}
-                {renderProceedFlightPortal()}
 
-                {/* 1. REAL 3D HOLOGRAPHIC OBSIDIAN METAL VAULT CARD */}
-                <div
-                    key={`card-${brandMorphKey}`}
-                    className={`relative z-20 overflow-hidden rounded-[26px] p-4 text-white transition-all duration-500 ${
-                        brandMorphKey > 0 ? 'tp-card-morph' : ''
-                    }`}
-                    style={{
-                        background: metalTheme.cardBg,
-                        border: `1.5px solid ${metalTheme.cardBorder}`,
-                        boxShadow: metalTheme.cardShadow
-                    }}
-                >
-                    {/* Brushed Metal Micro-Lines */}
+                {/* 1. AIRY CARD-LESS BOTANICAL DEPOSIT HERO (NO HEAVY VISA CARD — MATCHES HOME & PROFILE!) */}
+                <section className="relative pt-1 pb-1 px-0.5 overflow-visible">
                     <div
-                        className="pointer-events-none absolute inset-0 opacity-[0.07]"
-                        style={{ backgroundImage: 'repeating-linear-gradient(120deg, #ffffff 0px, #ffffff 1px, transparent 1px, transparent 5px)' }}
-                    />
-                    {/* Signature Luminous Botanical Lotus & Rose Engraving Inside Vault Card */}
-                    <img
-                        src={lotusLineArt}
-                        alt=""
-                        aria-hidden="true"
-                        draggable={false}
-                        className="pointer-events-none select-none absolute -right-5 -bottom-6 w-48 h-48 object-contain opacity-[0.26] mix-blend-screen brightness-150"
+                        className="pointer-events-none absolute -top-10 -right-10 w-60 h-60 rounded-full"
                         style={{
-                            WebkitMaskImage: 'radial-gradient(circle at 65% 65%, black 42%, transparent 88%)',
-                            maskImage: 'radial-gradient(circle at 65% 65%, black 42%, transparent 88%)'
+                            background: darkMode
+                                ? 'radial-gradient(closest-side, rgba(168,85,247,0.22), rgba(217,70,239,0.10) 55%, transparent)'
+                                : 'radial-gradient(closest-side, rgba(192,132,252,0.30), rgba(244,114,182,0.14) 55%, transparent)'
                         }}
                     />
-                    {/* Animated Diagonal Holographic Foil Sheen */}
-                    <div
-                        className="tp-foil-sweep pointer-events-none absolute -inset-y-12 w-28 opacity-25"
-                        style={{ background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.85), transparent)' }}
-                    />
 
-                    {/* Card Top Row: EMV Chip + Pulsing NFC + Brand */}
-                    <div className="relative z-10 flex items-center justify-between">
-                        <div className="flex items-center gap-2.5">
-                            <svg width="34" height="24" viewBox="0 0 38 28" fill="none" className="drop-shadow-md shrink-0">
-                                <defs>
-                                    <linearGradient id="tpEmvGold" x1="0" y1="0" x2="38" y2="28" gradientUnits="userSpaceOnUse">
-                                        <stop offset="0%" stopColor="#FDE68A" />
-                                        <stop offset="48%" stopColor="#D4AF37" />
-                                        <stop offset="100%" stopColor="#926C15" />
-                                    </linearGradient>
-                                </defs>
-                                <rect x="1" y="1" width="36" height="26" rx="6" fill="url(#tpEmvGold)" stroke="#FEF3C7" strokeOpacity="0.65" strokeWidth="1" />
-                                <path d="M1 10H13M25 10H37M1 18H13M25 18H37M13 1V27M25 1V27M13 14H25" stroke="#5C4108" strokeOpacity="0.55" strokeWidth="1.2" />
-                            </svg>
-                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" className="tp-nfc-wave text-white/75">
-                                <path d="M8.5 14.5C9.5 13 9.5 11 8.5 9.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-                                <path d="M12 16.5C13.8 14 13.8 10 12 7.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-                                <path d="M15.5 18.5C18 14.8 18 9.2 15.5 5.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-                            </svg>
-                        </div>
-
-                        <div className="text-right">
-                            <span className="text-[10px] font-black tracking-[0.22em] uppercase text-white/90 block leading-none">
-                                TRUSTPAY VAULT
-                            </span>
-                            <span className="text-[9px] font-bold tracking-[0.14em] uppercase text-emerald-300/90 block mt-1 leading-none">
-                                {paymentMethod} · 0% FEE
-                            </span>
-                        </div>
-                    </div>
-
-                    {/* PURE KINETIC ANIMATED ENERGY FLOW (No static +50 badge — Sleek Glowing Chevrons + Light Beads!) */}
-                    <div className="relative z-10 flex items-center justify-between gap-3 my-4 px-1">
-                        <div className="tp-logo-plate w-10 h-10 rounded-2xl p-1.5 shadow-[0_8px_20px_rgba(0,0,0,0.35)] flex items-center justify-center shrink-0 border border-white/80">
-                            <img src={getPaymentLogo(paymentMethod)} alt={paymentMethod} className="w-full h-full object-contain" />
-                        </div>
-
-                        <div className="relative flex-1 h-7 flex items-center justify-center">
-                            {/* Glowing Line */}
-                            <div className="w-full h-[2px] rounded-full bg-white/15 overflow-hidden relative">
-                                <div
-                                    className="h-full w-full rounded-full transition-all duration-500"
-                                    style={{ background: `linear-gradient(90deg, ${metalTheme.beamColor}, #38BDF8, #34D399)` }}
-                                />
+                    <div className="relative z-10 flex items-center justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider border ${
+                                    darkMode
+                                        ? 'bg-violet-500/15 border-violet-400/25 text-violet-200'
+                                        : 'bg-white/90 border-violet-200 text-[#6D28D9] shadow-2xs'
+                                }`}>
+                                    <span className={`w-1.5 h-1.5 rounded-full ${isBkash ? 'bg-pink-500' : 'bg-orange-500'} animate-pulse`} />
+                                    {paymentMethod} · 0% Fee
+                                </span>
+                                <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                                    darkMode
+                                        ? 'bg-emerald-500/12 border-emerald-500/25 text-emerald-300'
+                                        : 'bg-emerald-50 border-emerald-200/80 text-emerald-700'
+                                }`}>
+                                    {lang === 'bn' ? 'ইনস্ট্যান্ট' : 'Instant'}
+                                </span>
                             </div>
-                            {/* Animated Traveling Light Beads */}
-                            <span
-                                className="tp-beam-bead-1 absolute w-2 h-2 rounded-full"
-                                style={{ backgroundColor: metalTheme.beamColor, boxShadow: `0 0 12px ${metalTheme.beamColor}` }}
-                            />
-                            <span
-                                className="tp-beam-bead-2 absolute w-1.5 h-1.5 rounded-full bg-sky-300"
-                                style={{ boxShadow: '0 0 10px #38BDF8' }}
-                            />
-                            <span
-                                className="tp-beam-bead-3 absolute w-2 h-2 rounded-full bg-emerald-300"
-                                style={{ boxShadow: '0 0 12px #34D399' }}
-                            />
-                            {/* Animated Directional Energy Chevrons */}
-                            <div className="absolute inset-0 flex items-center justify-center gap-0.5 pointer-events-none">
-                                <ChevronRight size={13} strokeWidth={3} className="tp-chev-1 text-white/80" />
-                                <ChevronRight size={13} strokeWidth={3} className="tp-chev-2 text-sky-300" />
-                                <ChevronRight size={13} strokeWidth={3} className="tp-chev-3 text-emerald-300" />
-                            </div>
-                        </div>
 
-                        <div className="tp-logo-plate w-10 h-10 rounded-2xl p-1.5 shadow-[0_8px_20px_rgba(0,0,0,0.35)] flex items-center justify-center shrink-0 border border-emerald-300/80">
-                            <img src={brandLogo} alt="TrustPay" className="w-full h-full object-contain" />
-                        </div>
-                    </div>
+                            <p className={`text-[12px] font-medium mt-2.5 ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                                {lang === 'bn' ? 'ডিপোজিট পরিমাণ' : 'Deposit Amount'}
+                            </p>
 
-                    {/* Card Bottom Row */}
-                    <div className="relative z-10 flex items-end justify-between gap-2 pt-2.5 border-t border-white/12">
-                        <div>
-                            <span className="text-[9px] font-bold uppercase tracking-[0.16em] text-white/55 block">
-                                {lang === 'bn' ? 'ডিপোজিট পরিমাণ' : 'DEPOSIT AMOUNT'}
-                            </span>
-                            <div className="flex items-baseline gap-1 mt-0.5">
-                                <span className="text-lg font-black text-white/75">৳</span>
+                            <div className="flex items-baseline leading-none tracking-tight mt-0.5">
+                                <span className={`text-[24px] font-bold mr-1 ${darkMode ? 'text-violet-300' : 'text-[#7C3AED]'}`}>৳</span>
                                 <span
                                     key={amount || 'empty'}
-                                    className="tp-digit-spring text-[30px] font-black font-mono leading-none tracking-tight text-white"
+                                    className={`tp-digit-spring text-[42px] font-black font-mono leading-none ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}
                                 >
                                     {isValidAmt ? numAmt.toLocaleString() : '0'}
                                 </span>
-                                <span className="text-[10px] font-extrabold text-white/55 ml-0.5">BDT</span>
+                                <span className={`ml-1.5 text-[12px] font-bold ${darkMode ? 'text-slate-400' : 'text-slate-400'}`}>BDT</span>
+                            </div>
+
+                            <div className="inline-flex items-center gap-1.5 mt-2.5 px-3 py-1 rounded-full border backdrop-blur-md text-[11px] font-bold"
+                                style={{
+                                    background: darkMode ? 'rgba(139,92,246,0.12)' : 'rgba(255,255,255,0.9)',
+                                    borderColor: darkMode ? 'rgba(167,139,250,0.24)' : 'rgba(221,214,254,0.9)'
+                                }}
+                            >
+                                <span className={darkMode ? 'text-slate-400' : 'text-slate-500'}>
+                                    {isValidAmt ? (lang === 'bn' ? 'নতুন ব্যালেন্স:' : 'New balance:') : (lang === 'bn' ? 'বর্তমান:' : 'Balance:')}
+                                </span>
+                                <span
+                                    key={projectedBalance.toFixed(2)}
+                                    className="tp-digit-spring font-mono font-black text-emerald-600 dark:text-emerald-400"
+                                >
+                                    ৳{projectedBalance.toFixed(2)}
+                                </span>
                             </div>
                         </div>
 
-                        <div className="text-right">
-                            <span className="text-[9px] font-bold uppercase tracking-[0.14em] text-white/55 block">
-                                {isValidAmt ? (lang === 'bn' ? 'নতুন ব্যালেন্স' : 'NEW BALANCE') : (lang === 'bn' ? 'বর্তমান ব্যালেন্স' : 'CURRENT BALANCE')}
-                            </span>
-                            <span
-                                key={projectedBalance.toFixed(2)}
-                                className={`tp-digit-spring text-[15px] font-black font-mono block mt-1 leading-none ${
-                                    isValidAmt ? 'text-emerald-300' : 'text-white/90'
-                                }`}
-                            >
-                                ৳{projectedBalance.toFixed(2)}
-                            </span>
+                        {/* Sleek Mini Live Transfer Flow Pill on Right */}
+                        <div className={`shrink-0 flex flex-col items-center gap-2 p-2.5 rounded-[22px] border backdrop-blur-md ${
+                            darkMode
+                                ? 'bg-[#0E1425]/80 border-white/[0.08]'
+                                : 'bg-white/80 border-violet-200/70 shadow-[0_10px_24px_-12px_rgba(109,40,217,0.2)]'
+                        }`}>
+                            <div className="tp-logo-plate w-9 h-9 rounded-xl p-1.5 border border-slate-200/80 shadow-2xs flex items-center justify-center">
+                                <img src={getPaymentLogo(paymentMethod)} alt={paymentMethod} className="w-full h-full object-contain" />
+                            </div>
+                            <div className="w-4 h-4 rounded-full bg-gradient-to-br from-[#6D28D9] to-[#D946EF] text-white flex items-center justify-center shadow-sm">
+                                <ArrowDown size={10} strokeWidth={3} />
+                            </div>
+                            <div className="tp-logo-plate w-9 h-9 rounded-xl p-1.5 border border-violet-200/80 shadow-2xs flex items-center justify-center">
+                                <img src={brandLogo} alt="TrustPay" className="w-full h-full object-contain" />
+                            </div>
                         </div>
                     </div>
-                </div>
+                </section>
 
                 {/* Lower Controls */}
-                <div className={`space-y-3 transition-all duration-250 ${isLaunching ? 'opacity-60 pointer-events-none' : 'opacity-100'}`}>
+                <div className="space-y-3.5">
                     {/* 2. SCULPTED CERAMIC SLIDING PAYMENT RAIL */}
                     <div className="relative z-10 tp-ceramic-shell rounded-[24px] p-1.5">
                         <div className="tp-ceramic-well relative grid grid-cols-2 p-1 rounded-[18px]">
@@ -10437,13 +10335,13 @@ function AddMoneyPage({
                             </div>
                         )}
 
-                        {/* 1-TAP INSTANT LUXURY MAGNETIC ACTION BUTTON */}
+                        {/* 1-TAP LUXURY FULL-PILL PROCEED CTA (MATCHES PROFILE & TASKS SIGNATURE PILL!) */}
                         <button
                             type="button"
                             onClick={handleGoToStep2}
-                            disabled={!isValidAmt || isLaunching}
+                            disabled={!isValidAmt}
                             style={isValidAmt ? { background: metalTheme.accentGrad, boxShadow: metalTheme.ctaShadow } : undefined}
-                            className={`relative overflow-hidden w-full h-[52px] rounded-[18px] px-4 font-black text-[13.5px] flex items-center justify-between transition-all duration-300 active:scale-[0.97] cursor-pointer touch-manipulation ${
+                            className={`group relative overflow-hidden w-full h-[52px] rounded-full px-2.5 font-black text-[13.5px] flex items-center justify-between gap-2 transition-all duration-300 active:scale-[0.98] cursor-pointer touch-manipulation ${
                                 isValidAmt
                                     ? 'text-white'
                                     : darkMode
@@ -10452,21 +10350,28 @@ function AddMoneyPage({
                             }`}
                         >
                             {isValidAmt && (
-                                <span
-                                    className="tp-foil-sweep pointer-events-none absolute -inset-y-6 w-24 opacity-35"
-                                    style={{ background: 'linear-gradient(90deg, transparent, #ffffff, transparent)' }}
-                                />
+                                <>
+                                    <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/20 to-transparent rounded-t-full" />
+                                    <span
+                                        className="tp-foil-sweep pointer-events-none absolute -inset-y-6 w-24 opacity-30"
+                                        style={{ background: 'linear-gradient(90deg, transparent, #ffffff, transparent)' }}
+                                    />
+                                </>
                             )}
-                            <span className="w-8" />
-                            <span className="relative z-10 whitespace-nowrap">
+                            <span className={`relative z-10 w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
+                                isValidAmt ? 'bg-white/18 backdrop-blur-md border border-white/25 text-white' : 'bg-black/5 text-slate-400'
+                            }`}>
+                                <Plus size={16} strokeWidth={2.8} />
+                            </span>
+                            <span className="relative z-10 flex-1 text-center whitespace-nowrap tracking-wide">
                                 {isValidAmt
                                     ? (lang === 'bn' ? `৳${numAmt.toLocaleString()} পেমেন্ট করুন` : `Proceed with ৳${numAmt.toLocaleString()}`)
                                     : (lang === 'bn' ? 'উপর থেকে পরিমাণ বাছুন' : 'Choose Deposit Tier')}
                             </span>
-                            <span className={`relative z-10 w-8 h-8 rounded-xl flex items-center justify-center transition-all ${
-                                isValidAmt ? 'bg-white/20 text-white' : 'bg-black/5 text-slate-400'
+                            <span className={`relative z-10 w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-transform ${
+                                isValidAmt ? 'bg-white/20 backdrop-blur-md border border-white/25 text-white group-hover:translate-x-0.5' : 'bg-black/5 text-slate-400'
                             }`}>
-                                <ArrowRight size={16} strokeWidth={2.8} />
+                                <ArrowRight size={16} strokeWidth={2.5} />
                             </span>
                         </button>
                     </div>
@@ -10490,52 +10395,37 @@ function AddMoneyPage({
             {renderScreenShineWave()}
             {renderProceedFlightPortal()}
 
-            {/* MINI METALLIC VAULT PASS — EXACT LANDING SLOT WITH TACTILE LOCK & DUAL METALLIC SHINE FLASH! */}
+            {/* SLEEK FROSTED SUMMARY STRIP (NO HEAVY VISA CARD — MATCHES PROFILE PAGE PALETTE!) */}
             <div
                 ref={dockSlotRef}
-                className={`relative z-20 overflow-hidden rounded-[26px] p-4 text-white transition-opacity duration-75 ${
-                    isCardInFlight ? 'opacity-0' : 'opacity-100'
-                } ${isDockImpact ? 'tp-dock-impact' : ''}`}
-                style={{
-                    background: metalTheme.cardBg,
-                    border: `1.5px solid ${metalTheme.cardBorder}`,
-                    boxShadow: metalTheme.cardShadow
-                }}
+                className={`relative z-20 overflow-hidden rounded-[24px] p-3.5 border transition-all ${
+                    darkMode
+                        ? 'bg-[#0E1425]/92 border-violet-400/25 text-white shadow-[0_14px_30px_-12px_rgba(109,40,217,0.4)]'
+                        : 'bg-white/95 border-violet-200/80 text-slate-900 shadow-[0_12px_28px_-12px_rgba(109,40,217,0.18)]'
+                }`}
             >
-                {/* Dual High-Impact Metallic Dock Lock Shine Flashes */}
-                {isDockImpact && (
-                    <>
-                        <div
-                            className="tp-dock-shine-1 pointer-events-none absolute -inset-y-14 left-0 w-36 opacity-0"
-                            style={{ background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.95), transparent)' }}
-                        />
-                        <div
-                            className="tp-dock-shine-2 pointer-events-none absolute -inset-y-14 left-0 w-24 opacity-0"
-                            style={{ background: `linear-gradient(90deg, transparent, ${metalTheme.beamColor}, rgba(255,255,255,0.8), transparent)` }}
-                        />
-                    </>
-                )}
-                <div
-                    className="tp-foil-sweep pointer-events-none absolute -inset-y-10 w-24 opacity-20"
-                    style={{ background: 'linear-gradient(90deg, transparent, #ffffff, transparent)' }}
-                />
-                <div className="relative z-10 flex items-center justify-between gap-2">
+                <div className="relative z-10 flex items-center justify-between gap-2.5">
                     <div className="flex items-center gap-2.5">
-                        <div className="tp-logo-plate w-10 h-10 rounded-xl p-1.5 shadow-md flex items-center justify-center shrink-0">
+                        <div className="tp-logo-plate w-10 h-10 rounded-xl p-1.5 border border-slate-200/80 shadow-2xs flex items-center justify-center shrink-0">
                             <img src={getPaymentLogo(paymentMethod)} alt={paymentMethod} className="w-full h-full object-contain" />
                         </div>
                         <div>
-                            <span className="text-[9.5px] font-extrabold uppercase tracking-[0.16em] text-white/70 block">
+                            <span className={`text-[9.5px] font-extrabold uppercase tracking-[0.14em] block ${darkMode ? 'text-violet-300' : 'text-violet-600'}`}>
                                 {paymentMethod} Personal
                             </span>
-                            <span className="text-[14px] font-black leading-tight block">Send Money Only</span>
+                            <span className={`text-[14px] font-black leading-tight block ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+                                Send Money Only
+                            </span>
                         </div>
                     </div>
                     <div className="text-right">
-                        <span className="text-[9px] font-bold uppercase tracking-wider text-white/65 block">
+                        <span className={`text-[9px] font-bold uppercase tracking-wider block ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
                             {lang === 'bn' ? 'সঠিক পরিমাণ' : 'SEND EXACT'}
                         </span>
-                        <span className="text-[22px] font-black font-mono text-emerald-300 leading-none">
+                        <span
+                            className="inline-block mt-0.5 px-3 py-1 rounded-full text-[16px] font-black font-mono text-white shadow-sm"
+                            style={{ background: metalTheme.accentGrad }}
+                        >
                             ৳{Number(amount).toLocaleString()}
                         </span>
                     </div>
