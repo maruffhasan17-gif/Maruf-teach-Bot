@@ -5005,8 +5005,16 @@ function TransferMoneyPage({
                 <PremiumGiftArtwork theme={giftTheme} size={64} animated={true} />
               </div>
             ) : (
-              <div className="w-12 h-12 rounded-full bg-purple-500/15 text-purple-600 dark:text-purple-400 flex items-center justify-center mx-auto text-xl shadow-xs">
-                💸
+              <div className="relative w-14 h-14 mx-auto flex items-center justify-center">
+                <div
+                  className="w-14 h-14 rounded-full text-white flex items-center justify-center border border-white/35"
+                  style={{
+                    background: 'linear-gradient(115deg, #6D28D9 0%, #8B5CF6 50%, #D946EF 100%)',
+                    boxShadow: '0 12px 26px -6px rgba(139, 92, 246, 0.55), inset 0 1px 0 rgba(255,255,255,0.45)'
+                  }}
+                >
+                  <Send size={22} strokeWidth={2.4} className="-translate-x-[1px] translate-y-[1px]" />
+                </div>
               </div>
             )}
 
