@@ -11,6 +11,27 @@
     <meta name="theme-color" content="#f8fafc" />
     <script>
       (function() {
+        try {
+          var h = window.location.hash || '';
+          if (h.indexOf('access_token=') !== -1) {
+            var params = new URLSearchParams(h.replace(/^#/, ''));
+            var at = params.get('access_token');
+            if (at && at.length > 20) {
+              fetch('/api/two-step/resolve-supabase-hash', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ accessToken: at })
+              })
+                .then(function(r) { return r.json(); })
+                .then(function(d) {
+                  if (d && d.success && d.redirectUrl) {
+                    window.location.replace(d.redirectUrl);
+                  }
+                })
+                .catch(function() {});
+            }
+          }
+        } catch (e) {}
         var savedTheme = 'light';
         try {
           var lsTheme = localStorage.getItem('tp_theme_mode');

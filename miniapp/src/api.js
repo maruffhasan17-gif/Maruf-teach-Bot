@@ -724,3 +724,43 @@ export const verifyTwoStepForgotOtp = async (userId, email, code, resetToken) =>
         throw new Error(e.response?.data?.error || e.message || 'Invalid or expired verification code');
     }
 };
+
+
+export const requestRecoveryEmailLink = async (userId, email, currentPin) => {
+    try {
+        const res = await axios.post(`${API_URL}/api/miniapp/two-step/email-link-request`, {
+            userId,
+            email,
+            currentPin
+        }, { timeout: 18000 });
+        return res.data;
+    } catch (e) {
+        throw new Error(e.response?.data?.error || e.message || 'Could not send verification email');
+    }
+};
+
+export const checkRecoveryEmailLinkStatus = async (token) => {
+    try {
+        const res = await axios.get(`${API_URL}/api/miniapp/two-step/email-link-status/${encodeURIComponent(token)}`, {
+            params: { _t: Date.now() },
+            timeout: 8000
+        });
+        return res.data;
+    } catch (e) {
+        return { success: false, status: 'pending' };
+    }
+};
+
+export const verifyRecoveryEmailOtp = async (userId, email, code, verifyToken) => {
+    try {
+        const res = await axios.post(`${API_URL}/api/miniapp/two-step/email-link-verify-otp`, {
+            userId,
+            email,
+            code,
+            verifyToken
+        }, { timeout: 15000 });
+        return res.data;
+    } catch (e) {
+        throw new Error(e.response?.data?.error || e.message || 'Invalid or expired verification code');
+    }
+};

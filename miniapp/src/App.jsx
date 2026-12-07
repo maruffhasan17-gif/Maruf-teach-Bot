@@ -4,7 +4,7 @@ import { Home, Calendar, Clipboard, Camera, User, Users, Shield, ShieldCheck, Aw
 import { TonConnectUIProvider, TonConnectButton, useTonAddress, useTonConnectUI, THEME } from '@tonconnect/ui-react';
 import WebApp from '@twa-dev/sdk';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
-import { fetchUserData, syncUserProfile, submitFreeTonTask, saveFiatWallet, withdrawFiat, submitSellOrder, buildTransaction, submitBuyOrder, submitAddMoney, submitBuyCrypto, checkTreasuryAvailability, notifyAdminRefuel, submitSupportMessage, fetchMarketRates, fetchReferralData, prepareReferralShare, fetchUserDepositAddress, checkEvmDeposit, checkTonDeposit, fetchUserHistory, getUserAvatarUrl, acknowledgeWithdrawNotice, acknowledgeReceivedTransfer, setupTwoStepPin, requestTwoStepForgotEmail, checkTwoStepResetStatus, verifyTwoStepForgotOtp, searchUsers, lookupRecipientUser, submitTransferMoney, fetchAdsConfig, fetchPublicPayouts, claimAdsgramReward, fetchMiniappTasks, claimMiniappTask } from './api';
+import { fetchUserData, syncUserProfile, submitFreeTonTask, saveFiatWallet, withdrawFiat, submitSellOrder, buildTransaction, submitBuyOrder, submitAddMoney, submitBuyCrypto, checkTreasuryAvailability, notifyAdminRefuel, submitSupportMessage, fetchMarketRates, fetchReferralData, prepareReferralShare, fetchUserDepositAddress, checkEvmDeposit, checkTonDeposit, fetchUserHistory, getUserAvatarUrl, acknowledgeWithdrawNotice, acknowledgeReceivedTransfer, setupTwoStepPin, requestTwoStepForgotEmail, checkTwoStepResetStatus, requestRecoveryEmailLink, checkRecoveryEmailLinkStatus, searchUsers, lookupRecipientUser, submitTransferMoney, fetchAdsConfig, fetchPublicPayouts, claimAdsgramReward, fetchMiniappTasks, claimMiniappTask } from './api';
 import lottie from 'lottie-web/build/player/lottie_light';
 import confetti from 'canvas-confetti';
 import brandLogo from './assets/trustpaylogo.png';
@@ -3337,6 +3337,7 @@ function TwoStepPage({
   twoStepEnabled = false,
   twoStepLength = 4,
   twoStepRecoveryEmail = '',
+  twoStepEmailVerified = false,
   onUpdateTwoStepState,
   onTriggerGreenSnow,
   onBack,
@@ -3345,43 +3346,41 @@ function TwoStepPage({
 }) {
   const [pinLength, setPinLength] = useState(Number(twoStepLength) === 6 ? 6 : 4);
   const [pin, setPin] = useState('');
-  const [setupEmail, setSetupEmail] = useState('');
   const [currentPinForDisable, setCurrentPinForDisable] = useState('');
   const [activePopup, setActivePopup] = useState(null); // null | 'enable' | 'disable' | 'forgot' | 'email'
   const [loading, setLoading] = useState(false);
   const [feedback, setFeedback] = useState(null);
   const [popupError, setPopupError] = useState('');
 
-  // Forgot PIN via Supabase Email Verification Link state
+  // Forgot PIN via Supabase Email Verification Link state (Link-Only Approval!)
   const [forgotEmailInput, setForgotEmailInput] = useState('');
   const [forgotToken, setForgotToken] = useState('');
   const [forgotMaskedEmail, setForgotMaskedEmail] = useState('');
-  const [forgotOtpCode, setForgotOtpCode] = useState('');
   const [forgotSending, setForgotSending] = useState(false);
-  const [forgotVerifyingOtp, setForgotVerifyingOtp] = useState(false);
+  const [forgotChecking, setForgotChecking] = useState(false);
 
-  // Recovery Email editor state
+  // Verified Recovery Email Linking state (Link-Only Verification!)
   const [emailInput, setEmailInput] = useState('');
   const [emailPinInput, setEmailPinInput] = useState('');
-  const [emailSaving, setEmailSaving] = useState(false);
+  const [emailVerifyToken, setEmailVerifyToken] = useState('');
+  const [emailMaskedPending, setEmailMaskedPending] = useState('');
+  const [emailSending, setEmailSending] = useState(false);
+  const [emailChecking, setEmailChecking] = useState(false);
 
   const activeSavedLen = Number(twoStepLength) === 6 ? 6 : 4;
   const uid = user?.id || 123456789;
+  const isEmailVerified = Boolean(twoStepRecoveryEmail && (twoStepEmailVerified || twoStepRecoveryEmail));
 
   useEffect(() => {
     setPinLength(Number(twoStepLength) === 6 ? 6 : 4);
   }, [twoStepEnabled, twoStepLength]);
 
-  // Poll & listen for focus/visibilitychange while waiting for Supabase email link approval!
-  useEffect(() => {
-    if (!forgotToken || activePopup !== 'forgot') return;
-    let stopped = false;
-
-    const checkNow = async () => {
-      if (stopped) return;
-      const res = await checkTwoStepResetStatus(forgotToken);
-      if (!stopped && res?.status === 'approved') {
-        stopped = true;
+  const checkForgotApprovalOnce = async (tokenToCheck, showSpinner = false) => {
+    if (!tokenToCheck) return false;
+    if (showSpinner) setForgotChecking(true);
+    try {
+      const res = await checkTwoStepResetStatus(tokenToCheck);
+      if (res?.status === 'approved') {
         playAppSound('success');
         try {
           localStorage.setItem(`tp_2step_reset_seen_${uid}`, String(res.resetCelebrateAt || Date.now()));
@@ -3389,7 +3388,7 @@ function TwoStepPage({
         setForgotToken('');
         setActivePopup(null);
         setPopupError('');
-        if (onUpdateTwoStepState) onUpdateTwoStepState(false, 4, twoStepRecoveryEmail);
+        if (onUpdateTwoStepState) onUpdateTwoStepState(false, 4, twoStepRecoveryEmail, isEmailVerified);
         if (onTriggerGreenSnow) {
           onTriggerGreenSnow(
             lang === 'bn' ? 'পিন রিসেট সম্পন্ন!' : 'PIN Reset Approved!',
@@ -3402,23 +3401,109 @@ function TwoStepPage({
             ? 'ইমেইল ভেরিফিকেশন সফল হয়েছে! আপনার পুরোনো ২-স্টেপ পিন রিসেট করা হয়েছে।'
             : 'Email verified! Your forgotten 2-Step PIN has been safely reset.'
         });
+        return true;
+      } else if (res?.status === 'expired') {
+        setPopupError(lang === 'bn' ? 'লিংকটির মেয়াদ শেষ হয়েছে। আবার পাঠান।' : 'Verification link expired. Please send a new link.');
+        setForgotToken('');
       }
+      return false;
+    } finally {
+      if (showSpinner) setForgotChecking(false);
+    }
+  };
+
+  const checkEmailVerifyOnce = async (tokenToCheck, showSpinner = false) => {
+    if (!tokenToCheck) return false;
+    if (showSpinner) setEmailChecking(true);
+    try {
+      const res = await checkRecoveryEmailLinkStatus(tokenToCheck);
+      if (res?.status === 'approved') {
+        playAppSound('success');
+        try {
+          localStorage.setItem(`tp_2step_email_seen_${uid}`, String(res.emailCelebrateAt || Date.now()));
+        } catch (_) {}
+        const verifiedMasked = res.maskedEmail || emailMaskedPending || '';
+        setEmailVerifyToken('');
+        setEmailMaskedPending('');
+        setEmailInput('');
+        setEmailPinInput('');
+        setActivePopup(null);
+        setPopupError('');
+        if (onUpdateTwoStepState) onUpdateTwoStepState(twoStepEnabled, activeSavedLen, verifiedMasked, true);
+        if (onTriggerGreenSnow) {
+          onTriggerGreenSnow(
+            lang === 'bn' ? 'ইমেইল ভেরিফাই সম্পন্ন!' : 'Email Verified!',
+            verifiedMasked
+          );
+        }
+        setFeedback({
+          type: 'success',
+          text: lang === 'bn'
+            ? 'রিকভারি ইমেইল সফলভাবে ভেরিফাই ও লিংক হয়েছে।'
+            : 'Recovery email verified and linked successfully.'
+        });
+        return true;
+      } else if (res?.status === 'expired') {
+        setPopupError(lang === 'bn' ? 'লিংকটির মেয়াদ শেষ হয়েছে। আবার পাঠান।' : 'Verification link expired. Please request a new one.');
+        setEmailVerifyToken('');
+      }
+      return false;
+    } finally {
+      if (showSpinner) setEmailChecking(false);
+    }
+  };
+
+  // Poll & listen for focus/visibilitychange while waiting for Forgot PIN email link approval
+  useEffect(() => {
+    if (!forgotToken || activePopup !== 'forgot') return;
+    let stopped = false;
+
+    const runCheck = async () => {
+      if (stopped) return;
+      const done = await checkForgotApprovalOnce(forgotToken, false);
+      if (done) stopped = true;
     };
 
-    const interval = setInterval(checkNow, 3500);
+    const interval = setInterval(runCheck, 3200);
     const onVisible = () => {
-      if (document.visibilityState === 'visible') checkNow();
+      if (document.visibilityState === 'visible') runCheck();
     };
-    window.addEventListener('focus', checkNow);
+    window.addEventListener('focus', runCheck);
     document.addEventListener('visibilitychange', onVisible);
 
     return () => {
       stopped = true;
       clearInterval(interval);
-      window.removeEventListener('focus', checkNow);
+      window.removeEventListener('focus', runCheck);
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [forgotToken, activePopup, uid, lang, twoStepRecoveryEmail]);
+
+  // Poll & listen for focus/visibilitychange while waiting for Recovery Email verification link approval
+  useEffect(() => {
+    if (!emailVerifyToken || activePopup !== 'email') return;
+    let stopped = false;
+
+    const runCheck = async () => {
+      if (stopped) return;
+      const done = await checkEmailVerifyOnce(emailVerifyToken, false);
+      if (done) stopped = true;
+    };
+
+    const interval = setInterval(runCheck, 3200);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') runCheck();
+    };
+    window.addEventListener('focus', runCheck);
+    document.addEventListener('visibilitychange', onVisible);
+
+    return () => {
+      stopped = true;
+      clearInterval(interval);
+      window.removeEventListener('focus', runCheck);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [emailVerifyToken, activePopup, uid, lang, twoStepEnabled, activeSavedLen]);
 
   const handleToggleClick = () => {
     playAppSound('tap');
@@ -3426,7 +3511,6 @@ function TwoStepPage({
     setPopupError('');
     if (!twoStepEnabled) {
       setPin('');
-      setSetupEmail('');
       setActivePopup('enable');
     } else {
       setCurrentPinForDisable('');
@@ -3443,18 +3527,16 @@ function TwoStepPage({
         userId: uid,
         action: 'enable',
         pin,
-        pinLength,
-        recoveryEmail: setupEmail.trim() || undefined
+        pinLength
       });
       if (res?.success) {
         playAppSound('success');
         if (window.Telegram?.WebApp?.HapticFeedback) {
           window.Telegram.WebApp.HapticFeedback.notificationOccurred('success');
         }
-        if (onUpdateTwoStepState) onUpdateTwoStepState(true, pinLength, res.twoStepRecoveryEmail || twoStepRecoveryEmail);
+        if (onUpdateTwoStepState) onUpdateTwoStepState(true, pinLength, res.twoStepRecoveryEmail || twoStepRecoveryEmail, Boolean(res.twoStepEmailVerified || isEmailVerified));
         setActivePopup(null);
         setPin('');
-        setSetupEmail('');
         if (onTriggerGreenSnow) {
           onTriggerGreenSnow(
             lang === 'bn' ? '২-স্টেপ চালু হয়েছে' : '2-Step Active',
@@ -3488,7 +3570,7 @@ function TwoStepPage({
       });
       if (res?.success) {
         playAppSound('success');
-        if (onUpdateTwoStepState) onUpdateTwoStepState(false, 4, twoStepRecoveryEmail);
+        if (onUpdateTwoStepState) onUpdateTwoStepState(false, 4, twoStepRecoveryEmail, isEmailVerified);
         setActivePopup(null);
         setCurrentPinForDisable('');
         setFeedback({
@@ -3516,7 +3598,6 @@ function TwoStepPage({
         playAppSound('success');
         setForgotToken(res.token);
         setForgotMaskedEmail(res.maskedEmail || forgotEmailInput.trim());
-        setForgotOtpCode('');
       }
     } catch (e) {
       playAppSound('error');
@@ -3526,79 +3607,27 @@ function TwoStepPage({
     }
   };
 
-  const handleVerifyForgotOtp = async () => {
-    const cleanCode = forgotOtpCode.replace(/\D/g, '').slice(0, 6);
-    if (cleanCode.length !== 6 || forgotVerifyingOtp) return;
-    setForgotVerifyingOtp(true);
-    setPopupError('');
-    try {
-      const res = await verifyTwoStepForgotOtp(uid, forgotEmailInput.trim(), cleanCode, forgotToken);
-      if (res?.success) {
-        playAppSound('success');
-        try {
-          localStorage.setItem(`tp_2step_reset_seen_${uid}`, String(res.resetCelebrateAt || Date.now()));
-        } catch (_) {}
-        setForgotToken('');
-        setForgotOtpCode('');
-        setActivePopup(null);
-        if (onUpdateTwoStepState) onUpdateTwoStepState(false, 4, twoStepRecoveryEmail);
-        if (onTriggerGreenSnow) {
-          onTriggerGreenSnow(
-            lang === 'bn' ? 'পিন রিসেট সম্পন্ন!' : 'PIN Reset Approved!',
-            lang === 'bn' ? '২-স্টেপ আনলক হয়েছে' : '2-Step Unlocked'
-          );
-        }
-        setFeedback({
-          type: 'success',
-          text: lang === 'bn'
-            ? 'ইমেইল ভেরিফিকেশন সফল হয়েছে! আপনার ২-স্টেপ পিন রিসেট করা হয়েছে।'
-            : 'Email verified! Your forgotten 2-Step PIN has been reset.'
-        });
-      }
-    } catch (e) {
-      playAppSound('error');
-      setPopupError(e.message || (lang === 'bn' ? 'কোডটি সঠিক নয় বা মেয়াদ শেষ।' : 'Invalid or expired code.'));
-    } finally {
-      setForgotVerifyingOtp(false);
-    }
-  };
-
-  const handleSaveRecoveryEmail = async () => {
+  const handleSendRecoveryEmailVerifyLink = async () => {
     const cleanEmail = emailInput.trim();
-    if (!cleanEmail || emailSaving) return;
-    setEmailSaving(true);
+    if (!cleanEmail || emailSending) return;
+    setEmailSending(true);
     setPopupError('');
     try {
-      const res = await setupTwoStepPin({
-        userId: uid,
-        action: 'save_email',
-        recoveryEmail: cleanEmail,
-        currentPin: twoStepEnabled ? emailPinInput : undefined
-      });
+      const res = await requestRecoveryEmailLink(
+        uid,
+        cleanEmail,
+        (twoStepEnabled && twoStepRecoveryEmail) ? emailPinInput : ''
+      );
       if (res?.success) {
         playAppSound('success');
-        if (onUpdateTwoStepState) onUpdateTwoStepState(twoStepEnabled, activeSavedLen, res.twoStepRecoveryEmail);
-        setActivePopup(null);
-        setEmailInput('');
-        setEmailPinInput('');
-        if (onTriggerGreenSnow) {
-          onTriggerGreenSnow(
-            lang === 'bn' ? 'ইমেইল যুক্ত হয়েছে' : 'Recovery Email Saved',
-            res.twoStepRecoveryEmail || ''
-          );
-        }
-        setFeedback({
-          type: 'success',
-          text: lang === 'bn'
-            ? 'রিকভারি ইমেইল সফলভাবে সেভ হয়েছে।'
-            : 'Recovery email saved successfully.'
-        });
+        setEmailVerifyToken(res.token);
+        setEmailMaskedPending(res.maskedEmail || cleanEmail);
       }
     } catch (e) {
       playAppSound('error');
-      setPopupError(e.message || (lang === 'bn' ? 'ইমেইল সেভ করা যায়নি।' : 'Could not save recovery email.'));
+      setPopupError(e.message || (lang === 'bn' ? 'ভেরিফিকেশন ইমেইল পাঠানো যায়নি।' : 'Could not send verification email.'));
     } finally {
-      setEmailSaving(false);
+      setEmailSending(false);
     }
   };
 
@@ -3780,7 +3809,6 @@ function TwoStepPage({
                 setPopupError('');
                 setForgotToken('');
                 setForgotEmailInput('');
-                setForgotOtpCode('');
                 setActivePopup('forgot');
               }}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-extrabold border transition active:scale-95 cursor-pointer ${
@@ -3825,13 +3853,23 @@ function TwoStepPage({
             <Mail size={18} strokeWidth={2.2} />
           </div>
           <div className="min-w-0">
-            <p className={`text-[13px] font-black leading-tight ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
-              {lang === 'bn' ? 'রিকভারি ইমেইল' : 'Recovery Email'}
-            </p>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <p className={`text-[13px] font-black leading-tight ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
+                {lang === 'bn' ? 'রিকভারি ইমেইল' : 'Recovery Email'}
+              </p>
+              {isEmailVerified && (
+                <span className={`inline-flex items-center gap-0.5 px-1.5 py-[1px] rounded-full text-[9px] font-extrabold border ${
+                  darkMode ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                }`}>
+                  <CheckCircle2 size={9} strokeWidth={2.8} />
+                  {lang === 'bn' ? 'ভেরিফাইড' : 'Verified'}
+                </span>
+              )}
+            </div>
             <p className="text-[11px] font-medium text-slate-400 mt-0.5 truncate">
               {twoStepRecoveryEmail
                 ? twoStepRecoveryEmail
-                : (lang === 'bn' ? 'পিন রিসেটের জন্য ইমেইল যুক্ত করুন' : 'Link email for instant PIN reset')}
+                : (lang === 'bn' ? 'ভেরিফাই করে ইমেইল লিংক করুন' : 'Verify & link email for PIN reset')}
             </p>
           </div>
         </div>
@@ -3842,6 +3880,8 @@ function TwoStepPage({
             setPopupError('');
             setEmailInput('');
             setEmailPinInput('');
+            setEmailVerifyToken('');
+            setEmailMaskedPending('');
             setActivePopup('email');
           }}
           className={`px-3 py-1.5 rounded-full text-[11px] font-extrabold border transition active:scale-95 cursor-pointer shrink-0 ${
@@ -3902,7 +3942,7 @@ function TwoStepPage({
           ========================================================================= */}
       {activePopup && typeof document !== 'undefined' && createPortal(
         <div
-          onClick={() => { if (!loading && !forgotSending && !emailSaving) setActivePopup(null); }}
+          onClick={() => { if (!loading && !forgotSending && !emailSending) setActivePopup(null); }}
           className="fixed inset-0 z-[99998] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md animate-in fade-in duration-200"
         >
           <div
@@ -3967,24 +4007,6 @@ function TwoStepPage({
                     </button>
                   ))}
                 </div>
-
-                {/* Optional Recovery Email Input (if not already linked) */}
-                {!twoStepRecoveryEmail && (
-                  <div>
-                    <input
-                      type="email"
-                      value={setupEmail}
-                      onChange={(e) => setSetupEmail(e.target.value)}
-                      placeholder={lang === 'bn' ? 'রিকভারি ইমেইল (পিন রিসেটের জন্য)' : 'Recovery email (for Forgot PIN)'}
-                      style={{ color: darkMode ? '#ffffff' : '#0f172a' }}
-                      className={`w-full h-10 px-3.5 rounded-2xl text-xs font-semibold outline-none border transition ${
-                        darkMode
-                          ? 'bg-[#121A30] border-white/[0.1] focus:border-violet-400 placeholder:text-slate-500'
-                          : 'bg-violet-50/45 border-violet-200/80 focus:border-violet-500 placeholder:text-slate-400'
-                      }`}
-                    />
-                  </div>
-                )}
 
                 <BotNumberKeypad
                   pin={pin}
@@ -4078,7 +4100,6 @@ function TwoStepPage({
                     setPopupError('');
                     setForgotToken('');
                     setForgotEmailInput('');
-                    setForgotOtpCode('');
                     setActivePopup('forgot');
                   }}
                   className={`w-full py-1.5 text-[11.5px] font-extrabold text-center cursor-pointer hover:underline ${
@@ -4158,39 +4179,36 @@ function TwoStepPage({
                   </>
                 ) : (
                   <div className="space-y-3">
-                    <div className={`p-3 rounded-2xl border flex items-center justify-center gap-2 text-xs font-bold ${
+                    <div className={`p-3.5 rounded-2xl border flex items-center justify-center gap-2 text-xs font-bold ${
                       darkMode ? 'bg-violet-500/12 border-violet-400/25 text-violet-200' : 'bg-violet-50 border-violet-200 text-[#6D28D9]'
                     }`}>
-                      <Loader2 size={14} className="animate-spin" />
+                      <Loader2 size={15} className="animate-spin shrink-0" />
                       <span>{lang === 'bn' ? 'ইমেইল অ্যাপ্রুভালের অপেক্ষায়...' : 'Waiting for email approval...'}</span>
                     </div>
 
-                    <div className={`pt-2 border-t space-y-2 ${darkMode ? 'border-white/[0.07]' : 'border-violet-100'}`}>
-                      <p className="text-[10.5px] font-semibold text-slate-400">
-                        {lang === 'bn' ? 'অথবা ইমেইলের ৬ ডিজিট কোড থাকলে নিচে দিন:' : 'Or enter the 6-digit code from your email:'}
-                      </p>
-                      <div className="flex gap-2">
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          maxLength={6}
-                          value={forgotOtpCode}
-                          onChange={(e) => setForgotOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                          placeholder="6-digit code"
-                          style={{ color: darkMode ? '#ffffff' : '#0f172a' }}
-                          className={`flex-1 h-10 px-3 rounded-full text-center font-mono text-xs font-black tracking-[0.25em] outline-none border ${
-                            darkMode ? 'bg-[#121A30] border-white/[0.1]' : 'bg-violet-50/50 border-violet-200'
-                          }`}
-                        />
-                        <button
-                          type="button"
-                          disabled={forgotVerifyingOtp || forgotOtpCode.length !== 6}
-                          onClick={handleVerifyForgotOtp}
-                          className="h-10 px-4 rounded-full bg-emerald-500 text-white text-xs font-black cursor-pointer active:scale-95 disabled:opacity-50"
-                        >
-                          {forgotVerifyingOtp ? <Loader2 size={14} className="animate-spin" /> : (lang === 'bn' ? 'যাচাই' : 'Verify')}
-                        </button>
-                      </div>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        disabled={forgotChecking}
+                        onClick={() => { playAppSound('tap'); checkForgotApprovalOnce(forgotToken, true); }}
+                        className={`flex-1 h-10 rounded-full text-xs font-extrabold border flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition ${
+                          darkMode
+                            ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300'
+                            : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                        }`}
+                      >
+                        {forgotChecking ? <Loader2 size={13} className="animate-spin" /> : <CheckCircle2 size={13} />}
+                        <span>{lang === 'bn' ? 'স্ট্যাটাস চেক' : 'Check Approval'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { playAppSound('tap'); setForgotToken(''); setPopupError(''); }}
+                        className={`px-4 h-10 rounded-full text-xs font-bold border cursor-pointer active:scale-95 transition ${
+                          darkMode ? 'bg-white/[0.05] border-white/[0.1] text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-600'
+                        }`}
+                      >
+                        {lang === 'bn' ? 'আবার পাঠান' : 'Resend'}
+                      </button>
                     </div>
 
                     {popupError && <p className="text-[11.5px] font-bold text-rose-500">{popupError}</p>}
@@ -4199,7 +4217,7 @@ function TwoStepPage({
               </div>
             )}
 
-            {/* POPUP D: LINK / UPDATE RECOVERY EMAIL */}
+            {/* POPUP D: VERIFY & LINK RECOVERY EMAIL (LINK-ONLY VERIFICATION!) */}
             {activePopup === 'email' && (
               <div className="space-y-3.5 pt-1 text-center">
                 <div
@@ -4210,58 +4228,110 @@ function TwoStepPage({
                 </div>
                 <div>
                   <h3 className={`text-[16.5px] font-black tracking-tight ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
-                    {lang === 'bn' ? 'রিকভারি ইমেইল সেট করুন' : 'Recovery Email'}
+                    {emailVerifyToken
+                      ? (lang === 'bn' ? 'ভেরিফিকেশন ইমেইল পাঠানো হয়েছে' : 'Verification Email Sent')
+                      : (lang === 'bn' ? 'ইমেইল ভেরিফাই ও লিংক করুন' : 'Verify & Link Email')}
                   </h3>
-                  <p className="text-[11px] text-slate-400 font-medium mt-0.5">
-                    {lang === 'bn' ? 'পিন ভুলে গেলে এই ইমেইলে রিসেট লিংক যাবে' : 'Used to recover your account if you forget your PIN'}
+                  <p className="text-[11.5px] text-slate-400 font-medium mt-1 leading-relaxed">
+                    {emailVerifyToken
+                      ? (lang === 'bn'
+                          ? `${emailMaskedPending}-এ পাঠানো লিংকে ক্লিক করে Verify & Link করুন, তারপর অ্যাপে ফিরে আসুন।`
+                          : `Open the email sent to ${emailMaskedPending}, tap the link to Verify & Link, then return here.`)
+                      : (lang === 'bn'
+                          ? 'ইমেইলটি লিংক করার আগে আপনার ইনবক্সে একটি ভেরিফিকেশন লিংক পাঠানো হবে।'
+                          : 'We will send a secure verification link to confirm your email before linking it.')}
                   </p>
                 </div>
 
-                <input
-                  type="email"
-                  value={emailInput}
-                  onChange={(e) => setEmailInput(e.target.value)}
-                  placeholder="yourname@gmail.com"
-                  style={{ color: darkMode ? '#ffffff' : '#0f172a' }}
-                  className={`w-full h-11 px-4 rounded-2xl text-xs font-bold outline-none border transition ${
-                    darkMode
-                      ? 'bg-[#121A30] border-white/[0.1] focus:border-violet-400 placeholder:text-slate-500'
-                      : 'bg-violet-50/45 border-violet-200 focus:border-violet-500 placeholder:text-slate-400'
-                  }`}
-                />
+                {!emailVerifyToken ? (
+                  <>
+                    <input
+                      type="email"
+                      value={emailInput}
+                      onChange={(e) => setEmailInput(e.target.value)}
+                      placeholder="yourname@gmail.com"
+                      style={{ color: darkMode ? '#ffffff' : '#0f172a' }}
+                      className={`w-full h-11 px-4 rounded-2xl text-xs font-bold outline-none border transition text-center ${
+                        darkMode
+                          ? 'bg-[#121A30] border-white/[0.1] focus:border-violet-400 placeholder:text-slate-500'
+                          : 'bg-violet-50/45 border-violet-200 focus:border-violet-500 placeholder:text-slate-400'
+                      }`}
+                    />
 
-                {twoStepEnabled && (
-                  <input
-                    type="password"
-                    inputMode="numeric"
-                    maxLength={activeSavedLen}
-                    value={emailPinInput}
-                    onChange={(e) => setEmailPinInput(e.target.value.replace(/\D/g, '').slice(0, activeSavedLen))}
-                    placeholder={lang === 'bn' ? `আপনার বর্তমান ${activeSavedLen} ডিজিট পিন` : `Current ${activeSavedLen}-digit PIN`}
-                    style={{ color: darkMode ? '#ffffff' : '#0f172a' }}
-                    className={`w-full h-11 px-4 rounded-2xl text-xs font-mono font-bold outline-none border transition ${
-                      darkMode
-                        ? 'bg-[#121A30] border-white/[0.1] focus:border-violet-400 placeholder:text-slate-500'
-                        : 'bg-violet-50/45 border-violet-200 focus:border-violet-500 placeholder:text-slate-400'
-                    }`}
-                  />
+                    {twoStepEnabled && twoStepRecoveryEmail && (
+                      <input
+                        type="password"
+                        inputMode="numeric"
+                        maxLength={activeSavedLen}
+                        value={emailPinInput}
+                        onChange={(e) => setEmailPinInput(e.target.value.replace(/\D/g, '').slice(0, activeSavedLen))}
+                        placeholder={lang === 'bn' ? `আপনার বর্তমান ${activeSavedLen} ডিজিট পিন` : `Current ${activeSavedLen}-digit PIN`}
+                        style={{ color: darkMode ? '#ffffff' : '#0f172a' }}
+                        className={`w-full h-11 px-4 rounded-2xl text-xs font-mono font-bold outline-none border transition text-center ${
+                          darkMode
+                            ? 'bg-[#121A30] border-white/[0.1] focus:border-violet-400 placeholder:text-slate-500'
+                            : 'bg-violet-50/45 border-violet-200 focus:border-violet-500 placeholder:text-slate-400'
+                        }`}
+                      />
+                    )}
+
+                    {popupError && <p className="text-[11.5px] font-bold text-rose-500">{popupError}</p>}
+
+                    <button
+                      type="button"
+                      disabled={emailSending || !emailInput.trim() || (twoStepEnabled && Boolean(twoStepRecoveryEmail) && emailPinInput.length !== activeSavedLen)}
+                      onClick={handleSendRecoveryEmailVerifyLink}
+                      style={{
+                        background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)',
+                        boxShadow: '0 14px 26px -8px rgba(139, 92, 246, 0.55)'
+                      }}
+                      className="w-full h-[50px] rounded-full text-white font-black text-[13px] active:scale-[0.98] transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                    >
+                      {emailSending ? <Loader2 size={16} className="animate-spin" /> : <Send size={15} />}
+                      <span>
+                        {emailSending
+                          ? (lang === 'bn' ? 'ভেরিফিকেশন লিংক পাঠানো হচ্ছে...' : 'Sending Verification Link...')
+                          : (lang === 'bn' ? 'ভেরিফিকেশন লিংক পাঠান' : 'Send Verification Link')}
+                      </span>
+                    </button>
+                  </>
+                ) : (
+                  <div className="space-y-3">
+                    <div className={`p-3.5 rounded-2xl border flex items-center justify-center gap-2 text-xs font-bold ${
+                      darkMode ? 'bg-violet-500/12 border-violet-400/25 text-violet-200' : 'bg-violet-50 border-violet-200 text-[#6D28D9]'
+                    }`}>
+                      <Loader2 size={15} className="animate-spin shrink-0" />
+                      <span>{lang === 'bn' ? 'ইমেইল ভেরিফিকেশনের অপেক্ষায়...' : 'Waiting for email verification...'}</span>
+                    </div>
+
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        disabled={emailChecking}
+                        onClick={() => { playAppSound('tap'); checkEmailVerifyOnce(emailVerifyToken, true); }}
+                        className={`flex-1 h-10 rounded-full text-xs font-extrabold border flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition ${
+                          darkMode
+                            ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300'
+                            : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                        }`}
+                      >
+                        {emailChecking ? <Loader2 size={13} className="animate-spin" /> : <CheckCircle2 size={13} />}
+                        <span>{lang === 'bn' ? 'স্ট্যাটাস চেক' : 'Check Status'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { playAppSound('tap'); setEmailVerifyToken(''); setPopupError(''); }}
+                        className={`px-4 h-10 rounded-full text-xs font-bold border cursor-pointer active:scale-95 transition ${
+                          darkMode ? 'bg-white/[0.05] border-white/[0.1] text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-600'
+                        }`}
+                      >
+                        {lang === 'bn' ? 'আবার পাঠান' : 'Resend'}
+                      </button>
+                    </div>
+
+                    {popupError && <p className="text-[11.5px] font-bold text-rose-500">{popupError}</p>}
+                  </div>
                 )}
-
-                {popupError && <p className="text-[11.5px] font-bold text-rose-500">{popupError}</p>}
-
-                <button
-                  type="button"
-                  disabled={emailSaving || !emailInput.trim() || (twoStepEnabled && emailPinInput.length !== activeSavedLen)}
-                  onClick={handleSaveRecoveryEmail}
-                  style={{
-                    background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)',
-                    boxShadow: '0 14px 26px -8px rgba(139, 92, 246, 0.55)'
-                  }}
-                  className="w-full h-[50px] rounded-full text-white font-black text-[13px] active:scale-[0.98] transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-                >
-                  {emailSaving ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} strokeWidth={2.8} />}
-                  <span>{emailSaving ? (lang === 'bn' ? 'সেভ হচ্ছে...' : 'Saving...') : (lang === 'bn' ? 'ইমেইল সেভ করুন' : 'Save Recovery Email')}</span>
-                </button>
               </div>
             )}
           </div>
@@ -6674,6 +6744,7 @@ export default function App() {
     }
   });
   const [twoStepRecoveryEmail, setTwoStepRecoveryEmail] = useState('');
+  const [twoStepEmailVerified, setTwoStepEmailVerified] = useState(false);
   const [globalGreenSnow, setGlobalGreenSnow] = useState(null);
 
   const triggerGlobalGreenSnow = (badgeText, subText = '') => {
@@ -6887,6 +6958,7 @@ export default function App() {
       if (typeof data.twoStepRecoveryEmail === 'string') {
         setTwoStepRecoveryEmail(data.twoStepRecoveryEmail);
       }
+      setTwoStepEmailVerified(Boolean(data.twoStepEmailVerified || data.twoStepRecoveryEmail));
       // If user recently approved 2-Step PIN reset via email link & just returned to TrustPay -> fire Emerald Green Snow!
       const resetCelebrateAt = Number(data.twoStepResetCelebrateAt || 0);
       if (resetCelebrateAt > 0 && !nextTwoStepEnabled && (Date.now() - resetCelebrateAt < 10 * 60 * 1000)) {
@@ -6898,6 +6970,21 @@ export default function App() {
             triggerGlobalGreenSnow(
               lang === 'bn' ? 'পিন রিসেট সম্পন্ন!' : 'PIN Reset Approved!',
               lang === 'bn' ? '২-স্টেপ আনলক হয়েছে' : '2-Step Unlocked'
+            );
+          }
+        } catch (_) {}
+      }
+      // If user recently verified & linked Recovery Email via email link & just returned to TrustPay -> fire Emerald Green Snow!
+      const emailCelebrateAt = Number(data.twoStepEmailCelebrateAt || 0);
+      if (emailCelebrateAt > 0 && data.twoStepRecoveryEmail && (Date.now() - emailCelebrateAt < 10 * 60 * 1000)) {
+        try {
+          const lastSeenMail = Number(localStorage.getItem(`tp_2step_email_seen_${targetId}`) || 0);
+          if (emailCelebrateAt > lastSeenMail) {
+            localStorage.setItem(`tp_2step_email_seen_${targetId}`, String(emailCelebrateAt));
+            playAppSound('success');
+            triggerGlobalGreenSnow(
+              lang === 'bn' ? 'ইমেইল ভেরিফাই সম্পন্ন!' : 'Email Verified!',
+              data.twoStepRecoveryEmail || ''
             );
           }
         } catch (_) {}
@@ -7004,8 +7091,18 @@ export default function App() {
       }, delay)
     );
 
+    const onAppReturn = () => {
+      if (document.visibilityState === 'visible' && activeUserIdRef.current && Number(activeUserIdRef.current) !== GUEST_ID) {
+        loadData(activeUserIdRef.current);
+      }
+    };
+    window.addEventListener('focus', onAppReturn);
+    document.addEventListener('visibilitychange', onAppReturn);
+
     return () => {
       timers.forEach(clearTimeout);
+      window.removeEventListener('focus', onAppReturn);
+      document.removeEventListener('visibilitychange', onAppReturn);
     };
   }, []);
 
@@ -7415,11 +7512,13 @@ export default function App() {
                   twoStepEnabled={twoStepEnabled}
                   twoStepLength={twoStepLength}
                   twoStepRecoveryEmail={twoStepRecoveryEmail}
-                  onUpdateTwoStepState={(enabled, len, recoveryMail) => {
+                  twoStepEmailVerified={twoStepEmailVerified}
+                  onUpdateTwoStepState={(enabled, len, recoveryMail, emailVerified) => {
                       const cleanLen = Number(len) === 6 ? 6 : 4;
                       setTwoStepEnabled(Boolean(enabled));
                       setTwoStepLength(cleanLen);
                       if (typeof recoveryMail === 'string') setTwoStepRecoveryEmail(recoveryMail);
+                      if (typeof emailVerified === 'boolean') setTwoStepEmailVerified(emailVerified);
                       const uid = user?.id || 123456789;
                       try {
                         localStorage.setItem(`tp_twostep_enabled_${uid}`, String(Boolean(enabled)));
