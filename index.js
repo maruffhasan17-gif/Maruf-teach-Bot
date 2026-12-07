@@ -4677,6 +4677,9 @@ app.get('/api/miniapp/user/:id', async (req, res) => {
             photoUrl: data.photoUrl || data.photo_url || null,
             twoStepEnabled: Boolean(data.twoStepEnabled && data.twoStepPinHash),
             twoStepLength: Number(data.twoStepLength) === 6 ? 6 : 4,
+            twoStepRecoveryEmail: data.twoStepRecoveryEmail ? maskEmailAddress(data.twoStepRecoveryEmail) : '',
+            hasTwoStepRecoveryEmail: Boolean(data.twoStepRecoveryEmail),
+            twoStepResetCelebrateAt: Number(data.twoStepResetCelebrateAt || 0),
             hasDepositWithoutTrade: Boolean(data.hasDepositWithoutTrade),
             hasSellBalance: Boolean(data.hasSellBalance || (parseFloat(data.totalCryptoSellBdt) > 0)),
             spentSinceLastDeposit: data.spentSinceLastDeposit || 0,
@@ -4728,6 +4731,9 @@ app.get('/api/miniapp/user/:id', async (req, res) => {
                     themeMode: d.themeMode || 'light',
                     twoStepEnabled: Boolean(d.twoStepEnabled && d.twoStepPinHash),
                     twoStepLength: d.twoStepLength || 6,
+                    twoStepRecoveryEmail: d.twoStepRecoveryEmail ? maskEmailAddress(d.twoStepRecoveryEmail) : '',
+                    hasTwoStepRecoveryEmail: Boolean(d.twoStepRecoveryEmail),
+                    twoStepResetCelebrateAt: Number(d.twoStepResetCelebrateAt || 0),
                     hasSellBalance: Boolean(d.hasSellBalance),
                     withdrawConfig: {
                         withdrawEnabled: botConfig.withdrawEnabled !== false,
@@ -4953,17 +4959,26 @@ app.get('/api/miniapp/user-avatar/:userId', async (req, res) => {
 });
 
 // 2-Step Verification Setup / Toggle Endpoint (4-Digit or 6-Digit PIN)
+function maskEmailAddress(email) {
+    const clean = String(email || '').trim().toLowerCase();
+    const parts = clean.split('@');
+    if (parts.length !== 2 || !parts[0]) return clean;
+    const local = parts[0];
+    const shown = local.length <= 2 ? local[0] : local.slice(0, 2);
+    return `${shown}***@${parts[1]}`;
+}
+
 app.post('/api/miniapp/two-step', async (req, res) => {
     try {
-        const { userId, action, pin, currentPin, pinLength } = req.body || {};
+        const { userId, action, pin, currentPin, pinLength, recoveryEmail } = req.body || {};
         if (!userId || Number(userId) === 123456789) {
             return res.status(400).json({ error: 'Valid Telegram User ID required' });
         }
         if (!checkRateLimit(`twostep_setup_${userId}`, 12, 60000)) {
-            return res.status(429).json({ error: 'অতিরিক্ত চেষ্টার কারণে ১ মিনিট অপেক্ষা করুন।' });
+            return res.status(429).json({ error: 'Too many attempts. Please wait 1 minute.' });
         }
         if (!verifyRequestCallerIdentity(req, userId)) {
-            return res.status(403).json({ error: 'অননুমোদিত রিকোয়েস্ট (Identity Verification Failed)' });
+            return res.status(403).json({ error: 'Unauthorized request (Identity Verification Failed)' });
         }
 
         const strUserId = String(userId);
@@ -4972,13 +4987,38 @@ app.post('/api/miniapp/two-step', async (req, res) => {
         const userData = userDoc.exists ? (userDoc.data() || {}) : {};
         const alreadyEnabled = Boolean(userData.twoStepEnabled && userData.twoStepPinHash);
 
+        if (action === 'save_email') {
+            const cleanEmail = String(recoveryEmail || '').trim().toLowerCase();
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
+                return res.status(400).json({ error: 'Please enter a valid email address.' });
+            }
+            if (alreadyEnabled) {
+                const checkCurrent = verifyUserTwoStepPin(userData, strUserId, currentPin || pin);
+                if (!checkCurrent.ok) {
+                    return res.status(400).json({ error: 'Enter your current PIN to update your recovery email.' });
+                }
+            }
+            await userRef.set({
+                twoStepRecoveryEmail: cleanEmail,
+                twoStepUpdatedAt: Date.now()
+            }, { merge: true });
+            saveUserMasterData(strUserId, { twoStepRecoveryEmail: cleanEmail, twoStepUpdatedAt: Date.now() });
+            userProfileMemoryCache.delete(strUserId);
+            return res.json({
+                success: true,
+                twoStepRecoveryEmail: maskEmailAddress(cleanEmail),
+                hasTwoStepRecoveryEmail: true,
+                message: 'Recovery email saved successfully.'
+            });
+        }
+
         if (action === 'disable') {
             if (!alreadyEnabled) {
                 return res.json({ success: true, twoStepEnabled: false, twoStepLength: 4 });
             }
             const checkCurrent = verifyUserTwoStepPin(userData, strUserId, currentPin || pin);
             if (!checkCurrent.ok) {
-                return res.status(400).json({ error: '২-স্টেপ ভেরিফিকেশন বন্ধ করতে আপনার বর্তমান সঠিক পিন (PIN) দিন।' });
+                return res.status(400).json({ error: 'Incorrect PIN. Please enter your current PIN to disable 2-Step.' });
             }
             await userRef.set({
                 twoStepEnabled: false,
@@ -4986,11 +5026,12 @@ app.post('/api/miniapp/two-step', async (req, res) => {
                 twoStepUpdatedAt: Date.now()
             }, { merge: true });
             saveUserMasterData(strUserId, { twoStepEnabled: false, twoStepPinHash: null, twoStepUpdatedAt: Date.now() });
+            userProfileMemoryCache.delete(strUserId);
             return res.json({
                 success: true,
                 twoStepEnabled: false,
                 twoStepLength: 4,
-                message: '২-স্টেপ ভেরিফিকেশন বন্ধ করা হয়েছে।'
+                message: '2-Step Verification has been turned off.'
             });
         }
 
@@ -5008,42 +5049,544 @@ app.post('/api/miniapp/two-step', async (req, res) => {
         if (!/^\d+$/.test(cleanPin) || cleanPin.length !== targetLen) {
             return res.status(400).json({
                 error: targetLen === 6
-                    ? 'অনুগ্রহ করে সঠিক ৬ সংখ্যার (6-Digit) পিন কোড দিন।'
-                    : 'অনুগ্রহ করে সঠিক ৪ সংখ্যার (4-Digit) পিন কোড দিন।'
+                    ? 'Please enter a valid 6-digit PIN code.'
+                    : 'Please enter a valid 4-digit PIN code.'
             });
         }
 
         if (alreadyEnabled) {
             const checkCurrent = verifyUserTwoStepPin(userData, strUserId, currentPin);
             if (!checkCurrent.ok) {
-                return res.status(400).json({ error: 'পিন পরিবর্তন করতে আপনার বর্তমান পিনটি সঠিকভাবে দিন।' });
+                return res.status(400).json({ error: 'Please enter your current PIN correctly to change it.' });
             }
         }
 
-        const pinHash = hashTwoStepPin(strUserId, cleanPin);
-        await userRef.set({
-            twoStepEnabled: true,
-            twoStepLength: targetLen,
-            twoStepPinHash: pinHash,
-            twoStepUpdatedAt: Date.now()
-        }, { merge: true });
-        saveUserMasterData(strUserId, {
-            twoStepEnabled: true,
-            twoStepLength: targetLen,
-            twoStepPinHash: pinHash,
-            twoStepUpdatedAt: Date.now()
-        });
+        const cleanEmail = String(recoveryEmail || '').trim().toLowerCase();
+        if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
+            return res.status(400).json({ error: 'Please enter a valid recovery email address.' });
+        }
 
+        const pinHash = hashTwoStepPin(strUserId, cleanPin);
+        const updatePayload = {
+            twoStepEnabled: true,
+            twoStepLength: targetLen,
+            twoStepPinHash: pinHash,
+            twoStepUpdatedAt: Date.now()
+        };
+        if (cleanEmail) {
+            updatePayload.twoStepRecoveryEmail = cleanEmail;
+        }
+        await userRef.set(updatePayload, { merge: true });
+        saveUserMasterData(strUserId, updatePayload);
+        userProfileMemoryCache.delete(strUserId);
+
+        const finalEmail = cleanEmail || userData.twoStepRecoveryEmail || '';
         return res.json({
             success: true,
             twoStepEnabled: true,
             twoStepLength: targetLen,
-            message: `আপনার ${targetLen} ডিজিটের ২-স্টেপ সিকিউরিটি পাসওয়ার্ড সফলভাবে চালু হয়েছে!`
+            twoStepRecoveryEmail: finalEmail ? maskEmailAddress(finalEmail) : '',
+            hasTwoStepRecoveryEmail: Boolean(finalEmail),
+            message: `Your ${targetLen}-digit 2-Step Security PIN is now active.`
         });
     } catch (e) {
         console.error("POST /api/miniapp/two-step error:", e);
         return res.status(500).json({ error: e.message });
     }
+});
+
+// ==================== 2-STEP FORGOT PIN VIA SUPABASE EMAIL VERIFICATION LINK ====================
+app.post('/api/miniapp/two-step/forgot-request', async (req, res) => {
+    try {
+        const { userId, email } = req.body || {};
+        if (!userId || Number(userId) === 123456789) {
+            return res.status(400).json({ error: 'Valid Telegram User ID required.' });
+        }
+        if (!checkRateLimit(`twostep_forgot_${userId}`, 4, 120000)) {
+            return res.status(429).json({ error: 'Please wait 2 minutes before requesting another reset email.' });
+        }
+        if (!verifyRequestCallerIdentity(req, userId)) {
+            return res.status(403).json({ error: 'Unauthorized request.' });
+        }
+
+        const strUserId = String(userId);
+        const userDoc = await db.collection('users').doc(strUserId).get();
+        const userData = userDoc.exists ? (userDoc.data() || {}) : {};
+        if (!userData.twoStepEnabled || !userData.twoStepPinHash) {
+            return res.status(400).json({ error: '2-Step PIN is not currently enabled on this account.' });
+        }
+
+        const savedEmail = String(userData.twoStepRecoveryEmail || '').trim().toLowerCase();
+        const inputEmail = String(email || '').trim().toLowerCase();
+
+        let targetEmail = '';
+        if (savedEmail) {
+            if (inputEmail && inputEmail !== savedEmail) {
+                return res.status(400).json({ error: `Email does not match your saved recovery email (${maskEmailAddress(savedEmail)}).` });
+            }
+            targetEmail = savedEmail;
+        } else {
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(inputEmail)) {
+                return res.status(400).json({ error: 'Please enter a valid email address to receive the verification link.' });
+            }
+            targetEmail = inputEmail;
+            await db.collection('users').doc(strUserId).set({ twoStepRecoveryEmail: targetEmail }, { merge: true });
+            saveUserMasterData(strUserId, { twoStepRecoveryEmail: targetEmail });
+            userProfileMemoryCache.delete(strUserId);
+        }
+
+        const token = crypto.randomBytes(24).toString('hex');
+        const expiresAt = Date.now() + 15 * 60 * 1000;
+        await db.collection('two_step_reset_tokens').doc(token).set({
+            token,
+            userId: strUserId,
+            email: targetEmail,
+            status: 'pending',
+            createdAt: Date.now(),
+            expiresAt
+        });
+
+        const redirectUrl = `https://trustpay-bot.com/2step-reset?token=${encodeURIComponent(token)}`;
+        try {
+            await axios.post(
+                `${supabaseUrl}/auth/v1/otp?redirect_to=${encodeURIComponent(redirectUrl)}`,
+                {
+                    email: targetEmail,
+                    create_user: true,
+                    data: {
+                        app: 'TrustPay',
+                        telegramUserId: strUserId,
+                        resetToken: token
+                    }
+                },
+                {
+                    headers: {
+                        apikey: supabaseKey,
+                        Authorization: `Bearer ${supabaseKey}`,
+                        'Content-Type': 'application/json'
+                    },
+                    timeout: 15000
+                }
+            );
+        } catch (supaErr) {
+            const supaMsg = supaErr?.response?.data?.msg || supaErr?.response?.data?.error_description || supaErr?.message || 'Email delivery error';
+            console.error('Supabase OTP email error:', supaMsg);
+            return res.status(429).json({
+                error: supaMsg.toLowerCase().includes('rate')
+                    ? 'Email rate limit reached. Please wait a minute and try again.'
+                    : `Could not send verification email: ${supaMsg}`
+            });
+        }
+
+        return res.json({
+            success: true,
+            token,
+            maskedEmail: maskEmailAddress(targetEmail),
+            expiresInSec: 900
+        });
+    } catch (e) {
+        console.error('forgot-request error:', e.message);
+        return res.status(500).json({ error: 'Failed to send verification email. Please try again.' });
+    }
+});
+
+app.get('/api/miniapp/two-step/reset-status/:token', async (req, res) => {
+    try {
+        const token = String(req.params.token || '').trim();
+        if (!token || token.length < 16) return res.json({ success: false, status: 'invalid' });
+        const doc = await db.collection('two_step_reset_tokens').doc(token).get();
+        if (!doc.exists) return res.json({ success: false, status: 'invalid' });
+        const d = doc.data() || {};
+        if (d.status === 'approved') {
+            return res.json({
+                success: true,
+                status: 'approved',
+                twoStepEnabled: false,
+                resetCelebrateAt: Number(d.approvedAt || Date.now())
+            });
+        }
+        if (Date.now() > Number(d.expiresAt || 0)) {
+            return res.json({ success: false, status: 'expired' });
+        }
+        return res.json({ success: true, status: 'pending' });
+    } catch (e) {
+        return res.json({ success: false, status: 'pending' });
+    }
+});
+
+app.post('/api/miniapp/two-step/forgot-verify-otp', async (req, res) => {
+    try {
+        const { userId, email, code, resetToken } = req.body || {};
+        const cleanCode = String(code || '').trim();
+        if (!userId || !/^\d{6}$/.test(cleanCode)) {
+            return res.status(400).json({ error: 'Please enter the 6-digit verification code from your email.' });
+        }
+        const strUserId = String(userId);
+        const userRef = db.collection('users').doc(strUserId);
+        const userDoc = await userRef.get();
+        const userData = userDoc.exists ? (userDoc.data() || {}) : {};
+        const targetEmail = String(userData.twoStepRecoveryEmail || email || '').trim().toLowerCase();
+        if (!targetEmail) {
+            return res.status(400).json({ error: 'Recovery email not found.' });
+        }
+
+        await axios.post(
+            `${supabaseUrl}/auth/v1/verify`,
+            { email: targetEmail, token: cleanCode, type: 'email' },
+            {
+                headers: {
+                    apikey: supabaseKey,
+                    Authorization: `Bearer ${supabaseKey}`,
+                    'Content-Type': 'application/json'
+                },
+                timeout: 12000
+            }
+        );
+
+        const nowTs = Date.now();
+        await userRef.set({
+            twoStepEnabled: false,
+            twoStepPinHash: null,
+            twoStepUpdatedAt: nowTs,
+            twoStepResetCelebrateAt: nowTs
+        }, { merge: true });
+        saveUserMasterData(strUserId, {
+            twoStepEnabled: false,
+            twoStepPinHash: null,
+            twoStepUpdatedAt: nowTs,
+            twoStepResetCelebrateAt: nowTs
+        });
+        userProfileMemoryCache.delete(strUserId);
+
+        if (resetToken) {
+            await db.collection('two_step_reset_tokens').doc(String(resetToken)).set({
+                status: 'approved',
+                approvedAt: nowTs
+            }, { merge: true }).catch(() => {});
+        }
+
+        return res.json({
+            success: true,
+            approved: true,
+            twoStepEnabled: false,
+            resetCelebrateAt: nowTs
+        });
+    } catch (e) {
+        const msg = e?.response?.data?.msg || e?.response?.data?.error_description || 'Invalid or expired verification code.';
+        return res.status(400).json({ error: msg });
+    }
+});
+
+app.post('/api/two-step/approve-reset', async (req, res) => {
+    try {
+        const token = String(req.body?.token || '').trim();
+        if (!token || token.length < 16) {
+            return res.status(400).json({ success: false, error: 'Invalid verification link.' });
+        }
+        const tokenRef = db.collection('two_step_reset_tokens').doc(token);
+        const tokenDoc = await tokenRef.get();
+        if (!tokenDoc.exists) {
+            return res.status(404).json({ success: false, error: 'This reset link is invalid or was already used.' });
+        }
+        const data = tokenDoc.data() || {};
+        if (data.status === 'approved') {
+            return res.json({ success: true, alreadyApproved: true, maskedEmail: maskEmailAddress(data.email) });
+        }
+        if (Date.now() > Number(data.expiresAt || 0)) {
+            return res.status(400).json({ success: false, error: 'This reset link has expired. Please request a new one in TrustPay.' });
+        }
+
+        const strUserId = String(data.userId || '');
+        const nowTs = Date.now();
+        const userRef = db.collection('users').doc(strUserId);
+        await userRef.set({
+            twoStepEnabled: false,
+            twoStepPinHash: null,
+            twoStepUpdatedAt: nowTs,
+            twoStepResetCelebrateAt: nowTs
+        }, { merge: true });
+        saveUserMasterData(strUserId, {
+            twoStepEnabled: false,
+            twoStepPinHash: null,
+            twoStepUpdatedAt: nowTs,
+            twoStepResetCelebrateAt: nowTs
+        });
+        userProfileMemoryCache.delete(strUserId);
+
+        await tokenRef.set({ status: 'approved', approvedAt: nowTs }, { merge: true });
+
+        return res.json({
+            success: true,
+            approved: true,
+            maskedEmail: maskEmailAddress(data.email)
+        });
+    } catch (e) {
+        console.error('approve-reset error:', e.message);
+        return res.status(500).json({ success: false, error: 'Could not approve PIN reset. Please try again.' });
+    }
+});
+
+// Standalone TrustPay Luxury Web Page for Email 2-Step PIN Reset Approval (with Emerald Green Snow Animation!)
+app.get('/2step-reset', async (req, res) => {
+    const token = String(req.query.token || '').trim();
+    let maskedEmail = '';
+    let initialState = 'ready'; // ready | approved | invalid | expired
+    if (!token || token.length < 16) {
+        initialState = 'invalid';
+    } else {
+        try {
+            const doc = await db.collection('two_step_reset_tokens').doc(token).get();
+            if (!doc.exists) {
+                initialState = 'invalid';
+            } else {
+                const d = doc.data() || {};
+                maskedEmail = maskEmailAddress(d.email || '');
+                if (d.status === 'approved') initialState = 'approved';
+                else if (Date.now() > Number(d.expiresAt || 0)) initialState = 'expired';
+            }
+        } catch (_) {
+            initialState = 'invalid';
+        }
+    }
+
+    const safeToken = escapeHtml(token);
+    const safeEmail = escapeHtml(maskedEmail);
+    const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>TrustPay — Approve 2-Step PIN Reset</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    min-height: 100vh;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: radial-gradient(circle at 50% 18%, #1a103d 0%, #0b1022 52%, #060913 100%);
+    color: #f8fafc;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    overflow: hidden;
+  }
+  canvas#snow { position: fixed; inset: 0; pointer-events: none; z-index: 50; }
+  .card {
+    position: relative;
+    z-index: 10;
+    width: 100%;
+    max-width: 390px;
+    border-radius: 30px;
+    background: rgba(13, 19, 34, 0.92);
+    border: 1px solid rgba(167, 139, 250, 0.28);
+    box-shadow: 0 28px 70px -16px rgba(109, 40, 217, 0.55);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    padding: 28px 24px 24px;
+    text-align: center;
+    overflow: hidden;
+  }
+  .top-bar {
+    position: absolute; top: 0; left: 0; right: 0; height: 3.5px;
+    background: linear-gradient(90deg, #6D28D9 0%, #8B5CF6 50%, #D946EF 100%);
+  }
+  .orb {
+    width: 74px; height: 74px; margin: 4px auto 16px;
+    border-radius: 999px; padding: 2.5px;
+    background: linear-gradient(135deg, #6D28D9 0%, #8B5CF6 50%, #D946EF 100%);
+    box-shadow: 0 14px 30px -8px rgba(139, 92, 246, 0.6);
+    transition: all 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .orb.green {
+    background: linear-gradient(135deg, #059669 0%, #10B981 55%, #34D399 100%);
+    box-shadow: 0 14px 34px -6px rgba(16, 185, 129, 0.65);
+    transform: scale(1.06);
+  }
+  .orb-inner {
+    width: 100%; height: 100%; border-radius: 999px;
+    background: #0d1322;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .badge {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 5px 13px; border-radius: 999px;
+    font-size: 10.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase;
+    background: rgba(139, 92, 246, 0.16);
+    border: 1px solid rgba(167, 139, 250, 0.35);
+    color: #ddd6fe; margin-bottom: 12px;
+  }
+  .badge.green {
+    background: rgba(16, 185, 129, 0.16);
+    border-color: rgba(52, 211, 153, 0.42);
+    color: #6ee7b7;
+  }
+  .dot { width: 7px; height: 7px; border-radius: 999px; background: #a78bfa; }
+  .badge.green .dot { background: #34d399; }
+  h1 { font-size: 21px; font-weight: 900; letter-spacing: -0.02em; margin-bottom: 8px; }
+  p.desc { font-size: 13px; color: #94a3b8; line-height: 1.55; margin-bottom: 20px; }
+  .email-pill {
+    display: inline-block; padding: 7px 14px; border-radius: 999px;
+    background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1);
+    font-family: ui-monospace, monospace; font-size: 12px; font-weight: 700; color: #e2e8f0;
+    margin-bottom: 20px;
+  }
+  .btn {
+    width: 100%; height: 54px; border: 0; border-radius: 999px;
+    background: linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%);
+    box-shadow: 0 16px 32px -10px rgba(139, 92, 246, 0.62), inset 0 1px 0 rgba(255,255,255,0.4);
+    color: #fff; font-size: 14px; font-weight: 900; letter-spacing: 0.02em;
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+    text-decoration: none; transition: transform 0.16s ease, opacity 0.16s ease;
+  }
+  .btn:active { transform: scale(0.97); }
+  .btn:disabled { opacity: 0.65; cursor: not-allowed; }
+  .btn.green {
+    background: linear-gradient(100deg, #059669 0%, #10B981 50%, #34D399 100%);
+    box-shadow: 0 16px 32px -10px rgba(16, 185, 129, 0.58), inset 0 1px 0 rgba(255,255,255,0.4);
+  }
+  .spin {
+    width: 17px; height: 17px; border-radius: 999px;
+    border: 2.5px solid rgba(255,255,255,0.35); border-top-color: #fff;
+    animation: sp 0.7s linear infinite;
+  }
+  @keyframes sp { to { transform: rotate(360deg); } }
+  @keyframes drawCheck { from { stroke-dashoffset: 48; } to { stroke-dashoffset: 0; } }
+  .check-path { stroke-dasharray: 48; stroke-dashoffset: 0; animation: drawCheck 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+  .err { margin-top: 12px; font-size: 12px; font-weight: 700; color: #fda4af; }
+</style>
+</head>
+<body>
+  <canvas id="snow"></canvas>
+  <div class="card">
+    <div class="top-bar" id="topBar"></div>
+    <div class="orb ${initialState === 'approved' ? 'green' : ''}" id="orb">
+      <div class="orb-inner" id="orbIcon">
+        ${initialState === 'approved'
+          ? '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#34D399" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path class="check-path" d="M20 6L9 17l-5-5"/></svg>'
+          : '<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#C4B5FD" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>'}
+      </div>
+    </div>
+    <div class="badge ${initialState === 'approved' ? 'green' : ''}" id="badge">
+      <span class="dot"></span>
+      <span id="badgeTxt">${initialState === 'approved' ? 'Reset Approved' : '2-Step Recovery'}</span>
+    </div>
+    <h1 id="title">${
+      initialState === 'approved' ? '2-Step PIN Reset Approved'
+      : initialState === 'expired' ? 'Verification Link Expired'
+      : initialState === 'invalid' ? 'Invalid Reset Link'
+      : 'Approve 2-Step PIN Reset'
+    }</h1>
+    <p class="desc" id="desc">${
+      initialState === 'approved' ? 'Your old 2-Step PIN has been removed safely. Return to TrustPay to continue.'
+      : initialState === 'expired' ? 'For your security, reset links expire after 15 minutes. Request a fresh link inside TrustPay.'
+      : initialState === 'invalid' ? 'This verification link is invalid or already used.'
+      : 'Tap below to confirm your identity and remove your forgotten 2-Step PIN on TrustPay.'
+    }</p>
+    ${safeEmail ? `<div class="email-pill">${safeEmail}</div>` : ''}
+    <div id="actionWrap">
+      ${initialState === 'ready'
+        ? `<button class="btn" id="approveBtn" onclick="approveNow()"><span>Approve PIN Reset</span></button>`
+        : `<a class="btn ${initialState === 'approved' ? 'green' : ''}" href="https://t.me/TrustPay_app">Return to TrustPay App</a>`}
+    </div>
+    <div class="err" id="errBox"></div>
+  </div>
+<script>
+  const TOKEN = "${safeToken}";
+  function launchGreenSnow() {
+    const canvas = document.getElementById('snow');
+    const ctx = canvas.getContext('2d');
+    const w = window.innerWidth, h = window.innerHeight;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = w * dpr; canvas.height = h * dpr;
+    canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const colors = ['#6EE7B7', '#34D399', '#A7F3D0', '#10B981', '#ECFDF5'];
+    const particles = [];
+    for (let i = 0; i < 90; i++) {
+      const left = i % 2 === 0;
+      const dragX = 0.918 + Math.random() * 0.022;
+      const dragY = 0.91 + Math.random() * 0.025;
+      const termVy = 0.9 + Math.random() * 1.9;
+      particles.push({
+        x: left ? -4 : w + 4,
+        y: h * (0.44 + Math.random() * 0.38),
+        vx: (left ? 1 : -1) * (10 + Math.random() * 15),
+        vy: -(9 + Math.random() * 13),
+        dragX, dragY, g: termVy * (1 - dragY),
+        r: 3 + Math.random() * 5.5,
+        c: colors[i % colors.length],
+        phase: Math.random() * 6.28,
+        age: 0, life: 2.6 + Math.random() * 0.8
+      });
+    }
+    let last = performance.now();
+    function frame(now) {
+      const dt = Math.min(2.2, Math.max(0.25, (now - last) / 16.667));
+      last = now;
+      ctx.clearRect(0, 0, w, h);
+      let alive = 0;
+      for (const p of particles) {
+        p.age += dt * 0.01667;
+        if (p.age >= p.life) continue;
+        alive++;
+        p.vx *= Math.pow(p.dragX, dt);
+        p.vy = p.vy * Math.pow(p.dragY, dt) + p.g * dt;
+        const sway = Math.sin(p.age * 2.4 + p.phase) * 1.1 * Math.min(1, p.age / 0.5);
+        p.x += (p.vx + sway) * dt;
+        p.y += p.vy * dt;
+        const prog = p.age / p.life;
+        const a = prog > 0.72 ? (1 - prog) / 0.28 : 1;
+        ctx.save();
+        ctx.globalAlpha = a * 0.92;
+        ctx.fillStyle = p.c;
+        ctx.shadowColor = p.c;
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      if (alive > 0) requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  }
+  async function approveNow() {
+    const btn = document.getElementById('approveBtn');
+    const err = document.getElementById('errBox');
+    err.textContent = '';
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spin"></span><span>Approving...</span>';
+    try {
+      const r = await fetch('/api/two-step/approve-reset', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: TOKEN })
+      });
+      const d = await r.json();
+      if (!r.ok || !d.success) throw new Error(d.error || 'Could not approve reset');
+      document.getElementById('orb').classList.add('green');
+      document.getElementById('orbIcon').innerHTML = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#34D399" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path class="check-path" d="M20 6L9 17l-5-5"/></svg>';
+      const badge = document.getElementById('badge');
+      badge.classList.add('green');
+      document.getElementById('badgeTxt').textContent = 'Reset Approved';
+      document.getElementById('title').textContent = '2-Step PIN Reset Approved';
+      document.getElementById('desc').textContent = 'Your forgotten 2-Step PIN has been removed securely. Return to TrustPay now to enjoy your app!';
+      document.getElementById('topBar').style.background = 'linear-gradient(90deg, #059669 0%, #10B981 50%, #34D399 100%)';
+      document.getElementById('actionWrap').innerHTML = '<a class="btn green" href="https://t.me/TrustPay_app">Return to TrustPay App</a>';
+      launchGreenSnow();
+    } catch (e) {
+      btn.disabled = false;
+      btn.innerHTML = '<span>Approve PIN Reset</span>';
+      err.textContent = e.message || 'Something went wrong';
+    }
+  }
+  if ("${initialState}" === "approved") launchGreenSnow();
+</script>
+</body>
+</html>`;
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(html);
 });
 
 // Helper: Resolve a user document by MBS ID (e.g. MBS99548), Telegram UID, or @username directly from Firestore

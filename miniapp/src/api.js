@@ -685,3 +685,42 @@ export const claimMiniappTask = async (userId, taskId) => {
         throw err;
     }
 };
+
+
+export const requestTwoStepForgotEmail = async (userId, email) => {
+    try {
+        const res = await axios.post(`${API_URL}/api/miniapp/two-step/forgot-request`, {
+            userId,
+            email
+        }, { timeout: 18000 });
+        return res.data;
+    } catch (e) {
+        throw new Error(e.response?.data?.error || e.message || 'Could not send verification email');
+    }
+};
+
+export const checkTwoStepResetStatus = async (token) => {
+    try {
+        const res = await axios.get(`${API_URL}/api/miniapp/two-step/reset-status/${encodeURIComponent(token)}`, {
+            params: { _t: Date.now() },
+            timeout: 8000
+        });
+        return res.data;
+    } catch (e) {
+        return { success: false, status: 'pending' };
+    }
+};
+
+export const verifyTwoStepForgotOtp = async (userId, email, code, resetToken) => {
+    try {
+        const res = await axios.post(`${API_URL}/api/miniapp/two-step/forgot-verify-otp`, {
+            userId,
+            email,
+            code,
+            resetToken
+        }, { timeout: 15000 });
+        return res.data;
+    } catch (e) {
+        throw new Error(e.response?.data?.error || e.message || 'Invalid or expired verification code');
+    }
+};

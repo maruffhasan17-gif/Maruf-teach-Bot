@@ -4,7 +4,7 @@ import { Home, Calendar, Clipboard, Camera, User, Users, Shield, ShieldCheck, Aw
 import { TonConnectUIProvider, TonConnectButton, useTonAddress, useTonConnectUI, THEME } from '@tonconnect/ui-react';
 import WebApp from '@twa-dev/sdk';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
-import { fetchUserData, syncUserProfile, submitFreeTonTask, saveFiatWallet, withdrawFiat, submitSellOrder, buildTransaction, submitBuyOrder, submitAddMoney, submitBuyCrypto, checkTreasuryAvailability, notifyAdminRefuel, submitSupportMessage, fetchMarketRates, fetchReferralData, prepareReferralShare, fetchUserDepositAddress, checkEvmDeposit, checkTonDeposit, fetchUserHistory, getUserAvatarUrl, acknowledgeWithdrawNotice, acknowledgeReceivedTransfer, setupTwoStepPin, searchUsers, lookupRecipientUser, submitTransferMoney, fetchAdsConfig, fetchPublicPayouts, claimAdsgramReward, fetchMiniappTasks, claimMiniappTask } from './api';
+import { fetchUserData, syncUserProfile, submitFreeTonTask, saveFiatWallet, withdrawFiat, submitSellOrder, buildTransaction, submitBuyOrder, submitAddMoney, submitBuyCrypto, checkTreasuryAvailability, notifyAdminRefuel, submitSupportMessage, fetchMarketRates, fetchReferralData, prepareReferralShare, fetchUserDepositAddress, checkEvmDeposit, checkTonDeposit, fetchUserHistory, getUserAvatarUrl, acknowledgeWithdrawNotice, acknowledgeReceivedTransfer, setupTwoStepPin, requestTwoStepForgotEmail, checkTwoStepResetStatus, verifyTwoStepForgotOtp, searchUsers, lookupRecipientUser, submitTransferMoney, fetchAdsConfig, fetchPublicPayouts, claimAdsgramReward, fetchMiniappTasks, claimMiniappTask } from './api';
 import lottie from 'lottie-web/build/player/lottie_light';
 import confetti from 'canvas-confetti';
 import brandLogo from './assets/trustpaylogo.png';
@@ -3336,139 +3336,306 @@ function TwoStepPage({
   user,
   twoStepEnabled = false,
   twoStepLength = 4,
+  twoStepRecoveryEmail = '',
   onUpdateTwoStepState,
+  onTriggerGreenSnow,
   onBack,
   darkMode = false,
   lang = 'en'
 }) {
-  const [toggleOn, setToggleOn] = useState(Boolean(twoStepEnabled));
   const [pinLength, setPinLength] = useState(Number(twoStepLength) === 6 ? 6 : 4);
   const [pin, setPin] = useState('');
+  const [setupEmail, setSetupEmail] = useState('');
   const [currentPinForDisable, setCurrentPinForDisable] = useState('');
-  const [mode, setMode] = useState(twoStepEnabled ? 'IdleEnabled' : 'IdleDisabled'); // 'IdleDisabled' | 'SettingPin' | 'IdleEnabled' | 'DisablingPin'
+  const [activePopup, setActivePopup] = useState(null); // null | 'enable' | 'disable' | 'forgot' | 'email'
   const [loading, setLoading] = useState(false);
   const [feedback, setFeedback] = useState(null);
+  const [popupError, setPopupError] = useState('');
+
+  // Forgot PIN via Supabase Email Verification Link state
+  const [forgotEmailInput, setForgotEmailInput] = useState('');
+  const [forgotToken, setForgotToken] = useState('');
+  const [forgotMaskedEmail, setForgotMaskedEmail] = useState('');
+  const [forgotOtpCode, setForgotOtpCode] = useState('');
+  const [forgotSending, setForgotSending] = useState(false);
+  const [forgotVerifyingOtp, setForgotVerifyingOtp] = useState(false);
+
+  // Recovery Email editor state
+  const [emailInput, setEmailInput] = useState('');
+  const [emailPinInput, setEmailPinInput] = useState('');
+  const [emailSaving, setEmailSaving] = useState(false);
+
+  const activeSavedLen = Number(twoStepLength) === 6 ? 6 : 4;
+  const uid = user?.id || 123456789;
 
   useEffect(() => {
-    setToggleOn(Boolean(twoStepEnabled));
     setPinLength(Number(twoStepLength) === 6 ? 6 : 4);
-    setMode(twoStepEnabled ? 'IdleEnabled' : 'IdleDisabled');
-    setPin('');
-    setCurrentPinForDisable('');
   }, [twoStepEnabled, twoStepLength]);
 
-  // Keep toggle visually ON whenever 2-Step is currently enabled (even while entering PIN to turn it off!)
-  const isSwitchVisuallyOn = twoStepEnabled ? true : toggleOn;
-  const activeSavedLen = Number(twoStepLength) === 6 ? 6 : 4;
+  // Poll & listen for focus/visibilitychange while waiting for Supabase email link approval!
+  useEffect(() => {
+    if (!forgotToken || activePopup !== 'forgot') return;
+    let stopped = false;
+
+    const checkNow = async () => {
+      if (stopped) return;
+      const res = await checkTwoStepResetStatus(forgotToken);
+      if (!stopped && res?.status === 'approved') {
+        stopped = true;
+        playAppSound('success');
+        try {
+          localStorage.setItem(`tp_2step_reset_seen_${uid}`, String(res.resetCelebrateAt || Date.now()));
+        } catch (_) {}
+        setForgotToken('');
+        setActivePopup(null);
+        setPopupError('');
+        if (onUpdateTwoStepState) onUpdateTwoStepState(false, 4, twoStepRecoveryEmail);
+        if (onTriggerGreenSnow) {
+          onTriggerGreenSnow(
+            lang === 'bn' ? 'পিন রিসেট সম্পন্ন!' : 'PIN Reset Approved!',
+            lang === 'bn' ? '২-স্টেপ আনলক হয়েছে' : '2-Step Unlocked'
+          );
+        }
+        setFeedback({
+          type: 'success',
+          text: lang === 'bn'
+            ? 'ইমেইল ভেরিফিকেশন সফল হয়েছে! আপনার পুরোনো ২-স্টেপ পিন রিসেট করা হয়েছে।'
+            : 'Email verified! Your forgotten 2-Step PIN has been safely reset.'
+        });
+      }
+    };
+
+    const interval = setInterval(checkNow, 3500);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') checkNow();
+    };
+    window.addEventListener('focus', checkNow);
+    document.addEventListener('visibilitychange', onVisible);
+
+    return () => {
+      stopped = true;
+      clearInterval(interval);
+      window.removeEventListener('focus', checkNow);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [forgotToken, activePopup, uid, lang, twoStepRecoveryEmail]);
 
   const handleToggleClick = () => {
-    playAppSound('confirm');
+    playAppSound('tap');
     setFeedback(null);
+    setPopupError('');
     if (!twoStepEnabled) {
-      // Currently OFF -> user wants to turn ON
-      if (mode === 'SettingPin') {
-        setToggleOn(false);
-        setMode('IdleDisabled');
-        setPin('');
-      } else {
-        setToggleOn(true);
-        setMode('SettingPin');
-        setPin('');
-      }
+      setPin('');
+      setSetupEmail('');
+      setActivePopup('enable');
     } else {
-      // Currently ON -> user wants to turn OFF (MUST verify current PIN first; switch stays ON until verified)
-      if (mode === 'DisablingPin') {
-        setToggleOn(true);
-        setMode('IdleEnabled');
-        setCurrentPinForDisable('');
-      } else {
-        setToggleOn(true);
-        setMode('DisablingPin');
-        setCurrentPinForDisable('');
-      }
+      setCurrentPinForDisable('');
+      setActivePopup('disable');
     }
   };
 
   const handleSavePin = async () => {
-    if (pin.length !== pinLength) return;
+    if (pin.length !== pinLength || loading) return;
     setLoading(true);
-    setFeedback(null);
+    setPopupError('');
     try {
       const res = await setupTwoStepPin({
-        userId: user?.id || 123456789,
+        userId: uid,
         action: 'enable',
         pin,
-        pinLength
+        pinLength,
+        recoveryEmail: setupEmail.trim() || undefined
       });
       if (res?.success) {
         playAppSound('success');
-        if (onUpdateTwoStepState) onUpdateTwoStepState(true, pinLength);
-        setToggleOn(true);
-        setMode('IdleEnabled');
+        if (window.Telegram?.WebApp?.HapticFeedback) {
+          window.Telegram.WebApp.HapticFeedback.notificationOccurred('success');
+        }
+        if (onUpdateTwoStepState) onUpdateTwoStepState(true, pinLength, res.twoStepRecoveryEmail || twoStepRecoveryEmail);
+        setActivePopup(null);
         setPin('');
+        setSetupEmail('');
+        if (onTriggerGreenSnow) {
+          onTriggerGreenSnow(
+            lang === 'bn' ? '২-স্টেপ চালু হয়েছে' : '2-Step Active',
+            lang === 'bn' ? `${pinLength} ডিজিট পিন সেভ` : `${pinLength}-Digit PIN Protected`
+          );
+        }
         setFeedback({
           type: 'success',
           text: lang === 'bn'
-            ? `✅ আপনার ${pinLength} ডিজিটের ২-স্টেপ সিকিউরিটি পাসওয়ার্ড সফলভাবে চালু হয়েছে!`
-            : `✅ Your ${pinLength}-digit 2-Step Security PIN is now active!`
+            ? `আপনার ${pinLength} ডিজিটের ২-স্টেপ সিকিউরিটি পিন সফলভাবে চালু হয়েছে।`
+            : `Your ${pinLength}-digit 2-Step Security PIN is now active.`
         });
       }
     } catch (e) {
       playAppSound('error');
-      setFeedback({
-        type: 'error',
-        text: e.message || (lang === 'bn' ? 'পিন সেট করতে সমস্যা হয়েছে' : 'Failed to set PIN')
-      });
+      setPopupError(e.message || (lang === 'bn' ? 'পিন সেট করতে সমস্যা হয়েছে' : 'Failed to set PIN'));
     } finally {
       setLoading(false);
     }
   };
 
   const handleDisablePin = async () => {
-    if (currentPinForDisable.length !== activeSavedLen) return;
+    if (currentPinForDisable.length !== activeSavedLen || loading) return;
     setLoading(true);
-    setFeedback(null);
+    setPopupError('');
     try {
       const res = await setupTwoStepPin({
-        userId: user?.id || 123456789,
+        userId: uid,
         action: 'disable',
         currentPin: currentPinForDisable
       });
       if (res?.success) {
         playAppSound('success');
-        setToggleOn(false);
-        if (onUpdateTwoStepState) onUpdateTwoStepState(false, 4);
-        setMode('IdleDisabled');
+        if (onUpdateTwoStepState) onUpdateTwoStepState(false, 4, twoStepRecoveryEmail);
+        setActivePopup(null);
         setCurrentPinForDisable('');
         setFeedback({
           type: 'success',
           text: lang === 'bn'
             ? '২-স্টেপ ভেরিফিকেশন সফলভাবে বন্ধ করা হয়েছে।'
-            : '2-Step verification has been turned off.'
+            : '2-Step Verification has been turned off.'
         });
       }
     } catch (e) {
       playAppSound('error');
-      setFeedback({
-        type: 'error',
-        text: e.message || (lang === 'bn' ? 'ভুল পিন কোড দিয়েছেন! সঠিক পিন ছাড়া ২-স্টেপ বন্ধ করা যাবে না।' : 'Incorrect PIN! Cannot turn off 2-Step without the same PIN.')
-      });
+      setPopupError(e.message || (lang === 'bn' ? 'ভুল পিন দিয়েছেন! আবার চেষ্টা করুন।' : 'Incorrect PIN. Please try again.'));
     } finally {
       setLoading(false);
     }
   };
 
+  const handleSendForgotEmail = async () => {
+    if (forgotSending) return;
+    setForgotSending(true);
+    setPopupError('');
+    try {
+      const res = await requestTwoStepForgotEmail(uid, forgotEmailInput.trim());
+      if (res?.success) {
+        playAppSound('success');
+        setForgotToken(res.token);
+        setForgotMaskedEmail(res.maskedEmail || forgotEmailInput.trim());
+        setForgotOtpCode('');
+      }
+    } catch (e) {
+      playAppSound('error');
+      setPopupError(e.message || (lang === 'bn' ? 'ভেরিফিকেশন ইমেইল পাঠানো যায়নি।' : 'Could not send verification email.'));
+    } finally {
+      setForgotSending(false);
+    }
+  };
+
+  const handleVerifyForgotOtp = async () => {
+    const cleanCode = forgotOtpCode.replace(/\D/g, '').slice(0, 6);
+    if (cleanCode.length !== 6 || forgotVerifyingOtp) return;
+    setForgotVerifyingOtp(true);
+    setPopupError('');
+    try {
+      const res = await verifyTwoStepForgotOtp(uid, forgotEmailInput.trim(), cleanCode, forgotToken);
+      if (res?.success) {
+        playAppSound('success');
+        try {
+          localStorage.setItem(`tp_2step_reset_seen_${uid}`, String(res.resetCelebrateAt || Date.now()));
+        } catch (_) {}
+        setForgotToken('');
+        setForgotOtpCode('');
+        setActivePopup(null);
+        if (onUpdateTwoStepState) onUpdateTwoStepState(false, 4, twoStepRecoveryEmail);
+        if (onTriggerGreenSnow) {
+          onTriggerGreenSnow(
+            lang === 'bn' ? 'পিন রিসেট সম্পন্ন!' : 'PIN Reset Approved!',
+            lang === 'bn' ? '২-স্টেপ আনলক হয়েছে' : '2-Step Unlocked'
+          );
+        }
+        setFeedback({
+          type: 'success',
+          text: lang === 'bn'
+            ? 'ইমেইল ভেরিফিকেশন সফল হয়েছে! আপনার ২-স্টেপ পিন রিসেট করা হয়েছে।'
+            : 'Email verified! Your forgotten 2-Step PIN has been reset.'
+        });
+      }
+    } catch (e) {
+      playAppSound('error');
+      setPopupError(e.message || (lang === 'bn' ? 'কোডটি সঠিক নয় বা মেয়াদ শেষ।' : 'Invalid or expired code.'));
+    } finally {
+      setForgotVerifyingOtp(false);
+    }
+  };
+
+  const handleSaveRecoveryEmail = async () => {
+    const cleanEmail = emailInput.trim();
+    if (!cleanEmail || emailSaving) return;
+    setEmailSaving(true);
+    setPopupError('');
+    try {
+      const res = await setupTwoStepPin({
+        userId: uid,
+        action: 'save_email',
+        recoveryEmail: cleanEmail,
+        currentPin: twoStepEnabled ? emailPinInput : undefined
+      });
+      if (res?.success) {
+        playAppSound('success');
+        if (onUpdateTwoStepState) onUpdateTwoStepState(twoStepEnabled, activeSavedLen, res.twoStepRecoveryEmail);
+        setActivePopup(null);
+        setEmailInput('');
+        setEmailPinInput('');
+        if (onTriggerGreenSnow) {
+          onTriggerGreenSnow(
+            lang === 'bn' ? 'ইমেইল যুক্ত হয়েছে' : 'Recovery Email Saved',
+            res.twoStepRecoveryEmail || ''
+          );
+        }
+        setFeedback({
+          type: 'success',
+          text: lang === 'bn'
+            ? 'রিকভারি ইমেইল সফলভাবে সেভ হয়েছে।'
+            : 'Recovery email saved successfully.'
+        });
+      }
+    } catch (e) {
+      playAppSound('error');
+      setPopupError(e.message || (lang === 'bn' ? 'ইমেইল সেভ করা যায়নি।' : 'Could not save recovery email.'));
+    } finally {
+      setEmailSaving(false);
+    }
+  };
+
+  const securityScore = twoStepEnabled ? (twoStepRecoveryEmail ? 100 : 85) : (twoStepRecoveryEmail ? 55 : 40);
+
+  const protectedModules = [
+    {
+      key: 'buy',
+      title: lang === 'bn' ? 'ক্রিপ্টো ক্রয়' : 'Crypto Buy',
+      desc: 'GRAM / USDT',
+      Icon: Coins
+    },
+    {
+      key: 'withdraw',
+      title: lang === 'bn' ? 'ক্যাশআউট' : 'Withdrawals',
+      desc: 'bKash & Nagad',
+      Icon: Wallet
+    },
+    {
+      key: 'transfer',
+      title: lang === 'bn' ? 'ট্রান্সফার' : 'P2P Transfer',
+      desc: 'TrustPay ID',
+      Icon: Send
+    }
+  ];
+
   return (
     <div className="space-y-4 animate-in fade-in slide-in-from-right-4 duration-300 max-w-md mx-auto pb-2 relative">
-      {/* 1. CARD-LESS LUXURY SECURITY HEADER (Matches Home / Profile / History) */}
+      {/* 1. CARD-LESS LUXURY SECURITY HERO STAGE (Eliminates Empty Space!) */}
       <div className="relative pt-1 px-0.5">
         <img
           src={roseBotanicalArt}
           alt=""
           aria-hidden="true"
           draggable={false}
-          className={`pointer-events-none select-none absolute -right-4 -top-4 w-36 h-36 object-contain ${
-            darkMode ? 'opacity-[0.22] brightness-125' : 'opacity-[0.38]'
+          className={`pointer-events-none select-none absolute -right-4 -top-5 w-40 h-40 object-contain ${
+            darkMode ? 'opacity-[0.24] brightness-125' : 'opacity-[0.42]'
           }`}
           style={{
             WebkitMaskImage: 'radial-gradient(circle at 75% 35%, black 48%, transparent 92%)',
@@ -3498,87 +3665,88 @@ function TwoStepPage({
               </p>
             </div>
           </div>
-          <span className={`px-2.5 py-1 rounded-full text-[10px] font-black border shrink-0 whitespace-nowrap ${
+          <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black border shrink-0 whitespace-nowrap ${
             twoStepEnabled
               ? (darkMode ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30' : 'bg-emerald-50 text-emerald-700 border-emerald-200')
               : (darkMode ? 'bg-violet-500/15 text-violet-300 border-violet-400/30' : 'bg-violet-50 text-[#6D28D9] border-violet-200')
           }`}>
-            {twoStepEnabled ? (lang === 'bn' ? '✓ চালু আছে' : '✓ ACTIVE') : (lang === 'bn' ? 'বন্ধ আছে' : 'OFF')}
+            <span className={`w-1.5 h-1.5 rounded-full ${twoStepEnabled ? 'bg-emerald-500 animate-pulse' : 'bg-violet-500'}`} />
+            {twoStepEnabled ? (lang === 'bn' ? 'চালু আছে' : 'ACTIVE') : (lang === 'bn' ? 'বন্ধ আছে' : 'OFF')}
           </span>
         </div>
-      </div>
 
-      {/* 2. LUXURY PROTECTION OVERVIEW SHEET */}
-      <div className={`p-4 rounded-[28px] border relative overflow-hidden ${
-        darkMode
-          ? 'bg-[#0D1322]/95 border-white/[0.08] text-white shadow-[0_14px_34px_-12px_rgba(0,0,0,0.6)]'
-          : 'bg-white/95 border-violet-100/90 text-slate-900 shadow-[0_14px_34px_-16px_rgba(109,40,217,0.16)]'
-      }`}>
-        <div className="relative z-10 space-y-3">
-          <div className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[10px] font-extrabold uppercase tracking-wider ${
-            darkMode ? 'bg-violet-500/15 border-violet-400/30 text-violet-200' : 'bg-violet-50 border-violet-200 text-[#6D28D9]'
-          }`}>
-            <ShieldCheck size={12} />
-            <span>{lang === 'bn' ? '২-স্টেপের কাজ কী?' : 'How 2-Step Protects You'}</span>
-          </div>
-
-          <h3 className={`text-[14px] font-black leading-snug ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
-            {lang === 'bn'
-              ? 'আপনার গোপন পিন ছাড়া কেউ টাকা তুলতে বা ট্রান্সফার করতে পারবে না!'
-              : 'Nobody can withdraw, buy crypto, or transfer money without your secret PIN!'}
-          </h3>
-
-          <div className={`space-y-2 text-[11.5px] font-semibold leading-relaxed ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
-            <div className="flex items-center gap-2">
-              <span className="w-5 h-5 rounded-full bg-emerald-500/15 text-emerald-500 flex items-center justify-center shrink-0">
-                <CheckCircle2 size={12.5} />
-              </span>
-              <span>{lang === 'bn' ? 'ক্রিপ্টো বাই করার সময় পিন যাচাই হবে।' : 'PIN verified on every Crypto Buy.'}</span>
+        {/* Security Shield Status Meter Strip */}
+        <div className={`relative z-10 mt-4 rounded-[26px] p-4 border overflow-hidden ${
+          darkMode
+            ? 'bg-[#0D1322]/95 border-violet-400/20 shadow-[0_14px_34px_-12px_rgba(0,0,0,0.65)]'
+            : 'bg-white/95 border-violet-200/75 shadow-[0_14px_32px_-16px_rgba(109,40,217,0.18)]'
+        }`}>
+          <div className="flex items-center gap-3.5">
+            <div
+              style={{
+                background: twoStepEnabled
+                  ? 'linear-gradient(135deg, #059669 0%, #10B981 55%, #34D399 100%)'
+                  : 'linear-gradient(135deg, #6D28D9 0%, #8B5CF6 52%, #D946EF 100%)'
+              }}
+              className="w-[54px] h-[54px] rounded-[20px] text-white flex items-center justify-center shrink-0 shadow-[0_12px_24px_-8px_rgba(124,58,237,0.5)]"
+            >
+              {twoStepEnabled ? <ShieldCheck size={27} strokeWidth={2.2} /> : <Shield size={26} strokeWidth={2.2} />}
             </div>
-            <div className="flex items-center gap-2">
-              <span className="w-5 h-5 rounded-full bg-emerald-500/15 text-emerald-500 flex items-center justify-center shrink-0">
-                <CheckCircle2 size={12.5} />
-              </span>
-              <span>{lang === 'bn' ? 'বিকাশ/নগদ উইথড্র করার সময় পিন লাগবে।' : 'PIN required for bKash & Nagad withdrawals.'}</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="w-5 h-5 rounded-full bg-emerald-500/15 text-emerald-500 flex items-center justify-center shrink-0">
-                <CheckCircle2 size={12.5} />
-              </span>
-              <span>{lang === 'bn' ? 'অন্য আইডিতে মানি ট্রান্সফার করতে পিন লাগবে।' : 'PIN required for P2P Money Transfers.'}</span>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className={`text-[13px] font-black tracking-tight ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
+                  {twoStepEnabled
+                    ? (lang === 'bn' ? 'ভল্ট সুরক্ষা সক্রিয়' : 'Vault Protection Active')
+                    : (lang === 'bn' ? 'সুরক্ষা বাড়ান' : 'Upgrade Vault Security')}
+                </span>
+                <span className={`text-[12px] font-black font-mono ${twoStepEnabled ? 'text-emerald-500' : 'text-violet-500'}`}>
+                  {securityScore}%
+                </span>
+              </div>
+              <div className={`w-full h-2 rounded-full mt-2 overflow-hidden ${darkMode ? 'bg-white/[0.08]' : 'bg-violet-100'}`}>
+                <div
+                  className="h-full rounded-full transition-all duration-500"
+                  style={{
+                    width: `${securityScore}%`,
+                    background: twoStepEnabled
+                      ? 'linear-gradient(90deg, #10B981 0%, #34D399 100%)'
+                      : 'linear-gradient(90deg, #6D28D9 0%, #D946EF 100%)'
+                  }}
+                />
+              </div>
+              <p className="text-[10.5px] font-semibold text-slate-400 mt-1.5">
+                {twoStepEnabled
+                  ? (lang === 'bn' ? `${activeSavedLen} ডিজিট গোপন পিন দ্বারা সুরক্ষিত` : `Protected with ${activeSavedLen}-digit secret PIN`)
+                  : (lang === 'bn' ? 'নিচের সুইচ অন করে পপআপ কীপ্যাডে পিন সেট করুন' : 'Toggle below to set your PIN in the secure keypad')}
+              </p>
             </div>
           </div>
         </div>
       </div>
 
-      {/* 3. TOGGLE SWITCH & PIN SETUP SHEET */}
-      <div className={`p-4 rounded-[28px] border transition-all ${
+      {/* 2. 2-STEP PIN LOCK CONTROL CARD (Triggers Popup Keypad!) */}
+      <div className={`p-4 rounded-[26px] border transition-all ${
         darkMode
-          ? 'bg-[#0D1322]/95 border-white/[0.08] text-white shadow-[0_14px_34px_-12px_rgba(0,0,0,0.6)]'
-          : 'bg-white/95 border-violet-100/90 text-slate-900 shadow-[0_14px_34px_-16px_rgba(109,40,217,0.16)]'
+          ? 'bg-[#0D1322]/95 border-white/[0.08] text-white shadow-[0_14px_30px_-12px_rgba(0,0,0,0.55)]'
+          : 'bg-white/95 border-violet-100/90 text-slate-900 shadow-[0_14px_30px_-16px_rgba(109,40,217,0.14)]'
       }`}>
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div
-              style={isSwitchVisuallyOn ? undefined : { background: 'linear-gradient(135deg, #6D28D9 0%, #8B5CF6 55%, #D946EF 100%)' }}
-              className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${
-                isSwitchVisuallyOn
-                  ? 'bg-emerald-500/16 border border-emerald-400/30 text-emerald-500'
-                  : 'text-white shadow-[0_8px_18px_-6px_rgba(139,92,246,0.5)]'
-              }`}
-            >
-              <Shield size={20} />
+            <div className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 border ${
+              twoStepEnabled
+                ? (darkMode ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-600')
+                : (darkMode ? 'bg-violet-500/15 border-violet-400/30 text-violet-300' : 'bg-violet-50 border-violet-200 text-[#6D28D9]')
+            }`}>
+              <Lock size={19} strokeWidth={2.2} />
             </div>
             <div className="min-w-0">
               <h4 className={`text-[14px] font-black leading-tight ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
-                {lang === 'bn' ? '২-স্টেপ পাসওয়ার্ড টগল' : '2-Step PIN Lock'}
+                {lang === 'bn' ? '২-স্টেপ পিন লক' : '2-Step PIN Lock'}
               </h4>
-              <p className="text-[11px] text-slate-400 font-medium mt-0.5 leading-snug">
+              <p className="text-[11px] text-slate-400 font-medium mt-0.5">
                 {twoStepEnabled
-                  ? (mode === 'DisablingPin'
-                      ? (lang === 'bn' ? `বন্ধ করতে নিচে আপনার ${activeSavedLen} ডিজিট পিন দিন` : `Enter your ${activeSavedLen}-digit PIN below to turn off`)
-                      : (lang === 'bn' ? `সিকিউরিটি পাসওয়ার্ড সক্রিয় (${activeSavedLen} ডিজিট)` : `Security PIN active (${activeSavedLen} digits)`))
-                  : (lang === 'bn' ? 'টগলটি অন করে ৪ বা ৬ ডিজিট পিন দিন' : 'Switch on to set a 4 or 6 digit PIN')}
+                  ? (lang === 'bn' ? `পিন সক্রিয় (${activeSavedLen} ডিজিট)` : `PIN Active (${activeSavedLen} digits)`)
+                  : (lang === 'bn' ? 'চালু করতে ট্যাপ করুন' : 'Tap toggle to set PIN')}
               </p>
             </div>
           </div>
@@ -3586,9 +3754,9 @@ function TwoStepPage({
           <button
             type="button"
             onClick={handleToggleClick}
-            style={isSwitchVisuallyOn ? { background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 50%, #D946EF 100%)' } : undefined}
+            style={twoStepEnabled ? { background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 50%, #D946EF 100%)' } : undefined}
             className={`w-14 h-8 rounded-full p-1 transition-all duration-300 cursor-pointer flex items-center shrink-0 ${
-              isSwitchVisuallyOn
+              twoStepEnabled
                 ? 'justify-end shadow-[0_6px_16px_-4px_rgba(139,92,246,0.55)]'
                 : 'bg-slate-300 dark:bg-slate-700 justify-start'
             }`}
@@ -3597,142 +3765,509 @@ function TwoStepPage({
           </button>
         </div>
 
-        {feedback && (
-          <div className={`mt-3 p-3 rounded-2xl border flex items-center gap-2 text-xs font-bold animate-in fade-in ${
-            feedback.type === 'success'
-              ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300'
-              : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300'
+        {/* Forgot PIN Quick Pill when 2-Step is Active */}
+        {twoStepEnabled && (
+          <div className={`mt-3 pt-3 border-t flex items-center justify-between gap-2 ${
+            darkMode ? 'border-white/[0.06]' : 'border-violet-100/80'
           }`}>
-            {feedback.type === 'success' ? <CheckCircle2 size={16} className="shrink-0" /> : <AlertCircle size={16} className="shrink-0" />}
-            <span>{feedback.text}</span>
-          </div>
-        )}
-
-        {mode === 'SettingPin' && (
-          <div className={`mt-4 pt-4 border-t space-y-3.5 animate-in slide-in-from-top-3 duration-200 ${
-            darkMode ? 'border-white/[0.07]' : 'border-violet-100'
-          }`}>
-            <div className="text-center">
-              <p className={`text-xs font-black ${darkMode ? 'text-violet-300' : 'text-[#6D28D9]'}`}>
-                {lang === 'bn'
-                  ? 'পাসওয়ার্ডের ধরন নির্বাচন করুন (4 Digit অথবা 6 Digit)'
-                  : 'Select PIN Length (4 Digit or 6 Digit)'}
-              </p>
-            </div>
-
-            <div className={`flex p-1 rounded-full gap-1 border ${
-              darkMode ? 'bg-white/[0.04] border-white/[0.08]' : 'bg-violet-50/70 border-violet-200/80'
-            }`}>
-              <button
-                type="button"
-                onClick={() => { setPinLength(4); setPin(''); }}
-                style={pinLength === 4 ? { background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 52%, #D946EF 100%)' } : undefined}
-                className={`flex-1 py-2 rounded-full text-xs font-black transition-all cursor-pointer ${
-                  pinLength === 4 ? 'text-white shadow-sm' : (darkMode ? 'text-slate-300' : 'text-slate-600')
-                }`}
-              >
-                4 Digit
-              </button>
-              <button
-                type="button"
-                onClick={() => { setPinLength(6); setPin(''); }}
-                style={pinLength === 6 ? { background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 52%, #D946EF 100%)' } : undefined}
-                className={`flex-1 py-2 rounded-full text-xs font-black transition-all cursor-pointer ${
-                  pinLength === 6 ? 'text-white shadow-sm' : (darkMode ? 'text-slate-300' : 'text-slate-600')
-                }`}
-              >
-                6 Digit
-              </button>
-            </div>
-
-            <BotNumberKeypad
-              pin={pin}
-              maxLength={pinLength}
-              onChangePin={setPin}
-              disabled={loading}
-              darkMode={darkMode}
-              lang={lang}
-            />
-
+            <span className="text-[11px] font-semibold text-slate-400">
+              {lang === 'bn' ? 'পিন ভুলে গেছেন?' : 'Forgot your secret PIN?'}
+            </span>
             <button
               type="button"
-              disabled={loading || pin.length !== pinLength}
-              onClick={handleSavePin}
-              style={{
-                background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)',
-                boxShadow: '0 14px 28px -8px rgba(139, 92, 246, 0.5)'
+              onClick={() => {
+                playAppSound('tap');
+                setPopupError('');
+                setForgotToken('');
+                setForgotEmailInput('');
+                setForgotOtpCode('');
+                setActivePopup('forgot');
               }}
-              className="w-full h-[52px] rounded-full text-white font-black text-[13.5px] active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-extrabold border transition active:scale-95 cursor-pointer ${
+                darkMode
+                  ? 'bg-violet-500/15 border-violet-400/30 text-violet-200 hover:bg-violet-500/25'
+                  : 'bg-violet-50 border-violet-200 text-[#6D28D9] hover:bg-violet-100/80'
+              }`}
             >
-              {loading ? (
-                <>
-                  <Loader2 size={17} className="animate-spin" />
-                  <span>{lang === 'bn' ? 'সেভ হচ্ছে...' : 'Saving...'}</span>
-                </>
-              ) : (
-                <>
-                  <ShieldCheck size={17} />
-                  <span>{lang === 'bn' ? `${pinLength} ডিজিট পিন সেভ করুন` : `Save ${pinLength}-Digit PIN`}</span>
-                </>
-              )}
+              <Mail size={12} />
+              <span>{lang === 'bn' ? 'ইমেইলে রিসেট করুন' : 'Reset via Email'}</span>
             </button>
           </div>
         )}
 
-        {mode === 'DisablingPin' && (
-          <div className={`mt-4 pt-4 border-t space-y-3.5 animate-in slide-in-from-top-3 duration-200 ${
-            darkMode ? 'border-white/[0.07]' : 'border-violet-100'
+        {/* Clean Vector Feedback Banner (Zero Raw Emoji!) */}
+        {feedback && (
+          <div className={`mt-3 p-3 rounded-2xl border flex items-center gap-2.5 text-[12px] font-bold animate-in fade-in ${
+            feedback.type === 'success'
+              ? (darkMode ? 'bg-emerald-500/12 border-emerald-400/30 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-700')
+              : (darkMode ? 'bg-rose-500/12 border-rose-400/30 text-rose-300' : 'bg-rose-50 border-rose-200 text-rose-700')
           }`}>
-            <div className="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/25 text-center space-y-0.5">
-              <p className="text-xs font-black text-rose-500">
-                {lang === 'bn'
-                  ? `২-স্টেপ বন্ধ করতে আপনার বর্তমান ${activeSavedLen} ডিজিট পিন দিন`
-                  : `Enter your current ${activeSavedLen}-digit PIN to turn off 2-Step`}
-              </p>
-              <p className="text-[10.5px] text-slate-400 font-medium">
-                {lang === 'bn'
-                  ? 'যে পিন দিয়ে ২-স্টেপ অন করেছিলেন, ঠিক সেই পিনটি দিন'
-                  : 'Enter the exact PIN used when enabling 2-Step'}
-              </p>
-            </div>
-
-            <BotNumberKeypad
-              pin={currentPinForDisable}
-              maxLength={activeSavedLen}
-              onChangePin={setCurrentPinForDisable}
-              disabled={loading}
-              darkMode={darkMode}
-              lang={lang}
-            />
-
-            <div className="flex gap-2.5">
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() => {
-                  setMode('IdleEnabled');
-                  setCurrentPinForDisable('');
-                  setFeedback(null);
-                }}
-                className={`flex-1 h-[48px] rounded-full font-black text-xs border transition-all active:scale-95 cursor-pointer ${
-                  darkMode ? 'bg-white/[0.05] border-white/[0.09] text-slate-300' : 'bg-violet-50 border-violet-200 text-slate-700'
-                }`}
-              >
-                {lang === 'bn' ? 'বাতিল করুন' : 'Cancel'}
-              </button>
-              <button
-                type="button"
-                disabled={loading || currentPinForDisable.length !== activeSavedLen}
-                onClick={handleDisablePin}
-                className="flex-[1.5] h-[48px] rounded-full bg-gradient-to-r from-rose-600 to-pink-600 text-white font-black text-xs shadow-md active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-              >
-                {loading ? <Loader2 size={16} className="animate-spin" /> : <Shield size={16} />}
-                <span>{lang === 'bn' ? '২-স্টেপ বন্ধ করুন' : 'Confirm Turn Off'}</span>
-              </button>
-            </div>
+            {feedback.type === 'success'
+              ? <CheckCircle2 size={16} className="shrink-0 text-emerald-500" />
+              : <AlertCircle size={16} className="shrink-0 text-rose-500" />}
+            <span>{feedback.text}</span>
           </div>
         )}
       </div>
+
+      {/* 3. RECOVERY EMAIL VAULT CARD */}
+      <div className={`p-4 rounded-[26px] border flex items-center justify-between gap-3 ${
+        darkMode
+          ? 'bg-[#0D1322]/95 border-white/[0.08] shadow-[0_12px_28px_-12px_rgba(0,0,0,0.5)]'
+          : 'bg-white/95 border-violet-100/90 shadow-[0_12px_28px_-16px_rgba(109,40,217,0.14)]'
+      }`}>
+        <div className="flex items-center gap-3 min-w-0">
+          <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 border ${
+            twoStepRecoveryEmail
+              ? (darkMode ? 'bg-violet-500/16 border-violet-400/30 text-violet-300' : 'bg-violet-50 border-violet-200 text-[#6D28D9]')
+              : (darkMode ? 'bg-amber-500/14 border-amber-400/25 text-amber-300' : 'bg-amber-50 border-amber-200 text-amber-600')
+          }`}>
+            <Mail size={18} strokeWidth={2.2} />
+          </div>
+          <div className="min-w-0">
+            <p className={`text-[13px] font-black leading-tight ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
+              {lang === 'bn' ? 'রিকভারি ইমেইল' : 'Recovery Email'}
+            </p>
+            <p className="text-[11px] font-medium text-slate-400 mt-0.5 truncate">
+              {twoStepRecoveryEmail
+                ? twoStepRecoveryEmail
+                : (lang === 'bn' ? 'পিন রিসেটের জন্য ইমেইল যুক্ত করুন' : 'Link email for instant PIN reset')}
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            playAppSound('tap');
+            setPopupError('');
+            setEmailInput('');
+            setEmailPinInput('');
+            setActivePopup('email');
+          }}
+          className={`px-3 py-1.5 rounded-full text-[11px] font-extrabold border transition active:scale-95 cursor-pointer shrink-0 ${
+            darkMode
+              ? 'bg-white/[0.06] border-white/[0.1] text-violet-200 hover:bg-white/[0.1]'
+              : 'bg-violet-50 border-violet-200 text-[#6D28D9] hover:bg-violet-100'
+          }`}
+        >
+          {twoStepRecoveryEmail ? (lang === 'bn' ? 'পরিবর্তন' : 'Update') : (lang === 'bn' ? 'যুক্ত করুন' : 'Link')}
+        </button>
+      </div>
+
+      {/* 4. PROTECTED ACTIONS 3-TILE BENTO GRID (Fills Page with Clear Visual Security Map!) */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between px-1">
+          <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-400">
+            {lang === 'bn' ? 'যেসব লেনদেন সুরক্ষিত থাকবে' : 'Protected Operations'}
+          </span>
+          <span className={`text-[10.5px] font-bold ${twoStepEnabled ? 'text-emerald-500' : 'text-slate-400'}`}>
+            {twoStepEnabled ? (lang === 'bn' ? '৩/৩ সুরক্ষিত' : '3/3 Guarded') : (lang === 'bn' ? '০/৩ সুরক্ষিত' : '0/3 Guarded')}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2">
+          {protectedModules.map((mod) => (
+            <div
+              key={mod.key}
+              className={`rounded-[22px] p-3 border text-center flex flex-col items-center gap-1.5 ${
+                darkMode
+                  ? 'bg-[#0D1322]/95 border-white/[0.07]'
+                  : 'bg-white/95 border-violet-100/90 shadow-2xs'
+              }`}
+            >
+              <div className={`w-9 h-9 rounded-2xl flex items-center justify-center border ${
+                twoStepEnabled
+                  ? (darkMode ? 'bg-emerald-500/14 border-emerald-400/25 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-600')
+                  : (darkMode ? 'bg-white/[0.04] border-white/[0.08] text-slate-400' : 'bg-slate-50 border-slate-200 text-slate-400')
+              }`}>
+                <mod.Icon size={16} strokeWidth={2.2} />
+              </div>
+              <p className={`text-[11px] font-black leading-tight ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
+                {mod.title}
+              </p>
+              <span className={`px-2 py-[1px] rounded-full text-[8.5px] font-extrabold uppercase tracking-wider border ${
+                twoStepEnabled
+                  ? (darkMode ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-700')
+                  : (darkMode ? 'bg-white/[0.05] border-white/[0.08] text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-500')
+              }`}>
+                {twoStepEnabled ? (lang === 'bn' ? 'লকড' : 'Locked') : (lang === 'bn' ? 'খোলা' : 'Open')}
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* =========================================================================
+          POPUP MODALS (PORTAL TO DOCUMENT.BODY — ENABLE / DISABLE / FORGOT / EMAIL)
+          ========================================================================= */}
+      {activePopup && typeof document !== 'undefined' && createPortal(
+        <div
+          onClick={() => { if (!loading && !forgotSending && !emailSaving) setActivePopup(null); }}
+          className="fixed inset-0 z-[99998] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md animate-in fade-in duration-200"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className={`relative w-full max-w-[360px] rounded-[30px] p-5 border overflow-hidden animate-in zoom-in-95 duration-200 max-h-[92vh] overflow-y-auto ${
+              darkMode
+                ? 'bg-[#0D1322] border-violet-400/25 text-white shadow-[0_26px_64px_-14px_rgba(0,0,0,0.85)]'
+                : 'bg-white border-violet-200/90 text-slate-900 shadow-[0_26px_64px_-16px_rgba(109,40,217,0.3)]'
+            }`}
+          >
+            {/* Top Luminous Royal Violet -> Fuchsia Hairline Bar */}
+            <div
+              className="absolute top-0 left-0 right-0 h-[3.5px]"
+              style={{ background: 'linear-gradient(90deg, #6D28D9 0%, #8B5CF6 50%, #D946EF 100%)' }}
+            />
+
+            <button
+              type="button"
+              onClick={() => setActivePopup(null)}
+              className={`absolute top-4 right-4 w-8 h-8 rounded-full flex items-center justify-center border transition active:scale-90 cursor-pointer ${
+                darkMode
+                  ? 'bg-white/[0.06] border-white/[0.1] text-slate-300'
+                  : 'bg-violet-50 border-violet-200 text-slate-600'
+              }`}
+            >
+              <X size={15} />
+            </button>
+
+            {/* POPUP A: ENABLE 2-STEP PIN (POPUP KEYPAD + INPUT BOX!) */}
+            {activePopup === 'enable' && (
+              <div className="space-y-3.5 pt-1">
+                <div className="text-center pr-6 pl-6">
+                  <div
+                    style={{ background: 'linear-gradient(135deg, #6D28D9 0%, #8B5CF6 52%, #D946EF 100%)' }}
+                    className="w-12 h-12 rounded-2xl text-white flex items-center justify-center mx-auto mb-2 shadow-[0_10px_22px_-6px_rgba(139,92,246,0.55)]"
+                  >
+                    <ShieldCheck size={23} />
+                  </div>
+                  <h3 className={`text-[16.5px] font-black tracking-tight ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
+                    {lang === 'bn' ? 'নতুন ২-স্টেপ পিন সেট করুন' : 'Set 2-Step Security PIN'}
+                  </h3>
+                  <p className="text-[11px] text-slate-400 font-medium mt-0.5">
+                    {lang === 'bn' ? '৪ বা ৬ ডিজিটের গোপন পিন বাছুন' : 'Choose 4 or 6 digits for your secret PIN'}
+                  </p>
+                </div>
+
+                {/* 4 Digit / 6 Digit Switcher */}
+                <div className={`flex p-1 rounded-full gap-1 border ${
+                  darkMode ? 'bg-white/[0.04] border-white/[0.08]' : 'bg-violet-50/75 border-violet-200/80'
+                }`}>
+                  {[4, 6].map((len) => (
+                    <button
+                      key={len}
+                      type="button"
+                      onClick={() => { playAppSound('tap'); setPinLength(len); setPin(''); }}
+                      style={pinLength === len ? { background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 52%, #D946EF 100%)' } : undefined}
+                      className={`flex-1 py-1.5 rounded-full text-xs font-black transition-all cursor-pointer ${
+                        pinLength === len ? 'text-white shadow-sm' : (darkMode ? 'text-slate-300' : 'text-slate-600')
+                      }`}
+                    >
+                      {len} Digit
+                    </button>
+                  ))}
+                </div>
+
+                {/* Optional Recovery Email Input (if not already linked) */}
+                {!twoStepRecoveryEmail && (
+                  <div>
+                    <input
+                      type="email"
+                      value={setupEmail}
+                      onChange={(e) => setSetupEmail(e.target.value)}
+                      placeholder={lang === 'bn' ? 'রিকভারি ইমেইল (পিন রিসেটের জন্য)' : 'Recovery email (for Forgot PIN)'}
+                      style={{ color: darkMode ? '#ffffff' : '#0f172a' }}
+                      className={`w-full h-10 px-3.5 rounded-2xl text-xs font-semibold outline-none border transition ${
+                        darkMode
+                          ? 'bg-[#121A30] border-white/[0.1] focus:border-violet-400 placeholder:text-slate-500'
+                          : 'bg-violet-50/45 border-violet-200/80 focus:border-violet-500 placeholder:text-slate-400'
+                      }`}
+                    />
+                  </div>
+                )}
+
+                <BotNumberKeypad
+                  pin={pin}
+                  maxLength={pinLength}
+                  onChangePin={setPin}
+                  disabled={loading}
+                  darkMode={darkMode}
+                  lang={lang}
+                />
+
+                {popupError && (
+                  <p className="text-[11.5px] font-bold text-rose-500 text-center">{popupError}</p>
+                )}
+
+                <button
+                  type="button"
+                  disabled={loading || pin.length !== pinLength}
+                  onClick={handleSavePin}
+                  style={{
+                    background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)',
+                    boxShadow: '0 14px 26px -8px rgba(139, 92, 246, 0.55)'
+                  }}
+                  className="w-full h-[50px] rounded-full text-white font-black text-[13px] active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  {loading ? <Loader2 size={16} className="animate-spin" /> : <ShieldCheck size={16} />}
+                  <span>
+                    {loading
+                      ? (lang === 'bn' ? 'সেভ হচ্ছে...' : 'Saving...')
+                      : (lang === 'bn' ? `${pinLength} ডিজিট পিন চালু করুন` : `Activate ${pinLength}-Digit PIN`)}
+                  </span>
+                </button>
+              </div>
+            )}
+
+            {/* POPUP B: DISABLE 2-STEP PIN (POPUP KEYPAD + FORGOT PIN LINK!) */}
+            {activePopup === 'disable' && (
+              <div className="space-y-3.5 pt-1">
+                <div className="text-center pr-6 pl-6">
+                  <div className="w-12 h-12 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-500 flex items-center justify-center mx-auto mb-2">
+                    <Lock size={22} />
+                  </div>
+                  <h3 className={`text-[16.5px] font-black tracking-tight ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
+                    {lang === 'bn' ? '২-স্টেপ বন্ধ করতে পিন দিন' : 'Enter Current PIN'}
+                  </h3>
+                  <p className="text-[11px] text-slate-400 font-medium mt-0.5">
+                    {lang === 'bn'
+                      ? `আপনার বর্তমান ${activeSavedLen} ডিজিট গোপন পিন দিন`
+                      : `Verify your ${activeSavedLen}-digit PIN to disable 2-Step`}
+                  </p>
+                </div>
+
+                <BotNumberKeypad
+                  pin={currentPinForDisable}
+                  maxLength={activeSavedLen}
+                  onChangePin={setCurrentPinForDisable}
+                  disabled={loading}
+                  darkMode={darkMode}
+                  lang={lang}
+                />
+
+                {popupError && (
+                  <p className="text-[11.5px] font-bold text-rose-500 text-center">{popupError}</p>
+                )}
+
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={() => setActivePopup(null)}
+                    className={`flex-1 h-[48px] rounded-full font-black text-xs border cursor-pointer active:scale-95 transition ${
+                      darkMode ? 'bg-white/[0.05] border-white/[0.1] text-slate-300' : 'bg-violet-50 border-violet-200 text-slate-700'
+                    }`}
+                  >
+                    {lang === 'bn' ? 'বাতিল' : 'Cancel'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={loading || currentPinForDisable.length !== activeSavedLen}
+                    onClick={handleDisablePin}
+                    className="flex-[1.5] h-[48px] rounded-full bg-gradient-to-r from-rose-500 to-pink-600 text-white font-black text-xs shadow-md active:scale-95 transition flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    {loading ? <Loader2 size={15} className="animate-spin" /> : <Shield size={15} />}
+                    <span>{lang === 'bn' ? 'বন্ধ নিশ্চিত করুন' : 'Confirm Turn Off'}</span>
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    playAppSound('tap');
+                    setPopupError('');
+                    setForgotToken('');
+                    setForgotEmailInput('');
+                    setForgotOtpCode('');
+                    setActivePopup('forgot');
+                  }}
+                  className={`w-full py-1.5 text-[11.5px] font-extrabold text-center cursor-pointer hover:underline ${
+                    darkMode ? 'text-violet-300' : 'text-[#6D28D9]'
+                  }`}
+                >
+                  {lang === 'bn' ? 'পিন ভুলে গেছেন? ইমেইলে রিসেট করুন' : 'Forgot PIN? Reset via Email'}
+                </button>
+              </div>
+            )}
+
+            {/* POPUP C: FORGOT PIN VIA SUPABASE EMAIL VERIFICATION LINK */}
+            {activePopup === 'forgot' && (
+              <div className="space-y-3.5 pt-1 text-center">
+                <div
+                  style={{ background: 'linear-gradient(135deg, #6D28D9 0%, #8B5CF6 52%, #D946EF 100%)' }}
+                  className="w-12 h-12 rounded-2xl text-white flex items-center justify-center mx-auto shadow-[0_10px_22px_-6px_rgba(139,92,246,0.55)]"
+                >
+                  <Mail size={22} />
+                </div>
+
+                <div>
+                  <h3 className={`text-[16.5px] font-black tracking-tight ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
+                    {forgotToken
+                      ? (lang === 'bn' ? 'ভেরিফিকেশন ইমেইল পাঠানো হয়েছে' : 'Verification Email Sent')
+                      : (lang === 'bn' ? 'ইমেইলের মাধ্যমে পিন রিসেট' : 'Reset PIN via Email')}
+                  </h3>
+                  <p className="text-[11.5px] text-slate-400 font-medium mt-1 leading-relaxed">
+                    {forgotToken
+                      ? (lang === 'bn'
+                          ? `${forgotMaskedEmail}-এ পাঠানো লিংকে ক্লিক করে Approve করুন, তারপর অ্যাপে ফিরে আসুন।`
+                          : `Open the email sent to ${forgotMaskedEmail}, tap the link to Approve, then return here.`)
+                      : (twoStepRecoveryEmail
+                          ? (lang === 'bn'
+                              ? `আপনার সেভ করা ইমেইলে (${twoStepRecoveryEmail}) একটি ভেরিফিকেশন লিংক পাঠানো হবে।`
+                              : `We will send a secure verification link to your linked email (${twoStepRecoveryEmail}).`)
+                          : (lang === 'bn'
+                              ? 'ভেরিফিকেশন লিংক পেতে আপনার ইমেইল অ্যাড্রেস দিন।'
+                              : 'Enter your email address to receive a secure reset link.'))}
+                  </p>
+                </div>
+
+                {!forgotToken ? (
+                  <>
+                    <input
+                      type="email"
+                      value={forgotEmailInput}
+                      onChange={(e) => setForgotEmailInput(e.target.value)}
+                      placeholder={twoStepRecoveryEmail ? (lang === 'bn' ? `ইমেইল নিশ্চিত করুন (${twoStepRecoveryEmail})` : `Confirm email (${twoStepRecoveryEmail})`) : 'example@gmail.com'}
+                      style={{ color: darkMode ? '#ffffff' : '#0f172a' }}
+                      className={`w-full h-11 px-4 rounded-2xl text-xs font-bold outline-none border transition text-center ${
+                        darkMode
+                          ? 'bg-[#121A30] border-white/[0.1] focus:border-violet-400 placeholder:text-slate-500'
+                          : 'bg-violet-50/45 border-violet-200 focus:border-violet-500 placeholder:text-slate-400'
+                      }`}
+                    />
+
+                    {popupError && <p className="text-[11.5px] font-bold text-rose-500">{popupError}</p>}
+
+                    <button
+                      type="button"
+                      disabled={forgotSending || (!twoStepRecoveryEmail && !forgotEmailInput.trim())}
+                      onClick={handleSendForgotEmail}
+                      style={{
+                        background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)',
+                        boxShadow: '0 14px 26px -8px rgba(139, 92, 246, 0.55)'
+                      }}
+                      className="w-full h-[50px] rounded-full text-white font-black text-[13px] active:scale-[0.98] transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-55"
+                    >
+                      {forgotSending ? <Loader2 size={16} className="animate-spin" /> : <Send size={15} />}
+                      <span>
+                        {forgotSending
+                          ? (lang === 'bn' ? 'ইমেইল পাঠানো হচ্ছে...' : 'Sending Email...')
+                          : (lang === 'bn' ? 'ভেরিফিকেশন লিংক পাঠান' : 'Send Verification Link')}
+                      </span>
+                    </button>
+                  </>
+                ) : (
+                  <div className="space-y-3">
+                    <div className={`p-3 rounded-2xl border flex items-center justify-center gap-2 text-xs font-bold ${
+                      darkMode ? 'bg-violet-500/12 border-violet-400/25 text-violet-200' : 'bg-violet-50 border-violet-200 text-[#6D28D9]'
+                    }`}>
+                      <Loader2 size={14} className="animate-spin" />
+                      <span>{lang === 'bn' ? 'ইমেইল অ্যাপ্রুভালের অপেক্ষায়...' : 'Waiting for email approval...'}</span>
+                    </div>
+
+                    <div className={`pt-2 border-t space-y-2 ${darkMode ? 'border-white/[0.07]' : 'border-violet-100'}`}>
+                      <p className="text-[10.5px] font-semibold text-slate-400">
+                        {lang === 'bn' ? 'অথবা ইমেইলের ৬ ডিজিট কোড থাকলে নিচে দিন:' : 'Or enter the 6-digit code from your email:'}
+                      </p>
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={6}
+                          value={forgotOtpCode}
+                          onChange={(e) => setForgotOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                          placeholder="6-digit code"
+                          style={{ color: darkMode ? '#ffffff' : '#0f172a' }}
+                          className={`flex-1 h-10 px-3 rounded-full text-center font-mono text-xs font-black tracking-[0.25em] outline-none border ${
+                            darkMode ? 'bg-[#121A30] border-white/[0.1]' : 'bg-violet-50/50 border-violet-200'
+                          }`}
+                        />
+                        <button
+                          type="button"
+                          disabled={forgotVerifyingOtp || forgotOtpCode.length !== 6}
+                          onClick={handleVerifyForgotOtp}
+                          className="h-10 px-4 rounded-full bg-emerald-500 text-white text-xs font-black cursor-pointer active:scale-95 disabled:opacity-50"
+                        >
+                          {forgotVerifyingOtp ? <Loader2 size={14} className="animate-spin" /> : (lang === 'bn' ? 'যাচাই' : 'Verify')}
+                        </button>
+                      </div>
+                    </div>
+
+                    {popupError && <p className="text-[11.5px] font-bold text-rose-500">{popupError}</p>}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* POPUP D: LINK / UPDATE RECOVERY EMAIL */}
+            {activePopup === 'email' && (
+              <div className="space-y-3.5 pt-1 text-center">
+                <div
+                  style={{ background: 'linear-gradient(135deg, #6D28D9 0%, #8B5CF6 52%, #D946EF 100%)' }}
+                  className="w-12 h-12 rounded-2xl text-white flex items-center justify-center mx-auto shadow-[0_10px_22px_-6px_rgba(139,92,246,0.55)]"
+                >
+                  <Mail size={22} />
+                </div>
+                <div>
+                  <h3 className={`text-[16.5px] font-black tracking-tight ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
+                    {lang === 'bn' ? 'রিকভারি ইমেইল সেট করুন' : 'Recovery Email'}
+                  </h3>
+                  <p className="text-[11px] text-slate-400 font-medium mt-0.5">
+                    {lang === 'bn' ? 'পিন ভুলে গেলে এই ইমেইলে রিসেট লিংক যাবে' : 'Used to recover your account if you forget your PIN'}
+                  </p>
+                </div>
+
+                <input
+                  type="email"
+                  value={emailInput}
+                  onChange={(e) => setEmailInput(e.target.value)}
+                  placeholder="yourname@gmail.com"
+                  style={{ color: darkMode ? '#ffffff' : '#0f172a' }}
+                  className={`w-full h-11 px-4 rounded-2xl text-xs font-bold outline-none border transition ${
+                    darkMode
+                      ? 'bg-[#121A30] border-white/[0.1] focus:border-violet-400 placeholder:text-slate-500'
+                      : 'bg-violet-50/45 border-violet-200 focus:border-violet-500 placeholder:text-slate-400'
+                  }`}
+                />
+
+                {twoStepEnabled && (
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={activeSavedLen}
+                    value={emailPinInput}
+                    onChange={(e) => setEmailPinInput(e.target.value.replace(/\D/g, '').slice(0, activeSavedLen))}
+                    placeholder={lang === 'bn' ? `আপনার বর্তমান ${activeSavedLen} ডিজিট পিন` : `Current ${activeSavedLen}-digit PIN`}
+                    style={{ color: darkMode ? '#ffffff' : '#0f172a' }}
+                    className={`w-full h-11 px-4 rounded-2xl text-xs font-mono font-bold outline-none border transition ${
+                      darkMode
+                        ? 'bg-[#121A30] border-white/[0.1] focus:border-violet-400 placeholder:text-slate-500'
+                        : 'bg-violet-50/45 border-violet-200 focus:border-violet-500 placeholder:text-slate-400'
+                    }`}
+                  />
+                )}
+
+                {popupError && <p className="text-[11.5px] font-bold text-rose-500">{popupError}</p>}
+
+                <button
+                  type="button"
+                  disabled={emailSaving || !emailInput.trim() || (twoStepEnabled && emailPinInput.length !== activeSavedLen)}
+                  onClick={handleSaveRecoveryEmail}
+                  style={{
+                    background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)',
+                    boxShadow: '0 14px 26px -8px rgba(139, 92, 246, 0.55)'
+                  }}
+                  className="w-full h-[50px] rounded-full text-white font-black text-[13px] active:scale-[0.98] transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  {emailSaving ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} strokeWidth={2.8} />}
+                  <span>{emailSaving ? (lang === 'bn' ? 'সেভ হচ্ছে...' : 'Saving...') : (lang === 'bn' ? 'ইমেইল সেভ করুন' : 'Save Recovery Email')}</span>
+                </button>
+              </div>
+            )}
+          </div>
+        </div>,
+        document.body
+      )}
     </div>
   );
 }
@@ -6138,6 +6673,16 @@ export default function App() {
       return 4;
     }
   });
+  const [twoStepRecoveryEmail, setTwoStepRecoveryEmail] = useState('');
+  const [globalGreenSnow, setGlobalGreenSnow] = useState(null);
+
+  const triggerGlobalGreenSnow = (badgeText, subText = '') => {
+    const k = Date.now();
+    setGlobalGreenSnow({ key: k, palette: 'green', badgeText, subText });
+    setTimeout(() => {
+      setGlobalGreenSnow(prev => (prev && prev.key === k ? null : prev));
+    }, 3650);
+  };
   const hasShownWdNoticeOnHomeRef = useRef(null);
   const hasPlayedReceivedSoundRef = useRef(null);
 
@@ -6339,6 +6884,24 @@ export default function App() {
       const nextTwoStepLen = Number(data.twoStepLength) === 6 ? 6 : 4;
       setTwoStepEnabled(nextTwoStepEnabled);
       setTwoStepLength(nextTwoStepLen);
+      if (typeof data.twoStepRecoveryEmail === 'string') {
+        setTwoStepRecoveryEmail(data.twoStepRecoveryEmail);
+      }
+      // If user recently approved 2-Step PIN reset via email link & just returned to TrustPay -> fire Emerald Green Snow!
+      const resetCelebrateAt = Number(data.twoStepResetCelebrateAt || 0);
+      if (resetCelebrateAt > 0 && !nextTwoStepEnabled && (Date.now() - resetCelebrateAt < 10 * 60 * 1000)) {
+        try {
+          const lastSeen = Number(localStorage.getItem(`tp_2step_reset_seen_${targetId}`) || 0);
+          if (resetCelebrateAt > lastSeen) {
+            localStorage.setItem(`tp_2step_reset_seen_${targetId}`, String(resetCelebrateAt));
+            playAppSound('success');
+            triggerGlobalGreenSnow(
+              lang === 'bn' ? 'পিন রিসেট সম্পন্ন!' : 'PIN Reset Approved!',
+              lang === 'bn' ? '২-স্টেপ আনলক হয়েছে' : '2-Step Unlocked'
+            );
+          }
+        } catch (_) {}
+      }
       try {
         localStorage.setItem(`tp_twostep_enabled_${targetId}`, String(nextTwoStepEnabled));
         localStorage.setItem(`tp_twostep_len_${targetId}`, String(nextTwoStepLen));
@@ -6500,6 +7063,7 @@ export default function App() {
       } relative overflow-x-hidden font-sans selection:bg-[var(--color-brand)]/20 transition-colors duration-200`}>
         <PageBackgroundFlowers page={activeTab} darkMode={darkMode} />
         <TrustPaySnowfall enabled={snowfallEnabled} darkMode={darkMode} />
+        <SnowClaimCelebration event={globalGreenSnow} darkMode={darkMode} lang={lang} />
         
         <div className={`relative z-10 p-4 max-w-md mx-auto`}>
           {/* Header - Home shows Trust Pay logo; inner pages show sleek Back + Page Name */}
@@ -6850,10 +7414,12 @@ export default function App() {
                   user={user}
                   twoStepEnabled={twoStepEnabled}
                   twoStepLength={twoStepLength}
-                  onUpdateTwoStepState={(enabled, len) => {
+                  twoStepRecoveryEmail={twoStepRecoveryEmail}
+                  onUpdateTwoStepState={(enabled, len, recoveryMail) => {
                       const cleanLen = Number(len) === 6 ? 6 : 4;
                       setTwoStepEnabled(Boolean(enabled));
                       setTwoStepLength(cleanLen);
+                      if (typeof recoveryMail === 'string') setTwoStepRecoveryEmail(recoveryMail);
                       const uid = user?.id || 123456789;
                       try {
                         localStorage.setItem(`tp_twostep_enabled_${uid}`, String(Boolean(enabled)));
@@ -6861,6 +7427,7 @@ export default function App() {
                       } catch (_) {}
                       loadData(uid);
                   }}
+                  onTriggerGreenSnow={(badgeText, subText) => triggerGlobalGreenSnow(badgeText, subText)}
                   onBack={() => setActiveTab('profile')}
                   darkMode={darkMode}
                   lang={lang}
@@ -8394,8 +8961,8 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
       setAdFeedback({
         type: 'info',
         text: lang === 'bn'
-          ? 'অ্যাড ব্লক এখনো সক্রিয় হয়নি। খুব শীঘ্রই চালু হবে!'
-          : 'Ad block is being prepared and will be active shortly.'
+          ? 'দৈনিক স্পনসর বোনাস রিফ্রেশ হচ্ছে। কিছুক্ষণ পর আবার চেষ্টা করুন!'
+          : 'Daily sponsor bonus is refreshing. Please check back shortly.'
       });
       return;
     }
@@ -8628,7 +9195,7 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
                   : 'bg-white/85 border-violet-200 text-[#6D28D9]'
               }`}>
                 <span className={`w-1.5 h-1.5 rounded-full ${adsConfig.enabled ? 'bg-emerald-500 animate-pulse' : 'bg-violet-500'}`} />
-                AdsGram
+                {lang === 'bn' ? 'দৈনিক বোনাস' : 'Daily Bonus'}
               </span>
               <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold font-mono whitespace-nowrap border ${
                 darkMode

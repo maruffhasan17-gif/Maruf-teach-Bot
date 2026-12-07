@@ -762,7 +762,16 @@ export function SnowClaimCelebration({ event, darkMode = false, lang = 'bn' }) {
       return c;
     };
 
-    const sprites = [
+    const isGreen = event?.palette === 'green';
+
+    const sprites = isGreen ? [
+      makeCrystalSprite('110, 231, 183', '52, 211, 153', true),   // Light Emerald crystal (#6EE7B7 / #34D399)
+      makeCrystalSprite('167, 243, 208', '16, 185, 129', true),   // Soft Mint crystal (#A7F3D0 / #10B981)
+      makeCrystalSprite('94, 234, 212', '20, 184, 166', true),    // Soft Jade-Teal crystal (#5EEAD4 / #14B8A6)
+      makeCrystalSprite('167, 243, 208', '110, 231, 183', false), // Light Emerald glowing snow orb
+      makeCrystalSprite('209, 250, 229', '52, 211, 153', false),  // Soft Mint glowing snow orb
+      makeCrystalSprite('236, 253, 245', '110, 231, 183', true)   // Pure Frost-White Mint crystal
+    ] : [
       makeCrystalSprite('196, 181, 253', '167, 139, 250', true),  // Light Royal Violet crystal (#C4B5FD / #A78BFA)
       makeCrystalSprite('240, 171, 252', '232, 121, 249', true),  // Light Fuchsia-Orchid crystal (#F0ABFC / #E879F9)
       makeCrystalSprite('221, 214, 254', '139, 92, 246', true),   // Soft Lavender crystal (#DDD6FE / #8B5CF6)
@@ -830,23 +839,28 @@ export function SnowClaimCelebration({ event, darkMode = false, lang = 'bn' }) {
 
       ctx.clearRect(0, 0, width, height);
 
-      // Instant luminous Light-Violet (left) & Light-Fuchsia (right) side gust shimmer
+      // Instant luminous twin-side frost gust shimmer (Emerald-Mint for green mode, Violet-Fuchsia for claim mode)
       const gustEnv = elapsed < 0.09
         ? elapsed / 0.09
         : Math.max(0, 1 - (elapsed - 0.09) / 0.58);
 
       if (gustEnv > 0.01) {
+        const leftRgb1 = isGreen ? '52, 211, 153' : '167, 139, 250';
+        const leftRgb2 = isGreen ? '110, 231, 183' : '196, 181, 253';
+        const rightRgb1 = isGreen ? '16, 185, 129' : '232, 121, 249';
+        const rightRgb2 = isGreen ? '167, 243, 208' : '240, 171, 252';
+
         const gLeft = ctx.createRadialGradient(0, height * 0.62, 6, 0, height * 0.62, width * 0.58);
-        gLeft.addColorStop(0, `rgba(167, 139, 250, ${(darkMode ? 0.34 : 0.24) * gustEnv})`);
-        gLeft.addColorStop(0.55, `rgba(196, 181, 253, ${(darkMode ? 0.14 : 0.10) * gustEnv})`);
-        gLeft.addColorStop(1, 'rgba(196, 181, 253, 0)');
+        gLeft.addColorStop(0, `rgba(${leftRgb1}, ${(darkMode ? 0.34 : 0.24) * gustEnv})`);
+        gLeft.addColorStop(0.55, `rgba(${leftRgb2}, ${(darkMode ? 0.14 : 0.10) * gustEnv})`);
+        gLeft.addColorStop(1, `rgba(${leftRgb2}, 0)`);
         ctx.fillStyle = gLeft;
         ctx.fillRect(0, 0, width * 0.65, height);
 
         const gRight = ctx.createRadialGradient(width, height * 0.62, 6, width, height * 0.62, width * 0.58);
-        gRight.addColorStop(0, `rgba(232, 121, 249, ${(darkMode ? 0.34 : 0.24) * gustEnv})`);
-        gRight.addColorStop(0.55, `rgba(240, 171, 252, ${(darkMode ? 0.14 : 0.10) * gustEnv})`);
-        gRight.addColorStop(1, 'rgba(240, 171, 252, 0)');
+        gRight.addColorStop(0, `rgba(${rightRgb1}, ${(darkMode ? 0.34 : 0.24) * gustEnv})`);
+        gRight.addColorStop(0.55, `rgba(${rightRgb2}, ${(darkMode ? 0.14 : 0.10) * gustEnv})`);
+        gRight.addColorStop(1, `rgba(${rightRgb2}, 0)`);
         ctx.fillStyle = gRight;
         ctx.fillRect(width * 0.35, 0, width * 0.65, height);
       }
@@ -913,8 +927,10 @@ export function SnowClaimCelebration({ event, darkMode = false, lang = 'bn' }) {
 
   if (!event || typeof document === 'undefined') return null;
 
+  const isGreen = event?.palette === 'green';
+
   return createPortal(
-    <div key={event.key} className="fixed inset-0 z-[99992] pointer-events-none overflow-hidden">
+    <div key={event.key} className="fixed inset-0 z-[999999] pointer-events-none overflow-hidden">
       <style>{`
         @keyframes tpSnowTopPill {
           0% { opacity: 0; transform: translate(-50%, -18px) scale(0.92); }
@@ -931,27 +947,52 @@ export function SnowClaimCelebration({ event, darkMode = false, lang = 'bn' }) {
       {/* Full-Screen Twin-Side High-Speed Burst -> Gentle Downward Snowfall Canvas */}
       <canvas ref={canvasRef} className="absolute inset-0 pointer-events-none" />
 
-      {/* Featherlight Floating Reward Pill at Top (Matches Claim Button Violet-Fuchsia Palette!) */}
+      {/* Featherlight Floating Reward / Success Pill at Top */}
       <div
         className={`tp-snow-top-pill fixed top-[68px] left-1/2 z-10 px-4 py-2 rounded-full border flex items-center gap-2 whitespace-nowrap ${
-          darkMode
-            ? 'bg-[#120F26]/92 border-violet-400/40 text-white shadow-[0_14px_34px_-8px_rgba(167,139,250,0.50)]'
-            : 'bg-white/95 border-violet-200/95 text-slate-900 shadow-[0_14px_34px_-10px_rgba(139,92,246,0.32)]'
+          isGreen
+            ? (darkMode
+                ? 'bg-[#081F1A]/94 border-emerald-400/45 text-white shadow-[0_14px_34px_-8px_rgba(16,185,129,0.52)]'
+                : 'bg-white/96 border-emerald-200 text-slate-900 shadow-[0_14px_34px_-10px_rgba(16,185,129,0.34)]')
+            : (darkMode
+                ? 'bg-[#120F26]/92 border-violet-400/40 text-white shadow-[0_14px_34px_-8px_rgba(167,139,250,0.50)]'
+                : 'bg-white/95 border-violet-200/95 text-slate-900 shadow-[0_14px_34px_-10px_rgba(139,92,246,0.32)]')
         }`}
         style={{ backdropFilter: 'blur(16px)', WebkitBackdropFilter: 'blur(16px)' }}
       >
         <span
           className="w-6 h-6 rounded-full text-white flex items-center justify-center shrink-0 shadow-sm"
-          style={{ background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)' }}
+          style={{
+            background: isGreen
+              ? 'linear-gradient(135deg, #10B981 0%, #34D399 55%, #14B8A6 100%)'
+              : 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)'
+          }}
         >
           <SnowflakeIcon size={13} />
         </span>
-        <span className="text-[12px] font-black tracking-tight">
-          +৳{Number(event.rewardBdt || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}
-        </span>
-        <span className={`text-[11px] font-bold ${darkMode ? 'text-fuchsia-300' : 'text-violet-600'}`}>
-          · {event.title || (lang === 'bn' ? 'ক্লেইম সম্পন্ন!' : 'Claimed!')}
-        </span>
+        {event.badgeText ? (
+          <>
+            <span className="text-[12px] font-black tracking-tight">{event.badgeText}</span>
+            {event.subText && (
+              <span className={`text-[11px] font-bold ${
+                isGreen
+                  ? (darkMode ? 'text-emerald-300' : 'text-emerald-600')
+                  : (darkMode ? 'text-fuchsia-300' : 'text-violet-600')
+              }`}>
+                · {event.subText}
+              </span>
+            )}
+          </>
+        ) : (
+          <>
+            <span className="text-[12px] font-black tracking-tight">
+              +৳{Number(event.rewardBdt || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}
+            </span>
+            <span className={`text-[11px] font-bold ${darkMode ? 'text-fuchsia-300' : 'text-violet-600'}`}>
+              · {event.title || (lang === 'bn' ? 'ক্লেইম সম্পন্ন!' : 'Claimed!')}
+            </span>
+          </>
+        )}
       </div>
     </div>,
     document.body
