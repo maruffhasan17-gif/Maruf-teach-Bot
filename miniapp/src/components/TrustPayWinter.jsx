@@ -14,8 +14,8 @@ export function ButtonSnowCap({ variant = 'pill', className = '' }) {
 
   const isPill = variant === 'pill';
   const posClass = isPill
-    ? 'left-[22px] right-[22px] -top-[4.5px] h-[14px]'
-    : 'left-[10px] right-[10px] -top-[4.5px] h-[14px]';
+    ? 'left-[24px] w-[calc(100%-48px)] -top-[4px] h-[13px]'
+    : 'left-[12px] w-[calc(100%-24px)] -top-[4px] h-[13px]';
 
   return (
     <svg
