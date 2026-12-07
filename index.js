@@ -714,17 +714,17 @@ process.on('unhandledRejection', (reason, promise) => {
 });
 
 const token = process.env.BOT_TOKEN;
-const channelUsername = process.env.CHANNEL_USERNAME || '@maruf_teach';
-const OFFICIAL_CHANNEL = process.env.CHANNEL_USERNAME || '@maruf_teach';
+const channelUsername = '@TrustPay_official';
+const OFFICIAL_CHANNEL = '@TrustPay_official';
 const PAYOUT_GROUP = '@bd_trust_pay_payout';
-const OFFICIAL_CHANNEL_URL = 'https://t.me/maruf_teach';
+const OFFICIAL_CHANNEL_URL = 'https://t.me/TrustPay_official';
 const PAYOUT_GROUP_URL = 'https://t.me/bd_trust_pay_payout';
 const REOPEN_TARGET_TS = 1793516400000; // Today 1:00 PM BST
 const WEB_APP_URL = 'https://trustpay-bot.com/app/?v=20261125v5';
 const appOpenMarkup = {
     reply_markup: {
         inline_keyboard: [
-            [{ text: '🚀 ওপেন অ্যাপ (Trust Pay)', web_app: { url: WEB_APP_URL } }]
+            [{ text: '🚀 Open Trust Pay App', web_app: { url: WEB_APP_URL } }]
         ]
     }
 };
@@ -772,7 +772,7 @@ async function checkUserCommunities(userId) {
         const c1 = await bot.getChatMember(OFFICIAL_CHANNEL, userId);
         inChannel = valid.includes(c1?.status);
     } catch (e) {
-        console.warn('Channel check warning (@maruf_teach):', e.message);
+        console.warn('Channel check warning (@TrustPay_official):', e.message);
         inChannel = e.message.includes('inaccessible') || e.message.includes('401') || e.message.includes('admin') || e.message.includes('not found');
     }
     try {
@@ -2875,13 +2875,13 @@ bot.on('callback_query', async (query) => {
                 }).catch(e => console.error(e.message));
                 
             } else {
-                let alertMsg = '❌ আপনি এখনও দুটিতেই জয়েন করেননি!';
+                let alertMsg = '❌ Please join our official channels first!';
                 if (!check.inChannel && !check.inGroup) {
-                    alertMsg = '❌ আপনি এখনও চ্যানেল ১ (@maruf_teach) ও পে-আউট চ্যানেল (@bd_trust_pay_payout)-এ জয়েন করেননি!';
+                    alertMsg = '❌ Please join TrustPay Official (@TrustPay_official) & Payout Channel (@bd_trust_pay_payout) first!';
                 } else if (!check.inChannel) {
-                    alertMsg = '❌ আপনি এখনও চ্যানেল ১ (@maruf_teach)-এ জয়েন করেননি! দয়া করে জয়েন করুন।';
+                    alertMsg = '❌ Please join TrustPay Official (@TrustPay_official) first!';
                 } else if (!check.inGroup) {
-                    alertMsg = '❌ আপনি এখনও পে-আউট চ্যানেল (@bd_trust_pay_payout)-এ জয়েন করেননি! দয়া করে জয়েন করুন।';
+                    alertMsg = '❌ Please join TrustPay Payout (@bd_trust_pay_payout) first!';
                 }
                 bot.answerCallbackQuery(query.id, { text: alertMsg, show_alert: true });
             }
@@ -10584,7 +10584,7 @@ app.get('/referral-banner.jpg', (req, res) => {
     if (fs.existsSync(p)) {
         return res.sendFile(p);
     }
-    return res.redirect('/app/trustpay-official-banner.jpg?v=3');
+    return res.redirect('/app/trustpay-official-banner.jpg?v=4');
 });
 
 const userReferralsMemoryCache = new Map();
@@ -10598,7 +10598,7 @@ app.get('/api/miniapp/referrals/:userId', async (req, res) => {
                 botReferralLink: `https://t.me/${BOT_USERNAME}?start=ref_0`,
                 miniAppReferralLink: `https://t.me/${BOT_USERNAME}/app?startapp=ref_0`,
                 sharePreviewUrl: `https://trustpay-bot.com/invite/0`,
-                bannerUrl: `https://trustpay-bot.com/app/trustpay-official-banner.jpg?v=3`,
+                bannerUrl: `https://trustpay-bot.com/app/trustpay-official-banner.jpg?v=4`,
                 totalReferrals: 0,
                 activeReferrals: 0,
                 pendingReferrals: 0,
@@ -10668,7 +10668,7 @@ app.get('/api/miniapp/referrals/:userId', async (req, res) => {
             botReferralLink: `https://t.me/${BOT_USERNAME}?start=ref_${cleanUserId}`,
             miniAppReferralLink: `https://t.me/${BOT_USERNAME}/app?startapp=ref_${cleanUserId}`,
             sharePreviewUrl: `https://trustpay-bot.com/invite/${cleanUserId}`,
-            bannerUrl: `https://trustpay-bot.com/app/trustpay-official-banner.jpg?v=3`,
+            bannerUrl: `https://trustpay-bot.com/app/trustpay-official-banner.jpg?v=4`,
             botUsername: BOT_USERNAME,
             totalReferrals: referralsList.length,
             activeReferrals: activeCount,
@@ -10844,7 +10844,7 @@ app.post('/api/miniapp/prepare-referral-share', async (req, res) => {
 
         const botStartLink = `https://t.me/${BOT_USERNAME}?start=ref_${cleanUserId}`;
         const sharePreviewUrl = `https://trustpay-bot.com/invite/${cleanUserId}`;
-        const bannerUrl = `https://trustpay-bot.com/app/trustpay-official-banner.jpg?v=3`;
+        const bannerUrl = `https://trustpay-bot.com/app/trustpay-official-banner.jpg?v=4`;
 
         const inlineCleanCaption =
             `💎 <b>TrustPay — Instant Crypto Exchange</b>\n\n` +
@@ -11665,7 +11665,7 @@ app.post('/api/admin/adsgram-config', requireAdminAuth, async (req, res) => {
 app.get('/invite/:referrerId', (req, res) => {
     const rawRef = (req.params.referrerId || '').toString().replace(/[^0-9]/g, '');
     const botStartLink = rawRef ? `https://t.me/${BOT_USERNAME}?start=ref_${rawRef}` : `https://t.me/${BOT_USERNAME}`;
-    const bannerUrl = `https://trustpay-bot.com/app/trustpay-official-banner.jpg?v=3`;
+    const bannerUrl = `https://trustpay-bot.com/app/trustpay-official-banner.jpg?v=4`;
 
     const html = `<!DOCTYPE html>
 <html lang="en">

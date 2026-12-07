@@ -6386,7 +6386,7 @@ export default function App() {
     <TonConnectUIProvider 
       manifestUrl={manifestUrl}
       actionsConfiguration={{
-        twaReturnUrl: 'https://t.me/maruf_teach_bot',
+        twaReturnUrl: 'https://t.me/TrustPay_app',
         modals: [],
         notifications: []
       }}
@@ -14724,7 +14724,7 @@ function ReferralPage({ user, lang = 'en', darkMode = false, onBack, reloadData 
     referralLink: defaultBotLink,
     miniAppReferralLink: `https://t.me/TrustPay_app/app?startapp=ref_${userId}`,
     sharePreviewUrl: `${window.location.origin}/invite/${userId}`,
-    bannerUrl: `${window.location.origin}/app/trustpay-official-banner.jpg?v=3`,
+    bannerUrl: `${window.location.origin}/app/trustpay-official-banner.jpg?v=4`,
     rewardPerReferral: 5,
     minVolumeBdt: 20,
     totalReferrals: 0,
