@@ -5559,13 +5559,13 @@ const ScheduledMaintenanceScreen = ({ targetTimestamp, isAdmin, onAdminBypass, d
       {/* Bottom Actions & Channel Link */}
       <div className="relative z-10 w-full max-w-sm flex flex-col gap-2.5 pb-2">
         <a
-          href="https://t.me/bd_trust_pay_payout"
+          href="https://t.me/TrustPay_payout"
           target="_blank"
           rel="noreferrer"
           className="w-full h-12 rounded-2xl bg-gradient-to-r from-violet-600 via-indigo-600 to-purple-600 text-white font-bold text-[13.5px] flex items-center justify-center gap-2 shadow-md shadow-violet-500/25 active:scale-[0.98] transition cursor-pointer"
         >
           <Send size={15} />
-          <span>অফিশিয়াল নোটিশ চ্যানেল (@bd_trust_pay_payout)</span>
+          <span>অফিশিয়াল নোটিশ চ্যানেল (@TrustPay_payout)</span>
         </a>
 
         {isAdmin && (
@@ -13632,7 +13632,7 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'en', t, 
   const [copiedId, setCopiedId] = useState(false);
   const [showLanguageModal, setShowLanguageModal] = useState(false);
   const [gramProofs, setGramProofs] = useState([]);
-  const [payoutChannelUrl, setPayoutChannelUrl] = useState('https://t.me/bd_trust_pay_payout');
+  const [payoutChannelUrl, setPayoutChannelUrl] = useState('https://t.me/TrustPay_payout');
 
   useEffect(() => {
     let mounted = true;
@@ -13647,7 +13647,7 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'en', t, 
   }, []);
 
   const handleOpenLiveProofs = () => {
-    const url = payoutChannelUrl || 'https://t.me/bd_trust_pay_payout';
+    const url = payoutChannelUrl || 'https://t.me/TrustPay_payout';
     try {
       if (window.Telegram?.WebApp?.HapticFeedback) {
         window.Telegram.WebApp.HapticFeedback.impactOccurred('light');
@@ -14551,8 +14551,8 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'en', t, 
             darkMode ? 'bg-white/[0.03] text-slate-400' : 'bg-slate-50 text-slate-500'
           }`}>
             {lang === 'bn'
-              ? 'সকল লাইভ GRAM পেমেন্ট প্রুফ দেখতে উপরের বাটনে ক্লিক করুন (@bd_trust_pay_payout)'
-              : 'Tap the button above to view all live GRAM payment proofs (@bd_trust_pay_payout)'}
+              ? 'সকল লাইভ GRAM পেমেন্ট প্রুফ দেখতে উপরের বাটনে ক্লিক করুন (@TrustPay_payout)'
+              : 'Tap the button above to view all live GRAM payment proofs (@TrustPay_payout)'}
           </div>
         )}
       </div>
