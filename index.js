@@ -3092,7 +3092,7 @@ async function getDailyProfitAudit(targetDateStr = null) {
     const endMs = new Date(dateKey + 'T23:59:59.999+06:00').getTime();
 
     // Dynamically retrieve current settings rates
-    const buyRates = cachedMarketRates?.buyRates || { USDT: 137, GRAM: 100, TON: 100 };
+    const buyRates = cachedMarketRates?.buyRates || { USDT: 137, GRAM: 135, TON: 135 };
     const sellRates = cachedMarketRates?.sellRates || { USDT: 118, GRAM: 80, TON: 80 };
 
     let depositOrdersCount = 0;
@@ -4222,7 +4222,7 @@ const SELL_CRYPTO_ENABLED = true;
 let cachedMarketRates = {
     realUsdtBdt: 137, // Fixed Buy Rate per Admin (137 BDT)
     realGramUsdt: 1.25,
-    realGramBdt: 100, // Fixed Buy Rate per Admin (100 BDT)
+    realGramBdt: 135, // Fixed Buy Rate per Admin (135 BDT)
     buyEnabled: BUY_CRYPTO_ENABLED,
     sellEnabled: SELL_CRYPTO_ENABLED,
     minSellAmounts: {
@@ -4232,8 +4232,8 @@ let cachedMarketRates = {
     },
     buyRates: {
         USDT: 137, // Fixed 137 BDT
-        GRAM: 100, // Fixed 100 BDT
-        TON: 100
+        GRAM: 135, // Fixed 135 BDT
+        TON: 135
     },
     sellRates: {
         USDT: 118, // Fixed 118 BDT
@@ -4241,9 +4241,9 @@ let cachedMarketRates = {
         TON: 80
     },
     profitMargins: {
-        GRAM: 20, // 100 - 80 = ৳20 TK Profit
+        GRAM: 55, // 135 - 80 = ৳55 TK Profit
         USDT: 19, // 137 - 118 = ৳19 TK Profit
-        TON: 20
+        TON: 55
     },
     lastUpdated: Date.now()
 };
@@ -4252,11 +4252,11 @@ async function updateMarketRates() {
     try {
         // PERMANENTLY FIXED RATES PER ADMIN SPECIFICATION (NO FLUCTUATION):
         // Sell Rates: GRAM = 80 TK, USDT = 118 TK, TON = 80 TK (Sell ON, Min Sell: 2 USDT / 2 GRAM)
-        // Buy Rates:  GRAM = 100 TK, USDT = 137 TK, TON = 100 TK (Buy OFF)
+        // Buy Rates:  GRAM = 135 TK, USDT = 137 TK, TON = 135 TK (Buy ON)
         const sellUsdt = 118;
         const sellGram = 80;
         const buyUsdt = 137;
-        const buyGram = 100;
+        const buyGram = 135;
 
         let tonUsdt = 1.25;
         try {
@@ -4268,7 +4268,7 @@ async function updateMarketRates() {
 
         const realGramUsdt = Number(tonUsdt.toFixed(4));
         const liveUsdToBdt = 137.0; // Valuation at Fixed Buy Rate per Admin
-        const realLiveGramBdt = 100.0; // Valuation at Fixed Buy Rate per Admin
+        const realLiveGramBdt = 135.0; // Valuation at Fixed Buy Rate per Admin
 
         cachedMarketRates = {
             realUsdtBdt: liveUsdToBdt,
@@ -4283,7 +4283,7 @@ async function updateMarketRates() {
             },
             buyRates: {
                 USDT: buyUsdt, // Fixed 137 TK
-                GRAM: buyGram, // Fixed 100 TK
+                GRAM: buyGram, // Fixed 135 TK
                 TON: buyGram
             },
             sellRates: {
@@ -4292,7 +4292,7 @@ async function updateMarketRates() {
                 TON: sellGram
             },
             profitMargins: {
-                GRAM: buyGram - sellGram, // 20 TK
+                GRAM: buyGram - sellGram, // 55 TK
                 USDT: buyUsdt - sellUsdt, // 19 TK
                 TON: buyGram - sellGram
             },
@@ -9177,14 +9177,14 @@ app.get('/api/stats', async (req, res) => {
             evmAddress: evmAddr,
             tonAddress: tonAddr,
             liveTonUsdtRate: cachedMarketRates?.realGramUsdt || 1.25,
-            realGramBdt: Number(cachedMarketRates?.buyRates?.GRAM) || 100.00,
+            realGramBdt: Number(cachedMarketRates?.buyRates?.GRAM) || 135.00,
             realUsdtBdt: Number(cachedMarketRates?.buyRates?.USDT) || 137.00,
             realGramUsdt: cachedMarketRates?.realGramUsdt || 1.25,
             marketRates: cachedMarketRates,
-            rates: cachedMarketRates?.buyRates || { USDT: 137, GRAM: 100, TON: 100 },
-            buyRates: cachedMarketRates?.buyRates || { USDT: 137, GRAM: 100, TON: 100 },
+            rates: cachedMarketRates?.buyRates || { USDT: 137, GRAM: 135, TON: 135 },
+            buyRates: cachedMarketRates?.buyRates || { USDT: 137, GRAM: 135, TON: 135 },
             sellRates: cachedMarketRates?.sellRates || { USDT: 118, GRAM: 80, TON: 80 },
-            profitMargins: cachedMarketRates?.profitMargins || { GRAM: 20, USDT: 19, TON: 20 }
+            profitMargins: cachedMarketRates?.profitMargins || { GRAM: 55, USDT: 19, TON: 55 }
         };
 
         statsCache = { data: resultData, timestamp: now };
@@ -10175,7 +10175,7 @@ app.post('/api/miniapp/buy-crypto', async (req, res) => {
         // Calculate cryptoAmount with ±3% rate lock protection for instant clicks
         const serverBuyRate = asset === 'USDT'
             ? (Number(cachedMarketRates?.buyRates?.USDT) || 137)
-            : (Number(cachedMarketRates?.buyRates?.GRAM) || 100);
+            : (Number(cachedMarketRates?.buyRates?.GRAM) || 135);
 
         let effectiveRate = serverBuyRate;
         const clientExpectedRate = parseFloat(req.body.expectedRate);

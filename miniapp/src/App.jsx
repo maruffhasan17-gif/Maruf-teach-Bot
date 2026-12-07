@@ -6669,8 +6669,8 @@ export default function App() {
   const BUY_CRYPTO_ENABLED = true; // Buy Crypto ON per Admin
   const [appMarketRates, setAppMarketRates] = useState(() => {
     try {
-      const cachedBuy = localStorage.getItem('maruf_buyer_rates_v5');
-      const cachedSell = localStorage.getItem('maruf_seller_rates_v5');
+      const cachedBuy = localStorage.getItem('maruf_buyer_rates_v6');
+      const cachedSell = localStorage.getItem('maruf_seller_rates_v6');
       const parsedBuy = cachedBuy ? JSON.parse(cachedBuy) : null;
       const parsedSell = cachedSell ? JSON.parse(cachedSell) : null;
       const isBuyFresh = parsedBuy && (Date.now() - (parsedBuy.timestamp || 0) < 30 * 1000) && parsedBuy.rates?.GRAM;
@@ -6678,11 +6678,11 @@ export default function App() {
       return {
         buyEnabled: BUY_CRYPTO_ENABLED,
         sellEnabled: true,
-        buyRates: isBuyFresh ? parsedBuy.rates : { GRAM: 100, USDT: 137 },
+        buyRates: isBuyFresh ? parsedBuy.rates : { GRAM: 135, USDT: 137 },
         sellRates: isSellFresh ? parsedSell.rates : { GRAM: 80, USDT: 118 }
       };
     } catch(e) {
-      return { buyEnabled: BUY_CRYPTO_ENABLED, sellEnabled: true, buyRates: { GRAM: 100, USDT: 137 }, sellRates: { GRAM: 80, USDT: 118 } };
+      return { buyEnabled: BUY_CRYPTO_ENABLED, sellEnabled: true, buyRates: { GRAM: 135, USDT: 137 }, sellRates: { GRAM: 80, USDT: 118 } };
     }
   });
 
@@ -6692,7 +6692,7 @@ export default function App() {
       fetchMarketRates().then(data => {
         if (!isMounted || !data) return;
         const nextBuy = {
-          GRAM: Number(data.buyRates?.GRAM) || 100,
+          GRAM: Number(data.buyRates?.GRAM) || 135,
           USDT: Number(data.buyRates?.USDT) || 137
         };
         const nextSell = {
@@ -6706,9 +6706,9 @@ export default function App() {
           sellRates: nextSell
         });
         try {
-          localStorage.setItem('maruf_market_rates_v5', JSON.stringify({ rates: nextBuy, timestamp: Date.now() }));
-          localStorage.setItem('maruf_buyer_rates_v5', JSON.stringify({ rates: { ...nextBuy, sellRates: nextSell }, timestamp: Date.now() }));
-          localStorage.setItem('maruf_seller_rates_v5', JSON.stringify({ rates: nextSell, timestamp: Date.now() }));
+          localStorage.setItem('maruf_market_rates_v6', JSON.stringify({ rates: nextBuy, timestamp: Date.now() }));
+          localStorage.setItem('maruf_buyer_rates_v6', JSON.stringify({ rates: { ...nextBuy, sellRates: nextSell }, timestamp: Date.now() }));
+          localStorage.setItem('maruf_seller_rates_v6', JSON.stringify({ rates: nextSell, timestamp: Date.now() }));
         } catch (_) {}
       }).catch(() => {});
     };
@@ -7819,7 +7819,7 @@ function CryptoAssetSelectModal({
 
   const isBuy = mode === 'buy';
   const buyDisabled = !buyEnabled;
-  const gramRate = isBuy ? (liveRates?.GRAM || 100) : (sellRates?.GRAM || 80);
+  const gramRate = isBuy ? (liveRates?.GRAM || 135) : (sellRates?.GRAM || 80);
   const usdtRate = isBuy ? (liveRates?.USDT || 137) : (sellRates?.USDT || 118);
   const flowerImg = isBuy ? sakuraBranchArt : wisteriaCascadeArt;
 
@@ -8099,7 +8099,7 @@ function HomePage({
         if (Date.now() - (parsed.timestamp || 0) < 30 * 1000 && parsed.rates?.USDT) return parsed.rates;
       }
     } catch (_) {}
-    return { USDT: 137, GRAM: 100, sellRates: { USDT: 118, GRAM: 80 } };
+    return { USDT: 137, GRAM: 135, sellRates: { USDT: 118, GRAM: 80 } };
   });
 
   useEffect(() => {
@@ -8107,7 +8107,7 @@ function HomePage({
     setMarketRates(prev => ({
       ...prev,
       USDT: Number(appMarketRates.buyRates.USDT) || 137,
-      GRAM: Number(appMarketRates.buyRates.GRAM) || 100,
+      GRAM: Number(appMarketRates.buyRates.GRAM) || 135,
       sellRates: {
         USDT: Number(appMarketRates.sellRates?.USDT) || 118,
         GRAM: Number(appMarketRates.sellRates?.GRAM) || 80
@@ -8266,7 +8266,7 @@ function HomePage({
   // ---- Supported coins (only what the bot trades: GRAM and USDT) ----
   const coins = [
     { symbol: 'USDT', name: 'Tether USD • TRC20 / TON', Logo: TetherLogo, buy: marketRates.USDT || 137, sell: marketRates.sellRates?.USDT || 118 },
-    { symbol: 'GRAM', name: 'Gram • The Open Network', Logo: GramTokenLogo, buy: marketRates.GRAM || 100, sell: marketRates.sellRates?.GRAM || 80 },
+    { symbol: 'GRAM', name: 'Gram • The Open Network', Logo: GramTokenLogo, buy: marketRates.GRAM || 135, sell: marketRates.sellRates?.GRAM || 80 },
   ];
   const q = searchQuery.trim().toLowerCase();
   const visibleCoins = q ? coins.filter(c => c.symbol.toLowerCase().includes(q) || c.name.toLowerCase().includes(q)) : coins;
@@ -12277,13 +12277,13 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
 
     const [rates, setRates] = useState(() => {
         try {
-            const cached = localStorage.getItem('maruf_market_rates_v5');
+            const cached = localStorage.getItem('maruf_market_rates_v6');
             if (cached) {
                 const parsed = JSON.parse(cached);
                 if (Date.now() - (parsed.timestamp || 0) < 30 * 1000 && parsed.rates) return parsed.rates;
             }
         } catch (_) {}
-        return { GRAM: 100, USDT: 137 };
+        return { GRAM: 135, USDT: 137 };
     });
 
     useEffect(() => {
@@ -12293,12 +12293,12 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
             const r = data.buyRates || data.rates;
             if (r) {
                 const normRates = {
-                    GRAM: Number(r.GRAM) || 100,
+                    GRAM: Number(r.GRAM) || 135,
                     USDT: Number(r.USDT) || 137
                 };
                 setRates(normRates);
                 try {
-                    localStorage.setItem('maruf_market_rates_v5', JSON.stringify({ rates: normRates, timestamp: Date.now() }));
+                    localStorage.setItem('maruf_market_rates_v6', JSON.stringify({ rates: normRates, timestamp: Date.now() }));
                 } catch (_) {}
             }
         }).catch(() => {});
@@ -12312,7 +12312,7 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
     ];
 
     const activeNetworkObj = BUY_NETWORKS.find(n => n.id === selectedNetwork) || BUY_NETWORKS[0];
-    const cryptoRate = rates[selectedAsset] || (selectedAsset === 'GRAM' ? 100 : 137);
+    const cryptoRate = rates[selectedAsset] || (selectedAsset === 'GRAM' ? 135 : 137);
     const numBdt = roundBdt(parseFloat(bdtAmount) || 0);
     const calculatedCrypto = numBdt > 0 ? (numBdt / cryptoRate).toFixed(4) : '';
     const hasInsufficientBalance = numBdt > roundBdt(balance || 0);
