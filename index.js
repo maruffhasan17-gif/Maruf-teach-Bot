@@ -4216,7 +4216,7 @@ const { ethers } = require('ethers');
 
 
 // ==================== HOURLY MARKET RATES TRACKER ====================
-const BUY_CRYPTO_ENABLED = false; // Buy OFF — Sell ONLY mode per Admin
+const BUY_CRYPTO_ENABLED = true; // Buy Crypto ON per Admin
 const SELL_CRYPTO_ENABLED = true;
 
 let cachedMarketRates = {

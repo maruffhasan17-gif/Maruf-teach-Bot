@@ -6750,7 +6750,7 @@ export default function App() {
   const [buyInitialAsset, setBuyInitialAsset] = useState('GRAM');
   const [sellInitialAsset, setSellInitialAsset] = useState('GRAM');
   const [cryptoModalState, setCryptoModalState] = useState({ isOpen: false, mode: 'buy' });
-  const BUY_CRYPTO_ENABLED = false; // Buy OFF — Users can ONLY Sell per Admin
+  const BUY_CRYPTO_ENABLED = true; // Buy Crypto ON per Admin
   const [appMarketRates, setAppMarketRates] = useState(() => {
     try {
       const cachedBuy = localStorage.getItem('maruf_buyer_rates_v5');
@@ -8182,7 +8182,7 @@ function CryptoAssetSelectModal({
               onSelectAsset('USDT', mode);
             }}
             className={`relative overflow-hidden p-3.5 rounded-[22px] border flex items-center justify-between gap-2.5 cursor-pointer transition-all active:scale-[0.98] ${
-              isBuy ? 'opacity-70' : ''
+              isBuy && buyDisabled ? 'opacity-70' : ''
             } ${
               darkMode
                 ? 'bg-[#121A30]/95 border-emerald-400/20 hover:border-emerald-400/45 shadow-[0_10px_24px_-12px_rgba(0,0,0,0.65)]'
@@ -8201,7 +8201,7 @@ function CryptoAssetSelectModal({
                   <span className={`px-1.5 py-[1px] rounded-md text-[8.5px] font-extrabold uppercase whitespace-nowrap ${
                     darkMode ? 'bg-emerald-500/20 text-emerald-300' : 'bg-emerald-100 text-emerald-700'
                   }`}>TON</span>
-                  {isBuy && (
+                  {isBuy && buyDisabled && (
                     <span className="px-1.5 py-[1px] rounded-md bg-rose-500/15 border border-rose-500/35 text-rose-500 text-[8.5px] font-black uppercase">
                       OFF
                     </span>
@@ -8211,16 +8211,16 @@ function CryptoAssetSelectModal({
                   1 USDT ≈ ৳{usdtRate} BDT
                 </span>
                 <span className={`text-[10px] font-medium block mt-0.5 truncate ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                  {isBuy ? 'TON • BEP-20 • Arbitrum One' : (lang === 'bn' ? 'নূন্যতম ২ USDT • সরাসরি সেল' : 'Min 2 USDT • Instant Sell')}
+                  {isBuy ? 'TON • Instant On-Chain Transfer' : (lang === 'bn' ? 'নূন্যতম ২ USDT • সরাসরি সেল' : 'Min 2 USDT • Instant Sell')}
                 </span>
               </div>
             </div>
             <div className="relative z-10 flex items-center gap-2 shrink-0">
-              <span className={`text-[12px] font-black ${isBuy ? 'text-rose-500' : (darkMode ? 'text-emerald-400' : 'text-emerald-600')}`}>
-                {isBuy ? 'OFF' : (lang === 'bn' ? 'বিক্রি' : 'Sell')}
+              <span className={`text-[12px] font-black ${isBuy && buyDisabled ? 'text-rose-500' : (darkMode ? 'text-emerald-400' : 'text-emerald-600')}`}>
+                {isBuy ? (buyDisabled ? 'OFF' : (lang === 'bn' ? 'কিনুন' : 'Buy')) : (lang === 'bn' ? 'বিক্রি' : 'Sell')}
               </span>
               <div className={`w-8 h-8 rounded-full text-white flex items-center justify-center transition-all ${
-                isBuy
+                isBuy && buyDisabled
                   ? 'bg-slate-400 dark:bg-slate-700'
                   : 'bg-gradient-to-br from-emerald-500 to-teal-600 shadow-[0_6px_14px_-4px_rgba(16,185,129,0.55)] group-hover:scale-105'
               }`}>
@@ -12626,11 +12626,34 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
     };
 
     const handleConfirmBuy = async () => {
-        const msg = lang === 'bn'
-            ? 'সম্মানিত গ্রাহক, ক্রিপ্টো ক্রয় (Buy) বর্তমানে বন্ধ রয়েছে। আপনি এখন শুধু ক্রিপ্টো বিক্রয় (Sell) করতে পারবেন।'
-            : 'Crypto Buy is currently OFF. Only Crypto Sell is available right now.';
-        playAppSound('error');
-        return window.Telegram?.WebApp?.showAlert ? window.Telegram.WebApp.showAlert(msg) : alert(msg);
+        setErrorMessage('');
+        const targetAddress = (destMode === 'connected' ? (userTonAddress || receiveAddress) : receiveAddress).trim();
+        if (!targetAddress || addressValidity !== true) {
+            playAppSound('error');
+            setErrorMessage(
+                selectedNetwork === 'TON'
+                    ? (lang === 'bn' ? 'সঠিক TON ওয়ালেট এড্রেস (UQ... / EQ...) দিন।' : 'Please enter a valid TON wallet address (UQ... / EQ...).')
+                    : (lang === 'bn' ? 'সঠিক EVM ওয়ালেট এড্রেস (0x...) দিন।' : 'Please enter a valid 0x... wallet address.')
+            );
+            return;
+        }
+        if (!numBdt || numBdt < 20) {
+            playAppSound('error');
+            setErrorMessage(lang === 'bn' ? 'নূন্যতম ৳20.00 BDT ক্রয় করতে হবে।' : 'Minimum purchase amount is ৳20.00 BDT.');
+            return;
+        }
+        if (hasInsufficientBalance) {
+            playAppSound('error');
+            setErrorMessage(lang === 'bn' ? 'আপনার পর্যাপ্ত ব্যালেন্স নেই। অনুগ্রহ করে অ্যাড মানি করুন।' : 'Insufficient balance. Please add money first.');
+            return;
+        }
+        if (twoStepEnabled) {
+            playAppSound('tap');
+            setBuyPinError('');
+            setShowBuyPinModal(true);
+            return;
+        }
+        await executeBuyWithOptionalPin('');
     };
 
     return (
@@ -13014,31 +13037,25 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
                     </div>
 
                     <div className="relative">
-                        {selectedAsset !== 'USDT' && (hasInsufficientBalance || (numBdt >= 20)) && <ButtonSnowCap variant="pill" />}
+                        {(hasInsufficientBalance || (numBdt >= 20)) && <ButtonSnowCap variant="pill" />}
                         <button
                             type="button"
-                            onClick={selectedAsset === 'USDT' ? undefined : (hasInsufficientBalance ? onGoToAddMoney : handleConfirmBuy)}
-                            disabled={selectedAsset === 'USDT' || (!hasInsufficientBalance && (!numBdt || numBdt < 20))}
-                            style={selectedAsset !== 'USDT' ? {
+                            onClick={hasInsufficientBalance ? onGoToAddMoney : handleConfirmBuy}
+                            disabled={!hasInsufficientBalance && (!numBdt || numBdt < 20)}
+                            style={{
                                 background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)',
                                 boxShadow: '0 14px 28px -8px rgba(139, 92, 246, 0.52), inset 0 1px 0 rgba(255,255,255,0.42)'
-                            } : undefined}
-                            className={`group relative overflow-hidden w-full h-[54px] px-2.5 rounded-full font-black text-[13.5px] flex items-center justify-between gap-2 transition-all active:scale-[0.98] disabled:opacity-55 ${
-                                selectedAsset === 'USDT'
-                                    ? 'bg-slate-500/80 text-white cursor-not-allowed'
-                                    : 'text-white cursor-pointer'
-                            }`}
+                            }}
+                            className="group relative overflow-hidden w-full h-[54px] px-2.5 rounded-full font-black text-[13.5px] flex items-center justify-between gap-2 transition-all active:scale-[0.98] disabled:opacity-55 text-white cursor-pointer"
                         >
                             <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/20 to-transparent rounded-t-full" />
                             <span className="relative z-10 w-9 h-9 rounded-full bg-white/18 border border-white/25 flex items-center justify-center shrink-0">
                                 <Zap size={16} fill="currentColor" />
                             </span>
                             <span className="relative z-10 flex-1 text-center whitespace-nowrap tracking-wide">
-                                {selectedAsset === 'USDT'
-                                    ? (lang === 'bn' ? 'USDT ক্রয় বন্ধ রয়েছে' : 'USDT Buy Paused')
-                                    : (hasInsufficientBalance
-                                        ? (lang === 'bn' ? 'টাকা যোগ করুন' : 'Add Money')
-                                        : (lang === 'bn' ? 'ক্রয় কনফার্ম করুন' : 'Confirm Buy'))}
+                                {hasInsufficientBalance
+                                    ? (lang === 'bn' ? 'টাকা যোগ করুন' : 'Add Money')
+                                    : (lang === 'bn' ? 'ক্রয় কনফার্ম করুন' : 'Confirm Buy')}
                             </span>
                             <span className="relative z-10 w-9 h-9 rounded-full bg-white/20 border border-white/25 flex items-center justify-center shrink-0">
                                 <ArrowRight size={15} strokeWidth={2.6} />
