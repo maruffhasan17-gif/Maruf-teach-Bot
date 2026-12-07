@@ -3367,6 +3367,10 @@ function TwoStepPage({
   const [emailSending, setEmailSending] = useState(false);
   const [emailChecking, setEmailChecking] = useState(false);
 
+  // Mandatory 2-Step Enable Wizard state (Step 1: Verify Email -> Realtime Confirm -> Step 2: Set PIN!)
+  const [enableStep, setEnableStep] = useState('email'); // 'email' | 'pin'
+  const [enableEmailConfirmedBanner, setEnableEmailConfirmedBanner] = useState(false);
+
   const activeSavedLen = Number(twoStepLength) === 6 ? 6 : 4;
   const uid = user?.id || 123456789;
   const isEmailVerified = Boolean(twoStepRecoveryEmail && (twoStepEmailVerified || twoStepRecoveryEmail));
@@ -3412,13 +3416,16 @@ function TwoStepPage({
     }
   };
 
-  const checkEmailVerifyOnce = async (tokenToCheck, showSpinner = false) => {
+  const checkEmailVerifyOnce = async (tokenToCheck, showSpinner = false, isOnboardingWizard = false) => {
     if (!tokenToCheck) return false;
     if (showSpinner) setEmailChecking(true);
     try {
       const res = await checkRecoveryEmailLinkStatus(tokenToCheck);
       if (res?.status === 'approved') {
         playAppSound('success');
+        if (window.Telegram?.WebApp?.HapticFeedback) {
+          try { window.Telegram.WebApp.HapticFeedback.notificationOccurred('success'); } catch (_) {}
+        }
         try {
           localStorage.setItem(`tp_2step_email_seen_${uid}`, String(res.emailCelebrateAt || Date.now()));
         } catch (_) {}
@@ -3427,21 +3434,28 @@ function TwoStepPage({
         setEmailMaskedPending('');
         setEmailInput('');
         setEmailPinInput('');
-        setActivePopup(null);
         setPopupError('');
         if (onUpdateTwoStepState) onUpdateTwoStepState(twoStepEnabled, activeSavedLen, verifiedMasked, true);
-        if (onTriggerGreenSnow) {
-          onTriggerGreenSnow(
-            lang === 'bn' ? 'ইমেইল ভেরিফাই সম্পন্ন!' : 'Email Verified!',
-            verifiedMasked
-          );
+        if (isOnboardingWizard) {
+          // Smooth realtime transition straight into Step 2: Set PIN!
+          setEnableEmailConfirmedBanner(true);
+          setPin('');
+          setEnableStep('pin');
+        } else {
+          setActivePopup(null);
+          if (onTriggerGreenSnow) {
+            onTriggerGreenSnow(
+              lang === 'bn' ? 'ইমেইল ভেরিফাই সম্পন্ন!' : 'Email Verified!',
+              verifiedMasked
+            );
+          }
+          setFeedback({
+            type: 'success',
+            text: lang === 'bn'
+              ? 'রিকভারি ইমেইল সফলভাবে ভেরিফাই ও লিংক হয়েছে।'
+              : 'Recovery email verified and linked successfully.'
+          });
         }
-        setFeedback({
-          type: 'success',
-          text: lang === 'bn'
-            ? 'রিকভারি ইমেইল সফলভাবে ভেরিফাই ও লিংক হয়েছে।'
-            : 'Recovery email verified and linked successfully.'
-        });
         return true;
       } else if (res?.status === 'expired') {
         setPopupError(lang === 'bn' ? 'লিংকটির মেয়াদ শেষ হয়েছে। আবার পাঠান।' : 'Verification link expired. Please request a new one.');
@@ -3480,17 +3494,20 @@ function TwoStepPage({
   }, [forgotToken, activePopup, uid, lang, twoStepRecoveryEmail]);
 
   // Poll & listen for focus/visibilitychange while waiting for Recovery Email verification link approval
+  // Works for BOTH standalone 'email' popup AND mandatory Step 1 inside 'enable' 2FA wizard!
   useEffect(() => {
-    if (!emailVerifyToken || activePopup !== 'email') return;
+    const isWizardWaiting = activePopup === 'enable' && enableStep === 'email';
+    const isStandaloneWaiting = activePopup === 'email';
+    if (!emailVerifyToken || (!isWizardWaiting && !isStandaloneWaiting)) return;
     let stopped = false;
 
     const runCheck = async () => {
       if (stopped) return;
-      const done = await checkEmailVerifyOnce(emailVerifyToken, false);
+      const done = await checkEmailVerifyOnce(emailVerifyToken, false, isWizardWaiting);
       if (done) stopped = true;
     };
 
-    const interval = setInterval(runCheck, 3200);
+    const interval = setInterval(runCheck, 2400);
     const onVisible = () => {
       if (document.visibilityState === 'visible') runCheck();
     };
@@ -3503,7 +3520,7 @@ function TwoStepPage({
       window.removeEventListener('focus', runCheck);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [emailVerifyToken, activePopup, uid, lang, twoStepEnabled, activeSavedLen]);
+  }, [emailVerifyToken, activePopup, enableStep, uid, lang, twoStepEnabled, activeSavedLen]);
 
   const handleToggleClick = () => {
     playAppSound('tap');
@@ -3511,6 +3528,13 @@ function TwoStepPage({
     setPopupError('');
     if (!twoStepEnabled) {
       setPin('');
+      setEmailInput('');
+      setEmailPinInput('');
+      setEmailVerifyToken('');
+      setEmailMaskedPending('');
+      setEnableEmailConfirmedBanner(false);
+      // Mandatory Step 1: Verify Email first if user doesn't already have a verified recovery email!
+      setEnableStep(isEmailVerified ? 'pin' : 'email');
       setActivePopup('enable');
     } else {
       setCurrentPinForDisable('');
@@ -3971,73 +3995,207 @@ function TwoStepPage({
               <X size={15} />
             </button>
 
-            {/* POPUP A: ENABLE 2-STEP PIN (POPUP KEYPAD + INPUT BOX!) */}
+            {/* POPUP A: GUIDED 2-STEP ACTIVATION WIZARD (STEP 1: VERIFY EMAIL -> REALTIME CONFIRM -> STEP 2: SET PIN!) */}
             {activePopup === 'enable' && (
               <div className="space-y-3.5 pt-1">
-                <div className="text-center pr-6 pl-6">
-                  <div
-                    style={{ background: 'linear-gradient(135deg, #6D28D9 0%, #8B5CF6 52%, #D946EF 100%)' }}
-                    className="w-12 h-12 rounded-2xl text-white flex items-center justify-center mx-auto mb-2 shadow-[0_10px_22px_-6px_rgba(139,92,246,0.55)]"
-                  >
-                    <ShieldCheck size={23} />
+                {/* 2-Step Visual Progress Stepper */}
+                <div className="flex items-center justify-center gap-2 pr-7 pl-2">
+                  <div className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black border ${
+                    enableStep === 'pin'
+                      ? (darkMode ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-700')
+                      : (darkMode ? 'bg-violet-500/20 border-violet-400/40 text-violet-200' : 'bg-violet-50 border-violet-300 text-[#6D28D9]')
+                  }`}>
+                    {enableStep === 'pin' ? <CheckCircle2 size={11} /> : <span className="w-3.5 h-3.5 rounded-full bg-violet-500 text-white text-[9px] flex items-center justify-center">1</span>}
+                    <span>{lang === 'bn' ? 'ইমেইল ভেরিফাই' : 'Verify Email'}</span>
                   </div>
-                  <h3 className={`text-[16.5px] font-black tracking-tight ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
-                    {lang === 'bn' ? 'নতুন ২-স্টেপ পিন সেট করুন' : 'Set 2-Step Security PIN'}
-                  </h3>
-                  <p className="text-[11px] text-slate-400 font-medium mt-0.5">
-                    {lang === 'bn' ? '৪ বা ৬ ডিজিটের গোপন পিন বাছুন' : 'Choose 4 or 6 digits for your secret PIN'}
-                  </p>
+                  <div className={`w-5 h-[2px] rounded-full ${enableStep === 'pin' ? 'bg-emerald-400' : (darkMode ? 'bg-white/15' : 'bg-violet-200')}`} />
+                  <div className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black border ${
+                    enableStep === 'pin'
+                      ? (darkMode ? 'bg-violet-500/20 border-violet-400/40 text-violet-200' : 'bg-violet-50 border-violet-300 text-[#6D28D9]')
+                      : (darkMode ? 'bg-white/[0.04] border-white/[0.08] text-slate-400' : 'bg-slate-50 border-slate-200 text-slate-400')
+                  }`}>
+                    <span className={`w-3.5 h-3.5 rounded-full text-[9px] flex items-center justify-center ${
+                      enableStep === 'pin' ? 'bg-violet-500 text-white' : (darkMode ? 'bg-white/10 text-slate-400' : 'bg-slate-200 text-slate-500')
+                    }`}>2</span>
+                    <span>{lang === 'bn' ? 'পিন সেট করুন' : 'Set PIN'}</span>
+                  </div>
                 </div>
 
-                {/* 4 Digit / 6 Digit Switcher */}
-                <div className={`flex p-1 rounded-full gap-1 border ${
-                  darkMode ? 'bg-white/[0.04] border-white/[0.08]' : 'bg-violet-50/75 border-violet-200/80'
-                }`}>
-                  {[4, 6].map((len) => (
-                    <button
-                      key={len}
-                      type="button"
-                      onClick={() => { playAppSound('tap'); setPinLength(len); setPin(''); }}
-                      style={pinLength === len ? { background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 52%, #D946EF 100%)' } : undefined}
-                      className={`flex-1 py-1.5 rounded-full text-xs font-black transition-all cursor-pointer ${
-                        pinLength === len ? 'text-white shadow-sm' : (darkMode ? 'text-slate-300' : 'text-slate-600')
-                      }`}
+                {enableStep === 'email' ? (
+                  <div className="space-y-3.5 text-center pt-1">
+                    <div
+                      style={{ background: 'linear-gradient(135deg, #6D28D9 0%, #8B5CF6 52%, #D946EF 100%)' }}
+                      className="w-12 h-12 rounded-2xl text-white flex items-center justify-center mx-auto shadow-[0_10px_22px_-6px_rgba(139,92,246,0.55)]"
                     >
-                      {len} Digit
+                      <Mail size={22} />
+                    </div>
+                    <div>
+                      <h3 className={`text-[16.5px] font-black tracking-tight ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
+                        {emailVerifyToken
+                          ? (lang === 'bn' ? 'ইমেইলে কনফার্মেশন পাঠানো হয়েছে' : 'Confirmation Email Sent')
+                          : (lang === 'bn' ? 'প্রথমে আপনার ইমেইল ভেরিফাই করুন' : 'Verify Your Email First')}
+                      </h3>
+                      <p className="text-[11.5px] text-slate-400 font-medium mt-1 leading-relaxed">
+                        {emailVerifyToken
+                          ? (lang === 'bn'
+                              ? `${emailMaskedPending}-এ পাঠানো লিংকে ক্লিক করে কনফার্ম করুন — সাথে সাথেই পিন সেট করার অপশন চলে আসবে।`
+                              : `Tap the confirmation link sent to ${emailMaskedPending}. As soon as confirmed, your PIN keypad unlocks in real-time.`)
+                          : (lang === 'bn'
+                              ? '২-স্টেপ চালু করার আগে একটি রিকভারি ইমেইল ভেরিফাই করা আবশ্যক।'
+                              : 'Link & verify your recovery email first before setting your 2-Step PIN.')}
+                      </p>
+                    </div>
+
+                    {!emailVerifyToken ? (
+                      <>
+                        <input
+                          type="email"
+                          value={emailInput}
+                          onChange={(e) => setEmailInput(e.target.value)}
+                          placeholder="yourname@gmail.com"
+                          style={{ color: darkMode ? '#ffffff' : '#0f172a' }}
+                          className={`w-full h-11 px-4 rounded-2xl text-xs font-bold outline-none border transition text-center ${
+                            darkMode
+                              ? 'bg-[#121A30] border-white/[0.1] focus:border-violet-400 placeholder:text-slate-500'
+                              : 'bg-violet-50/45 border-violet-200 focus:border-violet-500 placeholder:text-slate-400'
+                          }`}
+                        />
+
+                        {popupError && <p className="text-[11.5px] font-bold text-rose-500">{popupError}</p>}
+
+                        <button
+                          type="button"
+                          disabled={emailSending || !emailInput.trim()}
+                          onClick={handleSendRecoveryEmailVerifyLink}
+                          style={{
+                            background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)',
+                            boxShadow: '0 14px 26px -8px rgba(139, 92, 246, 0.55)'
+                          }}
+                          className="w-full h-[50px] rounded-full text-white font-black text-[13px] active:scale-[0.98] transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                        >
+                          {emailSending ? <Loader2 size={16} className="animate-spin" /> : <Send size={15} />}
+                          <span>
+                            {emailSending
+                              ? (lang === 'bn' ? 'ভেরিফিকেশন লিংক পাঠানো হচ্ছে...' : 'Sending Verification Link...')
+                              : (lang === 'bn' ? 'কনফার্মেশন লিংক পাঠান' : 'Send Verification Link')}
+                          </span>
+                        </button>
+                      </>
+                    ) : (
+                      <div className="space-y-3">
+                        <div className={`p-3.5 rounded-2xl border flex items-center justify-center gap-2 text-xs font-bold ${
+                          darkMode ? 'bg-violet-500/12 border-violet-400/25 text-violet-200' : 'bg-violet-50 border-violet-200 text-[#6D28D9]'
+                        }`}>
+                          <Loader2 size={15} className="animate-spin shrink-0" />
+                          <span>{lang === 'bn' ? 'রিয়েল-টাইম কনফার্মেশনের অপেক্ষায়...' : 'Waiting for real-time confirmation...'}</span>
+                        </div>
+
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            disabled={emailChecking}
+                            onClick={() => { playAppSound('tap'); checkEmailVerifyOnce(emailVerifyToken, true, true); }}
+                            className={`flex-1 h-10 rounded-full text-xs font-extrabold border flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition ${
+                              darkMode
+                                ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300'
+                                : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                            }`}
+                          >
+                            {emailChecking ? <Loader2 size={13} className="animate-spin" /> : <CheckCircle2 size={13} />}
+                            <span>{lang === 'bn' ? 'স্ট্যাটাস চেক' : 'Check Now'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => { playAppSound('tap'); setEmailVerifyToken(''); setPopupError(''); }}
+                            className={`px-4 h-10 rounded-full text-xs font-bold border cursor-pointer active:scale-95 transition ${
+                              darkMode ? 'bg-white/[0.05] border-white/[0.1] text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-600'
+                            }`}
+                          >
+                            {lang === 'bn' ? 'আবার পাঠান' : 'Resend'}
+                          </button>
+                        </div>
+
+                        {popupError && <p className="text-[11.5px] font-bold text-rose-500">{popupError}</p>}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="space-y-3.5 animate-in fade-in slide-in-from-right-3 duration-250">
+                    {enableEmailConfirmedBanner && (
+                      <div className={`px-3 py-2 rounded-2xl border flex items-center justify-center gap-2 text-[11.5px] font-extrabold ${
+                        darkMode ? 'bg-emerald-500/14 border-emerald-400/30 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                      }`}>
+                        <CheckCircle2 size={14} className="shrink-0 text-emerald-500" />
+                        <span>{lang === 'bn' ? 'ইমেইল ভেরিফাই সফল! এবার পিন সেট করুন' : 'Email Confirmed! Now set your secret PIN'}</span>
+                      </div>
+                    )}
+
+                    <div className="text-center pr-4 pl-4">
+                      <div
+                        style={{ background: 'linear-gradient(135deg, #6D28D9 0%, #8B5CF6 52%, #D946EF 100%)' }}
+                        className="w-12 h-12 rounded-2xl text-white flex items-center justify-center mx-auto mb-2 shadow-[0_10px_22px_-6px_rgba(139,92,246,0.55)]"
+                      >
+                        <ShieldCheck size={23} />
+                      </div>
+                      <h3 className={`text-[16.5px] font-black tracking-tight ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
+                        {lang === 'bn' ? 'নতুন ২-স্টেপ পিন সেট করুন' : 'Set 2-Step Security PIN'}
+                      </h3>
+                      <p className="text-[11px] text-slate-400 font-medium mt-0.5">
+                        {lang === 'bn' ? '৪ বা ৬ ডিজিটের গোপন পিন বাছুন' : 'Choose 4 or 6 digits for your secret PIN'}
+                      </p>
+                    </div>
+
+                    {/* 4 Digit / 6 Digit Switcher */}
+                    <div className={`flex p-1 rounded-full gap-1 border ${
+                      darkMode ? 'bg-white/[0.04] border-white/[0.08]' : 'bg-violet-50/75 border-violet-200/80'
+                    }`}>
+                      {[4, 6].map((len) => (
+                        <button
+                          key={len}
+                          type="button"
+                          onClick={() => { playAppSound('tap'); setPinLength(len); setPin(''); }}
+                          style={pinLength === len ? { background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 52%, #D946EF 100%)' } : undefined}
+                          className={`flex-1 py-1.5 rounded-full text-xs font-black transition-all cursor-pointer ${
+                            pinLength === len ? 'text-white shadow-sm' : (darkMode ? 'text-slate-300' : 'text-slate-600')
+                          }`}
+                        >
+                          {len} Digit
+                        </button>
+                      ))}
+                    </div>
+
+                    <BotNumberKeypad
+                      pin={pin}
+                      maxLength={pinLength}
+                      onChangePin={setPin}
+                      disabled={loading}
+                      darkMode={darkMode}
+                      lang={lang}
+                    />
+
+                    {popupError && (
+                      <p className="text-[11.5px] font-bold text-rose-500 text-center">{popupError}</p>
+                    )}
+
+                    <button
+                      type="button"
+                      disabled={loading || pin.length !== pinLength}
+                      onClick={handleSavePin}
+                      style={{
+                        background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)',
+                        boxShadow: '0 14px 26px -8px rgba(139, 92, 246, 0.55)'
+                      }}
+                      className="w-full h-[50px] rounded-full text-white font-black text-[13px] active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                    >
+                      {loading ? <Loader2 size={16} className="animate-spin" /> : <ShieldCheck size={16} />}
+                      <span>
+                        {loading
+                          ? (lang === 'bn' ? 'সেভ হচ্ছে...' : 'Saving...')
+                          : (lang === 'bn' ? `${pinLength} ডিজিট পিন চালু করুন` : `Activate ${pinLength}-Digit PIN`)}
+                      </span>
                     </button>
-                  ))}
-                </div>
-
-                <BotNumberKeypad
-                  pin={pin}
-                  maxLength={pinLength}
-                  onChangePin={setPin}
-                  disabled={loading}
-                  darkMode={darkMode}
-                  lang={lang}
-                />
-
-                {popupError && (
-                  <p className="text-[11.5px] font-bold text-rose-500 text-center">{popupError}</p>
+                  </div>
                 )}
-
-                <button
-                  type="button"
-                  disabled={loading || pin.length !== pinLength}
-                  onClick={handleSavePin}
-                  style={{
-                    background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)',
-                    boxShadow: '0 14px 26px -8px rgba(139, 92, 246, 0.55)'
-                  }}
-                  className="w-full h-[50px] rounded-full text-white font-black text-[13px] active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-                >
-                  {loading ? <Loader2 size={16} className="animate-spin" /> : <ShieldCheck size={16} />}
-                  <span>
-                    {loading
-                      ? (lang === 'bn' ? 'সেভ হচ্ছে...' : 'Saving...')
-                      : (lang === 'bn' ? `${pinLength} ডিজিট পিন চালু করুন` : `Activate ${pinLength}-Digit PIN`)}
-                  </span>
-                </button>
               </div>
             )}
 
@@ -8527,7 +8685,9 @@ function HomePage({
                 background: 'linear-gradient(100deg, #4F46E5 0%, #6D28D9 52%, #8B5CF6 100%)',
                 boxShadow: '0 14px 28px -10px rgba(109, 40, 217, 0.55), inset 0 1px 0 rgba(255,255,255,0.4)'
               } : undefined}
-              className={`relative overflow-hidden w-full h-[52px] rounded-full flex items-center justify-between gap-1 px-2 transition-all active:scale-[0.97] disabled:opacity-65 cursor-pointer select-none touch-manipulation ${
+              className={`relative overflow-hidden w-full h-[52px] rounded-full flex items-center ${
+                appMarketRates?.buyEnabled ? 'justify-center gap-2 px-2.5' : 'justify-between gap-1 px-2'
+              } transition-all active:scale-[0.97] disabled:opacity-65 cursor-pointer select-none touch-manipulation ${
                 appMarketRates?.buyEnabled
                   ? 'text-white'
                   : darkMode
@@ -8535,7 +8695,7 @@ function HomePage({
                     : 'bg-white/92 border border-violet-200/80 text-slate-600 shadow-[0_8px_20px_-12px_rgba(15,23,42,0.14)]'
               }`}
             >
-              <span className="flex items-center gap-1.5 min-w-0">
+              <span className={`flex items-center ${appMarketRates?.buyEnabled ? 'gap-2' : 'gap-1.5'} min-w-0`}>
                 <span className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${
                   appMarketRates?.buyEnabled
                     ? 'bg-white/20 border border-white/35 text-white'
@@ -8547,7 +8707,7 @@ function HomePage({
                     ? <Loader2 size={14} className="animate-spin" />
                     : <ArrowDownLeft size={14} strokeWidth={2.5} />}
                 </span>
-                <span className="text-[12px] font-extrabold tracking-tight whitespace-nowrap">
+                <span className={`${appMarketRates?.buyEnabled ? 'text-[13px] font-black' : 'text-[12px] font-extrabold'} tracking-tight whitespace-nowrap`}>
                   {ctaSpin === 'buy'
                     ? (lang === 'bn' ? 'প্রস্তুত হচ্ছে...' : 'Opening...')
                     : (lang === 'bn' ? 'ক্রিপ্টো ক্রয়' : 'Buy Crypto')}
@@ -8734,50 +8894,58 @@ function HomePage({
                 key={c.symbol}
                 type="button"
                 onClick={() => { playAppSound('tap'); onGoToSell && onGoToSell(c.symbol); }}
-                className={`group w-full flex items-center justify-between p-3 rounded-[20px] border text-left transition-all active:scale-[0.985] cursor-pointer touch-manipulation ${
+                className={`group w-full flex items-center justify-between gap-3 p-3.5 rounded-[22px] border text-left transition-all active:scale-[0.985] cursor-pointer touch-manipulation ${
                   darkMode
                     ? 'bg-[#121A30]/90 border-violet-400/15 hover:border-violet-400/35 hover:bg-[#15203A]'
                     : 'bg-gradient-to-r from-white to-violet-50/45 border-violet-200/70 hover:border-violet-300 shadow-[0_6px_18px_-12px_rgba(109,40,217,0.18)]'
                 }`}
               >
-                <div className="flex items-center gap-3 min-w-0">
+                <div className="flex items-center gap-2.5 flex-1 min-w-0">
                   <div className={`w-[42px] h-[42px] rounded-2xl flex items-center justify-center shrink-0 border ${
                     darkMode ? 'bg-white/[0.04] border-white/[0.08]' : 'bg-white border-violet-100 shadow-2xs'
                   }`}>
-                    <c.Logo size={30} />
+                    <c.Logo size={29} />
                   </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 flex-nowrap">
-                      <p className={`text-[14px] font-black leading-tight tracking-tight shrink-0 ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
-                        {c.symbol}
-                      </p>
-                      <span className={`px-1.5 py-[2px] rounded-md text-[8.5px] font-extrabold uppercase tracking-wider whitespace-nowrap shrink-0 ${
+                  <div className="min-w-0 flex-1">
+                    <p className={`text-[14px] font-black leading-tight tracking-tight ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
+                      {c.symbol}
+                    </p>
+                    <div className="flex items-center gap-1.5 mt-1 flex-nowrap min-w-0">
+                      <span className={`px-1.5 py-[1.5px] rounded-md text-[8px] font-extrabold uppercase tracking-wider whitespace-nowrap shrink-0 ${
                         darkMode ? 'bg-violet-500/18 text-violet-300' : 'bg-violet-100/80 text-[#6D28D9]'
                       }`}>
                         {c.symbol === 'USDT' ? 'TRC20 / TON' : 'TON'}
                       </span>
+                      <span className="text-[10.5px] font-medium text-slate-400 truncate">
+                        {c.symbol === 'USDT' ? 'Tether' : 'Gram'}
+                      </span>
                     </div>
-                    <p className="text-[11px] font-medium text-slate-400 mt-0.5 truncate">
-                      {c.symbol === 'USDT' ? 'Tether USD' : 'Gram Open Network'}
-                    </p>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
-                  <div className="text-right">
-                    <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[12px] font-black tabular-nums border ${
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex flex-col items-end gap-1 w-[94px]">
+                    <span className={`w-full inline-flex items-center justify-center px-2 py-[3px] rounded-full text-[11px] font-black tabular-nums whitespace-nowrap border ${
                       darkMode
                         ? 'bg-emerald-500/14 border-emerald-400/30 text-emerald-300'
                         : 'bg-emerald-50 border-emerald-200/90 text-emerald-700'
                     }`}>
                       {lang === 'bn' ? 'বিক্রয়' : 'Sell'} ৳{c.sell}
                     </span>
-                    <p className="text-[10.5px] font-semibold mt-1 text-slate-400 tabular-nums">
-                      {lang === 'bn' ? 'ক্রয়' : 'Buy'} ৳{c.buy}{' '}
-                      {!appMarketRates?.buyEnabled && <span className="text-rose-500 font-extrabold">(OFF)</span>}
-                    </p>
+                    <span className={`w-full inline-flex items-center justify-center gap-1 px-2 py-[2px] rounded-full text-[10px] font-bold tabular-nums whitespace-nowrap border ${
+                      appMarketRates?.buyEnabled
+                        ? (darkMode
+                            ? 'bg-violet-500/14 border-violet-400/30 text-violet-200'
+                            : 'bg-violet-50 border-violet-200/85 text-[#6D28D9]')
+                        : (darkMode
+                            ? 'bg-white/[0.03] border-white/[0.08] text-slate-400'
+                            : 'bg-slate-50 border-slate-200/80 text-slate-500')
+                    }`}>
+                      <span>{lang === 'bn' ? 'ক্রয়' : 'Buy'} ৳{c.buy}</span>
+                      {!appMarketRates?.buyEnabled && <span className="text-rose-500 font-black text-[9px]">OFF</span>}
+                    </span>
                   </div>
-                  <ChevronRight size={15} className={`transition-transform group-hover:translate-x-0.5 ${darkMode ? 'text-slate-500' : 'text-violet-400'}`} />
+                  <ChevronRight size={15} className={`shrink-0 transition-transform group-hover:translate-x-0.5 ${darkMode ? 'text-slate-500' : 'text-violet-400'}`} />
                 </div>
               </button>
             ))}
@@ -12751,27 +12919,46 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
                         </span>
                     </div>
 
-                    {/* Preset Buttons & Available Balance */}
-                    <div className="flex items-center justify-between mt-2 text-[11px]">
-                        <span className="font-medium text-slate-500 dark:text-slate-400">
-                            Available: <span className="font-bold text-slate-800 dark:text-slate-200 font-mono">৳{Number(balance || 0).toFixed(2)}</span>
-                        </span>
-                        <div className="flex items-center gap-1">
-                            {[100, 500, 1000, 2000].map(val => (
-                                <button
-                                    key={val}
-                                    type="button"
-                                    onClick={() => setBdtAmount(val.toString())}
-                                    className="px-2 py-0.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-[10px] font-bold text-slate-700 dark:text-slate-300 hover:border-purple-500 cursor-pointer active:scale-95"
-                                >
-                                    ৳{val}
-                                </button>
-                            ))}
+                    {/* Uniform Equal-Width Preset Amount Cards + Available Balance */}
+                    <div className="mt-2.5 space-y-2">
+                        <div className="flex items-center justify-between text-[11px]">
+                            <span className="font-medium text-slate-500 dark:text-slate-400">
+                                {lang === 'bn' ? 'উপলব্ধ ব্যালেন্স:' : 'Available:'}
+                            </span>
+                            <span className={`font-black font-mono ${darkMode ? 'text-violet-300' : 'text-[#6D28D9]'}`}>
+                                ৳{Number(balance || 0).toFixed(2)}
+                            </span>
+                        </div>
+                        <div className={`grid gap-1.5 ${balance > 0 ? 'grid-cols-5' : 'grid-cols-4'}`}>
+                            {[100, 500, 1000, 2000].map(val => {
+                                const isSel = String(bdtAmount) === String(val);
+                                return (
+                                    <button
+                                        key={val}
+                                        type="button"
+                                        onClick={() => { playAppSound('tap'); setBdtAmount(val.toString()); }}
+                                        style={isSel ? { background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 52%, #D946EF 100%)' } : undefined}
+                                        className={`h-9 w-full rounded-xl border text-[11px] font-extrabold font-mono flex items-center justify-center transition-all cursor-pointer active:scale-95 tabular-nums ${
+                                            isSel
+                                                ? 'border-transparent text-white shadow-[0_6px_14px_-4px_rgba(139,92,246,0.5)]'
+                                                : (darkMode
+                                                    ? 'bg-[#121A30] border-white/[0.09] text-slate-200 hover:border-violet-400/40'
+                                                    : 'bg-white border-violet-200/80 text-[#1E1B4B] hover:border-violet-400')
+                                        }`}
+                                    >
+                                        ৳{val}
+                                    </button>
+                                );
+                            })}
                             {balance > 0 && (
                                 <button
                                     type="button"
-                                    onClick={() => setBdtAmount(roundBdt(balance || 0).toFixed(2))}
-                                    className="px-2 py-0.5 rounded-lg border border-purple-300 dark:border-purple-700 bg-purple-50 dark:bg-purple-950/40 text-[10px] font-black text-purple-600 dark:text-purple-400 cursor-pointer active:scale-95"
+                                    onClick={() => { playAppSound('tap'); setBdtAmount(roundBdt(balance || 0).toFixed(2)); }}
+                                    className={`h-9 w-full rounded-xl border text-[11px] font-black flex items-center justify-center transition-all cursor-pointer active:scale-95 ${
+                                        darkMode
+                                            ? 'bg-violet-500/18 border-violet-400/35 text-violet-200'
+                                            : 'bg-violet-50 border-violet-300 text-[#6D28D9]'
+                                    }`}
                                 >
                                     MAX
                                 </button>
@@ -13716,22 +13903,28 @@ function SellCryptoPage({
                         </p>
                     )}
 
-                    {/* Quick Amount Pills */}
-                    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar mt-2">
-                        {quickAmounts.map(val => (
-                            <button
-                                key={val}
-                                type="button"
-                                onClick={() => setCryptoAmount(val.toString())}
-                                className={`px-2.5 py-1 rounded-xl text-xs font-bold border transition-all cursor-pointer whitespace-nowrap active:scale-95 ${
-                                    cryptoAmount === val.toString()
-                                        ? 'bg-purple-500/15 border-purple-500 text-purple-600 dark:text-purple-400 font-black'
-                                        : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-purple-300'
-                                }`}
-                            >
-                                {val} {asset}
-                            </button>
-                        ))}
+                    {/* Uniform Equal-Width Quick Amount Cards */}
+                    <div className="grid grid-cols-5 gap-1.5 mt-2.5">
+                        {quickAmounts.map(val => {
+                            const isSel = cryptoAmount === val.toString();
+                            return (
+                                <button
+                                    key={val}
+                                    type="button"
+                                    onClick={() => { playAppSound('tap'); setCryptoAmount(val.toString()); }}
+                                    style={isSel ? { background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 52%, #D946EF 100%)' } : undefined}
+                                    className={`h-9 w-full rounded-xl text-[10.5px] font-extrabold font-mono border flex items-center justify-center transition-all cursor-pointer whitespace-nowrap active:scale-95 tabular-nums ${
+                                        isSel
+                                            ? 'border-transparent text-white shadow-[0_6px_14px_-4px_rgba(139,92,246,0.5)]'
+                                            : (darkMode
+                                                ? 'bg-[#121A30] border-white/[0.09] text-slate-200 hover:border-violet-400/40'
+                                                : 'bg-white border-violet-200/80 text-[#1E1B4B] hover:border-violet-400')
+                                    }`}
+                                >
+                                    {val} {asset}
+                                </button>
+                            );
+                        })}
                     </div>
                 </div>
 
@@ -15357,49 +15550,54 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'en', t, 
         </div>
       </div>
 
-      {/* Live GRAM Payment Proofs Section (Sleek Pill CTA + Live Feed) */}
-      <div className={`rounded-[26px] p-4 border transition-all ${
+      {/* Live Verified Payment Proofs — Unified TrustPay Royal Violet Luxury Ledger */}
+      <div className={`relative rounded-[28px] p-4 border overflow-hidden transition-all ${
         darkMode
-          ? 'bg-[#0E1425]/92 border-emerald-500/20 shadow-[0_10px_28px_rgba(0,0,0,0.32)]'
-          : 'bg-white/95 border-emerald-200/80 shadow-[0_10px_28px_-12px_rgba(16,185,129,0.18)]'
+          ? 'bg-[#0D1322]/95 border-violet-400/20 shadow-[0_16px_36px_-14px_rgba(0,0,0,0.65)]'
+          : 'bg-white/95 border-violet-200/80 shadow-[0_14px_34px_-16px_rgba(109,40,217,0.18)]'
       }`}>
-        <div className="flex items-center justify-between gap-2 mb-3">
+        {/* Subtle Luminous Royal Violet -> Fuchsia Top Accent Bar */}
+        <div
+          className="absolute top-0 left-0 right-0 h-[3px]"
+          style={{ background: 'linear-gradient(90deg, #6D28D9 0%, #8B5CF6 50%, #D946EF 100%)' }}
+        />
+
+        {/* Header Strip */}
+        <div className="flex items-center justify-between gap-2 pt-0.5 mb-3.5">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${
-              darkMode ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400' : 'bg-emerald-50 border-emerald-200/80 text-emerald-600'
-            }`}>
-              <ShieldCheck size={18} />
+            <div
+              style={{ background: 'linear-gradient(135deg, #6D28D9 0%, #8B5CF6 55%, #D946EF 100%)' }}
+              className="w-10 h-10 rounded-2xl text-white flex items-center justify-center shrink-0 shadow-[0_8px_18px_-6px_rgba(139,92,246,0.55)]"
+            >
+              <ShieldCheck size={19} strokeWidth={2.2} />
             </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <h4 className={`text-[13px] font-black leading-tight truncate ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-                  {lang === 'bn' ? 'লাইভ পেমেন্ট প্রুফ (GRAM)' : 'Live Payment Proofs (GRAM)'}
-                </h4>
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-[9px] font-extrabold uppercase tracking-wider shrink-0">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  LIVE
-                </span>
-              </div>
-              <p className="text-[10.5px] text-slate-400 dark:text-slate-500 font-medium truncate">
-                {lang === 'bn' ? 'সাম্প্রতিক ভেরিফায়েড GRAM লেনদেন' : 'Recent verified GRAM payouts'}
+              <h4 className={`text-[14px] font-black tracking-tight leading-tight truncate ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
+                {lang === 'bn' ? 'লাইভ পেমেন্ট প্রুফ' : 'Live Payment Proofs'}
+              </h4>
+              <p className="text-[10.5px] text-slate-400 font-medium truncate mt-0.5">
+                {lang === 'bn' ? 'ভেরিফায়েড অন-চেইন GRAM পে-আউট' : 'Verified on-chain GRAM payouts'}
               </p>
             </div>
           </div>
+
+          <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[9.5px] font-black uppercase tracking-wider border shrink-0 ${
+            darkMode
+              ? 'bg-emerald-500/14 border-emerald-400/30 text-emerald-300'
+              : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+          }`}>
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+            LIVE
+          </span>
         </div>
 
-        <button
-          type="button"
-          onClick={handleOpenLiveProofs}
-          className="w-full h-11 px-3 rounded-full bg-gradient-to-r from-emerald-500 via-emerald-600 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white font-extrabold text-[12.5px] flex items-center justify-center gap-2 shadow-[0_10px_22px_-6px_rgba(16,185,129,0.5)] active:scale-[0.98] transition-all cursor-pointer mb-3.5"
-        >
-          <CheckCircle2 size={15} strokeWidth={2.4} />
-          <span>{lang === 'bn' ? 'লাইভ পেমেন্ট প্রুফ চ্যানেল দেখুন' : 'View Live Payment Proofs'}</span>
-          <ExternalLink size={13} />
-        </button>
-
-        {/* GRAM-Only Live Payment Proofs List */}
+        {/* Clean Unified Airy Ledger (Single Inner Surface with Subtle Hairlines) */}
         {gramProofs.length > 0 ? (
-          <div className="space-y-2">
+          <div className={`rounded-[22px] border divide-y overflow-hidden mb-3.5 ${
+            darkMode
+              ? 'bg-[#121A30]/75 border-white/[0.07] divide-white/[0.06]'
+              : 'bg-violet-50/35 border-violet-100/90 divide-violet-100/80'
+          }`}>
             {gramProofs.slice(0, 5).map((p) => {
               const isSell = p.type === 'sell';
               const timeStr = p.ts
@@ -15408,49 +15606,66 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'en', t, 
               return (
                 <div
                   key={p.id}
-                  className={`flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-2xl border ${
-                    darkMode
-                      ? 'bg-white/[0.03] border-white/[0.06]'
-                      : 'bg-slate-50/80 border-slate-100'
-                  }`}
+                  className="flex items-center justify-between gap-2.5 px-3 py-2.5"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <GramTokenLogo size={30} />
+                    <div className={`w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 border ${
+                      darkMode ? 'bg-[#0D1322] border-white/[0.08]' : 'bg-white border-violet-100 shadow-2xs'
+                    }`}>
+                      <GramTokenLogo size={24} />
+                    </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
-                        <span className={`text-[12px] font-bold truncate ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+                        <span className={`text-[12px] font-extrabold truncate ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
                           {isSell
                             ? (lang === 'bn' ? 'GRAM বিক্রয় পে-আউট' : 'GRAM Sell Payout')
                             : (lang === 'bn' ? 'GRAM ইনস্ট্যান্ট ক্রয়' : 'GRAM Instant Buy')}
                         </span>
                         <CheckCircle2 size={12} className="text-emerald-500 shrink-0" />
                       </div>
-                      <p className="text-[10px] text-slate-400 dark:text-slate-500 font-medium truncate">
-                        ID {p.maskedUser}{timeStr ? ` • ${timeStr}` : ''}
+                      <p className="text-[10px] text-slate-400 font-medium truncate mt-0.5 tabular-nums">
+                        ID {p.maskedUser}{timeStr ? ` · ${timeStr}` : ''}
                       </p>
                     </div>
                   </div>
                   <div className="text-right shrink-0">
-                    <p className={`text-[12px] font-extrabold leading-tight ${darkMode ? 'text-violet-300' : 'text-violet-700'}`}>
+                    <p className={`text-[12px] font-black leading-tight tabular-nums ${darkMode ? 'text-violet-300' : 'text-[#6D28D9]'}`}>
                       {p.assetText || `${Number(p.gramAmount || 0).toFixed(2)} GRAM`}
                     </p>
-                    <p className="text-[10.5px] font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
+                    <span className={`inline-block mt-0.5 px-1.5 py-[1px] rounded-md text-[9.5px] font-extrabold tabular-nums ${
+                      darkMode ? 'bg-emerald-500/15 text-emerald-300' : 'bg-emerald-50 text-emerald-700'
+                    }`}>
                       ৳{Number(p.amountBdt || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}
-                    </p>
+                    </span>
                   </div>
                 </div>
               );
             })}
           </div>
         ) : (
-          <div className={`text-center py-3 px-2 rounded-2xl text-[11px] font-medium ${
-            darkMode ? 'bg-white/[0.03] text-slate-400' : 'bg-slate-50 text-slate-500'
+          <div className={`text-center py-4 px-3 rounded-[20px] border text-[11px] font-medium mb-3.5 ${
+            darkMode ? 'bg-white/[0.03] border-white/[0.06] text-slate-400' : 'bg-violet-50/40 border-violet-100 text-slate-500'
           }`}>
             {lang === 'bn'
-              ? 'সকল লাইভ GRAM পেমেন্ট প্রুফ দেখতে উপরের বাটনে ক্লিক করুন (@TrustPay_payout)'
-              : 'Tap the button above to view all live GRAM payment proofs (@TrustPay_payout)'}
+              ? 'সকল লাইভ পেমেন্ট প্রুফ দেখতে নিচের বাটনে ক্লিক করুন (@TrustPay_payout)'
+              : 'Tap below to inspect live verified payouts on @TrustPay_payout'}
           </div>
         )}
+
+        {/* Signature Royal Violet -> Fuchsia Full-Width Channel Pill CTA */}
+        <button
+          type="button"
+          onClick={handleOpenLiveProofs}
+          style={{
+            background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)',
+            boxShadow: '0 12px 24px -8px rgba(139, 92, 246, 0.52), inset 0 1px 0 rgba(255,255,255,0.35)'
+          }}
+          className="w-full h-[46px] px-4 rounded-full text-white font-black text-[12.5px] flex items-center justify-center gap-2 active:scale-[0.98] transition-all cursor-pointer"
+        >
+          <CheckCircle2 size={15} strokeWidth={2.4} />
+          <span>{lang === 'bn' ? 'অফিশিয়াল পে-আউট চ্যানেল দেখুন' : 'View All on @TrustPay_payout'}</span>
+          <ExternalLink size={13} />
+        </button>
       </div>
 
       {/* Interactive Language Selector Popup Modal (Portal to document.body for edge-to-edge full screen backdrop) */}

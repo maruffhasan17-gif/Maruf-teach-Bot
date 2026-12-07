@@ -5042,6 +5042,11 @@ app.post('/api/miniapp/two-step', async (req, res) => {
             if (!checkCurrent.ok) {
                 return res.status(400).json({ error: 'Please enter your current PIN correctly to change it.' });
             }
+        } else {
+            // Mandatory Step 1: User MUST verify & link their recovery email BEFORE enabling 2-Step PIN!
+            if (!userData.twoStepRecoveryEmail || !userData.twoStepEmailVerified) {
+                return res.status(400).json({ error: 'Please verify your email first before activating 2-Step PIN.' });
+            }
         }
 
         const pinHash = hashTwoStepPin(strUserId, cleanPin);
@@ -5071,7 +5076,136 @@ app.post('/api/miniapp/two-step', async (req, res) => {
     }
 });
 
-// ==================== 2-STEP FORGOT PIN VIA SUPABASE EMAIL VERIFICATION LINK ====================
+// ==================== BRANDED TRUSTPAY EMAIL DISPATCHER (BREVO 300/DAY FREE -> RESEND 100/DAY -> SUPABASE FALLBACK) ====================
+function buildTrustPayBrandedEmailHtml({ purpose, actionUrl, targetEmail }) {
+    const isReset = purpose === 'reset_pin';
+    const badgeText = isReset ? '2-STEP SECURITY RESET' : 'EMAIL VERIFICATION';
+    const heading = isReset ? 'Approve 2-Step PIN Reset' : 'Verify Your TrustPay Email';
+    const bodyText = isReset
+        ? 'We received a request to reset your forgotten TrustPay 2-Step Security PIN. Tap the button below to confirm and unlock your account.'
+        : 'Tap the button below to confirm ownership and securely link this email to your TrustPay 2-Step Vault Protection.';
+    const btnText = isReset ? 'Approve & Reset 2-Step PIN' : 'Verify & Link Email';
+    const safeUrl = escapeHtml(actionUrl);
+    const safeMail = escapeHtml(maskEmailAddress(targetEmail));
+
+    return `<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1.0" /></head>
+<body style="margin:0;padding:24px 12px;background:#070B14;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#F8FAFC;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:440px;margin:0 auto;background:#0D1322;border:1px solid rgba(167,139,250,0.28);border-radius:26px;overflow:hidden;">
+    <tr>
+      <td style="height:4px;background:linear-gradient(90deg,#6D28D9 0%,#8B5CF6 50%,#D946EF 100%);font-size:0;line-height:0;">&nbsp;</td>
+    </tr>
+    <tr>
+      <td style="padding:28px 24px 26px;text-align:center;">
+        <img src="https://trustpay-bot.com/app/trustpaylogo.png" alt="TrustPay" width="58" height="58" style="display:block;margin:0 auto 14px;border-radius:16px;" />
+        <div style="display:inline-block;padding:5px 13px;border-radius:999px;background:rgba(139,92,246,0.18);border:1px solid rgba(167,139,250,0.35);color:#DDD6FE;font-size:10px;font-weight:800;letter-spacing:0.1em;text-transform:uppercase;margin-bottom:12px;">
+          ${badgeText}
+        </div>
+        <h1 style="margin:0 0 10px;font-size:21px;font-weight:900;color:#FFFFFF;letter-spacing:-0.02em;">
+          ${heading}
+        </h1>
+        <p style="margin:0 0 18px;font-size:13.5px;line-height:1.6;color:#94A3B8;">
+          ${bodyText}
+        </p>
+        <div style="display:inline-block;padding:6px 14px;border-radius:999px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);font-family:monospace;font-size:12px;font-weight:700;color:#E2E8F0;margin-bottom:22px;">
+          ${safeMail}
+        </div>
+        <div style="margin:0 0 20px;">
+          <a href="${safeUrl}" style="display:inline-block;padding:15px 30px;border-radius:999px;background:linear-gradient(100deg,#6D28D9 0%,#8B5CF6 48%,#D946EF 100%);color:#FFFFFF;font-size:14px;font-weight:900;text-decoration:none;letter-spacing:0.01em;">
+            ${btnText}
+          </a>
+        </div>
+        <p style="margin:0;font-size:11px;line-height:1.5;color:#64748B;">
+          This secure link expires in 15 minutes. If you did not request this inside TrustPay (@TrustPay_app), you can safely ignore this email.
+        </p>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}
+
+async function sendTrustPayAuthEmail({ toEmail, purpose, actionUrl, strUserId, token }) {
+    const isReset = purpose === 'reset_pin';
+    const subject = isReset
+        ? 'TrustPay — Approve 2-Step PIN Reset'
+        : 'TrustPay — Verify Your Recovery Email';
+    const htmlContent = buildTrustPayBrandedEmailHtml({ purpose, actionUrl, targetEmail: toEmail });
+
+    // Provider 1: Brevo Transactional Email API (300 FREE emails/day, Custom TrustPay Name & Logo!)
+    const brevoApiKey = String(process.env.BREVO_API_KEY || '').trim();
+    const brevoSenderEmail = String(process.env.BREVO_SENDER_EMAIL || process.env.MAIL_FROM_EMAIL || '').trim();
+    if (brevoApiKey && brevoSenderEmail) {
+        await axios.post(
+            'https://api.brevo.com/v3/smtp/email',
+            {
+                sender: {
+                    name: process.env.MAIL_FROM_NAME || 'TrustPay',
+                    email: brevoSenderEmail
+                },
+                to: [{ email: toEmail }],
+                subject,
+                htmlContent
+            },
+            {
+                headers: {
+                    'api-key': brevoApiKey,
+                    'Content-Type': 'application/json',
+                    accept: 'application/json'
+                },
+                timeout: 15000
+            }
+        );
+        return { provider: 'brevo' };
+    }
+
+    // Provider 2: Resend Transactional Email API (100 FREE emails/day, Custom TrustPay Name & Logo!)
+    const resendApiKey = String(process.env.RESEND_API_KEY || '').trim();
+    const resendFrom = String(process.env.RESEND_FROM_EMAIL || 'TrustPay <noreply@trustpay-bot.com>').trim();
+    if (resendApiKey) {
+        await axios.post(
+            'https://api.resend.com/emails',
+            {
+                from: resendFrom,
+                to: [toEmail],
+                subject,
+                html: htmlContent
+            },
+            {
+                headers: {
+                    Authorization: `Bearer ${resendApiKey}`,
+                    'Content-Type': 'application/json'
+                },
+                timeout: 15000
+            }
+        );
+        return { provider: 'resend' };
+    }
+
+    // Provider 3: Supabase Built-In Auth Email Fallback
+    await axios.post(
+        `${supabaseUrl}/auth/v1/otp?redirect_to=${encodeURIComponent(actionUrl)}`,
+        {
+            email: toEmail,
+            create_user: true,
+            data: isReset
+                ? { app: 'TrustPay', purpose: 'reset_pin', telegramUserId: strUserId, resetToken: token }
+                : { app: 'TrustPay', purpose: 'verify_recovery_email', telegramUserId: strUserId, verifyToken: token }
+        },
+        {
+            headers: {
+                apikey: supabaseKey,
+                Authorization: `Bearer ${supabaseKey}`,
+                'Content-Type': 'application/json'
+            },
+            timeout: 15000
+        }
+    );
+    return { provider: 'supabase' };
+}
+
+// ==================== 2-STEP FORGOT PIN VIA EMAIL VERIFICATION LINK ====================
 app.post('/api/miniapp/two-step/forgot-request', async (req, res) => {
     try {
         const { userId, email } = req.body || {};
@@ -5121,33 +5255,20 @@ app.post('/api/miniapp/two-step/forgot-request', async (req, res) => {
 
         const redirectUrl = `https://trustpay-bot.com/2step-reset?token=${encodeURIComponent(token)}`;
         try {
-            await axios.post(
-                `${supabaseUrl}/auth/v1/otp?redirect_to=${encodeURIComponent(redirectUrl)}`,
-                {
-                    email: targetEmail,
-                    create_user: true,
-                    data: {
-                        app: 'TrustPay',
-                        telegramUserId: strUserId,
-                        resetToken: token
-                    }
-                },
-                {
-                    headers: {
-                        apikey: supabaseKey,
-                        Authorization: `Bearer ${supabaseKey}`,
-                        'Content-Type': 'application/json'
-                    },
-                    timeout: 15000
-                }
-            );
-        } catch (supaErr) {
-            const supaMsg = supaErr?.response?.data?.msg || supaErr?.response?.data?.error_description || supaErr?.message || 'Email delivery error';
-            console.error('Supabase OTP email error:', supaMsg);
+            await sendTrustPayAuthEmail({
+                toEmail: targetEmail,
+                purpose: 'reset_pin',
+                actionUrl: redirectUrl,
+                strUserId,
+                token
+            });
+        } catch (mailErr) {
+            const errMsg = mailErr?.response?.data?.message || mailErr?.response?.data?.msg || mailErr?.response?.data?.error_description || mailErr?.message || 'Email delivery error';
+            console.error('Auth reset email error:', errMsg);
             return res.status(429).json({
-                error: supaMsg.toLowerCase().includes('rate')
+                error: String(errMsg).toLowerCase().includes('rate')
                     ? 'Email rate limit reached. Please wait a minute and try again.'
-                    : `Could not send verification email: ${supaMsg}`
+                    : `Could not send verification email: ${errMsg}`
             });
         }
 
@@ -5676,34 +5797,20 @@ app.post('/api/miniapp/two-step/email-link-request', async (req, res) => {
 
         const redirectUrl = `https://trustpay-bot.com/2step-verify-email?token=${encodeURIComponent(token)}`;
         try {
-            await axios.post(
-                `${supabaseUrl}/auth/v1/otp?redirect_to=${encodeURIComponent(redirectUrl)}`,
-                {
-                    email: cleanEmail,
-                    create_user: true,
-                    data: {
-                        app: 'TrustPay',
-                        purpose: 'verify_recovery_email',
-                        telegramUserId: strUserId,
-                        verifyToken: token
-                    }
-                },
-                {
-                    headers: {
-                        apikey: supabaseKey,
-                        Authorization: `Bearer ${supabaseKey}`,
-                        'Content-Type': 'application/json'
-                    },
-                    timeout: 15000
-                }
-            );
-        } catch (supaErr) {
-            const supaMsg = supaErr?.response?.data?.msg || supaErr?.response?.data?.error_description || supaErr?.message || 'Email delivery error';
-            console.error('Supabase email-link OTP error:', supaMsg);
+            await sendTrustPayAuthEmail({
+                toEmail: cleanEmail,
+                purpose: 'verify_recovery_email',
+                actionUrl: redirectUrl,
+                strUserId,
+                token
+            });
+        } catch (mailErr) {
+            const errMsg = mailErr?.response?.data?.message || mailErr?.response?.data?.msg || mailErr?.response?.data?.error_description || mailErr?.message || 'Email delivery error';
+            console.error('Auth verify email error:', errMsg);
             return res.status(429).json({
-                error: supaMsg.toLowerCase().includes('rate')
-                    ? 'Email rate limit reached. Please wait 1 minute and try again.'
-                    : `Could not send verification email: ${supaMsg}`
+                error: String(errMsg).toLowerCase().includes('rate')
+                    ? 'Email rate limit reached. Please wait a minute and try again.'
+                    : `Could not send verification email: ${errMsg}`
             });
         }
 
