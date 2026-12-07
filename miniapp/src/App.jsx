@@ -7868,6 +7868,7 @@ export default function App() {
         <CryptoAssetSelectModal
           isOpen={cryptoModalState.isOpen}
           mode={cryptoModalState.mode}
+          buyEnabled={appMarketRates?.buyEnabled !== false}
           onClose={() => setCryptoModalState({ isOpen: false, mode: 'buy' })}
           onSelectAsset={(asset, mode) => {
             setCryptoModalState({ isOpen: false, mode: 'buy' });
@@ -8016,6 +8017,7 @@ function CryptoAssetSelectModal({
   isOpen, 
   onClose, 
   mode = 'buy', 
+  buyEnabled = true,
   onSelectAsset, 
   liveRates = {}, 
   sellRates = {}, 
@@ -8025,7 +8027,7 @@ function CryptoAssetSelectModal({
   if (!isOpen) return null;
 
   const isBuy = mode === 'buy';
-  const buyDisabled = true; // Buy OFF per Admin — Sell ONLY
+  const buyDisabled = !buyEnabled;
   const gramRate = isBuy ? (liveRates?.GRAM || 100) : (sellRates?.GRAM || 80);
   const usdtRate = isBuy ? (liveRates?.USDT || 137) : (sellRates?.USDT || 118);
   const flowerImg = isBuy ? sakuraBranchArt : wisteriaCascadeArt;
