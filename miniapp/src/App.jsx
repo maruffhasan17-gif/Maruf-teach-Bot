@@ -8684,8 +8684,8 @@ function HomePage({
               disabled={ctaSpin === 'buy'}
               onClick={() => triggerHomeCta('buy', onOpenBuyCrypto)}
               style={appMarketRates?.buyEnabled ? {
-                background: 'linear-gradient(100deg, #4F46E5 0%, #6D28D9 52%, #8B5CF6 100%)',
-                boxShadow: '0 14px 28px -10px rgba(109, 40, 217, 0.55), inset 0 1px 0 rgba(255,255,255,0.4)'
+                background: 'linear-gradient(100deg, #059669 0%, #10B981 52%, #14B8A6 100%)',
+                boxShadow: '0 16px 32px -10px rgba(16, 185, 129, 0.52), inset 0 1px 0 rgba(255,255,255,0.42)'
               } : undefined}
               className={`relative overflow-hidden w-full h-[52px] rounded-full flex items-center ${
                 appMarketRates?.buyEnabled ? 'justify-center gap-2 px-2.5' : 'justify-between gap-1 px-2'
