@@ -2138,18 +2138,22 @@ const translations = {
   }
 };
 
-function ConnectedWalletModal({ isOpen, onClose, userTonAddress, onDisconnect, lang = 'en' }) {
+function ConnectedWalletModal({ isOpen, onClose, userTonAddress, onDisconnect, lang = 'en', darkMode = false }) {
   const [copied, setCopied] = useState(false);
   const [isDisconnecting, setIsDisconnecting] = useState(false);
 
   if (!isOpen || !userTonAddress) return null;
 
+  const isDark = darkMode || (typeof document !== 'undefined' && document.documentElement.classList.contains('dark'));
   const firstChars = userTonAddress.slice(0, 6);
   const lastChars = userTonAddress.slice(-6);
 
   const handleCopy = () => {
     if (!userTonAddress) return;
-    navigator.clipboard.writeText(userTonAddress);
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(userTonAddress);
+    }
+    playAppSound('tap');
     setCopied(true);
     if (window.Telegram?.WebApp?.HapticFeedback) {
       window.Telegram.WebApp.HapticFeedback.notificationOccurred('success');
@@ -2175,58 +2179,109 @@ function ConnectedWalletModal({ isOpen, onClose, userTonAddress, onDisconnect, l
   };
 
   const modalNode = (
-    <div className="fixed inset-0 z-[9999999] flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="relative bg-white dark:bg-slate-900 w-full max-w-[340px] p-6 text-center rounded-3xl shadow-2xl border border-slate-200/90 dark:border-slate-800 animate-in zoom-in-95 duration-200 overflow-hidden text-slate-900 dark:text-white">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-[9999999] flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-md animate-in fade-in duration-200"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className={`relative w-full max-w-[348px] rounded-[30px] p-5 text-center border animate-in zoom-in-95 duration-200 overflow-hidden ${
+          isDark
+            ? 'bg-[#0D1322] border-violet-400/25 text-white shadow-[0_24px_60px_-14px_rgba(0,0,0,0.85)]'
+            : 'bg-white border-violet-200/85 text-slate-900 shadow-[0_24px_60px_-14px_rgba(109,40,217,0.28)]'
+        }`}
+      >
+        {/* Top Luminous Royal Violet -> Fuchsia Hairline Bar */}
+        <div
+          className="absolute top-0 left-0 right-0 h-[3.5px]"
+          style={{ background: 'linear-gradient(90deg, #6D28D9 0%, #8B5CF6 50%, #D946EF 100%)' }}
+        />
 
-        {/* Top Close Icon */}
-        <button 
+        {/* Top Close Icon Orb */}
+        <button
           type="button"
           onClick={onClose}
-          className="absolute top-3.5 right-3.5 w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-500 hover:text-slate-800 transition-colors z-10 cursor-pointer"
+          className={`absolute top-4 right-4 w-8 h-8 rounded-full flex items-center justify-center border transition-all active:scale-90 z-10 cursor-pointer ${
+            isDark
+              ? 'bg-white/[0.06] border-white/[0.1] text-slate-300 hover:bg-white/[0.12]'
+              : 'bg-violet-50/80 border-violet-200/70 text-slate-600 hover:bg-violet-100'
+          }`}
         >
           <X size={15} />
         </button>
 
-        {/* Trust Pay Logo with Ring */}
-        <div className="relative w-16 h-16 mx-auto mb-2.5 flex items-center justify-center">
-          <div className="absolute inset-0 rounded-full bg-indigo-500/10 animate-ping opacity-60" />
-          <div className="relative w-14 h-14 rounded-2xl bg-gradient-to-tr from-indigo-50 to-purple-50 p-1 border border-indigo-100/80 shadow-xs flex items-center justify-center">
-            <img src={brandLogo} alt="Trust Pay" className="w-full h-full object-contain drop-shadow-[0_4px_10px_rgba(79,70,229,0.3)]" />
+        {/* Sculpted Floating Trust Pay Emblem with Violet-Fuchsia Halo Ring */}
+        <div className="relative w-[68px] h-[68px] mx-auto mt-1 mb-3 flex items-center justify-center">
+          <div
+            className="w-[62px] h-[62px] rounded-full p-[2px] shadow-[0_12px_26px_-8px_rgba(139,92,246,0.55)]"
+            style={{ background: 'linear-gradient(135deg, #6D28D9 0%, #8B5CF6 50%, #D946EF 100%)' }}
+          >
+            <div className={`w-full h-full rounded-full flex items-center justify-center p-2.5 ${
+              isDark ? 'bg-[#121A30]' : 'bg-white'
+            }`}>
+              <img src={brandLogo} alt="Trust Pay" className="w-full h-full object-contain drop-shadow-[0_4px_10px_rgba(124,58,237,0.35)]" />
+            </div>
           </div>
+          <span className={`absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-emerald-500 border-2 flex items-center justify-center text-white shadow-sm ${
+            isDark ? 'border-[#0D1322]' : 'border-white'
+          }`}>
+            <Check size={11} strokeWidth={3} />
+          </span>
         </div>
 
-        {/* Status Badge */}
-        <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[11px] font-black uppercase tracking-wider mb-1.5">
-          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+        {/* Live Status Pill */}
+        <div className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[10px] font-black uppercase tracking-wider mb-2 ${
+          isDark
+            ? 'bg-emerald-500/14 border-emerald-400/30 text-emerald-300'
+            : 'bg-emerald-50 border-emerald-200/90 text-emerald-700'
+        }`}>
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
           <span>{lang === 'bn' ? 'ওয়ালেট সংযুক্ত' : 'WALLET CONNECTED'}</span>
         </div>
 
-        <h3 className="text-[17px] font-black text-slate-900 leading-tight mb-1">
+        <h3 className={`text-[18px] font-black tracking-tight leading-tight ${isDark ? 'text-white' : 'text-[#1E1B4B]'}`}>
           {lang === 'bn' ? 'কানেক্টেড TON ওয়ালেট' : 'Connected TON Wallet'}
         </h3>
-        <p className="text-[11px] text-slate-500 font-medium mb-3.5 leading-relaxed">
-          {lang === 'bn' ? 'আপনার ওয়ালেটটি Trust Pay অ্যাপের সাথে সংযুক্ত রয়েছে' : 'Your TON wallet is securely linked with Trust Pay'}
+        <p className={`text-[11.5px] font-medium mt-1 mb-4 leading-relaxed ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+          {lang === 'bn' ? 'আপনার TON ওয়ালেটটি নিরাপদে Trust Pay-এর সাথে যুক্ত আছে' : 'Your TON wallet is securely linked with Trust Pay'}
         </p>
 
-        {/* Address Card with First & Last Characters Highlighted */}
-        <div className="bg-slate-50/90 rounded-2xl p-3 border border-slate-200/80 mb-3.5 text-left space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-              {lang === 'bn' ? 'ওয়ালেট অ্যাড্রেস:' : 'Wallet Address:'}
+        {/* Contained Luxury Address Panel (Zero Overflow Guarantee!) */}
+        <div className={`rounded-[22px] p-3.5 border mb-4 text-left space-y-2.5 overflow-hidden ${
+          isDark
+            ? 'bg-[#121A30]/95 border-violet-400/20'
+            : 'bg-violet-50/45 border-violet-200/80'
+        }`}>
+          <div className="flex items-center justify-between gap-2">
+            <span className={`text-[10px] font-extrabold uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+              {lang === 'bn' ? 'ওয়ালেট অ্যাড্রেস' : 'Wallet Address'}
             </span>
-            <span className="text-[10px] font-mono font-bold text-indigo-600 bg-indigo-50 border border-indigo-100/80 px-2 py-0.5 rounded-full">
+            <span className={`inline-flex items-center gap-1 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full whitespace-nowrap shrink-0 border ${
+              isDark
+                ? 'bg-violet-500/18 border-violet-400/30 text-violet-200'
+                : 'bg-white border-violet-200/90 text-[#6D28D9]'
+            }`}>
+              <span className="w-1.5 h-1.5 rounded-full bg-[#0098EA]" />
               TON Mainnet
             </span>
           </div>
 
-          {/* Prominent First & Last Characters Box */}
-          <div className="bg-white border border-slate-200 rounded-xl p-2.5 flex items-center justify-between gap-2 shadow-xs">
-            <div className="flex items-center gap-1.5 font-mono text-[13px] font-black tracking-tight">
-              <span className="text-indigo-600 bg-indigo-50 px-2 py-1 rounded-lg border border-indigo-100/60 font-bold">
+          {/* Perfectly Fitted Truncated Address + Contained Copy Pill */}
+          <div className={`rounded-2xl px-2.5 py-2 border flex items-center justify-between gap-2 overflow-hidden ${
+            isDark
+              ? 'bg-[#0B1020] border-white/[0.08]'
+              : 'bg-white border-violet-200/80 shadow-2xs'
+          }`}>
+            <div className="flex items-center gap-1 min-w-0 flex-1 overflow-hidden font-mono text-[12px] font-black tracking-tight">
+              <span className={`px-1.5 py-0.5 rounded-lg truncate ${
+                isDark ? 'bg-violet-500/18 text-violet-200' : 'bg-violet-50 text-[#6D28D9]'
+              }`}>
                 {firstChars}
               </span>
-              <span className="text-slate-300 font-bold text-base tracking-widest">••••</span>
-              <span className="text-indigo-600 bg-indigo-50 px-2 py-1 rounded-lg border border-indigo-100/60 font-bold">
+              <span className="text-slate-400/70 text-[11px] shrink-0">•••</span>
+              <span className={`px-1.5 py-0.5 rounded-lg truncate ${
+                isDark ? 'bg-fuchsia-500/18 text-fuchsia-200' : 'bg-fuchsia-50 text-fuchsia-700'
+              }`}>
                 {lastChars}
               </span>
             </div>
@@ -2234,44 +2289,57 @@ function ConnectedWalletModal({ isOpen, onClose, userTonAddress, onDisconnect, l
             <button
               type="button"
               onClick={handleCopy}
-              className={`px-2.5 py-1.5 rounded-lg transition-all active:scale-95 flex items-center gap-1 text-[11px] font-bold cursor-pointer ${
-                copied 
-                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' 
-                  : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+              style={!copied ? { background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 52%, #D946EF 100%)' } : undefined}
+              className={`shrink-0 h-8 px-3 rounded-full transition-all active:scale-92 flex items-center gap-1.5 text-[11px] font-extrabold whitespace-nowrap cursor-pointer ${
+                copied
+                  ? 'bg-emerald-500 text-white shadow-[0_6px_14px_-4px_rgba(16,185,129,0.55)]'
+                  : 'text-white shadow-[0_6px_14px_-4px_rgba(139,92,246,0.5)]'
               }`}
               title={lang === 'bn' ? 'সম্পূর্ণ অ্যাড্রেস কপি করুন' : 'Copy address'}
             >
               {copied ? (
                 <>
-                  <Check size={13} className="text-emerald-600" />
-                  <span>{lang === 'bn' ? 'কপি হয়েছে' : 'Copied'}</span>
+                  <Check size={12.5} strokeWidth={2.8} />
+                  <span>{lang === 'bn' ? 'কপিড' : 'Copied'}</span>
                 </>
               ) : (
                 <>
-                  <Copy size={13} className="text-slate-500" />
+                  <Copy size={12} strokeWidth={2.4} />
                   <span>{lang === 'bn' ? 'কপি' : 'Copy'}</span>
                 </>
               )}
             </button>
           </div>
 
-          {/* Full Address details */}
-          <div className="pt-0.5">
-            <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">
-              {lang === 'bn' ? 'সম্পূর্ণ অ্যাড্রেস:' : 'Full Address:'}
+          {/* Full Address Details (Tap to Copy) */}
+          <button
+            type="button"
+            onClick={handleCopy}
+            className={`w-full text-left rounded-xl px-2.5 py-2 border transition cursor-pointer ${
+              isDark
+                ? 'bg-white/[0.03] border-white/[0.06] hover:border-violet-400/30'
+                : 'bg-white/80 border-violet-100 hover:border-violet-300'
+            }`}
+          >
+            <p className={`text-[9px] font-extrabold uppercase tracking-wider mb-0.5 ${isDark ? 'text-slate-400' : 'text-slate-400'}`}>
+              {lang === 'bn' ? 'সম্পূর্ণ অ্যাড্রেস (ট্যাপ করে কপি করুন)' : 'Full Address (Tap to copy)'}
             </p>
-            <p className="text-[10px] text-slate-600 font-mono break-all leading-tight bg-slate-100/70 p-1.5 rounded-lg border border-slate-200/60 select-all">
+            <p className={`text-[10.5px] font-mono break-all leading-snug ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
               {userTonAddress}
             </p>
-          </div>
+          </button>
         </div>
 
-        {/* Disconnect Button directly below address */}
+        {/* Sculpted Full-Pill Disconnect Button */}
         <button
           type="button"
           onClick={handleDisconnectClick}
           disabled={isDisconnecting}
-          className="w-full py-2.5 px-4 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold text-xs flex items-center justify-center gap-2 active:scale-95 transition-all shadow-xs cursor-pointer disabled:opacity-50"
+          className={`w-full h-11 px-4 rounded-full border font-extrabold text-[12.5px] flex items-center justify-center gap-2 active:scale-[0.97] transition-all cursor-pointer disabled:opacity-50 ${
+            isDark
+              ? 'bg-rose-500/14 border-rose-500/35 text-rose-300 hover:bg-rose-500/22'
+              : 'bg-rose-50 border-rose-200/90 text-rose-600 hover:bg-rose-100/80'
+          }`}
         >
           {isDisconnecting ? (
             <>
@@ -2280,17 +2348,19 @@ function ConnectedWalletModal({ isOpen, onClose, userTonAddress, onDisconnect, l
             </>
           ) : (
             <>
-              <LogOut size={15} className="text-rose-500" />
+              <LogOut size={15} strokeWidth={2.4} />
               <span>{lang === 'bn' ? 'ওয়ালেট ডিসকানেক্ট করুন' : 'Disconnect Wallet'}</span>
             </>
           )}
         </button>
 
-        {/* Back / Close button */}
+        {/* Clean Close Link */}
         <button
           type="button"
           onClick={onClose}
-          className="w-full mt-2 py-1.5 text-xs font-bold text-slate-400 hover:text-slate-700 transition-colors cursor-pointer"
+          className={`w-full mt-2.5 py-1.5 text-[12px] font-bold transition-colors cursor-pointer ${
+            isDark ? 'text-slate-400 hover:text-white' : 'text-slate-400 hover:text-slate-700'
+          }`}
         >
           {lang === 'bn' ? 'ফিরে যান' : 'Close'}
         </button>
@@ -2301,7 +2371,7 @@ function ConnectedWalletModal({ isOpen, onClose, userTonAddress, onDisconnect, l
   return typeof document !== 'undefined' ? createPortal(modalNode, document.body) : modalNode;
 }
 
-function HeaderWalletButton({ lang = 'en', setIsModalOpen, user, variant = 'default' }) {
+function HeaderWalletButton({ lang = 'en', setIsModalOpen, user, variant = 'default', darkMode = false }) {
   const isGlass = variant === 'glass';
   const userTonAddress = useTonAddress();
   const [tonConnectUI] = useTonConnectUI();
@@ -2355,6 +2425,7 @@ function HeaderWalletButton({ lang = 'en', setIsModalOpen, user, variant = 'defa
           userTonAddress={userTonAddress}
           onDisconnect={handleDisconnect}
           lang={lang}
+          darkMode={darkMode}
         />
       </>
     );
@@ -3388,7 +3459,7 @@ function TwoStepPage({
   };
 
   return (
-    <div className="space-y-4 animate-in fade-in slide-in-from-right-4 duration-300 max-w-md mx-auto pb-28 relative">
+    <div className="space-y-4 animate-in fade-in slide-in-from-right-4 duration-300 max-w-md mx-auto pb-2 relative">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
@@ -3763,7 +3834,7 @@ function SupportPage({
   };
 
   return (
-    <div className="space-y-4 animate-in fade-in slide-in-from-right-4 duration-300 max-w-md mx-auto pb-28 relative">
+    <div className="space-y-4 animate-in fade-in slide-in-from-right-4 duration-300 max-w-md mx-auto pb-2 relative">
       {/* Dedicated Page Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
@@ -4418,7 +4489,7 @@ function TransferMoneyPage({
   };
 
   return (
-    <div className="space-y-3 pb-24 max-w-md mx-auto animate-in fade-in duration-300">
+    <div className="space-y-3 pb-2 max-w-md mx-auto animate-in fade-in duration-300">
       {/* Scroll to Top Anchor */}
       <div ref={topRef} id="transfer-page-top-anchor" className="h-0 w-0 pointer-events-none opacity-0 m-0 p-0" />
       {/* ==================================================================== */}
@@ -5215,7 +5286,7 @@ function NotificationPage({
   };
 
   return (
-    <div className="space-y-3.5 animate-in fade-in slide-in-from-right-4 duration-300 max-w-md mx-auto pb-24">
+    <div className="space-y-3.5 animate-in fade-in slide-in-from-right-4 duration-300 max-w-md mx-auto pb-2">
       {/* Top Navigation Header */}
       <div className="flex items-center justify-between gap-3 mb-1">
         <div className="flex items-center gap-3">
@@ -6344,7 +6415,11 @@ export default function App() {
     >
       <SnowfallContext.Provider value={{ enabled: snowfallEnabled, darkMode }}>
       <TonConnectStyles />
-      <div className={`min-h-screen bg-[var(--color-bg-primary)] text-[var(--color-text-primary)] pb-28 relative overflow-x-hidden font-sans selection:bg-[var(--color-brand)]/20 transition-colors duration-200`}>
+      <div className={`min-h-screen bg-[var(--color-bg-primary)] text-[var(--color-text-primary)] ${
+        (['home', 'tasks', 'add-money', 'profile'].includes(activeTab) && !(activeTab === 'add-money' && addMoneyStep === 2))
+          ? 'pb-[78px]'
+          : 'pb-4'
+      } relative overflow-x-hidden font-sans selection:bg-[var(--color-brand)]/20 transition-colors duration-200`}>
         <PageBackgroundFlowers page={activeTab} darkMode={darkMode} />
         <TrustPaySnowfall enabled={snowfallEnabled} darkMode={darkMode} />
         
@@ -6444,7 +6519,7 @@ export default function App() {
                     {darkMode ? <Sun size={17} className="text-amber-300" /> : <CrescentMoonIcon size={17} isDark={false} />}
                   </button>
 
-                  <HeaderWalletButton lang={lang} setIsModalOpen={setIsModalOpen} user={user} />
+                  <HeaderWalletButton lang={lang} setIsModalOpen={setIsModalOpen} user={user} darkMode={darkMode} />
                </div>
             </div>
           )}
@@ -6628,7 +6703,7 @@ export default function App() {
               )
           )}
           
-          {activeTab === 'history' && <HistoryPage user={user} lang={lang} t={t} onBack={() => setActiveTab('profile')} />}
+          {activeTab === 'history' && <HistoryPage user={user} lang={lang} darkMode={darkMode} t={t} onBack={() => setActiveTab('profile')} />}
           {activeTab === 'referral' && (
               <ReferralPage
                   user={user}
@@ -7444,12 +7519,14 @@ function HomePage({
     } else if (type === 'transfer_sent') {
       amount = parseFloat(tx.amount) || 0; isCredit = false;
       title = lang === 'bn' ? 'মানি ট্রান্সফার' : 'Money Sent';
-      subtitle = `To: ${tx.counterpartyName || tx.counterpartyMbsId || 'User'}`;
+      const toLabel = tx.counterpartyName || tx.counterpartyMbsId || tx.recipientName || tx.recipientMbsId || '';
+      subtitle = toLabel ? `To: ${toLabel}` : (lang === 'bn' ? 'ট্রাস্টপে ইউজার' : 'TrustPay Transfer');
       Icon = Send; iconWrap = 'bg-purple-500/10 text-purple-500';
     } else if (type === 'transfer_received') {
       amount = parseFloat(tx.amount) || 0; isCredit = true;
       title = lang === 'bn' ? 'মানি রিসিভড' : 'Money Received';
-      subtitle = `From: ${tx.counterpartyName || tx.counterpartyMbsId || 'User'}`;
+      const fromLabel = tx.counterpartyName || tx.counterpartyMbsId || tx.senderName || tx.senderMbsId || '';
+      subtitle = fromLabel ? `From: ${fromLabel}` : (lang === 'bn' ? 'ট্রাস্টপে ইউজার' : 'TrustPay Transfer');
       Icon = ArrowDownLeft; iconWrap = 'bg-emerald-500/10 text-emerald-500';
     } else {
       amount = parseFloat(tx.amount) || 0; title = tx.type || 'Transaction'; subtitle = tx.asset || 'BDT';
@@ -7479,7 +7556,7 @@ function HomePage({
   const visibleCoins = q ? coins.filter(c => c.symbol.toLowerCase().includes(q) || c.name.toLowerCase().includes(q)) : coins;
 
   return (
-    <div className="space-y-4 animate-in fade-in duration-300 pb-6">
+    <div className="space-y-4 animate-in fade-in duration-300 pb-1">
       
       {/* Pending / Completed / Rejected Withdrawal Notice (One-Time Show for Completed/Rejected) */}
       {fiatWithdrawPending && (
@@ -7900,11 +7977,11 @@ function HomePage({
                     <c.Logo size={30} />
                   </div>
                   <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <p className={`text-[14px] font-black leading-tight tracking-tight ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
+                    <div className="flex items-center gap-1.5 flex-nowrap">
+                      <p className={`text-[14px] font-black leading-tight tracking-tight shrink-0 ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
                         {c.symbol}
                       </p>
-                      <span className={`px-1.5 py-[1px] rounded-md text-[9px] font-extrabold uppercase tracking-wider ${
+                      <span className={`px-1.5 py-[2px] rounded-md text-[8.5px] font-extrabold uppercase tracking-wider whitespace-nowrap shrink-0 ${
                         darkMode ? 'bg-violet-500/18 text-violet-300' : 'bg-violet-100/80 text-[#6D28D9]'
                       }`}>
                         {c.symbol === 'USDT' ? 'TRC20 / TON' : 'TON'}
@@ -8408,7 +8485,7 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
   const [earnedInt, earnedDec] = earnedTodayBdt.toFixed(2).split('.');
 
   return (
-    <div className="space-y-4 pb-28 tp-task-in max-w-md mx-auto">
+    <div className="space-y-4 pb-1 tp-task-in max-w-md mx-auto">
       {taskHubStyles}
       <SnowClaimCelebration event={snowClaimEvent} darkMode={darkMode} lang={lang} />
 
@@ -10188,7 +10265,7 @@ function AddMoneyPage({
     // ==================== STEP 1: CARD-LESS BOTANICAL HERO + PROFILE-MATCHED LUXURY STAGE ====================
     if (step === 1) {
         return (
-            <div ref={pageRootRef} className="relative tp-stage-in space-y-4 pb-36 max-w-md mx-auto">
+            <div ref={pageRootRef} className="relative tp-stage-in space-y-4 pb-2 max-w-md mx-auto">
                 {vaultStyles}
                 {renderScreenShineWave()}
                 {renderProceedFlightPortal()}
@@ -10484,7 +10561,7 @@ function AddMoneyPage({
     const canVerify = !loading && !!amount && !!trxId;
 
     return (
-        <div ref={pageRootRef} className="relative space-y-4 pb-28 max-w-md mx-auto">
+        <div ref={pageRootRef} className="relative space-y-4 pb-2 max-w-md mx-auto">
             {vaultStyles}
             {renderScreenShineWave()}
             {renderProceedFlightPortal()}
@@ -11607,7 +11684,7 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
     };
 
     return (
-        <div className={`min-h-screen pb-24 ${darkMode ? 'text-white' : 'text-slate-900'} relative`}>
+        <div className={`pb-2 ${darkMode ? 'text-white' : 'text-slate-900'} relative`}>
             {/* Top crisp flower art placed higher up */}
             <div
                 className="absolute -right-2 -top-8 w-[120px] h-[160px] overflow-hidden pointer-events-none select-none flex items-center justify-end"
@@ -12541,7 +12618,7 @@ function SellCryptoPage({
     };
 
     return (
-        <div className={`min-h-screen pb-24 ${darkMode ? 'text-white' : 'text-slate-900'} relative`}>
+        <div className={`pb-2 ${darkMode ? 'text-white' : 'text-slate-900'} relative`}>
             {/* Top crisp flower art placed higher up */}
             <div
                 className="absolute -right-2 -top-8 w-[120px] h-[160px] overflow-hidden pointer-events-none select-none flex items-center justify-end"
@@ -12910,9 +12987,10 @@ function SellCryptoPage({
     );
 }
 
-function HistoryPage({ user, lang = 'en', t, onBack }) {
+function HistoryPage({ user, lang = 'en', darkMode = false, t, onBack }) {
     const userId = user?.id || 123456789;
     const cacheKey = `miniapp_history_cache_${userId}`;
+    const isDark = darkMode || (typeof document !== 'undefined' && document.documentElement.classList.contains('dark'));
 
     const [history, setHistory] = useState(() => {
         try {
@@ -12923,16 +13001,21 @@ function HistoryPage({ user, lang = 'en', t, onBack }) {
     });
     const [loading, setLoading] = useState(() => !history || history.length === 0);
     const [isRefreshing, setIsRefreshing] = useState(false);
-    const [filter, setFilter] = useState('all'); // 'all', 'in', 'out'
+    const [filter, setFilter] = useState('all'); // 'all', 'in', 'out', 'crypto', 'transfer'
+    const [showSearch, setShowSearch] = useState(false);
+    const [searchQuery, setSearchQuery] = useState('');
+    const [expandedKey, setExpandedKey] = useState(null);
+    const [copiedRefKey, setCopiedRefKey] = useState(null);
+    const [visibleLimit, setVisibleLimit] = useState(25);
 
     const fetchHistory = async (isManual = false) => {
         if (isManual) setIsRefreshing(true);
         try {
             const isLocal = window.location.hostname === 'localhost' || window.location.hostname.includes('192.168');
             const API_URL = isLocal ? 'http://localhost:3000' : 'https://trustpay-bot.com';
-            const res = await fetch(`${API_URL}/api/miniapp/history/${userId}`);
+            const res = await fetch(`${API_URL}/api/miniapp/history/${userId}${isManual ? `?_nocache=1&_t=${Date.now()}` : ''}`);
             const data = await res.json();
-            if(data.success && Array.isArray(data.history)) {
+            if (data.success && Array.isArray(data.history)) {
                 setHistory(data.history);
                 try {
                     localStorage.setItem(cacheKey, JSON.stringify(data.history));
@@ -12950,241 +13033,596 @@ function HistoryPage({ user, lang = 'en', t, onBack }) {
         fetchHistory(false);
     }, [userId]);
 
+    useEffect(() => {
+        setVisibleLimit(25);
+        setExpandedKey(null);
+    }, [filter, searchQuery]);
+
+    const getTxTimestamp = (tx) => {
+        if (tx?.timestamp?._seconds) return tx.timestamp._seconds * 1000;
+        if (typeof tx?.timestamp === 'number') return tx.timestamp;
+        if (tx?.timestamp) {
+            const parsed = new Date(tx.timestamp).getTime();
+            if (!Number.isNaN(parsed)) return parsed;
+        }
+        return Date.now();
+    };
+
+    const formatMoney = (val) => Number(val || 0).toLocaleString('en-US', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+    });
+
     const getItemDetails = (tx) => {
         const type = tx.type;
-        const status = (tx.status || 'pending').toLowerCase();
+        const status = (tx.status || 'completed').toLowerCase();
         const isRejected = status === 'rejected' || status === 'failed' || status === 'cancelled';
+        const isPending = status === 'pending' || status === 'waiting' || status === 'processing';
 
         let isCredit = false;
         let bdtAmount = 0;
         let title = '';
         let subtitle = '';
+        let category = 'other';
+        let refValue = tx.trxId || tx.txHash || tx.id || '';
+        let detailRows = [];
         let Icon = ArrowRightLeft;
-        let iconWrap = 'bg-slate-500/10 text-slate-500';
+        let iconWrap = isDark ? 'bg-slate-500/15 text-slate-300' : 'bg-slate-100 text-slate-600';
 
         if (type === 'add_money') {
-            isCredit = true;
+            isCredit = !isRejected;
+            category = 'fiat';
             bdtAmount = parseFloat(tx.amount || tx.totalBdt) || 0;
-            title = lang === 'bn' ? 'টাকা যোগ' : 'Deposit';
-            subtitle = `${tx.paymentMethod || 'bKash/Nagad'}${tx.trxId ? ` • TrxID: ${tx.trxId}` : ''}`;
+            title = lang === 'bn' ? 'টাকা যোগ (Deposit)' : 'Deposit';
+            subtitle = tx.paymentMethod || 'bKash / Nagad';
             Icon = ArrowDownLeft;
-            iconWrap = 'bg-emerald-500/10 text-emerald-500';
+            iconWrap = isDark ? 'bg-emerald-500/16 text-emerald-300' : 'bg-emerald-50 text-emerald-600';
+            if (tx.paymentMethod) detailRows.push({ label: lang === 'bn' ? 'মাধ্যম' : 'Method', value: tx.paymentMethod });
+            if (tx.trxId) detailRows.push({ label: 'TrxID', value: tx.trxId, copyable: true });
         } else if (type === 'sell') {
+            category = 'crypto';
             bdtAmount = parseFloat(tx.estimatedTk || tx.amount) || 0;
             if (isRejected) {
                 isCredit = false;
-                title = lang === 'bn' ? `${tx.asset || 'TON'} বিক্রয় বাতিল` : `Sell Cancelled`;
-                subtitle = `${lang === 'bn' ? 'বাতিল:' : 'Cancelled:'} ${tx.amount} ${tx.asset || 'TON'}`;
+                title = lang === 'bn' ? `${tx.asset || 'Crypto'} বিক্রয় বাতিল` : `Sell ${tx.asset || 'Crypto'} Cancelled`;
+                subtitle = `${tx.amount || ''} ${tx.asset || 'Crypto'}`.trim();
                 Icon = ArrowUpRight;
-                iconWrap = 'bg-rose-500/10 text-rose-500';
+                iconWrap = isDark ? 'bg-rose-500/16 text-rose-300' : 'bg-rose-50 text-rose-600';
             } else {
                 isCredit = true;
-                title = lang === 'bn' ? `${tx.asset || 'TON'} বিক্রয়` : `Sold ${tx.asset || 'TON'}`;
-                subtitle = `${lang === 'bn' ? 'বিক্রি:' : 'Sold:'} ${tx.amount} ${tx.asset || 'TON'}`;
+                title = lang === 'bn' ? `${tx.asset || 'Crypto'} বিক্রয়` : `Sold ${tx.asset || 'Crypto'}`;
+                subtitle = `${tx.amount || ''} ${tx.asset || 'Crypto'}`.trim();
                 Icon = ArrowUpRight;
-                iconWrap = 'bg-violet-500/10 text-violet-500';
+                iconWrap = isDark ? 'bg-violet-500/18 text-violet-300' : 'bg-violet-50 text-[#6D28D9]';
             }
+            if (tx.asset) detailRows.push({ label: lang === 'bn' ? 'কয়েন' : 'Asset', value: `${tx.amount || ''} ${tx.asset}` });
+            if (tx.network) detailRows.push({ label: lang === 'bn' ? 'নেটওয়ার্ক' : 'Network', value: tx.network });
         } else if (type === 'buy') {
+            category = 'crypto';
             bdtAmount = parseFloat(tx.totalBdt || tx.amount) || 0;
             if (isRejected) {
                 isCredit = true;
-                title = lang === 'bn' ? `ক্রয় বাতিল ও রিফান্ড` : `Buy Refunded`;
-                subtitle = `${lang === 'bn' ? 'ব্যালেন্সে ফেরত' : 'Refunded'}${tx.rejectReason ? ` • ${tx.rejectReason}` : ''}`;
+                title = lang === 'bn' ? 'ক্রয় রিফান্ড' : 'Buy Refunded';
+                subtitle = tx.rejectReason || (lang === 'bn' ? 'ব্যালেন্সে ফেরত' : 'Refunded to balance');
                 Icon = ArrowDownLeft;
-                iconWrap = 'bg-emerald-500/10 text-emerald-500';
+                iconWrap = isDark ? 'bg-emerald-500/16 text-emerald-300' : 'bg-emerald-50 text-emerald-600';
             } else {
                 isCredit = false;
-                title = lang === 'bn' ? `${tx.asset || 'TON'} ক্রয়` : `Bought ${tx.asset || 'TON'}`;
-                subtitle = `${tx.amount} ${tx.asset || 'TON'}${tx.receiveAddress ? ` • ${tx.receiveAddress.slice(0, 4)}...${tx.receiveAddress.slice(-4)}` : ''}`;
+                title = lang === 'bn' ? `${tx.asset || 'Crypto'} ক্রয়` : `Bought ${tx.asset || 'Crypto'}`;
+                subtitle = `${tx.amount || ''} ${tx.asset || 'Crypto'}`.trim();
                 Icon = Coins;
-                iconWrap = 'bg-blue-500/10 text-blue-500';
+                iconWrap = isDark ? 'bg-indigo-500/18 text-indigo-300' : 'bg-indigo-50 text-indigo-600';
             }
+            if (tx.receiveAddress) detailRows.push({ label: lang === 'bn' ? 'ওয়ালেট' : 'Wallet', value: `${tx.receiveAddress.slice(0, 8)}...${tx.receiveAddress.slice(-6)}`, raw: tx.receiveAddress, copyable: true });
         } else if (type === 'withdraw') {
+            category = 'fiat';
             bdtAmount = parseFloat(tx.amount) || 0;
             if (isRejected) {
                 isCredit = true;
                 title = lang === 'bn' ? 'উইথড্র রিফান্ড' : 'Withdraw Refunded';
-                subtitle = `${lang === 'bn' ? 'ব্যালেন্সে ফেরত' : 'Refunded'}${tx.rejectReason ? ` • ${tx.rejectReason}` : ''}`;
+                subtitle = tx.rejectReason || (lang === 'bn' ? 'ব্যালেন্সে ফেরত' : 'Refunded to balance');
                 Icon = ArrowDownLeft;
-                iconWrap = 'bg-emerald-500/10 text-emerald-500';
+                iconWrap = isDark ? 'bg-emerald-500/16 text-emerald-300' : 'bg-emerald-50 text-emerald-600';
             } else {
                 isCredit = false;
                 title = lang === 'bn' ? 'টাকা উত্তোলন' : 'Withdraw';
-                subtitle = `${tx.number ? `${tx.number} • ` : ''}${lang === 'bn' ? 'পাবেন ৳' : 'Receive ৳'}${tx.receiveAmount || bdtAmount}`;
+                subtitle = [tx.method, tx.number].filter(Boolean).join(' • ') || (lang === 'bn' ? 'বিকাশ / নগদ' : 'bKash / Nagad');
                 Icon = ArrowUpRight;
-                iconWrap = 'bg-rose-500/10 text-rose-500';
+                iconWrap = isDark ? 'bg-rose-500/16 text-rose-300' : 'bg-rose-50 text-rose-600';
             }
+            if (tx.method) detailRows.push({ label: lang === 'bn' ? 'মাধ্যম' : 'Method', value: tx.method });
+            if (tx.number) detailRows.push({ label: lang === 'bn' ? 'নাম্বার' : 'Account', value: tx.number, copyable: true });
+            if (tx.receiveAmount) detailRows.push({ label: lang === 'bn' ? 'প্রাপ্তি' : 'Net Payout', value: `৳${formatMoney(tx.receiveAmount)}` });
         } else if (type === 'transfer_sent') {
+            category = 'transfer';
             bdtAmount = parseFloat(tx.amount) || 0;
             isCredit = false;
-            title = lang === 'bn' ? 'মানি ট্রান্সফার (Sent)' : 'Transfer Sent';
-            subtitle = `To: ${tx.counterpartyName || 'User'} (${tx.counterpartyMbsId || ''})`;
+            title = lang === 'bn' ? 'মানি ট্রান্সফার' : 'Transfer Sent';
+            const cleanName = String(tx.counterpartyName || tx.recipientName || tx.toName || '').trim();
+            const cleanMbs = String(tx.counterpartyMbsId || tx.recipientMbsId || tx.toMbsId || '').trim();
+            if (cleanName && cleanMbs) subtitle = `To: ${cleanName} • ${cleanMbs}`;
+            else if (cleanName && cleanName.toLowerCase() !== 'user') subtitle = `To: ${cleanName}`;
+            else if (cleanMbs) subtitle = `To: ${cleanMbs}`;
+            else subtitle = lang === 'bn' ? 'ট্রাস্টপে P2P ট্রান্সফার' : 'TrustPay P2P Transfer';
             Icon = Send;
-            iconWrap = 'bg-purple-500/10 text-purple-500';
+            iconWrap = isDark ? 'bg-fuchsia-500/16 text-fuchsia-300' : 'bg-fuchsia-50 text-fuchsia-600';
+            if (cleanName) detailRows.push({ label: lang === 'bn' ? 'প্রাপক' : 'Recipient', value: cleanName });
+            if (cleanMbs) detailRows.push({ label: 'TrustPay ID', value: cleanMbs, copyable: true });
+            if (tx.note) detailRows.push({ label: lang === 'bn' ? 'নোট' : 'Note', value: tx.note });
         } else if (type === 'transfer_received') {
+            category = 'transfer';
             bdtAmount = parseFloat(tx.amount) || 0;
             isCredit = true;
-            title = lang === 'bn' ? 'মানি রিসিভড (Received)' : 'Transfer Received';
-            subtitle = `From: ${tx.counterpartyName || 'User'} (${tx.counterpartyMbsId || ''})`;
+            title = lang === 'bn' ? 'মানি রিসিভড' : 'Transfer Received';
+            const cleanName = String(tx.counterpartyName || tx.senderName || tx.fromName || '').trim();
+            const cleanMbs = String(tx.counterpartyMbsId || tx.senderMbsId || tx.fromMbsId || '').trim();
+            if (cleanName && cleanMbs) subtitle = `From: ${cleanName} • ${cleanMbs}`;
+            else if (cleanName && cleanName.toLowerCase() !== 'user') subtitle = `From: ${cleanName}`;
+            else if (cleanMbs) subtitle = `From: ${cleanMbs}`;
+            else subtitle = lang === 'bn' ? 'ট্রাস্টপে P2P ট্রান্সফার' : 'TrustPay P2P Transfer';
             Icon = ArrowDownLeft;
-            iconWrap = 'bg-emerald-500/10 text-emerald-500';
+            iconWrap = isDark ? 'bg-emerald-500/16 text-emerald-300' : 'bg-emerald-50 text-emerald-600';
+            if (cleanName) detailRows.push({ label: lang === 'bn' ? 'প্রেরক' : 'Sender', value: cleanName });
+            if (cleanMbs) detailRows.push({ label: 'TrustPay ID', value: cleanMbs, copyable: true });
+            if (tx.note) detailRows.push({ label: lang === 'bn' ? 'নোট' : 'Note', value: tx.note });
         } else {
             bdtAmount = parseFloat(tx.amount) || 0;
-            title = tx.type || 'Transaction';
+            title = tx.title || tx.type || 'Transaction';
             subtitle = tx.asset || 'BDT';
-            iconWrap = 'bg-slate-500/10 text-slate-500';
         }
 
-        return { isCredit, bdtAmount, title, subtitle, status, Icon, iconWrap };
+        if (refValue && !detailRows.some(r => r.label === 'TrxID')) {
+            detailRows.push({ label: 'Ref ID', value: String(refValue).length > 18 ? `${String(refValue).slice(0, 10)}...${String(refValue).slice(-6)}` : String(refValue), raw: String(refValue), copyable: true });
+        }
+
+        return { isCredit, bdtAmount, title, subtitle, status, isRejected, isPending, category, detailRows, Icon, iconWrap };
     };
 
-    const filteredHistory = history.filter(tx => {
-        const { isCredit } = getItemDetails(tx);
-        if (filter === 'in') return isCredit;
-        if (filter === 'out') return !isCredit;
+    const sortedHistory = [...history].sort((a, b) => getTxTimestamp(b) - getTxTimestamp(a));
+    const q = searchQuery.trim().toLowerCase();
+
+    const filteredHistory = sortedHistory.filter(tx => {
+        const d = getItemDetails(tx);
+        if (filter === 'in' && !d.isCredit) return false;
+        if (filter === 'out' && d.isCredit) return false;
+        if (filter === 'crypto' && d.category !== 'crypto') return false;
+        if (filter === 'transfer' && d.category !== 'transfer') return false;
+        if (q) {
+            const hay = `${d.title} ${d.subtitle} ${d.bdtAmount} ${tx.trxId || ''} ${tx.asset || ''} ${tx.method || ''}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+        }
         return true;
     });
 
     const totalIn = history.reduce((acc, tx) => {
-        const { isCredit, bdtAmount } = getItemDetails(tx);
-        return isCredit ? acc + bdtAmount : acc;
+        const { isCredit, bdtAmount, isRejected } = getItemDetails(tx);
+        return (isCredit && !isRejected) ? acc + bdtAmount : acc;
     }, 0);
 
     const totalOut = history.reduce((acc, tx) => {
-        const { isCredit, bdtAmount } = getItemDetails(tx);
-        return !isCredit ? acc + bdtAmount : acc;
+        const { isCredit, bdtAmount, isRejected } = getItemDetails(tx);
+        return (!isCredit && !isRejected) ? acc + bdtAmount : acc;
     }, 0);
 
+    const visibleItems = filteredHistory.slice(0, visibleLimit);
+
+    // Group visible transactions cleanly by calendar day (Today / Yesterday / Month Day)
+    const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
+    const yesterdayStart = new Date(todayStart.getTime() - 86400000);
+    const groupedByDay = [];
+    const groupMap = new Map();
+
+    visibleItems.forEach((tx, idx) => {
+        const ts = getTxTimestamp(tx);
+        const dObj = new Date(ts);
+        const dayKey = `${dObj.getFullYear()}-${dObj.getMonth()}-${dObj.getDate()}`;
+        if (!groupMap.has(dayKey)) {
+            let dayLabel;
+            if (ts >= todayStart.getTime()) {
+                dayLabel = lang === 'bn' ? 'আজ (Today)' : 'Today';
+            } else if (ts >= yesterdayStart.getTime()) {
+                dayLabel = lang === 'bn' ? 'গতকাল (Yesterday)' : 'Yesterday';
+            } else {
+                dayLabel = dObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: dObj.getFullYear() !== todayStart.getFullYear() ? 'numeric' : undefined });
+            }
+            const grp = { key: dayKey, label: dayLabel, items: [] };
+            groupMap.set(dayKey, grp);
+            groupedByDay.push(grp);
+        }
+        groupMap.get(dayKey).items.push({ tx, ts, rowKey: `${tx.id || dayKey}_${idx}` });
+    });
+
+    const filterTabs = [
+        { id: 'all', label: lang === 'bn' ? 'সব' : 'All', count: history.length },
+        { id: 'in', label: lang === 'bn' ? 'জমা (+)' : 'In (+)' },
+        { id: 'out', label: lang === 'bn' ? 'খরচ (-)' : 'Out (-)' },
+        { id: 'crypto', label: lang === 'bn' ? 'ক্রিপ্টো' : 'Crypto' },
+        { id: 'transfer', label: lang === 'bn' ? 'ট্রান্সফার' : 'Transfer' }
+    ];
+
+    const handleCopyRef = (e, key, val) => {
+        e.stopPropagation();
+        if (!val) return;
+        if (navigator.clipboard?.writeText) navigator.clipboard.writeText(val);
+        playAppSound('tap');
+        setCopiedRefKey(key);
+        setTimeout(() => setCopiedRefKey(prev => (prev === key ? null : prev)), 1600);
+    };
+
     return (
-        <div className="space-y-3.5 animate-in fade-in slide-in-from-right-4 duration-300 pb-24 max-w-md mx-auto relative">
-            {/* Header */}
-            <div className="flex items-center justify-between mb-1">
-                <div className="flex items-center gap-2.5">
-                    <button onClick={onBack} className="w-9 h-9 bg-white dark:bg-slate-900 rounded-2xl flex items-center justify-center shadow-xs border border-slate-200 dark:border-slate-800 active:scale-95 transition-transform text-slate-700 dark:text-slate-300 cursor-pointer">
-                        <ChevronRight size={18} className="rotate-180" strokeWidth={2.5} />
-                    </button>
-                    <div>
-                        <h2 className="text-[15px] font-black text-slate-900 dark:text-white leading-tight">
-                            {t?.transactionHistory || (lang === 'bn' ? 'লেনদেনের ইতিহাস' : 'Transaction History')}
-                        </h2>
-                        <p className="text-[10.5px] text-slate-400 font-medium leading-none">
-                            {lang === 'bn' ? 'আপনার সকল আয় ও ব্যয়ের হিসাব' : 'Your complete inflow & outflow ledger'}
-                        </p>
-                    </div>
-                </div>
-                <button 
-                    type="button" 
-                    onClick={() => fetchHistory(true)} 
-                    disabled={isRefreshing}
-                    className="w-9 h-9 bg-white dark:bg-slate-900 rounded-2xl text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-800 active:scale-95 shadow-xs transition-transform flex items-center justify-center cursor-pointer"
-                    title="Refresh"
-                >
-                    <RefreshCw size={15} className={isRefreshing ? 'animate-spin text-purple-600' : ''} />
-                </button>
-            </div>
+        <div className="space-y-4 animate-in fade-in slide-in-from-right-4 duration-300 pb-2 max-w-md mx-auto relative">
+            {/* =========================================================================
+                1. CARD-LESS LUXURY LEDGER HEADER + UNIFIED INFLOW/OUTFLOW STRIP
+                ========================================================================= */}
+            <section className="relative pt-1 px-0.5">
+                {/* Clean Botanical Accent (No Radial Glow Stain) */}
+                <img
+                    src={roseBranchArt}
+                    alt=""
+                    aria-hidden="true"
+                    draggable={false}
+                    className={`pointer-events-none select-none absolute -right-4 -top-4 w-36 h-36 object-contain ${
+                        isDark ? 'opacity-[0.22] brightness-125' : 'opacity-[0.38]'
+                    }`}
+                    style={{
+                        WebkitMaskImage: 'radial-gradient(circle at 75% 35%, black 48%, transparent 92%)',
+                        maskImage: 'radial-gradient(circle at 75% 35%, black 48%, transparent 92%)'
+                    }}
+                />
 
-            {/* Inflow vs Outflow Summary Cards */}
-            <div className="grid grid-cols-2 gap-2.5">
-                <div className="bg-white dark:bg-slate-900 p-3 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs">
-                    <div className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 text-[10px] font-bold uppercase mb-1">
-                        <ArrowDownLeft size={13} strokeWidth={2.5} className="text-emerald-500" />
-                        <span>{lang === 'bn' ? 'মোট জমা (+)' : 'Inflow (+)'}</span>
-                    </div>
-                    <p className="text-lg font-black font-mono text-emerald-600 dark:text-emerald-400">+৳{totalIn.toFixed(2)}</p>
-                </div>
-                <div className="bg-white dark:bg-slate-900 p-3 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs">
-                    <div className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 text-[10px] font-bold uppercase mb-1">
-                        <ArrowUpRight size={13} strokeWidth={2.5} className="text-rose-500" />
-                        <span>{lang === 'bn' ? 'মোট খরচ (-)' : 'Outflow (-)'}</span>
-                    </div>
-                    <p className="text-lg font-black font-mono text-slate-900 dark:text-white">-৳{totalOut.toFixed(2)}</p>
-                </div>
-            </div>
-
-            {/* Filter Tabs */}
-            <div className="flex bg-slate-100 dark:bg-slate-900 p-1 rounded-2xl gap-1 border border-slate-200/80 dark:border-slate-800 text-[11px] font-bold">
-                <button
-                    type="button"
-                    onClick={() => setFilter('all')}
-                    className={`flex-1 py-1.5 rounded-xl transition-all cursor-pointer ${filter === 'all' ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs font-black' : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-300'}`}
-                >
-                    {lang === 'bn' ? 'সবগুলো' : 'All'} ({history.length})
-                </button>
-                <button
-                    type="button"
-                    onClick={() => setFilter('in')}
-                    className={`flex-1 py-1.5 rounded-xl transition-all flex items-center justify-center gap-1 cursor-pointer ${filter === 'in' ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-xs font-black' : 'text-slate-600 dark:text-slate-400'}`}
-                >
-                    <ArrowDownLeft size={12} strokeWidth={2.5} />
-                    <span>{lang === 'bn' ? 'জমা (+)' : 'In (+)'}</span>
-                </button>
-                <button
-                    type="button"
-                    onClick={() => setFilter('out')}
-                    className={`flex-1 py-1.5 rounded-xl transition-all flex items-center justify-center gap-1 cursor-pointer ${filter === 'out' ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-xs font-black' : 'text-slate-600 dark:text-slate-400'}`}
-                >
-                    <ArrowUpRight size={12} strokeWidth={2.5} />
-                    <span>{lang === 'bn' ? 'খরচ (-)' : 'Out (-)'}</span>
-                </button>
-            </div>
-            
-            {/* Modern Transaction List Card (Matching Image 2) */}
-            <div className="rounded-3xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs overflow-hidden">
-                {loading ? (
-                    <div className="flex justify-center py-12">
-                        <div className="w-6 h-6 border-2 border-purple-600 border-t-transparent rounded-full animate-spin" />
-                    </div>
-                ) : filteredHistory.length === 0 ? (
-                    <div className="py-12 p-6 text-center flex flex-col items-center">
-                        <div className="w-12 h-12 bg-slate-100 dark:bg-slate-800 rounded-full flex items-center justify-center text-slate-400 mb-2">
-                            <Clock size={20} />
+                {/* Top Navigation Header Row */}
+                <div className="relative z-10 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                        <button
+                            type="button"
+                            onClick={() => { playAppSound('tap'); onBack && onBack(); }}
+                            className={`w-10 h-10 rounded-full flex items-center justify-center border transition active:scale-90 cursor-pointer shrink-0 ${
+                                isDark
+                                    ? 'bg-[#0D1322]/90 border-white/[0.09] text-slate-200 hover:bg-white/[0.08]'
+                                    : 'bg-white/95 border-violet-200/80 text-[#1E1B4B] shadow-2xs hover:bg-violet-50'
+                            }`}
+                        >
+                            <ChevronRight size={18} className="rotate-180" strokeWidth={2.5} />
+                        </button>
+                        <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                                <h2 className={`text-[17px] font-black tracking-tight leading-tight truncate ${isDark ? 'text-white' : 'text-[#1E1B4B]'}`}>
+                                    {t?.transactionHistory || (lang === 'bn' ? 'লেনদেনের ইতিহাস' : 'Transaction History')}
+                                </h2>
+                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold font-mono shrink-0 border ${
+                                    isDark
+                                        ? 'bg-violet-500/18 border-violet-400/30 text-violet-200'
+                                        : 'bg-violet-50 border-violet-200/90 text-[#6D28D9]'
+                                }`}>
+                                    {history.length}
+                                </span>
+                            </div>
+                            <p className="text-[11px] text-slate-400 font-medium mt-0.5 truncate">
+                                {lang === 'bn' ? 'আপনার সকল আয় ও ব্যয়ের বিবরণ' : 'Complete inflow & outflow ledger'}
+                            </p>
                         </div>
-                        <p className="font-black text-slate-900 dark:text-white text-[13px] mb-0.5">
-                            {lang === 'bn' ? 'কোনো লেনদেন পাওয়া যায়নি' : 'No Transactions Found'}
-                        </p>
-                        <p className="text-[11px] text-slate-400">
-                            {lang === 'bn' ? 'আপনার নির্বাচিত ক্যাটাগরিতে কোনো রেকর্ড নেই।' : 'No records match your selected filter.'}
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                            type="button"
+                            onClick={() => { playAppSound('tap'); setShowSearch(!showSearch); if (showSearch) setSearchQuery(''); }}
+                            style={showSearch ? { background: 'linear-gradient(135deg, #6D28D9 0%, #D946EF 100%)' } : undefined}
+                            className={`w-9 h-9 rounded-full flex items-center justify-center border transition active:scale-90 cursor-pointer ${
+                                showSearch
+                                    ? 'text-white border-transparent shadow-md'
+                                    : isDark
+                                        ? 'bg-[#0D1322]/90 border-white/[0.09] text-slate-300 hover:bg-white/[0.08]'
+                                        : 'bg-white/95 border-violet-200/80 text-[#6D28D9] shadow-2xs hover:bg-violet-50'
+                            }`}
+                            title={lang === 'bn' ? 'খুঁজুন' : 'Search'}
+                        >
+                            {showSearch ? <X size={15} /> : <Search size={15} />}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => { playAppSound('tap'); fetchHistory(true); }}
+                            disabled={isRefreshing}
+                            className={`w-9 h-9 rounded-full flex items-center justify-center border transition active:scale-90 cursor-pointer ${
+                                isDark
+                                    ? 'bg-[#0D1322]/90 border-white/[0.09] text-slate-300 hover:bg-white/[0.08]'
+                                    : 'bg-white/95 border-violet-200/80 text-[#6D28D9] shadow-2xs hover:bg-violet-50'
+                            }`}
+                            title="Refresh"
+                        >
+                            <RefreshCw size={14.5} className={isRefreshing ? 'animate-spin text-violet-500' : ''} />
+                        </button>
+                    </div>
+                </div>
+
+                {/* Unified 2-Column Frosted Glass Inflow / Outflow Strip */}
+                <div className={`relative z-10 mt-4 rounded-[24px] p-3.5 border grid grid-cols-2 divide-x ${
+                    isDark
+                        ? 'bg-[#0D1322]/95 border-violet-400/20 divide-white/[0.07] shadow-[0_14px_30px_-12px_rgba(0,0,0,0.65)]'
+                        : 'bg-white/95 border-violet-200/75 divide-violet-100 shadow-[0_14px_30px_-16px_rgba(109,40,217,0.18)]'
+                }`}>
+                    <div className="pr-3 min-w-0">
+                        <div className="flex items-center gap-1.5">
+                            <span className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${
+                                isDark ? 'bg-emerald-500/18 text-emerald-300' : 'bg-emerald-50 text-emerald-600'
+                            }`}>
+                                <ArrowDownLeft size={11.5} strokeWidth={2.7} />
+                            </span>
+                            <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 truncate">
+                                {lang === 'bn' ? 'মোট জমা' : 'Total Inflow'}
+                            </span>
+                        </div>
+                        <p className={`mt-1.5 text-[16.5px] font-black tabular-nums tracking-tight truncate ${
+                            isDark ? 'text-emerald-400' : 'text-emerald-600'
+                        }`}>
+                            +৳{formatMoney(totalIn)}
                         </p>
                     </div>
-                ) : (
-                    <div className="divide-y divide-slate-100 dark:divide-slate-800/60 p-2 sm:p-3">
-                        {filteredHistory.map((tx, idx) => {
-                            const { isCredit, bdtAmount, title, subtitle, status, Icon, iconWrap } = getItemDetails(tx);
-                            const ts = tx.timestamp?._seconds ? tx.timestamp._seconds * 1000 : (typeof tx.timestamp === 'number' ? tx.timestamp : (tx.timestamp ? new Date(tx.timestamp).getTime() : Date.now()));
-                            const formattedDate = new Date(ts).toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' • ' + new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-                            return (
-                                <div key={idx} className="flex items-center justify-between px-2 py-3 hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors rounded-xl">
-                                    <div className="flex items-center gap-3 min-w-0 pr-2">
-                                        <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${iconWrap}`}>
-                                            <Icon size={18} strokeWidth={2.2} />
-                                        </div>
-                                        <div className="min-w-0">
-                                            <p className="font-semibold text-slate-900 dark:text-white text-[13px] leading-tight truncate">
-                                                {title}
-                                            </p>
-                                            <p className="text-[11px] text-slate-400 mt-0.5 truncate">
-                                                {subtitle}
-                                            </p>
-                                        </div>
-                                    </div>
-
-                                    <div className="text-right shrink-0">
-                                        <p className={`font-semibold text-[13px] font-mono leading-tight ${
-                                            isCredit ? 'text-emerald-500' : 'text-slate-900 dark:text-white'
-                                        }`}>
-                                            {isCredit ? `+৳${bdtAmount.toFixed(2)}` : `-৳${bdtAmount.toFixed(2)}`}
-                                        </p>
-                                        <p className="text-[10px] text-slate-400 mt-0.5">
-                                            {formattedDate}
-                                        </p>
-                                    </div>
-                                </div>
-                            );
-                        })}
+                    <div className="pl-3.5 min-w-0">
+                        <div className="flex items-center gap-1.5">
+                            <span className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${
+                                isDark ? 'bg-fuchsia-500/18 text-fuchsia-300' : 'bg-fuchsia-50 text-fuchsia-600'
+                            }`}>
+                                <ArrowUpRight size={11.5} strokeWidth={2.7} />
+                            </span>
+                            <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 truncate">
+                                {lang === 'bn' ? 'মোট খরচ' : 'Total Outflow'}
+                            </span>
+                        </div>
+                        <p className={`mt-1.5 text-[16.5px] font-black tabular-nums tracking-tight truncate ${
+                            isDark ? 'text-white' : 'text-[#1E1B4B]'
+                        }`}>
+                            −৳{formatMoney(totalOut)}
+                        </p>
                     </div>
-                )}
+                </div>
+            </section>
+
+            {/* Expandable Search Input */}
+            {showSearch && (
+                <div className="animate-in fade-in slide-in-from-top-1 duration-200">
+                    <input
+                        autoFocus
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder={lang === 'bn' ? 'নাম, পরিমাণ বা TrxID দিয়ে খুঁজুন…' : 'Search by type, amount, name or TrxID…'}
+                        className={`w-full h-10 px-4 rounded-full text-[12.5px] font-medium outline-none border transition ${
+                            isDark
+                                ? 'bg-[#0D1322] border-violet-400/30 text-white placeholder:text-slate-500 focus:border-violet-400'
+                                : 'bg-white border-violet-200 text-slate-900 placeholder:text-slate-400 focus:border-violet-500 shadow-2xs'
+                        }`}
+                    />
+                </div>
+            )}
+
+            {/* =========================================================================
+                2. ROYAL VIOLET -> FUCHSIA SEGMENTED FILTER PILLS
+                ========================================================================= */}
+            <div className={`flex items-center gap-1.5 overflow-x-auto no-scrollbar p-1 rounded-full border ${
+                isDark ? 'bg-[#0D1322]/90 border-white/[0.07]' : 'bg-white/90 border-violet-100 shadow-2xs'
+            }`}>
+                {filterTabs.map((tab) => {
+                    const active = filter === tab.id;
+                    return (
+                        <button
+                            key={tab.id}
+                            type="button"
+                            onClick={() => { playAppSound('tap'); setFilter(tab.id); }}
+                            style={active ? { background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 52%, #D946EF 100%)' } : undefined}
+                            className={`h-8 px-3.5 rounded-full text-[11.5px] font-bold whitespace-nowrap transition-all shrink-0 cursor-pointer flex items-center gap-1.5 ${
+                                active
+                                    ? 'text-white shadow-[0_6px_14px_-4px_rgba(139,92,246,0.55)]'
+                                    : isDark
+                                        ? 'text-slate-400 hover:text-white'
+                                        : 'text-slate-500 hover:text-[#6D28D9]'
+                            }`}
+                        >
+                            <span>{tab.label}</span>
+                            {tab.count !== undefined && (
+                                <span className={`text-[10px] font-mono px-1.5 py-[1px] rounded-full ${
+                                    active
+                                        ? 'bg-white/20 text-white'
+                                        : isDark ? 'bg-white/[0.06] text-slate-400' : 'bg-violet-50 text-violet-600'
+                                }`}>
+                                    {tab.count}
+                                </span>
+                            )}
+                        </button>
+                    );
+                })}
             </div>
+
+            {/* =========================================================================
+                3. DATE-GROUPED EDITORIAL LEDGER CARDS (ZERO CLUTTER!)
+                ========================================================================= */}
+            {loading ? (
+                <div className={`rounded-[26px] border py-14 flex flex-col items-center justify-center gap-2.5 ${
+                    isDark ? 'bg-[#0D1322] border-white/[0.07]' : 'bg-white border-violet-100'
+                }`}>
+                    <Loader2 size={22} className="animate-spin text-violet-500" />
+                    <span className="text-[12px] font-semibold text-slate-400">
+                        {lang === 'bn' ? 'লেনদেন লোড হচ্ছে...' : 'Loading ledger...'}
+                    </span>
+                </div>
+            ) : groupedByDay.length === 0 ? (
+                <div className={`rounded-[26px] border py-12 px-6 text-center flex flex-col items-center ${
+                    isDark ? 'bg-[#0D1322] border-white/[0.07]' : 'bg-white border-violet-100'
+                }`}>
+                    <div className={`w-12 h-12 rounded-2xl flex items-center justify-center mb-2.5 border ${
+                        isDark ? 'bg-violet-500/14 border-violet-400/25 text-violet-300' : 'bg-violet-50 border-violet-200/80 text-[#7C3AED]'
+                    }`}>
+                        <Clock size={20} />
+                    </div>
+                    <p className={`font-black text-[14px] ${isDark ? 'text-white' : 'text-[#1E1B4B]'}`}>
+                        {lang === 'bn' ? 'কোনো লেনদেন পাওয়া যায়নি' : 'No Transactions Found'}
+                    </p>
+                    <p className="text-[11.5px] text-slate-400 mt-1 max-w-[230px]">
+                        {lang === 'bn' ? 'নির্বাচিত ফিল্টারে কোনো লেনদেনের রেকর্ড নেই।' : 'No transactions match your current filter or search.'}
+                    </p>
+                </div>
+            ) : (
+                <div className="space-y-3.5">
+                    {groupedByDay.map((group) => (
+                        <div key={group.key} className="space-y-1.5">
+                            {/* Clean Editorial Day Divider */}
+                            <div className="flex items-center justify-between px-1.5">
+                                <span className={`text-[10.5px] font-extrabold uppercase tracking-wider ${
+                                    isDark ? 'text-violet-300/80' : 'text-[#6D28D9]/80'
+                                }`}>
+                                    {group.label}
+                                </span>
+                                <span className="text-[10px] font-bold text-slate-400">
+                                    {group.items.length} {group.items.length === 1 ? (lang === 'bn' ? 'টি' : 'entry') : (lang === 'bn' ? 'টি' : 'entries')}
+                                </span>
+                            </div>
+
+                            {/* Frosted Day Sheet */}
+                            <div className={`rounded-[24px] border overflow-hidden divide-y ${
+                                isDark
+                                    ? 'bg-[#0D1322] border-white/[0.07] divide-white/[0.05] shadow-[0_10px_28px_-12px_rgba(0,0,0,0.55)]'
+                                    : 'bg-white border-violet-100/90 divide-violet-50 shadow-[0_10px_26px_-14px_rgba(109,40,217,0.14)]'
+                            }`}>
+                                {group.items.map(({ tx, ts, rowKey }) => {
+                                    const d = getItemDetails(tx);
+                                    const isOpen = expandedKey === rowKey;
+                                    const timeStr = new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                                    const fullDateStr = new Date(ts).toLocaleString('en-US', {
+                                        month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit'
+                                    });
+
+                                    return (
+                                        <div key={rowKey}>
+                                            <button
+                                                type="button"
+                                                onClick={() => { playAppSound('tap'); setExpandedKey(isOpen ? null : rowKey); }}
+                                                className={`w-full flex items-center justify-between px-3.5 py-3 text-left transition-colors cursor-pointer ${
+                                                    isOpen
+                                                        ? (isDark ? 'bg-violet-500/[0.08]' : 'bg-violet-50/55')
+                                                        : (isDark ? 'hover:bg-white/[0.03]' : 'hover:bg-violet-50/35')
+                                                }`}
+                                            >
+                                                <div className="flex items-center gap-3 min-w-0 pr-2">
+                                                    <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${d.iconWrap}`}>
+                                                        <d.Icon size={17} strokeWidth={2.2} />
+                                                    </div>
+                                                    <div className="min-w-0">
+                                                        <div className="flex items-center gap-1.5">
+                                                            <p className={`font-bold text-[13px] leading-tight truncate ${isDark ? 'text-white' : 'text-[#1E1B4B]'}`}>
+                                                                {d.title}
+                                                            </p>
+                                                            {d.isPending && (
+                                                                <span className="px-1.5 py-[1px] rounded-full text-[8.5px] font-black uppercase bg-amber-500/15 text-amber-500 border border-amber-500/30 shrink-0">
+                                                                    {lang === 'bn' ? 'পেন্ডিং' : 'Pending'}
+                                                                </span>
+                                                            )}
+                                                            {d.isRejected && (
+                                                                <span className="px-1.5 py-[1px] rounded-full text-[8.5px] font-black uppercase bg-rose-500/15 text-rose-500 border border-rose-500/30 shrink-0">
+                                                                    {lang === 'bn' ? 'বাতিল' : 'Rejected'}
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                        <p className="text-[11px] text-slate-400 font-medium mt-0.5 truncate">
+                                                            {d.subtitle}
+                                                        </p>
+                                                    </div>
+                                                </div>
+
+                                                <div className="text-right shrink-0">
+                                                    <p className={`font-extrabold text-[13.5px] tabular-nums leading-tight ${
+                                                        d.isRejected
+                                                            ? 'text-slate-400 line-through'
+                                                            : d.isCredit
+                                                                ? 'text-emerald-500'
+                                                                : (isDark ? 'text-white' : 'text-[#1E1B4B]')
+                                                    }`}>
+                                                        {d.isCredit ? `+৳${formatMoney(d.bdtAmount)}` : `−৳${formatMoney(d.bdtAmount)}`}
+                                                    </p>
+                                                    <p className="text-[10px] font-medium text-slate-400 mt-0.5 tabular-nums">
+                                                        {timeStr}
+                                                    </p>
+                                                </div>
+                                            </button>
+
+                                            {/* Tap-to-Expand Inline Mini Receipt */}
+                                            {isOpen && (
+                                                <div className={`px-3.5 pb-3 pt-2 border-t text-[11px] space-y-1.5 animate-in fade-in duration-150 ${
+                                                    isDark ? 'bg-[#090E1B]/80 border-white/[0.05]' : 'bg-violet-50/35 border-violet-100/70'
+                                                }`}>
+                                                    <div className="flex items-center justify-between">
+                                                        <span className="text-slate-400 font-semibold">{lang === 'bn' ? 'সময়' : 'Timestamp'}</span>
+                                                        <span className={`font-bold tabular-nums ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>{fullDateStr}</span>
+                                                    </div>
+                                                    <div className="flex items-center justify-between">
+                                                        <span className="text-slate-400 font-semibold">{lang === 'bn' ? 'স্ট্যাটাস' : 'Status'}</span>
+                                                        <span className={`font-extrabold uppercase text-[10px] px-2 py-0.5 rounded-full ${
+                                                            d.isRejected
+                                                                ? 'bg-rose-500/15 text-rose-500'
+                                                                : d.isPending
+                                                                    ? 'bg-amber-500/15 text-amber-500'
+                                                                    : 'bg-emerald-500/15 text-emerald-500'
+                                                        }`}>
+                                                            {d.status}
+                                                        </span>
+                                                    </div>
+                                                    {d.detailRows.map((row, rIdx) => {
+                                                        const copyKey = `${rowKey}_${rIdx}`;
+                                                        const isCopied = copiedRefKey === copyKey;
+                                                        return (
+                                                            <div key={rIdx} className="flex items-center justify-between gap-3">
+                                                                <span className="text-slate-400 font-semibold shrink-0">{row.label}</span>
+                                                                {row.copyable ? (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={(e) => handleCopyRef(e, copyKey, row.raw || row.value)}
+                                                                        className={`inline-flex items-center gap-1 font-mono font-bold text-[10.5px] px-2 py-0.5 rounded-full border cursor-pointer transition active:scale-95 ${
+                                                                            isCopied
+                                                                                ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-500'
+                                                                                : isDark
+                                                                                    ? 'bg-white/[0.05] border-white/[0.09] text-violet-200'
+                                                                                    : 'bg-white border-violet-200 text-[#6D28D9]'
+                                                                        }`}
+                                                                    >
+                                                                        <span className="truncate max-w-[155px]">{row.value}</span>
+                                                                        {isCopied ? <Check size={10} /> : <Copy size={10} />}
+                                                                    </button>
+                                                                ) : (
+                                                                    <span className={`font-bold truncate ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>{row.value}</span>
+                                                                )}
+                                                            </div>
+                                                        );
+                                                    })}
+                                                </div>
+                                            )}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    ))}
+
+                    {/* Clean Load More Pill (Smooth Pagination) */}
+                    {filteredHistory.length > visibleLimit && (
+                        <div className="pt-1 flex justify-center">
+                            <button
+                                type="button"
+                                onClick={() => { playAppSound('tap'); setVisibleLimit(prev => prev + 25); }}
+                                className={`h-10 px-5 rounded-full text-[12px] font-extrabold border transition active:scale-95 cursor-pointer flex items-center gap-2 ${
+                                    isDark
+                                        ? 'bg-violet-500/15 border-violet-400/30 text-violet-200 hover:bg-violet-500/25'
+                                        : 'bg-white border-violet-200 text-[#6D28D9] shadow-2xs hover:bg-violet-50'
+                                }`}
+                            >
+                                <span>
+                                    {lang === 'bn'
+                                        ? `আরো দেখুন (${filteredHistory.length - visibleLimit} টি বাকি)`
+                                        : `Load More (${filteredHistory.length - visibleLimit} remaining)`}
+                                </span>
+                            </button>
+                        </div>
+                    )}
+                </div>
+            )}
         </div>
     );
 }
@@ -13403,7 +13841,7 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'en', t, 
   };
 
   return (
-    <div className="space-y-4 max-w-md mx-auto pb-28 relative">
+    <div className="space-y-4 max-w-md mx-auto pb-1 relative">
       {/* =========================================================================
           1. CARD-LESS LUXURY IDENTITY HERO STAGE (Matches HomePage & TasksPage!)
           ========================================================================= */}
@@ -14400,7 +14838,7 @@ function ReferralPage({ user, lang = 'en', darkMode = false, onBack, reloadData 
   };
 
   return (
-    <div className="space-y-4 max-w-md mx-auto pb-24 relative">
+    <div className="space-y-4 max-w-md mx-auto pb-2 relative">
       <style>{`
         @keyframes tpRefFloat {
           0%, 100% { transform: translateY(0px) rotate(0deg); }
@@ -15361,7 +15799,7 @@ function WithdrawFiatPage({ user, balance, lang = 'en', t, darkMode = false, two
     const currentReceive = amount && !isNaN(parseFloat(amount)) && parseFloat(amount) > 0 ? Math.max(0, parseFloat(amount) - currentFee) : 0;
 
     return (
-        <div className="space-y-3.5 animate-in fade-in slide-in-from-right-4 duration-300 max-w-md mx-auto pb-28">
+        <div className="space-y-3.5 animate-in fade-in slide-in-from-right-4 duration-300 max-w-md mx-auto pb-2">
             {/* Header */}
             <div className="flex items-center gap-3 mb-2">
                 <button 
