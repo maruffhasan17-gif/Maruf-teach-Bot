@@ -17,7 +17,7 @@ import mapleBranchArt from './assets/maple-branch-art.webp';
 import wisteriaCascadeArt from './assets/wisteria-cascade-art.webp';
 import roseBotanicalArt from './assets/rose-botanical-art.webp';
 import marufFrameImg from './assets/frame-maruf.png';
-import { TrustPaySnowfall, TrustPaySantaHat, SnowflakeIcon, SnowfallContext, ButtonSnowCap, TaskFrostCap, SnowClaimCelebration } from './components/TrustPayWinter';
+import { TrustPaySnowfall, TrustPaySantaHat, SnowflakeIcon, SnowfallContext, ButtonSnowCap, TaskFrostCap, SnowClaimCelebration, TrustPaySnowNavBar } from './components/TrustPayWinter';
 
 const stickerJsonCache = new Map();
 const roundBdt = (v) => Math.round(((Number(v) || 0) + Number.EPSILON) * 100) / 100;
@@ -6639,102 +6639,18 @@ export default function App() {
     } catch (_) {}
     return 'home';
   });
-  const [liquidMorphState, setLiquidMorphState] = useState({ dir: 'none', key: 0 });
   const [pageAnimClass, setPageAnimClass] = useState('tp-page-anim-sub');
   const prevActiveTabRef = useRef(activeTab);
-  const liquidCarrierRef = useRef(null);
-  const liquidBubbleRef = useRef(null);
-  const liquidPhysicsRef = useRef({
-    x: ['home', 'tasks', 'add-money', 'profile'].indexOf(activeTab) !== -1 ? ['home', 'tasks', 'add-money', 'profile'].indexOf(activeTab) * 100 : 0,
-    targetX: ['home', 'tasks', 'add-money', 'profile'].indexOf(activeTab) !== -1 ? ['home', 'tasks', 'add-money', 'profile'].indexOf(activeTab) * 100 : 0,
-    vx: 0,
-    tapPulse: 0,
-    tapV: 0,
-    rafId: null,
-    lastTs: 0
-  });
-
-  const startLiquidPhysicsLoop = useCallback((nextTargetIdx, isTapBounce = false) => {
-    const p = liquidPhysicsRef.current;
-    if (typeof nextTargetIdx === 'number' && nextTargetIdx !== -1) {
-      p.targetX = nextTargetIdx * 100;
-    }
-    if (isTapBounce) {
-      p.tapV = -3.8;
-    }
-    if (p.rafId) return;
-    p.lastTs = performance.now();
-
-    const step = (now) => {
-      const rawDt = (now - p.lastTs) / 1000;
-      p.lastTs = now;
-      const dt = Math.min(Math.max(rawDt, 0.001), 0.032);
-
-      // Hooke's Law Under-Damped Fluid Spring Solver (Stiffness k=310, Damping c=21)
-      const k = 310;
-      const c = 21;
-      const displacement = p.x - p.targetX;
-      const springForce = -k * displacement;
-      const dampingForce = -c * p.vx;
-      const ax = springForce + dampingForce;
-
-      p.vx += ax * dt;
-      p.x += p.vx * dt;
-
-      // Secondary Jelly Tap Pulse Oscillator
-      const tapK = 420;
-      const tapC = 18;
-      const tapA = -tapK * p.tapPulse - tapC * p.tapV;
-      p.tapV += tapA * dt;
-      p.tapPulse += p.tapV * dt;
-
-      // Velocity-Driven Surface Tension & Volume-Conserving Liquid Stretch
-      const speedNorm = Math.min(Math.abs(p.vx) / 560, 1.0);
-      const stretchX = 1 + speedNorm * 0.48 + p.tapPulse * 0.14;
-      const squashY = (1 / Math.sqrt(Math.max(0.65, stretchX))) - Math.abs(p.tapPulse) * 0.05;
-      const skewDeg = Math.max(-9, Math.min(9, -(p.vx / 180)));
-
-      if (liquidCarrierRef.current) {
-        liquidCarrierRef.current.style.transform = `translate3d(${p.x.toFixed(3)}%, 0, 0)`;
-      }
-      if (liquidBubbleRef.current) {
-        liquidBubbleRef.current.style.transform = `scale3d(${stretchX.toFixed(4)}, ${squashY.toFixed(4)}, 1) skewX(${skewDeg.toFixed(2)}deg)`;
-      }
-
-      const settled = Math.abs(displacement) < 0.08 && Math.abs(p.vx) < 0.6 && Math.abs(p.tapPulse) < 0.005 && Math.abs(p.tapV) < 0.05;
-      if (!settled) {
-        p.rafId = requestAnimationFrame(step);
-      } else {
-        p.x = p.targetX;
-        p.vx = 0;
-        p.tapPulse = 0;
-        p.tapV = 0;
-        p.rafId = null;
-        if (liquidCarrierRef.current) {
-          liquidCarrierRef.current.style.transform = `translate3d(${p.targetX}%, 0, 0)`;
-        }
-        if (liquidBubbleRef.current) {
-          liquidBubbleRef.current.style.transform = 'scale3d(1, 1, 1) skewX(0deg)';
-        }
-      }
-    };
-
-    p.rafId = requestAnimationFrame(step);
-  }, []);
 
   useEffect(() => {
     const navOrder = ['home', 'tasks', 'add-money', 'profile'];
     const nextIdx = navOrder.indexOf(activeTab);
-    if (nextIdx !== -1) {
-      startLiquidPhysicsLoop(nextIdx, false);
-    }
     const prev = prevActiveTabRef.current;
     if (prev === activeTab) return;
     const prevIdx = navOrder.indexOf(prev);
 
     if (prevIdx !== -1 && nextIdx !== -1) {
       const dir = nextIdx > prevIdx ? 'right' : 'left';
-      setLiquidMorphState(s => ({ dir, key: s.key + 1 }));
       setPageAnimClass(dir === 'right' ? 'tp-page-anim-right' : 'tp-page-anim-left');
     } else {
       setPageAnimClass('tp-page-anim-sub');
@@ -6745,7 +6661,7 @@ export default function App() {
     } catch (_) {
       window.scrollTo(0, 0);
     }
-  }, [activeTab, startLiquidPhysicsLoop]);
+  }, [activeTab]);
 
   const [buyInitialAsset, setBuyInitialAsset] = useState('GRAM');
   const [sellInitialAsset, setSellInitialAsset] = useState('GRAM');
@@ -7712,148 +7628,23 @@ export default function App() {
           )}
         </div>
 
-        {/* ROYAL PURPLE (BEGUNI) LIQUID PURE-PHYSICS BOTTOM NAVIGATION BAR (120fps requestAnimationFrame Hooke's Law Spring & Velocity Droplet) */}
-        {!isModalOpen && activeTab !== 'buy' && activeTab !== 'sell' && activeTab !== 'claim' && activeTab !== 'history' && activeTab !== 'withdraw' && activeTab !== 'referral'  && activeTab !== 'notifications' && activeTab !== 'transfer' && activeTab !== 'two-step' && activeTab !== 'support' && (() => {
-            const navTabs = ['home', 'tasks', 'add-money', 'profile'];
-            const activeIndex = navTabs.indexOf(activeTab);
-            const isNavHidden = isKeyboardVisible || (activeTab === 'add-money' && addMoneyStep === 2);
-
-            const handleNavTap = (tabKey, idx) => {
-              if (window.Telegram?.WebApp?.HapticFeedback) {
-                window.Telegram.WebApp.HapticFeedback.selectionChanged();
-              }
-              // Kick off 120fps pure spring physics immediately on pointer interaction (0.0ms latency)
-              startLiquidPhysicsLoop(idx, activeTab === tabKey);
-              if (activeTab !== tabKey) {
-                setActiveTab(tabKey);
-              }
-            };
-
-            return (
-            <div className={`fixed bottom-0 left-0 w-full z-50 flex justify-center pb-[env(safe-area-inset-bottom,14px)] px-4 mb-3.5 pointer-events-none transition-all duration-300 ease-out will-change-transform ${isNavHidden ? 'opacity-0 translate-y-32 pointer-events-none' : 'opacity-100 translate-y-0'}`}>
-                <div 
-                  className={`w-full max-w-[380px] backdrop-blur-xl rounded-full relative flex justify-between items-center p-1.5 pointer-events-auto transition-colors duration-300 ${
-                    darkMode 
-                      ? 'bg-slate-900/92 border border-white/[0.08] text-white' 
-                      : 'bg-white/95 border border-slate-200/80 text-slate-900'
-                  }`}
-                  style={{
-                    boxShadow: darkMode
-                      ? '0 12px 36px -6px rgba(0, 0, 0, 0.65), inset 0 1px 1px rgba(255, 255, 255, 0.06)'
-                      : '0 10px 30px -6px rgba(15, 23, 42, 0.08), 0 2px 8px rgba(15, 23, 42, 0.03), inset 0 1px 2px rgba(255, 255, 255, 0.95)'
-                  }}
-                >
-                    {/* REAL-TIME SPRING PHYSICS SOFT VIOLET (HALKA BEGUNI) LIQUID DROPLET BUBBLE */}
-                    {activeIndex !== -1 && (
-                      <div 
-                        ref={liquidCarrierRef}
-                        className="absolute top-1.5 bottom-1.5 left-1.5 pointer-events-none will-change-transform z-0"
-                        style={{
-                          width: 'calc((100% - 12px) / 4)',
-                          transform: `translate3d(${activeIndex * 100}%, 0, 0)`
-                        }}
-                      >
-                        <div
-                          ref={liquidBubbleRef}
-                          className="w-full h-full rounded-full will-change-transform"
-                          style={{
-                            background: darkMode
-                              ? 'radial-gradient(circle at 50% 25%, rgba(139, 92, 246, 0.18) 0%, rgba(124, 58, 237, 0.28) 100%)'
-                              : 'radial-gradient(circle at 50% 25%, rgba(245, 243, 255, 0.85) 0%, rgba(139, 92, 246, 0.13) 100%)',
-                            border: darkMode
-                              ? '1px solid rgba(167, 139, 250, 0.26)'
-                              : '1px solid rgba(124, 58, 237, 0.16)',
-                            boxShadow: darkMode
-                              ? '0 4px 16px -3px rgba(124, 58, 237, 0.25), inset 0 1px 2px rgba(255, 255, 255, 0.14)'
-                              : '0 4px 14px -4px rgba(124, 58, 237, 0.14), inset 0 1.5px 2px rgba(255, 255, 255, 0.92)'
-                          }}
-                        />
-                      </div>
-                    )}
-
-                    {/* HOME */}
-                    <button 
-                        type="button"
-                        onClick={() => handleNavTap('home', 0)} 
-                        className="relative flex-1 flex flex-col items-center justify-center py-2 rounded-full transition-transform duration-150 group active:scale-92 z-10 cursor-pointer select-none"
-                    >
-                        <div className="flex flex-col items-center justify-center">
-                            <Home size={20} strokeWidth={activeTab === 'home' ? 2.4 : 1.9} className={`mb-0.5 transition-all duration-200 ${
-                              activeTab === 'home' 
-                                ? (darkMode ? 'text-violet-300 scale-105' : 'text-violet-600 scale-105') 
-                                : (darkMode ? 'text-slate-400 group-hover:text-slate-200' : 'text-slate-500 group-hover:text-slate-700')
-                            }`} />
-                            <span className={`text-[10.5px] tracking-tight transition-all duration-200 ${
-                              activeTab === 'home' 
-                                ? (darkMode ? 'text-violet-200 font-bold' : 'text-violet-700 font-bold') 
-                                : (darkMode ? 'text-slate-400 font-medium group-hover:text-slate-200' : 'text-slate-500 font-medium group-hover:text-slate-700')
-                            }`}>{t.home}</span>
-                        </div>
-                    </button>
-
-                    {/* TASKS */}
-                    <button 
-                        type="button"
-                        onClick={() => handleNavTap('tasks', 1)} 
-                        className="relative flex-1 flex flex-col items-center justify-center py-2 rounded-full transition-transform duration-150 group active:scale-92 z-10 cursor-pointer select-none"
-                    >
-                        <div className="flex flex-col items-center justify-center">
-                            <Gift size={20} strokeWidth={activeTab === 'tasks' ? 2.4 : 1.9} className={`mb-0.5 transition-all duration-200 ${
-                              activeTab === 'tasks' 
-                                ? (darkMode ? 'text-violet-300 scale-105' : 'text-violet-600 scale-105') 
-                                : (darkMode ? 'text-slate-400 group-hover:text-slate-200' : 'text-slate-500 group-hover:text-slate-700')
-                            }`} />
-                            <span className={`text-[10.5px] tracking-tight transition-all duration-200 ${
-                              activeTab === 'tasks' 
-                                ? (darkMode ? 'text-violet-200 font-bold' : 'text-violet-700 font-bold') 
-                                : (darkMode ? 'text-slate-400 font-medium group-hover:text-slate-200' : 'text-slate-500 font-medium group-hover:text-slate-700')
-                            }`}>{lang === 'bn' ? 'টাস্ক' : 'Tasks'}</span>
-                        </div>
-                    </button>
-  
-                    {/* ADD MONEY */}
-                    <button 
-                        type="button"
-                        onClick={() => handleNavTap('add-money', 2)} 
-                        className="relative flex-1 flex flex-col items-center justify-center py-2 rounded-full transition-transform duration-150 group active:scale-92 z-10 cursor-pointer select-none"
-                    >
-                        <div className="flex flex-col items-center justify-center">
-                            <PlusCircle size={20} strokeWidth={activeTab === 'add-money' ? 2.4 : 1.9} className={`mb-0.5 transition-all duration-200 ${
-                              activeTab === 'add-money' 
-                                ? (darkMode ? 'text-violet-300 scale-105' : 'text-violet-600 scale-105') 
-                                : (darkMode ? 'text-slate-400 group-hover:text-slate-200' : 'text-slate-500 group-hover:text-slate-700')
-                            }`} />
-                            <span className={`text-[10.5px] tracking-tight transition-all duration-200 ${
-                              activeTab === 'add-money' 
-                                ? (darkMode ? 'text-violet-200 font-bold' : 'text-violet-700 font-bold') 
-                                : (darkMode ? 'text-slate-400 font-medium group-hover:text-slate-200' : 'text-slate-500 font-medium group-hover:text-slate-700')
-                            }`}>{t.addMoney}</span>
-                        </div>
-                    </button>
-  
-                    {/* PROFILE */}
-                    <button 
-                        type="button"
-                        onClick={() => handleNavTap('profile', 3)} 
-                        className="relative flex-1 flex flex-col items-center justify-center py-2 rounded-full transition-transform duration-150 group active:scale-92 z-10 cursor-pointer select-none"
-                    >
-                        <div className="flex flex-col items-center justify-center">
-                            <User size={20} strokeWidth={activeTab === 'profile' ? 2.4 : 1.9} className={`mb-0.5 transition-all duration-200 ${
-                              activeTab === 'profile' 
-                                ? (darkMode ? 'text-violet-300 scale-105' : 'text-violet-600 scale-105') 
-                                : (darkMode ? 'text-slate-400 group-hover:text-slate-200' : 'text-slate-500 group-hover:text-slate-700')
-                            }`} />
-                            <span className={`text-[10.5px] tracking-tight transition-all duration-200 ${
-                              activeTab === 'profile' 
-                                ? (darkMode ? 'text-violet-200 font-bold' : 'text-violet-700 font-bold') 
-                                : (darkMode ? 'text-slate-400 font-medium group-hover:text-slate-200' : 'text-slate-500 font-medium group-hover:text-slate-700')
-                            }`}>{t.profile}</span>
-                        </div>
-                    </button>
-                </div>
-            </div>
-            );
-        })()}
+        {/* TRUSTPAY WINTER SNOW-TRAIL FLOATING NAVIGATION BAR */}
+        {!isModalOpen && ['home', 'tasks', 'add-money', 'profile'].includes(activeTab) && (
+          <TrustPaySnowNavBar
+            tabs={[
+              { key: 'home', label: t.home, Icon: Home },
+              { key: 'tasks', label: lang === 'bn' ? 'টাস্ক' : 'Tasks', Icon: Gift },
+              { key: 'add-money', label: t.addMoney, Icon: PlusCircle },
+              { key: 'profile', label: t.profile, Icon: User }
+            ]}
+            activeTab={activeTab}
+            onSelect={(tabKey) => {
+              if (activeTab !== tabKey) setActiveTab(tabKey);
+            }}
+            darkMode={darkMode}
+            hidden={isKeyboardVisible || (activeTab === 'add-money' && addMoneyStep === 2)}
+          />
+        )}
         </div>
 
         {/* ONE-TIME ANIMATED MONEY RECEIVED POPUP CARD */}
@@ -16940,94 +16731,114 @@ function WithdrawFiatPage({ user, balance, lang = 'en', t, darkMode = false, two
         }, 260);
     };
 
+    const [balInt, balDec] = Number(balance || 0).toFixed(2).split('.');
+    const usdBal = (Number(balance || 0) / 125).toFixed(2);
+    const parsedWithdrawAmt = parseFloat(amount) || 0;
+
     return (
         <div className="space-y-4 animate-in fade-in slide-in-from-right-4 duration-300 max-w-md mx-auto pb-2 relative">
-            {/* Card-less Luxury Withdraw Header */}
-            <div className="relative pt-1 px-0.5">
+            {/* 1. CARD-LESS LUXURY HERO BALANCE STAGE (Matches HomePage & TasksPage) */}
+            <section className="relative pt-1 px-0.5">
                 <img
                     src={roseBranchArt}
                     alt=""
                     aria-hidden="true"
                     draggable={false}
-                    className={`pointer-events-none select-none absolute -right-4 -top-4 w-32 h-32 object-contain ${
-                        darkMode ? 'opacity-[0.22] brightness-125' : 'opacity-[0.38]'
+                    className={`pointer-events-none select-none absolute -right-4 -top-5 w-40 h-40 object-contain ${
+                        darkMode ? 'opacity-[0.26] brightness-125' : 'opacity-[0.45]'
                     }`}
                     style={{
                         WebkitMaskImage: 'radial-gradient(circle at 75% 35%, black 48%, transparent 92%)',
                         maskImage: 'radial-gradient(circle at 75% 35%, black 48%, transparent 92%)'
                     }}
                 />
-                <div className="relative z-10 flex items-center gap-2.5">
-                    <button
-                        type="button"
-                        onClick={() => { playAppSound('tap'); onBack && onBack(); }}
-                        className={`w-10 h-10 rounded-full flex items-center justify-center border transition active:scale-90 cursor-pointer shrink-0 ${
-                            darkMode
-                                ? 'bg-[#0D1322]/90 border-white/[0.09] text-white'
-                                : 'bg-white/95 border-violet-200/80 text-[#1E1B4B] shadow-2xs'
-                        }`}
-                    >
-                        <ChevronRight size={18} className="rotate-180" strokeWidth={2.5} />
-                    </button>
-                    <div>
-                        <h2 className={`text-[17px] font-black tracking-tight leading-tight ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
-                            {t?.withdrawFunds || (lang === 'bn' ? 'টাকা উত্তোলন করুন' : 'Withdraw Funds')}
-                        </h2>
-                        <p className="text-slate-400 text-[11px] font-semibold mt-0.5">
-                            {lang === 'bn' ? `${fiatWallet?.method || 'ওয়ালেট'}-এ ইনস্ট্যান্ট ক্যাশআউট` : `Instant Cashout to ${fiatWallet?.method || 'Wallet'}`}
-                        </p>
-                    </div>
-                </div>
-            </div>
 
-            {/* Unified Luxury Available Balance Card */}
-            <div className={`p-4 rounded-[26px] border flex items-center justify-between ${
-                darkMode
-                    ? 'bg-[#0D1322]/95 border-violet-400/20 shadow-[0_14px_30px_-12px_rgba(0,0,0,0.6)]'
-                    : 'bg-white/95 border-violet-200/80 shadow-[0_14px_30px_-16px_rgba(109,40,217,0.16)]'
-            }`}>
-                <div className="flex items-center gap-3">
-                    <div
-                        style={{ background: 'linear-gradient(135deg, #6D28D9 0%, #8B5CF6 52%, #D946EF 100%)' }}
-                        className="w-11 h-11 rounded-2xl text-white flex items-center justify-center shadow-[0_8px_18px_-6px_rgba(139,92,246,0.55)] shrink-0"
-                    >
-                        <Wallet size={19} />
+                {/* Top Navigation Row */}
+                <div className="relative z-10 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                        <button
+                            type="button"
+                            onClick={() => { playAppSound('tap'); onBack && onBack(); }}
+                            className={`w-10 h-10 rounded-full flex items-center justify-center border transition active:scale-90 cursor-pointer shrink-0 ${
+                                darkMode
+                                    ? 'bg-[#0D1322]/90 border-white/[0.09] text-white'
+                                    : 'bg-white/95 border-violet-200/80 text-[#1E1B4B] shadow-2xs'
+                            }`}
+                        >
+                            <ChevronRight size={18} className="rotate-180" strokeWidth={2.5} />
+                        </button>
+                        <div className="min-w-0">
+                            <h2 className={`text-[17px] font-black tracking-tight leading-tight truncate ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
+                                {lang === 'bn' ? 'টাকা উত্তোলন করুন' : 'Withdraw Funds'}
+                            </h2>
+                            <p className="text-slate-400 text-[11px] font-medium mt-0.5 truncate">
+                                {lang === 'bn' ? `${fiatWallet?.method || 'ওয়ালেট'}-এ ইনস্ট্যান্ট ক্যাশআউট` : `Instant payout to ${fiatWallet?.method || 'Wallet'}`}
+                            </p>
+                        </div>
                     </div>
-                    <div>
-                        <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                            {lang === 'bn' ? 'উত্তোলনযোগ্য ব্যালেন্স' : 'Available Balance'}
-                        </p>
-                        <p className="text-xl font-black text-slate-900 dark:text-white leading-none mt-0.5">
-                            ৳{balance.toFixed(2)} <span className="text-xs font-bold text-purple-600 dark:text-purple-400">BDT</span>
-                        </p>
+
+                    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[9.5px] font-black uppercase tracking-wider border shrink-0 whitespace-nowrap ${
+                        isWithdrawGloballyEnabled
+                            ? (darkMode ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-700')
+                            : (darkMode ? 'bg-amber-500/15 border-amber-400/30 text-amber-300' : 'bg-amber-50 border-amber-200 text-amber-700')
+                    }`}>
+                        <span className={`w-1.5 h-1.5 rounded-full ${isWithdrawGloballyEnabled ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
+                        {isWithdrawGloballyEnabled ? (lang === 'bn' ? 'সচল' : 'Instant') : (lang === 'bn' ? 'বন্ধ' : 'Paused')}
+                    </span>
+                </div>
+
+                {/* Open Hero Balance Typography (Exact HomePage Visual Language) */}
+                <div className="relative z-10 mt-5">
+                    <span className={`text-[12px] font-semibold ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                        {lang === 'bn' ? 'উত্তোলনযোগ্য ব্যালেন্স' : 'Available Balance'}
+                    </span>
+                    <div className="flex items-baseline leading-none tracking-tight mt-1">
+                        <span className={`text-[24px] font-bold mr-1.5 ${darkMode ? 'text-violet-300' : 'text-[#7C3AED]'}`}>৳</span>
+                        <span className={`text-[40px] font-bold tabular-nums ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>{balInt}</span>
+                        <span className={`text-[21px] font-semibold tabular-nums ${darkMode ? 'text-white/40' : 'text-[#1E1B4B]/35'}`}>.{balDec}</span>
+                        <span className="ml-2 text-[11px] font-extrabold uppercase tracking-wider text-violet-400">BDT</span>
+                    </div>
+
+                    <div className="flex items-center gap-2 mt-2.5 flex-wrap">
+                        <span className={`inline-flex items-center gap-1 h-[26px] px-2.5 rounded-full border text-[11px] font-semibold whitespace-nowrap ${
+                            darkMode
+                                ? 'bg-violet-500/12 border-violet-400/25 text-violet-200'
+                                : 'bg-violet-50/85 border-violet-200/80 text-[#6D28D9]'
+                        }`}>
+                            {lang === 'bn' ? 'সর্বনিম্ন ৳২৫ • সর্বোচ্চ ৳৫,০০০' : 'Min ৳25 • Max ৳5,000'}
+                        </span>
+                        <span className={`inline-flex items-center gap-1 h-[26px] px-2.5 rounded-full border text-[11px] font-semibold whitespace-nowrap ${
+                            darkMode
+                                ? 'bg-white/[0.04] border-white/[0.08] text-slate-300'
+                                : 'bg-white/80 border-slate-200/80 text-slate-600'
+                        }`}>
+                            <span className="opacity-65">≈</span>
+                            <span className={`font-bold tabular-nums ${darkMode ? 'text-white' : 'text-slate-800'}`}>${usdBal}</span>
+                            <span className="text-[10px] opacity-65">USD</span>
+                        </span>
                     </div>
                 </div>
-                <button
-                    type="button"
-                    onClick={handleMax}
-                    className="px-3.5 py-1.5 rounded-xl bg-purple-600 text-white hover:bg-purple-700 text-xs font-black transition-all active:scale-95 cursor-pointer shadow-xs"
-                >
-                    MAX
-                </button>
-            </div>
+            </section>
 
             {/* Optional Status Badge for Pending without blocking */}
             {fiatWithdrawPending && fiatWithdrawPending.status === 'pending' && (
-                <div className="p-3.5 rounded-3xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between gap-3 shadow-xs">
-                    <div className="flex items-center gap-2.5">
-                        <div className="w-9 h-9 bg-amber-500/20 text-amber-600 rounded-2xl flex items-center justify-center shrink-0">
+                <div className={`p-3.5 rounded-[22px] border flex items-center justify-between gap-3 ${
+                    darkMode ? 'bg-amber-500/12 border-amber-400/30' : 'bg-amber-50/90 border-amber-200/90'
+                }`}>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-9 h-9 bg-amber-500/20 text-amber-500 rounded-2xl flex items-center justify-center shrink-0">
                             <Clock size={17} />
                         </div>
-                        <div>
-                            <p className="text-xs font-black text-amber-900 dark:text-amber-300">
+                        <div className="min-w-0">
+                            <p className={`text-xs font-black truncate ${darkMode ? 'text-amber-200' : 'text-amber-900'}`}>
                                 {lang === 'bn' ? 'প্রক্রিয়াধীন:' : 'Processing:'} ৳{fiatWithdrawPending.amount} BDT
                             </p>
-                            <p className="text-[11px] text-amber-700/80 dark:text-amber-400 font-semibold">
+                            <p className={`text-[11px] font-semibold truncate ${darkMode ? 'text-amber-300/80' : 'text-amber-700/80'}`}>
                                 via {fiatWithdrawPending.method} ({fiatWithdrawPending.number})
                             </p>
                         </div>
                     </div>
-                    <span className="text-[10px] font-black uppercase tracking-wider bg-amber-500/20 text-amber-800 dark:text-amber-300 px-2.5 py-1 rounded-xl border border-amber-500/30">
+                    <span className="text-[9.5px] font-black uppercase tracking-wider bg-amber-500/20 text-amber-700 dark:text-amber-300 px-2.5 py-1 rounded-full border border-amber-500/30 shrink-0">
                         {t?.inProgress || 'In Progress'}
                     </span>
                 </div>
@@ -17035,87 +16846,130 @@ function WithdrawFiatPage({ user, balance, lang = 'en', t, darkMode = false, two
 
             {/* Anti-Abuse Notification Banner for Deposit Users */}
             {isDepositUser && spentSinceLastDeposit < 20 && (
-                <div className="bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 rounded-3xl p-4 text-xs flex items-start gap-3 shadow-xs">
-                    <span className="text-xl leading-none shrink-0">⚠️</span>
-                    <div className="space-y-1">
-                        <p className="font-black text-amber-900 dark:text-amber-300 text-[13px] leading-tight">
-                            {lang === 'bn' ? 'উইথড্র নিরাপত্তা নীতি (Policy)' : 'Withdrawal Policy'}
+                <div className={`rounded-[24px] p-3.5 border text-xs flex items-start gap-3 ${
+                    darkMode ? 'bg-amber-500/12 border-amber-400/30' : 'bg-amber-50 border-amber-200'
+                }`}>
+                    <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-500 flex items-center justify-center shrink-0 mt-0.5">
+                        <AlertTriangle size={16} />
+                    </div>
+                    <div className="space-y-0.5">
+                        <p className={`font-black text-[12.5px] leading-tight ${darkMode ? 'text-amber-200' : 'text-amber-900'}`}>
+                            {lang === 'bn' ? 'উইথড্র নিরাপত্তা নীতি' : 'Withdrawal Policy'}
                         </p>
-                        <p className="text-amber-800 dark:text-amber-400 font-semibold text-xs leading-relaxed">
-                            {lang === 'bn' 
-                                ? `অ্যাড মানি করার পর উইথড্র চালু করতে নূন্যতম ২০ টাকার ক্রিপ্টো ক্রয় সম্পন্ন করুন। খরচ বাকি: ৳${Math.max(0, 20 - spentSinceLastDeposit)} টাকা।` 
-                                : `Please purchase at least 20 BDT crypto to unlock withdrawals. Remaining: ৳${Math.max(0, 20 - spentSinceLastDeposit)} BDT.`}
+                        <p className={`font-semibold text-[11px] leading-relaxed ${darkMode ? 'text-amber-300/90' : 'text-amber-800'}`}>
+                            {lang === 'bn'
+                                ? `অ্যাড মানি করার পর উইথড্র চালু করতে নূন্যতম ২০ টাকার ক্রিপ্টো ক্রয় সম্পন্ন করুন। খরচ বাকি: ৳${Math.max(0, 20 - spentSinceLastDeposit)} টাকা।`
+                                : `Purchase at least 20 BDT crypto to unlock withdrawals. Remaining: ৳${Math.max(0, 20 - spentSinceLastDeposit)} BDT.`}
                         </p>
                     </div>
                 </div>
             )}
 
-            {/* Amount Input Card (Executive Rounded-3xl Card) */}
-            <div className="p-5 rounded-3xl bg-white/95 dark:bg-slate-900/90 border border-slate-200/90 dark:border-slate-800 shadow-xs space-y-3">
-                <div className="flex justify-between items-center">
-                    <span className="text-[11px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+            {/* 2. UNIFIED LUXURY AMOUNT + EQUAL PRESET GRID + LIVE PAYOUT BREAKDOWN CARD */}
+            <div className={`p-4 rounded-[28px] border space-y-3.5 ${
+                darkMode
+                    ? 'bg-[#0D1322]/95 border-violet-400/20 shadow-[0_16px_36px_-14px_rgba(0,0,0,0.62)]'
+                    : 'bg-white/95 border-violet-200/80 shadow-[0_14px_34px_-16px_rgba(109,40,217,0.18)]'
+            }`}>
+                <div className="flex justify-between items-center px-0.5">
+                    <span className="text-[11px] font-extrabold text-slate-400 uppercase tracking-wider">
                         {lang === 'bn' ? 'উত্তোলনের পরিমাণ' : 'Withdraw Amount'}
                     </span>
-                    <span className="text-[11px] font-bold text-slate-400 dark:text-slate-500">
-                        {lang === 'bn' ? 'সর্বনিম্ন ৳২৫ • সর্বোচ্চ ৳৫,০০০' : 'Min ৳25 • Max ৳5,000'}
+                    <span className={`text-[10.5px] font-bold ${darkMode ? 'text-violet-300' : 'text-[#6D28D9]'}`}>
+                        {currentFee === 0 ? (lang === 'bn' ? '০% ফি' : '0% Fee') : `Fee ৳${currentFee.toFixed(0)}`}
                     </span>
                 </div>
+
                 <div className="relative flex items-center">
-                    <span className="absolute left-4 text-purple-600 font-black text-2xl select-none">৳</span>
-                    <input 
-                        type="number" 
+                    <span className={`absolute left-4 font-black text-2xl select-none ${darkMode ? 'text-violet-300' : 'text-[#7C3AED]'}`}>৳</span>
+                    <input
+                        type="number"
                         step="0.01"
                         inputMode="decimal"
                         min="25"
                         max="5000"
-                        value={amount} 
-                        onChange={(e) => setAmount(e.target.value)} 
-                        placeholder="25.00" 
-                        className="w-full h-[56px] bg-slate-50 dark:bg-slate-800/60 border border-slate-200/90 dark:border-slate-700/80 rounded-2xl pl-10 pr-20 font-black text-2xl text-slate-900 dark:text-white outline-none focus:border-purple-500 focus:bg-white dark:focus:bg-slate-800 focus:ring-4 focus:ring-purple-500/10 transition-all placeholder:text-slate-300 dark:placeholder:text-slate-600"
+                        value={amount}
+                        onChange={(e) => setAmount(e.target.value)}
+                        placeholder="25.00"
+                        style={{ color: darkMode ? '#ffffff' : '#1e1b4b' }}
+                        className={`w-full h-[56px] rounded-[20px] pl-10 pr-20 font-black font-mono text-2xl outline-none border transition-all placeholder:text-slate-300 dark:placeholder:text-slate-600 ${
+                            darkMode
+                                ? 'bg-[#121A30] border-white/[0.09] focus:border-violet-400 focus:ring-4 focus:ring-violet-500/15'
+                                : 'bg-violet-50/45 border-violet-200/80 focus:border-violet-500 focus:bg-white focus:ring-4 focus:ring-violet-500/10'
+                        }`}
                     />
-                    <button 
+                    <button
                         type="button"
-                        onClick={handleMax} 
-                        className="absolute right-3 px-3 py-1.5 bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-black text-xs rounded-xl active:scale-95 transition-all shadow-xs cursor-pointer"
+                        onClick={() => { playAppSound('tap'); handleMax(); }}
+                        style={{ background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 52%, #D946EF 100%)' }}
+                        className="absolute right-2.5 px-3.5 py-1.5 text-white font-black text-[11px] rounded-full active:scale-95 transition-all shadow-[0_6px_14px_-4px_rgba(139,92,246,0.55)] cursor-pointer"
                     >
                         MAX
                     </button>
                 </div>
-            </div>
 
-            {/* Live Fee Breakdown */}
-            {amount && !isNaN(parseFloat(amount)) && parseFloat(amount) > 0 && (
-                <div className="p-4 rounded-3xl bg-white/95 dark:bg-slate-900/90 border border-slate-200/90 dark:border-slate-800 shadow-xs space-y-2 text-xs">
-                    <div className="flex justify-between items-center text-slate-500 dark:text-slate-400 font-bold">
-                        <span>{lang === 'bn' ? 'উত্তোলনের পরিমাণ:' : 'Withdraw Amount:'}</span>
-                        <span className="font-bold text-slate-900 dark:text-white">৳{parseFloat(amount).toFixed(2)}</span>
-                    </div>
-                    <div className="flex justify-between items-center text-slate-500 dark:text-slate-400 font-bold">
-                        <span>{lang === 'bn' ? 'সেন্ড মানি ফি (Cashout Fee):' : 'Send Money Fee:'}</span>
-                        <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                {/* Equal-Width 5-Column Quick Amount Presets */}
+                <div className="grid grid-cols-5 gap-1.5">
+                    {[50, 100, 200, 500, 1000].map((val) => {
+                        const isSel = String(amount) === String(val);
+                        return (
+                            <button
+                                key={val}
+                                type="button"
+                                onClick={() => { playAppSound('tap'); setAmount(String(val)); }}
+                                style={isSel ? { background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 52%, #D946EF 100%)' } : undefined}
+                                className={`h-9 w-full rounded-xl border text-[11px] font-extrabold font-mono flex items-center justify-center transition-all cursor-pointer active:scale-95 tabular-nums ${
+                                    isSel
+                                        ? 'border-transparent text-white shadow-[0_6px_14px_-4px_rgba(139,92,246,0.5)]'
+                                        : (darkMode
+                                            ? 'bg-[#121A30] border-white/[0.08] text-slate-200 hover:border-violet-400/40'
+                                            : 'bg-white border-violet-200/80 text-[#1E1B4B] hover:border-violet-400')
+                                }`}
+                            >
+                                ৳{val}
+                            </button>
+                        );
+                    })}
+                </div>
+
+                {/* Always-Visible Compact Live Payout Breakdown Strip */}
+                <div className={`rounded-[20px] p-3.5 border space-y-2 text-xs ${
+                    darkMode
+                        ? 'bg-[#121A30]/80 border-white/[0.07]'
+                        : 'bg-violet-50/45 border-violet-100/90'
+                }`}>
+                    <div className="flex justify-between items-center text-[11.5px]">
+                        <span className="text-slate-400 font-semibold">{lang === 'bn' ? 'সেন্ড মানি ফি' : 'Send Money Fee'}</span>
+                        <span className="font-extrabold text-emerald-500 tabular-nums">
                             {currentFee === 0 ? (lang === 'bn' ? 'ফ্রি (৳০.০০)' : 'FREE (৳0.00)') : `- ৳${currentFee.toFixed(2)}`}
                         </span>
                     </div>
-                    <div className="h-px bg-slate-100 dark:bg-slate-800 my-1 w-full" />
-                    <div className="flex justify-between items-center text-xs pt-0.5">
-                        <span className="text-slate-900 dark:text-white font-black text-sm">{t?.youReceive || (lang === 'bn' ? 'আপনি পাবেন' : 'You will receive')}</span>
-                        <span className="font-black text-emerald-600 dark:text-emerald-400 text-base font-mono">৳{currentReceive.toFixed(2)}</span>
+                    <div className={`h-px w-full ${darkMode ? 'bg-white/[0.06]' : 'bg-violet-100'}`} />
+                    <div className="flex justify-between items-center">
+                        <span className={`font-black text-[12.5px] ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
+                            {t?.youReceive || (lang === 'bn' ? 'আপনি পাবেন' : 'You Receive')}
+                        </span>
+                        <span className="font-black text-emerald-500 text-[16px] font-mono tabular-nums">
+                            ৳{(parsedWithdrawAmt > 0 ? currentReceive : 0).toFixed(2)}
+                        </span>
                     </div>
                 </div>
-            )}
+            </div>
 
             {/* Global Withdraw Maintenance Banner */}
             {!isWithdrawGloballyEnabled && (
-                <div className="p-4 rounded-3xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 shadow-xs flex items-start gap-3.5 animate-in fade-in duration-200">
-                    <div className="w-10 h-10 rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 mt-0.5">
+                <div className={`p-4 rounded-[24px] border flex items-start gap-3 animate-in fade-in duration-200 ${
+                    darkMode ? 'bg-amber-500/12 border-amber-400/30' : 'bg-amber-50 border-amber-200'
+                }`}>
+                    <div className="w-10 h-10 rounded-2xl bg-amber-500/15 text-amber-500 flex items-center justify-center shrink-0 mt-0.5">
                         <AlertTriangle size={20} />
                     </div>
                     <div className="flex-1 space-y-1">
                         <div className="flex items-center gap-2">
-                            <span className="text-xs font-black text-amber-700 dark:text-amber-400 uppercase tracking-wide">
+                            <span className="text-xs font-black text-amber-600 dark:text-amber-300 uppercase tracking-wide">
                                 {lang === 'bn' ? 'উইথড্র সাময়িকভাবে বন্ধ' : 'Withdrawal System Paused'}
                             </span>
-                            <span className="px-2 py-0.5 rounded-md text-[9px] font-black bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/30">
+                            <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30">
                                 {lang === 'bn' ? 'রক্ষণাবেক্ষণ' : 'Maintenance'}
                             </span>
                         </div>
@@ -17130,16 +16984,18 @@ function WithdrawFiatPage({ user, balance, lang = 'en', t, darkMode = false, two
 
             {/* bKash Limit Exhausted Executive Notice */}
             {isWithdrawGloballyEnabled && isBkashSelected && !isBkashAllowed && (
-                <div className="p-4 rounded-3xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 shadow-xs flex items-start gap-3.5 animate-in fade-in duration-200">
-                    <div className="w-10 h-10 rounded-2xl bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0 mt-0.5">
+                <div className={`p-4 rounded-[24px] border flex items-start gap-3 animate-in fade-in duration-200 ${
+                    darkMode ? 'bg-rose-500/12 border-rose-400/30' : 'bg-rose-50 border-rose-200'
+                }`}>
+                    <div className="w-10 h-10 rounded-2xl bg-rose-500/15 text-rose-500 flex items-center justify-center shrink-0 mt-0.5">
                         <AlertTriangle size={20} />
                     </div>
                     <div className="flex-1 space-y-1.5">
                         <div className="flex items-center gap-2">
-                            <span className="text-xs font-black text-rose-600 dark:text-rose-400 uppercase tracking-wide">
+                            <span className="text-xs font-black text-rose-600 dark:text-rose-300 uppercase tracking-wide">
                                 {lang === 'bn' ? 'বিকাশ লিমিট শেষ' : 'bKash Limit Out'}
                             </span>
-                            <span className="px-2 py-0.5 rounded-md text-[9px] font-black bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/30">
+                            <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/30">
                                 {lang === 'bn' ? 'উইথড্র বন্ধ' : 'Unavailable'}
                             </span>
                         </div>
@@ -17152,10 +17008,10 @@ function WithdrawFiatPage({ user, balance, lang = 'en', t, darkMode = false, two
                             <button
                                 type="button"
                                 onClick={() => savedNagadNum ? handleQuickSwitchWithdrawMethod('Nagad') : openEditModalForMethod('Nagad')}
-                                className="mt-1 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-black shadow-xs active:scale-95 transition-all flex items-center gap-1.5 cursor-pointer"
+                                className="mt-1 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 text-white text-xs font-black shadow-xs active:scale-95 transition-all flex items-center gap-1.5 cursor-pointer"
                             >
                                 <Edit3 size={12} />
-                                <span>{savedNagadNum ? (lang === 'bn' ? '👉 সেভ করা নগদ সিলেক্ট করুন' : '👉 Use Saved Nagad') : (lang === 'bn' ? '👉 নগদ ওয়ালেট যোগ করুন' : '👉 Switch to Nagad')}</span>
+                                <span>{savedNagadNum ? (lang === 'bn' ? 'সেভ করা নগদ সিলেক্ট করুন' : 'Use Saved Nagad') : (lang === 'bn' ? 'নগদ ওয়ালেট যোগ করুন' : 'Switch to Nagad')}</span>
                             </button>
                         )}
                     </div>
@@ -17164,16 +17020,18 @@ function WithdrawFiatPage({ user, balance, lang = 'en', t, darkMode = false, two
 
             {/* Nagad Limit Exhausted Executive Notice */}
             {isWithdrawGloballyEnabled && isNagadSelected && !isNagadAllowed && (
-                <div className="p-4 rounded-3xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 shadow-xs flex items-start gap-3.5 animate-in fade-in duration-200">
-                    <div className="w-10 h-10 rounded-2xl bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0 mt-0.5">
+                <div className={`p-4 rounded-[24px] border flex items-start gap-3 animate-in fade-in duration-200 ${
+                    darkMode ? 'bg-rose-500/12 border-rose-400/30' : 'bg-rose-50 border-rose-200'
+                }`}>
+                    <div className="w-10 h-10 rounded-2xl bg-rose-500/15 text-rose-500 flex items-center justify-center shrink-0 mt-0.5">
                         <AlertTriangle size={20} />
                     </div>
                     <div className="flex-1 space-y-1.5">
                         <div className="flex items-center gap-2">
-                            <span className="text-xs font-black text-rose-600 dark:text-rose-400 uppercase tracking-wide">
+                            <span className="text-xs font-black text-rose-600 dark:text-rose-300 uppercase tracking-wide">
                                 {lang === 'bn' ? 'নগদ লিমিট শেষ' : 'Nagad Limit Out'}
                             </span>
-                            <span className="px-2 py-0.5 rounded-md text-[9px] font-black bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/30">
+                            <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/30">
                                 {lang === 'bn' ? 'উইথড্র বন্ধ' : 'Unavailable'}
                             </span>
                         </div>
@@ -17186,70 +17044,92 @@ function WithdrawFiatPage({ user, balance, lang = 'en', t, darkMode = false, two
                             <button
                                 type="button"
                                 onClick={() => savedBkashNum ? handleQuickSwitchWithdrawMethod('bKash') : openEditModalForMethod('bKash')}
-                                className="mt-1 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-pink-600 to-rose-600 hover:from-pink-500 hover:to-rose-500 text-white text-xs font-black shadow-xs active:scale-95 transition-all flex items-center gap-1.5 cursor-pointer"
+                                className="mt-1 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-pink-600 to-rose-600 text-white text-xs font-black shadow-xs active:scale-95 transition-all flex items-center gap-1.5 cursor-pointer"
                             >
                                 <Edit3 size={12} />
-                                <span>{savedBkashNum ? (lang === 'bn' ? '👉 সেভ করা বিকাশ সিলেক্ট করুন' : '👉 Use Saved bKash') : (lang === 'bn' ? '👉 বিকাশ ওয়ালেট যোগ করুন' : '👉 Switch to bKash')}</span>
+                                <span>{savedBkashNum ? (lang === 'bn' ? 'সেভ করা বিকাশ সিলেক্ট করুন' : 'Use Saved bKash') : (lang === 'bn' ? 'বিকাশ ওয়ালেট যোগ করুন' : 'Switch to bKash')}</span>
                             </button>
                         )}
                     </div>
                 </div>
             )}
 
-            {/* Clean Side-by-Side Saved bKash & Nagad Wallet Selector with Edit Icon */}
-            <div className="grid grid-cols-2 gap-2.5">
-                {[
-                    { method: 'bKash', num: savedBkashNum, active: fiatWallet?.method === 'bKash' && Boolean(savedBkashNum) },
-                    { method: 'Nagad', num: savedNagadNum, active: fiatWallet?.method === 'Nagad' && Boolean(savedNagadNum) }
-                ].map((item) => (
-                    <div
-                        key={item.method}
-                        onClick={() => {
-                            if (!item.num) {
-                                openEditModalForMethod(item.method);
-                            } else if (!item.active) {
-                                handleQuickSwitchWithdrawMethod(item.method);
-                            } else {
-                                openEditModalForMethod(item.method);
-                            }
-                        }}
-                        className={`px-3 py-3 rounded-2xl border text-left transition-all flex items-center justify-between gap-2 cursor-pointer active:scale-[0.98] ${
-                            item.active
-                                ? item.method === 'bKash'
-                                    ? 'bg-pink-50 dark:bg-pink-950/40 border-pink-400 dark:border-pink-500/60 text-pink-900 dark:text-pink-200 shadow-xs'
-                                    : 'bg-orange-50 dark:bg-orange-950/40 border-orange-400 dark:border-orange-500/60 text-orange-900 dark:text-orange-200 shadow-xs'
-                                : 'bg-white/95 dark:bg-slate-900/90 border-slate-200/90 dark:border-slate-800 text-slate-600 dark:text-slate-300'
-                        }`}
-                    >
-                        <div className="flex items-center gap-2 min-w-0">
-                            <div style={{ backgroundColor: '#ffffff' }} className="w-7 h-7 rounded-lg bg-white p-1 flex items-center justify-center shrink-0 tp-payment-logo-box border border-slate-200 shadow-2xs">
-                                <img src={getPaymentLogo(item.method)} alt={item.method} className="w-full h-full object-contain" />
-                            </div>
-                            <div className="min-w-0">
-                                <div className="text-[11px] font-black leading-none flex items-center gap-1">
-                                    <span>{item.method}</span>
-                                    {item.active && <Check size={11} className="text-emerald-500 shrink-0" strokeWidth={3} />}
-                                </div>
-                                <div className="text-[10.5px] font-mono font-bold opacity-85 truncate mt-1">
-                                    {item.num ? item.num : (lang === 'bn' ? '+ নাম্বার যোগ' : '+ Add Number')}
-                                </div>
-                            </div>
-                        </div>
-                        {item.num && (
-                            <button
-                                type="button"
-                                onClick={(e) => {
-                                    e.stopPropagation();
+            {/* 3. LUXURY RECEIVE WALLET SELECTOR (bKash & Nagad) */}
+            <div className="space-y-2">
+                <div className="flex items-center justify-between px-1">
+                    <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-400">
+                        {lang === 'bn' ? 'রিসিভিং ওয়ালেট নির্বাচন করুন' : 'Receiving Wallet'}
+                    </span>
+                    <span className="text-[10px] font-bold text-slate-400">
+                        {lang === 'bn' ? 'ট্যাপ করে পরিবর্তন করুন' : 'Tap to switch'}
+                    </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                    {[
+                        { method: 'bKash', num: savedBkashNum, active: fiatWallet?.method === 'bKash' && Boolean(savedBkashNum) },
+                        { method: 'Nagad', num: savedNagadNum, active: fiatWallet?.method === 'Nagad' && Boolean(savedNagadNum) }
+                    ].map((item) => (
+                        <div
+                            key={item.method}
+                            onClick={() => {
+                                playAppSound('tap');
+                                if (!item.num) {
                                     openEditModalForMethod(item.method);
-                                }}
-                                className="w-6 h-6 rounded-lg bg-white/80 dark:bg-white/10 hover:bg-white dark:hover:bg-white/20 text-slate-600 dark:text-slate-300 border border-slate-200/70 dark:border-white/10 flex items-center justify-center shrink-0 transition cursor-pointer"
-                                title="Edit"
-                            >
-                                <Edit3 size={11} />
-                            </button>
-                        )}
-                    </div>
-                ))}
+                                } else if (!item.active) {
+                                    handleQuickSwitchWithdrawMethod(item.method);
+                                } else {
+                                    openEditModalForMethod(item.method);
+                                }
+                            }}
+                            className={`px-3 py-3 rounded-[22px] border text-left transition-all flex items-center justify-between gap-2 cursor-pointer active:scale-[0.98] ${
+                                item.active
+                                    ? item.method === 'bKash'
+                                        ? (darkMode
+                                            ? 'bg-pink-500/14 border-pink-400/50 text-pink-100 shadow-[0_10px_24px_-12px_rgba(236,72,153,0.45)]'
+                                            : 'bg-pink-50/90 border-pink-400/80 text-pink-950 shadow-[0_10px_22px_-12px_rgba(236,72,153,0.28)]')
+                                        : (darkMode
+                                            ? 'bg-orange-500/14 border-orange-400/50 text-orange-100 shadow-[0_10px_24px_-12px_rgba(249,115,22,0.45)]'
+                                            : 'bg-orange-50/90 border-orange-400/80 text-orange-950 shadow-[0_10px_22px_-12px_rgba(249,115,22,0.28)]')
+                                    : (darkMode
+                                        ? 'bg-[#0D1322]/95 border-white/[0.08] text-slate-300'
+                                        : 'bg-white/95 border-violet-100/90 text-slate-600 shadow-2xs')
+                            }`}
+                        >
+                            <div className="flex items-center gap-2 min-w-0">
+                                <div style={{ backgroundColor: '#ffffff' }} className="w-8 h-8 rounded-xl bg-white p-1 flex items-center justify-center shrink-0 tp-payment-logo-box border border-slate-200/80 shadow-2xs">
+                                    <img src={getPaymentLogo(item.method)} alt={item.method} className="w-full h-full object-contain" />
+                                </div>
+                                <div className="min-w-0">
+                                    <div className="text-[11.5px] font-black leading-none flex items-center gap-1">
+                                        <span>{item.method}</span>
+                                        {item.active && <CheckCircle2 size={12} className="text-emerald-500 shrink-0" />}
+                                    </div>
+                                    <div className="text-[10.5px] font-mono font-bold opacity-80 truncate mt-1">
+                                        {item.num ? item.num : (lang === 'bn' ? '+ নাম্বার যোগ' : '+ Add Number')}
+                                    </div>
+                                </div>
+                            </div>
+                            {item.num && (
+                                <button
+                                    type="button"
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        playAppSound('tap');
+                                        openEditModalForMethod(item.method);
+                                    }}
+                                    className={`w-7 h-7 rounded-xl border flex items-center justify-center shrink-0 transition cursor-pointer ${
+                                        darkMode
+                                            ? 'bg-white/[0.07] border-white/[0.1] text-slate-300 hover:bg-white/[0.14]'
+                                            : 'bg-white/90 border-slate-200/80 text-slate-600 hover:bg-white'
+                                    }`}
+                                    title="Edit"
+                                >
+                                    <Edit3 size={11} />
+                                </button>
+                            )}
+                        </div>
+                    ))}
+                </div>
             </div>
 
             {/* Signature Full-Pill Royal Violet -> Fuchsia Withdraw CTA (With Brief Click Spin) */}
