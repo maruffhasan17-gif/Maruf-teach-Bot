@@ -866,7 +866,7 @@ const BloomingFlowerGraphic = ({ size = 145 }) => {
   );
 };
 
-const BloomingFlowerLoader = ({ lang = 'bn' }) => (
+const BloomingFlowerLoader = ({ lang = 'en' }) => (
   <div className="fixed inset-0 bg-gradient-to-b from-[#f8fafc] via-[#f5f3ff]/60 to-[#eef2ff] dark:from-[#060913] dark:via-[#0b1120] dark:to-[#111827] z-[99999] flex flex-col items-center justify-center font-sans select-none p-6 overflow-hidden">
     <style>{`
       @keyframes tpExecBarSweep {
@@ -1120,7 +1120,7 @@ const LuxurySuccessEmblem = ({ badgeText = 'VERIFIED SUCCESS' }) => (
   </div>
 );
 
-const WithdrawFlowerModal = ({ isOpen, onClose, details, lang = 'bn', darkMode = false }) => {
+const WithdrawFlowerModal = ({ isOpen, onClose, details, lang = 'en', darkMode = false }) => {
   if (!isOpen) return null;
 
   return (
@@ -1503,7 +1503,7 @@ const PremiumGiftArtwork = ({ theme = 'surprise', size = 56, animated = false, c
 // ============================================================================
 // ONE-TIME ANIMATED "MONEY RECEIVED" POPUP CARD FOR RECIPIENT
 // ============================================================================
-const MoneyReceivedPopupModal = ({ transfer, onDismiss, lang = 'bn', darkMode = false }) => {
+const MoneyReceivedPopupModal = ({ transfer, onDismiss, lang = 'en', darkMode = false }) => {
   if (!transfer) return null;
 
   const [isOpened, setIsOpened] = useState(false);
@@ -2138,7 +2138,7 @@ const translations = {
   }
 };
 
-function ConnectedWalletModal({ isOpen, onClose, userTonAddress, onDisconnect, lang = 'bn' }) {
+function ConnectedWalletModal({ isOpen, onClose, userTonAddress, onDisconnect, lang = 'en' }) {
   const [copied, setCopied] = useState(false);
   const [isDisconnecting, setIsDisconnecting] = useState(false);
 
@@ -2301,7 +2301,7 @@ function ConnectedWalletModal({ isOpen, onClose, userTonAddress, onDisconnect, l
   return typeof document !== 'undefined' ? createPortal(modalNode, document.body) : modalNode;
 }
 
-function HeaderWalletButton({ lang = 'bn', setIsModalOpen, user, variant = 'default' }) {
+function HeaderWalletButton({ lang = 'en', setIsModalOpen, user, variant = 'default' }) {
   const isGlass = variant === 'glass';
   const userTonAddress = useTonAddress();
   const [tonConnectUI] = useTonConnectUI();
@@ -2493,7 +2493,7 @@ function resolveTelegramUser() {
   return { id: GUEST_ID, first_name: 'Guest', last_name: 'Account', username: '' };
 }
 
-const BannedSecurityScreen = ({ userId, reason, lang = 'bn' }) => {
+const BannedSecurityScreen = ({ userId, reason, lang = 'en' }) => {
   const handleClose = () => {
     if (window.Telegram?.WebApp?.close) {
       window.Telegram.WebApp.close();
@@ -2584,7 +2584,7 @@ const BannedSecurityScreen = ({ userId, reason, lang = 'bn' }) => {
   );
 };
 
-const RestrictedNoticeScreen = ({ onBack, reason, restrictedUntil, lang = 'bn', featureName = 'লেনদেন' }) => {
+const RestrictedNoticeScreen = ({ onBack, reason, restrictedUntil, lang = 'en', featureName = 'লেনদেন' }) => {
   return (
     <div className="animate-in fade-in zoom-in-95 duration-200 p-4 max-w-sm mx-auto text-center space-y-4 pt-8">
       <div className="w-20 h-20 mx-auto rounded-3xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center shadow-lg">
@@ -2647,7 +2647,7 @@ const RestrictedNoticeScreen = ({ onBack, reason, restrictedUntil, lang = 'bn', 
 };
 
 // ---- Real-time Notification System Helpers ----
-const transformTxToNotification = (tx, lang = 'bn') => {
+const transformTxToNotification = (tx, lang = 'en') => {
   const type = tx.type;
   const status = String(tx.status || 'pending').toLowerCase();
   const isRejected = status === 'rejected' || status === 'failed' || status === 'cancelled';
@@ -2900,7 +2900,7 @@ const preloadUserAvatarsBatch = (users) => {
 };
 
 // Strict Top-to-Bottom Ordered Recipient Card with Royal Golden Card for Boss
-function UserRecipientCard({ u, index = 0, onSelect, darkMode = false, lang = 'bn' }) {
+function UserRecipientCard({ u, index = 0, onSelect, darkMode = false, lang = 'en' }) {
   const isBoss = Boolean(u.isOwner || u.userId === '8799135330' || u.mbsId === 'MT999999');
   // Strict serial top-to-bottom delay: 0ms, 45ms, 90ms, 135ms, 180ms
   const staggerDelay = (index % 5) * 45;
@@ -3022,7 +3022,7 @@ function UserRecipientCard({ u, index = 0, onSelect, darkMode = false, lang = 'b
 // ============================================================================
 // CUSTOM BOT NUMBER KEYPAD & 2-STEP PIN INPUT SYSTEM
 // ============================================================================
-function BotNumberKeypad({ pin = '', maxLength = 4, onChangePin, disabled = false, darkMode = false, lang = 'bn' }) {
+function BotNumberKeypad({ pin = '', maxLength = 4, onChangePin, disabled = false, darkMode = false, lang = 'en' }) {
   const handlePressDigit = (digit) => {
     if (disabled) return;
     if (pin.length >= maxLength) return;
@@ -3167,7 +3167,7 @@ function TwoStepPinModal({
   subtitleBn = 'লেনদেনটি সম্পন্ন করতে আপনার গোপন পিন কোড দিন',
   subtitleEn = 'Enter your security PIN to authorize this transaction',
   darkMode = false,
-  lang = 'bn'
+  lang = 'en'
 }) {
   const [pin, setPin] = useState('');
   const activeLen = Number(pinLength) === 6 ? 6 : 4;
@@ -3268,7 +3268,7 @@ function TwoStepPage({
   onUpdateTwoStepState,
   onBack,
   darkMode = false,
-  lang = 'bn'
+  lang = 'en'
 }) {
   const [toggleOn, setToggleOn] = useState(Boolean(twoStepEnabled));
   const [pinLength, setPinLength] = useState(Number(twoStepLength) === 6 ? 6 : 4);
@@ -3645,7 +3645,7 @@ function SupportPage({
   user,
   onBack,
   darkMode = false,
-  lang = 'bn'
+  lang = 'en'
 }) {
   const [supportCategory, setSupportCategory] = useState(null);
   const [supportSubject, setSupportSubject] = useState('');
@@ -4082,7 +4082,7 @@ function TransferMoneyPage({
   onBack,
   reloadData,
   darkMode = false,
-  lang = 'bn'
+  lang = 'en'
 }) {
   // Step 1 = Search & Select User, Step 2 = Amount & Gift/Note
   // NOTE: Per user instruction: "sathe step systeam thakbe but ota dekha jabe na" (No visible step 1/2 indicator!)
@@ -5177,7 +5177,7 @@ function TransferMoneyPage({
 
 function NotificationPage({
   notifications = [],
-  lang = 'bn',
+  lang = 'en',
   darkMode = false,
   onBack,
   onRefresh,
@@ -5359,7 +5359,7 @@ function NotificationPage({
 // ============================================================================
 // SCHEDULED SYSTEM TIMING & COUNTDOWN SCREEN (Unlocks automatically at 1:00 PM)
 // ============================================================================
-const ScheduledMaintenanceScreen = ({ targetTimestamp, isAdmin, onAdminBypass, darkMode = false, lang = 'bn' }) => {
+const ScheduledMaintenanceScreen = ({ targetTimestamp, isAdmin, onAdminBypass, darkMode = false, lang = 'en' }) => {
   const [timeLeft, setTimeLeft] = useState(() => Math.max(0, targetTimestamp - Date.now()));
 
   useEffect(() => {
@@ -5514,12 +5514,12 @@ const ScheduledMaintenanceScreen = ({ targetTimestamp, isAdmin, onAdminBypass, d
 };
 
 export default function App() {
-  const [lang, setLang] = useState(() => localStorage.getItem('app_lang') || 'bn');
+  const [lang, setLang] = useState(() => localStorage.getItem('app_lang') || 'en');
   const [notificationPrevTab, setNotificationPrevTab] = useState('home');
   const [isRefreshingNotifs, setIsRefreshingNotifs] = useState(false);
   const [hasUnreadNotifs, setHasUnreadNotifs] = useState(false);
   const [notificationsList, setNotificationsList] = useState([]);
-  const t = translations[lang] || translations.bn;
+  const t = translations[lang] || translations.en;
 
   // Synchronous initial Dark Mode read so React matches index.html at 0ms with zero flash
   const [darkMode, setDarkMode] = useState(() => {
@@ -6913,7 +6913,7 @@ export default function App() {
   );
 }
 
-function AppHeader({ user, lang = 'bn' }) {
+function AppHeader({ user, lang = 'en' }) {
   const userTonAddress = useTonAddress();
   const [tonConnectUI] = useTonConnectUI();
   const [showWalletModal, setShowWalletModal] = useState(false);
@@ -7042,7 +7042,7 @@ function CryptoAssetSelectModal({
   onSelectAsset, 
   liveRates = {}, 
   sellRates = {}, 
-  lang = 'bn', 
+  lang = 'en', 
   darkMode = false 
 }) {
   if (!isOpen) return null;
@@ -7277,7 +7277,7 @@ function HomePage({
   onToggleDarkMode,
   setIsModalOpen,
   darkMode = false, 
-  lang = 'bn', 
+  lang = 'en', 
   t = {} 
 }) {
   const [showBalance, setShowBalance] = useState(() => {
@@ -7560,205 +7560,292 @@ function HomePage({
       )}
 
       {/* =========================================================================
-          BALANCE HERO — card-less • balance on the LEFT • lotus line-art on the RIGHT
+          1. CARD-LESS LUXURY BALANCE HERO STAGE (Unified Royal Violet → Fuchsia)
           ========================================================================= */}
-      <section className="relative pt-2 pb-1">
-        {/* Lotus line-art (right side) */}
+      <style>{`
+        @keyframes tpHomeGlint {
+          0% { transform: translateX(-140%) skewX(-22deg); }
+          100% { transform: translateX(300%) skewX(-22deg); }
+        }
+        .tp-home-glint { animation: tpHomeGlint 4.4s ease-in-out infinite; }
+      `}</style>
+
+      <section className="relative pt-1.5 pb-1 px-0.5">
+        {/* Signature Lotus Botanical Line-Art on Top-Right (Clean, Zero Radial Stain) */}
         <div
-          className="absolute -right-4 -top-5 w-[172px] h-[262px] overflow-hidden pointer-events-none select-none"
-          style={{ WebkitMaskImage: 'linear-gradient(to bottom, black 72%, transparent 100%)', maskImage: 'linear-gradient(to bottom, black 72%, transparent 100%)' }}
+          className="absolute -right-4 -top-6 w-[176px] h-[258px] overflow-hidden pointer-events-none select-none"
+          style={{
+            WebkitMaskImage: 'linear-gradient(to bottom, black 68%, transparent 100%)',
+            maskImage: 'linear-gradient(to bottom, black 68%, transparent 100%)'
+          }}
         >
           <img
             src={lotusLineArt}
             alt=""
             aria-hidden="true"
             draggable={false}
-            className={`w-full h-auto ${darkMode ? 'opacity-[0.45] brightness-125' : 'opacity-100'}`}
+            className={`w-full h-auto ${darkMode ? 'opacity-[0.38] brightness-125' : 'opacity-[0.88]'}`}
           />
         </div>
 
-        {/* Balance block (left aligned) */}
-        <div className="relative z-10 max-w-[64%]">
-          <p className={`text-[12px] font-medium ${darkMode ? 'text-violet-200/75' : 'text-[#7C3AED]/80'}`}>
-            {greeting} <span className="font-semibold">{user?.first_name ? user.first_name : (lang === 'bn' ? 'গেস্ট' : 'Guest')}</span>
-          </p>
+        {/* Left-Aligned Open Balance Stage */}
+        <div className="relative z-10 max-w-[74%]">
+          {/* Greeting + Live Exchange Status Pills */}
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold border ${
+              darkMode
+                ? 'bg-violet-500/15 border-violet-400/25 text-violet-200'
+                : 'bg-white/90 border-violet-200/90 text-[#6D28D9] shadow-2xs'
+            }`}>
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              <span className="truncate max-w-[165px]">
+                {greeting} {user?.first_name ? user.first_name : (lang === 'bn' ? 'গেস্ট' : 'Guest')}
+              </span>
+            </span>
+          </div>
 
-          <div className="flex items-center gap-1 mt-3">
-            <p className={`text-[12.5px] font-medium ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+          {/* Label + Eye Toggle */}
+          <div className="flex items-center gap-1.5 mt-3">
+            <p className={`text-[12px] font-semibold tracking-tight ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
               {lang === 'bn' ? 'মোট ব্যালেন্স' : 'Total Balance'}
             </p>
             <button
               type="button"
               onClick={toggleShowBalance}
-              className={`w-7 h-7 rounded-full flex items-center justify-center transition active:scale-90 cursor-pointer ${
-                darkMode ? 'text-violet-300 hover:bg-violet-500/15' : 'text-[#7C3AED] hover:bg-violet-100'
+              className={`w-6 h-6 rounded-full flex items-center justify-center border transition active:scale-90 cursor-pointer ${
+                darkMode
+                  ? 'bg-white/[0.04] border-white/[0.08] text-violet-300 hover:bg-violet-500/15'
+                  : 'bg-white/85 border-violet-200/80 text-[#7C3AED] hover:bg-violet-50'
               }`}
               title={showBalance ? (lang === 'bn' ? 'ব্যালেন্স লুকান' : 'Hide balance') : (lang === 'bn' ? 'ব্যালেন্স দেখুন' : 'Show balance')}
             >
-              {showBalance ? <Eye size={15} /> : <EyeOff size={15} />}
+              {showBalance ? <Eye size={13} /> : <EyeOff size={13} />}
             </button>
           </div>
 
-          <h1 className="flex items-baseline leading-none tracking-tight mt-0.5">
+          {/* Hero Balance Numerals */}
+          <h1 className="flex items-baseline leading-none tracking-tight mt-1 tabular-nums">
             {showBalance ? (
               <>
-                <span className={`text-[26px] font-semibold mr-1 ${darkMode ? 'text-violet-300' : 'text-[#7C3AED]'}`}>৳</span>
-                <span className={`text-[44px] font-bold ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>{balInt}</span>
-                <span className={`text-[24px] font-semibold ${darkMode ? 'text-white/40' : 'text-[#1E1B4B]/35'}`}>.{balDec}</span>
+                <span className={`text-[26px] font-bold mr-1 ${darkMode ? 'text-violet-300' : 'text-[#7C3AED]'}`}>৳</span>
+                <span className={`text-[44px] font-black tracking-tight ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>{balInt}</span>
+                <span className={`text-[23px] font-bold ${darkMode ? 'text-white/40' : 'text-[#1E1B4B]/35'}`}>.{balDec}</span>
               </>
             ) : (
               <span className={`text-[34px] font-bold tracking-[0.2em] ${darkMode ? 'text-white/85' : 'text-[#1E1B4B]/80'}`}>৳••••••</span>
             )}
           </h1>
 
-          <div className={`flex items-center gap-2.5 mt-3 text-[11.5px] ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+          {/* TrustPay ID Copy Pill + USD Equivalent Pill */}
+          <div className="flex items-center gap-2 mt-3 flex-wrap">
             <button
               type="button"
               onClick={handleCopyId}
-              className={`flex items-center gap-1.5 h-6 px-2.5 rounded-full border transition-all cursor-pointer select-none active:scale-95 ${
+              className={`flex items-center gap-1.5 h-[26px] px-2.5 rounded-full border text-[11px] transition-all cursor-pointer select-none active:scale-95 ${
                 copiedId
-                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-500 font-bold'
+                  ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-500 font-bold'
                   : darkMode
-                    ? 'bg-violet-500/10 border-violet-400/20 text-violet-200 hover:bg-violet-500/20'
-                    : 'bg-[#FFFFFF]/80 border-violet-200 text-[#6D28D9] hover:bg-violet-50'
+                    ? 'bg-violet-500/12 border-violet-400/25 text-violet-200 hover:bg-violet-500/20'
+                    : 'bg-white/90 border-violet-200/90 text-[#6D28D9] hover:bg-violet-50 shadow-2xs'
               }`}
-              title="Copy Bot ID"
+              title="Copy TrustPay ID"
             >
-              <span className="font-semibold font-mono tracking-wide">{displayId}</span>
+              <span className="font-bold font-mono tracking-wide">{displayId}</span>
               {copiedId ? (
                 <Check size={11} className="text-emerald-500 animate-in zoom-in" />
               ) : (
-                <Copy size={11} />
+                <Copy size={10.5} />
               )}
             </button>
-            <span className="whitespace-nowrap">
-              ≈ <span className={`font-semibold ${darkMode ? 'text-slate-200' : 'text-slate-700'} ${!showBalance ? 'tracking-[0.16em]' : ''}`}>
+
+            <span className={`inline-flex items-center gap-1 h-[26px] px-2.5 rounded-full border text-[11px] font-semibold whitespace-nowrap ${
+              darkMode
+                ? 'bg-white/[0.04] border-white/[0.08] text-slate-300'
+                : 'bg-white/75 border-slate-200/80 text-slate-600'
+            }`}>
+              <span className="opacity-65">≈</span>
+              <span className={`font-bold tabular-nums ${darkMode ? 'text-white' : 'text-slate-800'} ${!showBalance ? 'tracking-[0.14em]' : ''}`}>
                 {showBalance ? `$${usdEquiv}` : '$••••'}
-              </span> USD
+              </span>
+              <span className="text-[10px] opacity-65">USD</span>
             </span>
           </div>
         </div>
 
-        {/* 3D action buttons: Crypto Buy & Crypto Sell (Ultra-Premium Luxury Fintech 3D) */}
-        <div className="relative z-10 grid grid-cols-2 gap-3 mt-7 pb-2">
-          {/* 1. Crypto Buy Button (Currently OFF — Sell ONLY) */}
+        {/* Matched Full-Pill Royal Violet → Fuchsia Primary CTAs (Unified with Tasks / Add Money / Referral) */}
+        <div className="relative z-10 grid grid-cols-2 gap-2.5 mt-6">
+          {/* 1. Buy Crypto Pill */}
           <div className="relative">
-            <ButtonSnowCap variant="rect" />
+            {appMarketRates?.buyEnabled && <ButtonSnowCap variant="pill" />}
             <button
               type="button"
               onClick={onOpenBuyCrypto}
-              className="tp-btn-3d relative overflow-hidden w-full h-[54px] rounded-[20px] text-white cursor-pointer select-none opacity-75"
-              style={{
-                background: 'linear-gradient(135deg, #64748B 0%, #475569 50%, #334155 100%)',
-                '--tp-3d-edge': '#1E293B',
-                '--tp-3d-glow': 'rgba(100, 116, 139, 0.35)'
-              }}
+              style={appMarketRates?.buyEnabled ? {
+                background: 'linear-gradient(100deg, #4F46E5 0%, #6D28D9 52%, #8B5CF6 100%)',
+                boxShadow: '0 14px 28px -10px rgba(109, 40, 217, 0.55), inset 0 1px 0 rgba(255,255,255,0.4)'
+              } : undefined}
+              className={`relative overflow-hidden w-full h-[52px] rounded-full flex items-center justify-between px-2.5 transition-all active:scale-[0.97] cursor-pointer select-none touch-manipulation ${
+                appMarketRates?.buyEnabled
+                  ? 'text-white'
+                  : darkMode
+                    ? 'bg-[#121A30]/90 border border-white/[0.09] text-slate-300'
+                    : 'bg-white/92 border border-violet-200/80 text-slate-600 shadow-[0_8px_20px_-12px_rgba(15,23,42,0.14)]'
+              }`}
             >
-              <span className="absolute top-1 right-1.5 z-20 px-1.5 py-[1px] rounded-full bg-rose-500 text-white text-[8px] font-black uppercase tracking-wider shadow-sm">
-                OFF
-              </span>
-              <span className="relative z-10 flex items-center justify-center gap-2.5 px-3">
-                <span className="w-8 h-8 rounded-xl bg-gradient-to-b from-white/25 to-white/10 backdrop-blur-md border border-white/35 flex items-center justify-center shrink-0">
-                  <ArrowDownLeft size={16} strokeWidth={2.6} className="text-white/90" />
+              <span className="flex items-center gap-2 min-w-0">
+                <span className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
+                  appMarketRates?.buyEnabled
+                    ? 'bg-white/20 border border-white/35 text-white'
+                    : darkMode
+                      ? 'bg-white/[0.07] border border-white/[0.08] text-slate-400'
+                      : 'bg-slate-100 border border-slate-200/70 text-slate-500'
+                }`}>
+                  <ArrowDownLeft size={15} strokeWidth={2.5} />
                 </span>
-                <span className="text-[14px] font-extrabold tracking-wide text-white/90">
+                <span className="text-[13px] font-extrabold tracking-tight truncate">
                   {lang === 'bn' ? 'ক্রিপ্টো ক্রয়' : 'Buy Crypto'}
                 </span>
               </span>
+              {!appMarketRates?.buyEnabled && (
+                <span className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider shrink-0 ${
+                  darkMode ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30' : 'bg-rose-50 text-rose-600 border border-rose-200'
+                }`}>
+                  OFF
+                </span>
+              )}
             </button>
           </div>
 
-          {/* 2. Crypto Sell Button */}
+          {/* 2. Sell Crypto Primary Luminous Pill */}
           <div className="relative">
-            <ButtonSnowCap variant="rect" />
+            <ButtonSnowCap variant="pill" />
             <button
               type="button"
               onClick={onGoToSell}
-              className="tp-btn-3d relative overflow-hidden w-full h-[54px] rounded-[20px] text-white cursor-pointer select-none"
               style={{
-                background: 'linear-gradient(135deg, #EC4899 0%, #D946EF 50%, #9333EA 100%)',
-                '--tp-3d-edge': '#701A75',
-                '--tp-3d-glow': 'rgba(217, 70, 239, 0.5)'
+                background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)',
+                boxShadow: '0 16px 32px -10px rgba(139, 92, 246, 0.58), inset 0 1px 0 rgba(255,255,255,0.45)'
               }}
+              className="relative overflow-hidden w-full h-[52px] rounded-full text-white flex items-center justify-between px-2.5 transition-all active:scale-[0.97] cursor-pointer select-none touch-manipulation"
             >
-              <span className="tp-sweep-beam tp-sweep-delay" />
-              <span className="relative z-10 flex items-center justify-center gap-2.5 px-3">
-                <span className="w-8 h-8 rounded-xl bg-gradient-to-b from-white/35 to-white/10 backdrop-blur-md border border-white/50 shadow-[inset_0_1.5px_1px_rgba(255,255,255,0.7),0_2px_5px_rgba(0,0,0,0.2)] flex items-center justify-center shrink-0">
-                  <ArrowUpRight size={16} strokeWidth={2.6} className="text-white drop-shadow-[0_1px_1.5px_rgba(0,0,0,0.3)]" />
+              <span className="tp-home-glint pointer-events-none absolute inset-y-0 left-0 w-16 bg-gradient-to-r from-transparent via-white/30 to-transparent" />
+              <span className="relative z-10 flex items-center gap-2 min-w-0">
+                <span className="w-8 h-8 rounded-full bg-white/22 border border-white/40 flex items-center justify-center shrink-0 shadow-xs">
+                  <ArrowUpRight size={15} strokeWidth={2.7} className="text-white" />
                 </span>
-                <span className="tp-shine-text tp-sweep-delay text-[14.5px] font-extrabold tracking-wide">
+                <span className="text-[13.5px] font-black tracking-tight truncate">
                   {lang === 'bn' ? 'ক্রিপ্টো বিক্রয়' : 'Sell Crypto'}
                 </span>
+              </span>
+              <span className="relative z-10 w-6 h-6 rounded-full bg-white/18 flex items-center justify-center shrink-0">
+                <ChevronRight size={13} strokeWidth={2.8} className="text-white" />
               </span>
             </button>
           </div>
         </div>
       </section>
 
-      
       {/* =========================================================================
-          WALLET SHEET — quick actions, coins, transactions (reference: right screen)
-          (Recent-contacts / profile avatars row intentionally omitted)
+          2. FLOATING AIRY QUICK-ACTION DOCK (Sculpted Medallions)
           ========================================================================= */}
-      <div className={`rounded-[30px] px-4 pt-5 pb-4 border ${
+      <div className={`rounded-[26px] p-3 border ${
         darkMode
-          ? 'bg-[#0D1322] border-white/[0.06] shadow-[0_10px_30px_rgba(0,0,0,0.35)]'
-          : 'bg-white border-slate-100 shadow-[0_10px_30px_-12px_rgba(15,23,42,0.12)]'
+          ? 'bg-[#0D1322]/92 border-white/[0.07] shadow-[0_12px_30px_-10px_rgba(0,0,0,0.48)]'
+          : 'bg-white/95 border-violet-100/90 shadow-[0_12px_28px_-14px_rgba(109,40,217,0.16)]'
       }`}>
-
-        {/* Quick Actions */}
-        <p className={`px-1 text-[12.5px] font-medium mb-3 ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-          {lang === 'bn' ? 'কুইক অ্যাকশন' : 'Quick Actions'}
-        </p>
         <div className="grid grid-cols-4 gap-2">
-          {quickActions.map((qa) => (
-            <button
-              key={qa.key}
-              type="button"
-              onClick={qa.onClick}
-              className={`h-[74px] rounded-2xl flex flex-col items-center justify-center gap-1.5 transition active:scale-95 cursor-pointer ${
-                qa.active
-                  ? 'bg-gradient-to-br from-indigo-500 via-violet-600 to-purple-500 text-white shadow-[0_10px_22px_-6px_rgba(124,58,237,0.55)]'
-                  : (darkMode ? 'bg-white/[0.04] hover:bg-white/[0.08] text-slate-200' : 'bg-slate-100/70 hover:bg-slate-100 text-slate-700')
-              }`}
-            >
-              <qa.Icon size={19} strokeWidth={1.9} />
-              <span className="text-[11px] font-medium">{qa.label}</span>
-            </button>
-          ))}
-        </div>
+          {quickActions.map((qa) => {
+            const orbStyle = qa.active
+              ? {
+                  background: 'linear-gradient(135deg, #6D28D9 0%, #8B5CF6 52%, #D946EF 100%)',
+                  boxShadow: '0 10px 20px -6px rgba(139, 92, 246, 0.58), inset 0 1px 0 rgba(255,255,255,0.4)'
+                }
+              : undefined;
+            const iconTint = qa.key === 'deposit'
+              ? (darkMode ? 'bg-emerald-500/14 border-emerald-400/25 text-emerald-300' : 'bg-emerald-50 border-emerald-200/80 text-emerald-600')
+              : qa.key === 'buy'
+                ? (darkMode ? 'bg-indigo-500/14 border-indigo-400/25 text-indigo-300' : 'bg-indigo-50 border-indigo-200/80 text-indigo-600')
+                : (darkMode ? 'bg-violet-500/14 border-violet-400/25 text-violet-300' : 'bg-violet-50 border-violet-200/80 text-violet-600');
 
-        {/* Tabs + search */}
-        <div className="flex items-center justify-between mt-5 mb-1">
-          <div className={`flex items-center gap-1 p-1 rounded-full ${darkMode ? 'bg-white/[0.04]' : 'bg-slate-100/70'}`}>
-            {[
-              { id: 'all', label: lang === 'bn' ? 'সব' : 'All' },
-              { id: 'coins', label: lang === 'bn' ? 'কয়েন' : 'Coins' },
-              { id: 'activity', label: lang === 'bn' ? 'লেনদেন' : 'Activity' },
-            ].map((tab) => (
+            return (
               <button
-                key={tab.id}
+                key={qa.key}
                 type="button"
-                onClick={() => setActiveFilter(tab.id)}
-                className={`px-3.5 h-7 rounded-full text-[11.5px] font-semibold transition cursor-pointer ${
-                  activeFilter === tab.id
-                    ? 'bg-violet-600 text-white shadow-[0_4px_12px_-2px_rgba(124,58,237,0.5)]'
-                    : (darkMode ? 'text-slate-400 hover:text-white' : 'text-slate-500 hover:text-slate-800')
+                onClick={() => { playAppSound('tap'); qa.onClick && qa.onClick(); }}
+                className={`group py-2 px-1 rounded-[20px] flex flex-col items-center justify-center gap-1.5 transition-all active:scale-92 cursor-pointer touch-manipulation ${
+                  darkMode ? 'hover:bg-white/[0.04]' : 'hover:bg-violet-50/55'
                 }`}
               >
-                {tab.label}
+                <span
+                  style={orbStyle}
+                  className={`w-[42px] h-[42px] rounded-2xl flex items-center justify-center border transition-transform duration-200 group-hover:scale-105 ${
+                    qa.active ? 'border-white/30 text-white' : iconTint
+                  }`}
+                >
+                  <qa.Icon size={18} strokeWidth={2.1} />
+                </span>
+                <span className={`text-[11px] font-bold tracking-tight ${
+                  qa.active
+                    ? (darkMode ? 'text-fuchsia-300' : 'text-[#6D28D9]')
+                    : (darkMode ? 'text-slate-300' : 'text-slate-700')
+                }`}>
+                  {qa.label}
+                </span>
               </button>
-            ))}
+            );
+          })}
+        </div>
+      </div>
+
+      {/* =========================================================================
+          3. UNIFIED LIVE MARKET & ACTIVITY SHEET (Matches Tasks & Profile Sheets)
+          ========================================================================= */}
+      <div className={`rounded-[28px] p-4 border ${
+        darkMode
+          ? 'bg-[#0D1322] border-white/[0.07] shadow-[0_14px_34px_-10px_rgba(0,0,0,0.45)]'
+          : 'bg-white border-violet-100/85 shadow-[0_14px_34px_-14px_rgba(109,40,217,0.14)]'
+      }`}>
+        {/* Top Segmented Pill Switcher + Search Trigger */}
+        <div className="flex items-center justify-between gap-2">
+          <div className={`flex items-center gap-1 p-1 rounded-full border ${
+            darkMode ? 'bg-white/[0.03] border-white/[0.06]' : 'bg-violet-50/65 border-violet-100/90'
+          }`}>
+            {[
+              { id: 'all', label: lang === 'bn' ? 'সব' : 'All' },
+              { id: 'coins', label: lang === 'bn' ? 'মার্কেট' : 'Markets' },
+              { id: 'activity', label: lang === 'bn' ? 'লেনদেন' : 'Activity' },
+            ].map((tab) => {
+              const isAct = activeFilter === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => { playAppSound('tap'); setActiveFilter(tab.id); }}
+                  style={isAct ? { background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 52%, #D946EF 100%)' } : undefined}
+                  className={`px-3.5 h-7 rounded-full text-[11.5px] font-bold transition-all cursor-pointer touch-manipulation ${
+                    isAct
+                      ? 'text-white shadow-[0_6px_14px_-4px_rgba(139,92,246,0.55)]'
+                      : (darkMode ? 'text-slate-400 hover:text-white' : 'text-slate-500 hover:text-[#6D28D9]')
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
           </div>
+
           <button
             type="button"
-            onClick={() => { setShowSearch(!showSearch); if (showSearch) setSearchQuery(''); }}
-            className={`w-9 h-9 rounded-full flex items-center justify-center transition active:scale-90 cursor-pointer ${
+            onClick={() => { playAppSound('tap'); setShowSearch(!showSearch); if (showSearch) setSearchQuery(''); }}
+            style={showSearch ? { background: 'linear-gradient(135deg, #6D28D9 0%, #D946EF 100%)' } : undefined}
+            className={`w-9 h-9 rounded-full flex items-center justify-center border transition active:scale-90 cursor-pointer touch-manipulation ${
               showSearch
-                ? 'bg-violet-600 text-white'
-                : (darkMode ? 'bg-white/[0.04] text-slate-300 hover:bg-white/[0.08]' : 'bg-slate-100/70 text-slate-600 hover:bg-slate-100')
+                ? 'text-white border-transparent shadow-md'
+                : (darkMode
+                    ? 'bg-white/[0.04] border-white/[0.08] text-slate-300 hover:bg-white/[0.08]'
+                    : 'bg-violet-50/70 border-violet-200/70 text-[#6D28D9] hover:bg-violet-100/70')
             }`}
-            title="Search"
+            title={lang === 'bn' ? 'খুঁজুন' : 'Search'}
           >
             {showSearch ? <X size={15} /> : <Search size={15} />}
           </button>
@@ -7770,70 +7857,116 @@ function HomePage({
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={lang === 'bn' ? 'কয়েন খুঁজুন… (USDT, GRAM)' : 'Search coins… (USDT, GRAM)'}
-            className={`w-full mt-2 h-10 px-4 rounded-full text-[12.5px] outline-none border transition ${
+            className={`w-full mt-3 h-10 px-4 rounded-full text-[12.5px] font-medium outline-none border transition ${
               darkMode
-                ? 'bg-white/[0.04] border-white/10 text-white placeholder:text-slate-500 focus:border-violet-500'
-                : 'bg-slate-50 border-slate-200 text-slate-900 placeholder:text-slate-400 focus:border-violet-500'
+                ? 'bg-[#121A30] border-violet-400/25 text-white placeholder:text-slate-500 focus:border-violet-400'
+                : 'bg-violet-50/40 border-violet-200 text-slate-900 placeholder:text-slate-400 focus:border-violet-500'
             }`}
           />
         )}
 
-        {/* Coins list (flat rows, no boxes) */}
+        {/* Live Market Rates Cards (USDT & GRAM) */}
         {activeFilter !== 'activity' && (
-          <div className="mt-2">
+          <div className="mt-3.5 space-y-2.5">
+            <div className="flex items-center justify-between px-1">
+              <div className="flex items-center gap-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                <span className={`text-[11px] font-extrabold uppercase tracking-wider ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                  {lang === 'bn' ? 'লাইভ এক্সচেঞ্জ রেট' : 'Live Exchange Rates'}
+                </span>
+              </div>
+              <span className={`text-[10.5px] font-bold ${darkMode ? 'text-violet-300' : 'text-[#7C3AED]'}`}>
+                {lang === 'bn' ? 'বিক্রয় চালু' : 'Sell Instant'}
+              </span>
+            </div>
+
             {visibleCoins.length === 0 ? (
               <p className="text-center text-[12px] text-slate-400 py-6">{lang === 'bn' ? 'কোনো কয়েন পাওয়া যায়নি' : 'No coins found'}</p>
             ) : visibleCoins.map((c) => (
               <button
                 key={c.symbol}
                 type="button"
-                onClick={() => onGoToSell && onGoToSell(c.symbol)}
-                className={`w-full flex items-center justify-between px-2 py-3 rounded-2xl text-left transition cursor-pointer ${
-                  darkMode ? 'hover:bg-white/[0.04]' : 'hover:bg-slate-50'
+                onClick={() => { playAppSound('tap'); onGoToSell && onGoToSell(c.symbol); }}
+                className={`group w-full flex items-center justify-between p-3 rounded-[20px] border text-left transition-all active:scale-[0.985] cursor-pointer touch-manipulation ${
+                  darkMode
+                    ? 'bg-[#121A30]/90 border-violet-400/15 hover:border-violet-400/35 hover:bg-[#15203A]'
+                    : 'bg-gradient-to-r from-white to-violet-50/45 border-violet-200/70 hover:border-violet-300 shadow-[0_6px_18px_-12px_rgba(109,40,217,0.18)]'
                 }`}
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <c.Logo size={36} />
+                  <div className={`w-[42px] h-[42px] rounded-2xl flex items-center justify-center shrink-0 border ${
+                    darkMode ? 'bg-white/[0.04] border-white/[0.08]' : 'bg-white border-violet-100 shadow-2xs'
+                  }`}>
+                    <c.Logo size={30} />
+                  </div>
                   <div className="min-w-0">
-                    <p className={`text-[14px] font-semibold leading-tight ${darkMode ? 'text-white' : 'text-slate-900'}`}>{c.symbol}</p>
-                    <p className="text-[11px] text-slate-400 mt-0.5 truncate">{c.name}</p>
+                    <div className="flex items-center gap-1.5">
+                      <p className={`text-[14px] font-black leading-tight tracking-tight ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
+                        {c.symbol}
+                      </p>
+                      <span className={`px-1.5 py-[1px] rounded-md text-[9px] font-extrabold uppercase tracking-wider ${
+                        darkMode ? 'bg-violet-500/18 text-violet-300' : 'bg-violet-100/80 text-[#6D28D9]'
+                      }`}>
+                        {c.symbol === 'USDT' ? 'TRC20 / TON' : 'TON'}
+                      </span>
+                    </div>
+                    <p className="text-[11px] font-medium text-slate-400 mt-0.5 truncate">
+                      {c.symbol === 'USDT' ? 'Tether USD' : 'Gram Open Network'}
+                    </p>
                   </div>
                 </div>
-                <div className="text-right shrink-0">
-                  <p className={`text-[14px] font-semibold leading-tight text-emerald-500`}>
-                    {lang === 'bn' ? 'বিক্রয়' : 'Sell'} ৳{c.sell}
-                  </p>
-                  <p className="text-[11px] mt-0.5 text-slate-400">
-                    {lang === 'bn' ? 'ক্রয়' : 'Buy'} ৳{c.buy} <span className="text-rose-500 font-bold">(OFF)</span>
-                  </p>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <div className="text-right">
+                    <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[12px] font-black tabular-nums border ${
+                      darkMode
+                        ? 'bg-emerald-500/14 border-emerald-400/30 text-emerald-300'
+                        : 'bg-emerald-50 border-emerald-200/90 text-emerald-700'
+                    }`}>
+                      {lang === 'bn' ? 'বিক্রয়' : 'Sell'} ৳{c.sell}
+                    </span>
+                    <p className="text-[10.5px] font-semibold mt-1 text-slate-400 tabular-nums">
+                      {lang === 'bn' ? 'ক্রয়' : 'Buy'} ৳{c.buy}{' '}
+                      {!appMarketRates?.buyEnabled && <span className="text-rose-500 font-extrabold">(OFF)</span>}
+                    </p>
+                  </div>
+                  <ChevronRight size={15} className={`transition-transform group-hover:translate-x-0.5 ${darkMode ? 'text-slate-500' : 'text-violet-400'}`} />
                 </div>
               </button>
             ))}
           </div>
         )}
 
-        {/* Transactions */}
+        {/* Recent Transactions */}
         {activeFilter !== 'coins' && (
-          <div className={`${activeFilter === 'all' ? `mt-3 pt-4 border-t ${darkMode ? 'border-white/[0.06]' : 'border-slate-100'}` : 'mt-3'}`}>
-            <div className="flex items-center justify-between px-1 mb-1">
-              <h4 className={`text-[14px] font-semibold ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-                {lang === 'bn' ? 'সাম্প্রতিক লেনদেন' : 'Transactions'}
+          <div className={`${activeFilter === 'all' ? `mt-4 pt-4 border-t ${darkMode ? 'border-white/[0.06]' : 'border-violet-100/80'}` : 'mt-3.5'}`}>
+            <div className="flex items-center justify-between px-1 mb-2">
+              <h4 className={`text-[13.5px] font-extrabold tracking-tight ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
+                {lang === 'bn' ? 'সাম্প্রতিক লেনদেন' : 'Recent Activity'}
               </h4>
               <button
                 type="button"
-                onClick={onGoToHistory}
-                className={`text-[11.5px] font-medium flex items-center gap-0.5 cursor-pointer ${darkMode ? 'text-slate-400 hover:text-white' : 'text-slate-500 hover:text-slate-900'}`}
+                onClick={() => { playAppSound('tap'); onGoToHistory && onGoToHistory(); }}
+                className={`inline-flex items-center gap-0.5 px-2.5 py-1 rounded-full text-[11px] font-bold border transition active:scale-95 cursor-pointer ${
+                  darkMode
+                    ? 'bg-violet-500/12 border-violet-400/25 text-violet-200 hover:bg-violet-500/20'
+                    : 'bg-violet-50/80 border-violet-200/80 text-[#6D28D9] hover:bg-violet-100/70'
+                }`}
               >
-                {lang === 'bn' ? 'সব দেখুন' : 'See all'} <ChevronRight size={14} />
+                {lang === 'bn' ? 'সব দেখুন' : 'See all'} <ChevronRight size={13} />
               </button>
             </div>
 
             {recentTx.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-7 text-center">
-                <div className={`w-11 h-11 rounded-full flex items-center justify-center mb-2 ${darkMode ? 'bg-white/[0.05] text-slate-500' : 'bg-slate-100 text-slate-400'}`}>
+              <div className={`flex flex-col items-center justify-center py-6 px-4 rounded-[20px] border text-center ${
+                darkMode ? 'bg-white/[0.02] border-white/[0.05]' : 'bg-violet-50/35 border-violet-100/80'
+              }`}>
+                <div className={`w-11 h-11 rounded-2xl flex items-center justify-center mb-2 border ${
+                  darkMode ? 'bg-violet-500/12 border-violet-400/25 text-violet-300' : 'bg-white border-violet-200/80 text-[#7C3AED] shadow-2xs'
+                }`}>
                   <Clock size={18} />
                 </div>
-                <p className={`text-[12.5px] font-medium ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
+                <p className={`text-[12.5px] font-bold ${darkMode ? 'text-slate-200' : 'text-[#1E1B4B]'}`}>
                   {lang === 'bn' ? 'এখনো কোনো লেনদেন নেই' : 'No transactions yet'}
                 </p>
                 <p className="text-[11px] text-slate-400 mt-0.5">
@@ -7841,23 +7974,31 @@ function HomePage({
                 </p>
               </div>
             ) : (
-              <div>
+              <div className="space-y-1.5">
                 {recentTx.map((tx, i) => {
                   const d = getTxView(tx);
                   return (
-                    <div key={tx.id || i} className="flex items-center justify-between px-1 py-2.5">
+                    <div
+                      key={tx.id || i}
+                      onClick={() => { playAppSound('tap'); onGoToHistory && onGoToHistory(); }}
+                      className={`flex items-center justify-between px-2.5 py-2.5 rounded-[18px] transition cursor-pointer ${
+                        darkMode ? 'hover:bg-white/[0.04]' : 'hover:bg-violet-50/45'
+                      }`}
+                    >
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${d.iconWrap}`}>
-                          <d.Icon size={17} strokeWidth={2} />
+                        <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${d.iconWrap}`}>
+                          <d.Icon size={17} strokeWidth={2.1} />
                         </div>
                         <div className="min-w-0">
-                          <p className={`text-[13px] font-semibold leading-tight truncate ${darkMode ? 'text-white' : 'text-slate-900'}`}>{d.title}</p>
-                          <p className="text-[11px] text-slate-400 mt-0.5 truncate max-w-[150px]">{d.subtitle}</p>
+                          <p className={`text-[13px] font-bold leading-tight truncate ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>{d.title}</p>
+                          <p className="text-[11px] font-medium text-slate-400 mt-0.5 truncate max-w-[155px]">{d.subtitle}</p>
                         </div>
                       </div>
                       <div className="text-right shrink-0 pl-2">
-                        <p className={`text-[13px] font-semibold leading-tight ${d.amountClass}`}>{d.amountText}</p>
-                        <p className="text-[10.5px] text-slate-400 mt-0.5">{d.status === 'pending' || d.status === 'waiting' ? (lang === 'bn' ? 'প্রক্রিয়াধীন' : 'Pending') : d.dateText}</p>
+                        <p className={`text-[13px] font-extrabold leading-tight tabular-nums ${d.amountClass}`}>{d.amountText}</p>
+                        <p className="text-[10.5px] font-medium text-slate-400 mt-0.5">
+                          {d.status === 'pending' || d.status === 'waiting' ? (lang === 'bn' ? 'প্রক্রিয়াধীন' : 'Pending') : d.dateText}
+                        </p>
                       </div>
                     </div>
                   );
@@ -7867,16 +8008,14 @@ function HomePage({
           </div>
         )}
       </div>
-
-      
-      </div>
+    </div>
   );
 }
 
 // ============================================================================
 // TASKS & DAILY ADSGRAM PAGE (Executive Clean UI — 5 Daily Ads + Dynamic Admin Tasks)
 // ============================================================================
-function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBalanceChanged }) {
+function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBalanceChanged }) {
   const uid = user?.id || resolveTelegramUser()?.id || GUEST_ID;
   const clickedStorageKey = `tp_tasks_clicked_${uid}`;
 
@@ -8193,12 +8332,13 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
     { id: 'app', label: lang === 'bn' ? 'অ্যাপ' : 'App' }
   ];
 
+  const pendingTasks = tasks.filter(t => !t.completed);
   const filteredTasks = activeCategory === 'all'
-    ? tasks
-    : tasks.filter(t => t.type === activeCategory);
+    ? pendingTasks
+    : pendingTasks.filter(t => t.type === activeCategory);
 
-  const sortedTasks = [...filteredTasks].sort((a, b) => Number(Boolean(a.completed)) - Number(Boolean(b.completed)));
-  const pendingCount = tasks.filter(t => !t.completed).length;
+  const sortedTasks = filteredTasks;
+  const pendingCount = pendingTasks.length;
   const totalSlots = Math.max(1, Math.min(10, adsConfig.dailyLimit || 5));
   const watchedClamped = Math.min(adsConfig.todayCount, totalSlots);
   const dailyMaxBdt = roundBdt((adsConfig.rewardBdt || 0.25) * totalSlots);
@@ -8688,19 +8828,31 @@ function TasksPage({ user, lang = 'bn', darkMode = false, isActive = false, onBa
               </div>
               <div
                 className="tp-glass-breathe relative z-10 w-11 h-11 rounded-2xl flex items-center justify-center text-white shadow-[0_10px_22px_-6px_rgba(124,58,237,0.48)] border border-white/35"
-                style={{ background: 'linear-gradient(135deg, #6366F1 0%, #7C3AED 52%, #D946EF 100%)' }}
+                style={{
+                  background: tasks.length > 0 && pendingCount === 0
+                    ? 'linear-gradient(135deg, #10B981 0%, #7C3AED 55%, #D946EF 100%)'
+                    : 'linear-gradient(135deg, #6366F1 0%, #7C3AED 52%, #D946EF 100%)'
+                }}
               >
-                <Gift size={19} strokeWidth={2.2} />
+                {tasks.length > 0 && pendingCount === 0
+                  ? <CheckCircle2 size={20} strokeWidth={2.3} />
+                  : <Gift size={19} strokeWidth={2.2} />}
               </div>
             </div>
 
             <p className={`text-[14px] font-bold tracking-tight ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
-              {lang === 'bn' ? 'এই ক্যাটাগরিতে এখনো কোনো টাস্ক নেই' : 'No tasks available right now'}
+              {tasks.length > 0 && pendingCount === 0
+                ? (lang === 'bn' ? 'সব টাস্ক সম্পন্ন হয়েছে!' : 'All Tasks Completed!')
+                : (lang === 'bn' ? 'এই ক্যাটাগরিতে এখনো কোনো টাস্ক নেই' : 'No tasks available right now')}
             </p>
-            <p className={`text-[11px] font-medium mt-1 max-w-[240px] mx-auto leading-relaxed ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-              {lang === 'bn'
-                ? 'অ্যাডমিন নতুন টাস্ক যোগ করলেই এখানে সাথে সাথে দেখতে পাবেন'
-                : 'New partner missions appear here instantly once added'}
+            <p className={`text-[11px] font-medium mt-1 max-w-[248px] mx-auto leading-relaxed ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+              {tasks.length > 0 && pendingCount === 0
+                ? (lang === 'bn'
+                    ? 'আপনি সব টাস্কের রিওয়ার্ড ক্লেইম করেছেন। নতুন টাস্ক যোগ হলেই এখানে দেখতে পাবেন!'
+                    : 'You have claimed every available mission. New partner tasks will appear here soon!')
+                : (lang === 'bn'
+                    ? 'অ্যাডমিন নতুন টাস্ক যোগ করলেই এখানে সাথে সাথে দেখতে পাবেন'
+                    : 'New partner missions appear here instantly once added')}
             </p>
 
             <button
@@ -9238,7 +9390,7 @@ function IosScrollReveal({ children, className = '', delay = 0, autoRevealTimeou
 function AddMoneyPage({ 
     user, 
     balance = 0,
-    lang = 'bn', 
+    lang = 'en', 
     t, 
     darkMode = false,
     setIsModalOpen,
@@ -10874,7 +11026,7 @@ const BUY_USDT_NETWORKS = [
 ];
 
 // REALTIME FULL-PAGE BUY CRYPTO (Live On-Chain Payout from User BDT Balance)
-function OnChainHelpModal({ isOpen, onClose, network = 'TON', lang = 'bn', darkMode = false }) {
+function OnChainHelpModal({ isOpen, onClose, network = 'TON', lang = 'en', darkMode = false }) {
   if (!isOpen || typeof document === 'undefined') return null;
   return createPortal(
     <div
@@ -10957,7 +11109,7 @@ function OnChainTransferProgressModal({
   errorMessage = '',
   onClose,
   onRetryCheck = null,
-  lang = 'bn',
+  lang = 'en',
   darkMode = false
 }) {
   const [progressPercent, setProgressPercent] = useState(30);
@@ -11223,7 +11375,7 @@ function OnChainTransferProgressModal({
   );
 }
 
-function BuyCryptoPage({ user, balance = 0, lang = 'bn', t, reloadData, onGoToAddMoney, onBack, initialAsset = 'GRAM', darkMode = false, twoStepEnabled = false, twoStepLength = 4 }) {
+function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAddMoney, onBack, initialAsset = 'GRAM', darkMode = false, twoStepEnabled = false, twoStepLength = 4 }) {
     const userTonAddress = useTonAddress();
     const [selectedAsset, setSelectedAsset] = useState('GRAM');
     const [selectedNetwork, setSelectedNetwork] = useState('TON'); // 'TON' | 'ARBITRUM' | 'BEP20'
@@ -11877,7 +12029,7 @@ function BuyCryptoPage({ user, balance = 0, lang = 'bn', t, reloadData, onGoToAd
 function SellCryptoPage({ 
     user, 
     balance = 0, 
-    lang = 'bn', 
+    lang = 'en', 
     t, 
     darkMode = false, 
     initialAsset = 'GRAM',
@@ -12758,7 +12910,7 @@ function SellCryptoPage({
     );
 }
 
-function HistoryPage({ user, lang = 'bn', t, onBack }) {
+function HistoryPage({ user, lang = 'en', t, onBack }) {
     const userId = user?.id || 123456789;
     const cacheKey = `miniapp_history_cache_${userId}`;
 
@@ -13037,7 +13189,7 @@ function HistoryPage({ user, lang = 'bn', t, onBack }) {
     );
 }
 
-function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'bn', t, onSetLang, darkMode = false, onToggleDarkMode, snowfallEnabled = true, onToggleSnowfall, fiatWallet, fiatWithdrawPending, withdrawConfig, twoStepEnabled = false, twoStepLength = 4, onGoToTwoStep, onGoToSupport, onGoToTransfer, onGoToWithdraw, onGoToHistory, onGoToReferral, setFiatWallet, setIsModalOpen, reloadData }) {
+function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'en', t, onSetLang, darkMode = false, onToggleDarkMode, snowfallEnabled = true, onToggleSnowfall, fiatWallet, fiatWithdrawPending, withdrawConfig, twoStepEnabled = false, twoStepLength = 4, onGoToTwoStep, onGoToSupport, onGoToTransfer, onGoToWithdraw, onGoToHistory, onGoToReferral, setFiatWallet, setIsModalOpen, reloadData }) {
   const [withdrawing, setWithdrawing] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
   const [showLanguageModal, setShowLanguageModal] = useState(false);
@@ -14126,13 +14278,13 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'bn', t, 
 
 
 
-function ReferralPage({ user, lang = 'bn', darkMode = false, onBack, reloadData }) {
+function ReferralPage({ user, lang = 'en', darkMode = false, onBack, reloadData }) {
   const userId = user?.id || 123456789;
-  const defaultBotLink = `https://t.me/bd_trust_pay_bot?start=ref_${userId}`;
+  const defaultBotLink = `https://t.me/TrustPay_app?start=ref_${userId}`;
   const [refData, setRefData] = useState({
     botReferralLink: defaultBotLink,
     referralLink: defaultBotLink,
-    miniAppReferralLink: `https://t.me/bd_trust_pay_bot/app?startapp=ref_${userId}`,
+    miniAppReferralLink: `https://t.me/TrustPay_app/app?startapp=ref_${userId}`,
     sharePreviewUrl: `${window.location.origin}/invite/${userId}`,
     bannerUrl: `${window.location.origin}/app/trustpay-official-banner.jpg?v=3`,
     rewardPerReferral: 5,
@@ -14880,7 +15032,7 @@ function ReferralPage({ user, lang = 'bn', darkMode = false, onBack, reloadData 
 
 
 
-function WithdrawFiatPage({ user, balance, lang = 'bn', t, darkMode = false, twoStepEnabled = false, twoStepLength = 4, fiatWallet, setFiatWallet, withdrawConfig = {}, fiatWithdrawPending, antiAbuseData = {}, setIsModalOpen, onBack, reloadData }) {
+function WithdrawFiatPage({ user, balance, lang = 'en', t, darkMode = false, twoStepEnabled = false, twoStepLength = 4, fiatWallet, setFiatWallet, withdrawConfig = {}, fiatWithdrawPending, antiAbuseData = {}, setIsModalOpen, onBack, reloadData }) {
     const [amount, setAmount] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [timeLeft, setTimeLeft] = useState('');

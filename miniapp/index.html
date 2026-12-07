@@ -313,12 +313,20 @@
             <span class="splash-dot-ping-back"></span>
             <span class="splash-dot-ping-front"></span>
           </span>
-          <span>লোড হচ্ছে, অনুগ্রহ করে অপেক্ষা করুন...</span>
+          <span id="splash-status-text">Loading, please wait...</span>
         </div>
         <div class="splash-prog-track">
           <div class="splash-prog-bar"></div>
         </div>
     </div>
+    <script>
+      try {
+        if (localStorage.getItem('app_lang') === 'bn') {
+          var el = document.getElementById('splash-status-text');
+          if (el) el.textContent = 'লোড হচ্ছে, অনুগ্রহ করে অপেক্ষা করুন...';
+        }
+      } catch (e) {}
+    </script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

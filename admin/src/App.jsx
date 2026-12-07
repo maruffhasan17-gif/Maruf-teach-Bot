@@ -669,7 +669,7 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
 
             {/* Open Bot */}
             <a
-              href="https://t.me/bd_trust_pay_bot"
+              href="https://t.me/TrustPay_app"
               target="_blank"
               rel="noreferrer"
               className={`p-1.5 rounded-lg transition-colors ${
@@ -6196,7 +6196,7 @@ function MobileBlockedScreen() {
             <span>Open Trust Pay Web App</span>
           </a>
           <a
-            href="https://t.me/bd_trust_pay_bot"
+            href="https://t.me/TrustPay_app"
             className="w-full py-2.5 px-4 rounded-xl font-bold text-xs bg-purple-950/40 border border-purple-800/40 text-purple-300 hover:bg-purple-900/40 flex items-center justify-center gap-2 transition-all"
           >
             <ExternalLink size={13} />

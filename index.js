@@ -561,7 +561,7 @@ const notifyPayoutGroup = async (payoutData) => {
             }),
             reply_markup: {
                 inline_keyboard: [
-                    [{ text: '🚀 Trust Pay ওপেন করুন', url: 'https://t.me/bd_trust_pay_bot' }]
+                    [{ text: '🚀 Open Trust Pay', url: 'https://t.me/TrustPay_app' }]
                 ]
             }
         };
@@ -2257,13 +2257,13 @@ async function notifyNewUserJoined(userId, userData = {}, isConfirmedBrandNew = 
 }
 
 // ==================== REFERRAL & ANTI-CLONE SECURITY ENGINE ====================
-let BOT_USERNAME = process.env.BOT_USERNAME || 'bd_trust_pay_bot';
+let BOT_USERNAME = process.env.BOT_USERNAME || 'TrustPay_app';
 if (bot && bot.getMe) {
     bot.getMe().then(me => {
-        if (me && me.username) {
+        if (me && me.username && me.username.toLowerCase() !== 'bd_trust_pay_bot') {
             BOT_USERNAME = me.username;
-            console.log(`[BOT READY] Active Bot Username: @${BOT_USERNAME}`);
         }
+        console.log(`[BOT READY] Active Bot Username: @${BOT_USERNAME}`);
     }).catch(() => {});
 }
 
@@ -2754,7 +2754,7 @@ bot.onText(/^\/start(?:@\w+)?(?:\s+(.+))?$/i, async (msg, match) => {
 
     try {
         const userRef = db.collection('users').doc(strChatId);
-        userStates[chatId] = { step: 'start', failedAttempts: 0, lang: 'bn' };
+        userStates[chatId] = { step: 'start', failedAttempts: 0, lang: 'en' };
 
         // 1. Handle referral link FIRST before writing user doc so brand-new user check succeeds
         if (startPayload && /^ref_\d+$/i.test(startPayload)) {
@@ -2778,22 +2778,22 @@ bot.onText(/^\/start(?:@\w+)?(?:\s+(.+))?$/i, async (msg, match) => {
             saveUserMasterData(strChatId, { status: 'verified', verified: true });
         } catch (_) {}
 
-        const directWelcomeMsg = `${PE.gem} <b>Trust Pay — ট্রাস্ট পে</b> ${PE.sparkles}\n\n${PE.user} স্বাগতম <b>${firstName}</b>!\n${PE.check} বিকাশ ও নগদে দ্রুত ও নিরাপদ ক্রিপ্টো বাই-সেল (USDT / GRAM) এবং ইনস্ট্যান্ট ক্যাশআউট।\n\n💸 <i>লাইভ পেমেন্ট প্রুফ দেখতে বা অ্যাপ ওপেন করতে নিচের বোতামে চাপ দিন:</i>`;
+        const directWelcomeMsg = `${PE.gem} <b>Trust Pay</b> ${PE.sparkles}\n\n${PE.user} Welcome <b>${firstName}</b>!\n${PE.check} Fast & secure crypto exchange (USDT / GRAM) with instant bKash & Nagad payouts.\n\n💸 <i>Tap below to launch the app or view live payout proofs:</i>`;
         return bot.sendMessage(chatId, directWelcomeMsg, {
             parse_mode: 'HTML',
             reply_markup: {
                 inline_keyboard: [
-                    [{ text: '🚀 অ্যাপ ওপেন করুন (Open App)', web_app: { url: WEB_APP_URL } }],
-                    [{ text: '💸 লাইভ পেমেন্ট প্রুফ (Live Payment Proofs)', url: PAYOUT_GROUP_URL }],
-                    [{ text: '📢 অফিশিয়াল চ্যানেল (Official Channel)', url: OFFICIAL_CHANNEL_URL }]
+                    [{ text: '🚀 Open Trust Pay App', web_app: { url: WEB_APP_URL } }],
+                    [{ text: '💸 Live Payment Proofs', url: PAYOUT_GROUP_URL }],
+                    [{ text: '📢 Official Channel', url: 'https://t.me/TrustPay_official' }]
                 ]
             }
         }).catch(e => {
             console.error("directWelcomeMsg send err:", e.message);
-            bot.sendMessage(chatId, `💎 Trust Pay — ট্রাস্ট পে ✨\n\nস্বাগতম ${firstName}!\nবিকাশ ও নগদে দ্রুত ও নিরাপদ ক্রিপ্টো বাই-সেল এবং ইনস্ট্যান্ট ক্যাশআউট।\n\nঅ্যাপ ওপেন করতে নিচের বোতামে চাপ দিন:`, {
+            bot.sendMessage(chatId, `💎 Trust Pay ✨\n\nWelcome ${firstName}!\nFast & secure crypto exchange (USDT / GRAM) with instant bKash & Nagad payouts.\n\nTap below to open the app:`, {
                 reply_markup: {
                     inline_keyboard: [
-                        [{ text: '🚀 অ্যাপ ওপেন করুন (Open App)', web_app: { url: WEB_APP_URL } }],
+                        [{ text: '🚀 Open Trust Pay App', web_app: { url: WEB_APP_URL } }],
                         [{ text: '💸 Live Payment Proofs', url: PAYOUT_GROUP_URL }]
                     ]
                 }
@@ -2801,11 +2801,11 @@ bot.onText(/^\/start(?:@\w+)?(?:\s+(.+))?$/i, async (msg, match) => {
         });
     } catch (err) {
         console.error("[StartHandlerError]:", err);
-        bot.sendMessage(chatId, `💎 <b>Trust Pay — ট্রাস্ট পে</b> ✨\n\nস্বাগতম <b>${firstName}</b>! বিকাশ ও নগদে দ্রুত ও নিরাপদ ক্রিপ্টো বাই-সেল।\n\n👇 <i>অ্যাপ ওপেন করতে নিচের বোতামে চাপ দিন:</i>`, {
+        bot.sendMessage(chatId, `💎 <b>Trust Pay</b> ✨\n\nWelcome <b>${firstName}</b>! Fast & secure crypto exchange with instant bKash & Nagad payouts.\n\n👇 <i>Tap below to open the app:</i>`, {
             parse_mode: 'HTML',
             reply_markup: {
                 inline_keyboard: [
-                    [ { text: '🚀 অ্যাপ ওপেন করুন (Open App)', web_app: { url: WEB_APP_URL } } ]
+                    [ { text: '🚀 Open Trust Pay App', web_app: { url: WEB_APP_URL } } ]
                 ]
             }
         }).catch(() => {});
@@ -2817,8 +2817,8 @@ const activeRefreshLocks = new Set();
 bot.on('callback_query', async (query) => {
     const chatId = query.message.chat.id;
     const userId = query.from.id;
-    if (!userStates[chatId]) userStates[chatId] = { step: 'menu', failedAttempts: 0, lang: 'bn' };
-    const lang = userStates[chatId].lang || 'bn';
+    if (!userStates[chatId]) userStates[chatId] = { step: 'menu', failedAttempts: 0, lang: 'en' };
+    const lang = userStates[chatId].lang || 'en';
 
     if (query.data === 'retry_free_payout') {
         // ⛔ DO NOT MODIFY / DO NOT REMOVE — CRITICAL ZERO-TRUST SECURITY GUARD ⛔
@@ -2847,11 +2847,11 @@ bot.on('callback_query', async (query) => {
                 await db.collection('users').doc(chatId.toString()).set({ 
                     status: 'verified', 
                     verified: true, 
-                    language: 'bn',
+                    language: 'en',
                     updatedAt: FieldValue.serverTimestamp() 
                 }, { merge: true });
-                saveUserMasterData(chatId.toString(), { status: 'verified', verified: true, language: 'bn' });
-                if (userStates[chatId]) userStates[chatId].lang = 'bn';
+                saveUserMasterData(chatId.toString(), { status: 'verified', verified: true, language: 'en' });
+                if (userStates[chatId]) userStates[chatId].lang = 'en';
                 
                 // 1. Remove the old inline keyboard from the /start message
                 bot.editMessageReplyMarkup({ inline_keyboard: [] }, { chat_id: chatId, message_id: query.message.message_id }).catch(()=>{});
@@ -8522,7 +8522,7 @@ app.post('/api/approve-fraud', requireAdminAuth, async (req, res) => {
         userStates[chatId].step = 'awaiting_ton_address';
         
         // 4. Send message to user
-        const lang = userStates[chatId].language || 'bn';
+        const lang = userStates[chatId].language || 'en';
         const msgText = lang === 'bn' 
             ? `✅ *Admin আপনার পেমেন্ট ম্যানুয়ালি অ্যাপ্রুভ করেছে!*
 
@@ -12625,7 +12625,7 @@ app.get('/payout-proof', (req, res) => {
 <body>
     <div class="wrap">
         <img class="card-img" src="${cardImageUrl}" alt="Payout Proof" />
-        <a class="btn" href="https://t.me/bd_trust_pay_bot">🚀 Open TrustPay Bot</a>
+        <a class="btn" href="https://t.me/TrustPay_app">🚀 Open TrustPay Bot</a>
     </div>
 </body>
 </html>`;
@@ -13965,7 +13965,7 @@ setInterval(async () => {
                 if (Math.abs(amountReceived - expected) < 0.0001) {
                     // Match found!
                     userStates[chatId].step = 'awaiting_ton_address';
-                    const lang = userStates[chatId].language || 'bn';
+                    const lang = userStates[chatId].language || 'en';
                     db.collection('users').doc(chatId.toString()).set({ status: 'verified' }, { merge: true });
                     
                     const msgText = lang === 'bn' 
@@ -13988,7 +13988,7 @@ To receive your payout, please send your *TON Address* now:`;
         // Notify expired users
         for (const chatId of Object.keys(userStates)) {
             if (userStates[chatId].step === 'awaiting_bep20_auto' && userStates[chatId].bep20Timer <= Date.now()) {
-                const lang = userStates[chatId].language || 'bn';
+                const lang = userStates[chatId].language || 'en';
                 bot.sendMessage(chatId, lang === 'bn' ? "❌ **টাইমআউট!** ৫ মিনিট পার হয়ে গেছে। আবার চেষ্টা করতে মেনু থেকে অপশন বেছে নিন।" : "❌ **Timeout!** 5 minutes have passed. Please select an option from the menu to try again.", { parse_mode: 'Markdown' }).catch(e => console.error(e.message));
                 userStates[chatId].step = 'menu';
                 delete userStates[chatId].expectedUsdt;
