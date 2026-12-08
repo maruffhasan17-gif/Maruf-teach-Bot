@@ -554,6 +554,7 @@ export function TrustPaySnowfall({ enabled = true, darkMode = false }) {
     let rafId = 0;
     let lastTime = performance.now();
     let elapsed = 0;
+    const FIXED_60FPS_MS = 1000 / 60;
 
     const tick = (now) => {
       rafId = requestAnimationFrame(tick);
@@ -562,8 +563,10 @@ export function TrustPaySnowfall({ enabled = true, darkMode = false }) {
         return;
       }
 
-      // Frame-rate independent delta normalized to 60fps
-      const dt = Math.min(2.2, Math.max(0.25, (now - lastTime) / 16.667));
+      // Strict Fixed 60 FPS cap (prevents 90Hz/120Hz WebView lag spikes on mobile)
+      const elapsedMs = now - lastTime;
+      if (elapsedMs < FIXED_60FPS_MS - 0.6) return;
+      const dt = Math.min(2.0, Math.max(0.5, elapsedMs / FIXED_60FPS_MS));
       lastTime = now;
       elapsed += dt * 0.01667;
 
@@ -830,9 +833,15 @@ export function SnowClaimCelebration({ event, darkMode = false, lang = 'bn' }) {
     let rafId = 0;
     let lastTime = performance.now();
     let elapsed = 0;
+    const FIXED_60FPS_MS = 1000 / 60;
 
     const tick = (now) => {
-      const dt = Math.min(2.2, Math.max(0.25, (now - lastTime) / 16.667));
+      const elapsedMs = now - lastTime;
+      if (elapsedMs < FIXED_60FPS_MS - 0.6) {
+        rafId = requestAnimationFrame(tick);
+        return;
+      }
+      const dt = Math.min(2.0, Math.max(0.5, elapsedMs / FIXED_60FPS_MS));
       lastTime = now;
       const dtSec = dt * 0.01667;
       elapsed += dtSec;
@@ -1072,6 +1081,7 @@ export function TrustPaySnowNavBar({
   const ensureSnowLoop = () => {
     if (snowRafRef.current) return;
     lastSnowFrameRef.current = performance.now();
+    const FIXED_60FPS_MS = 1000 / 60;
 
     const stepSnow = (now) => {
       const canvas = canvasRef.current;
@@ -1079,12 +1089,17 @@ export function TrustPaySnowNavBar({
         snowRafRef.current = 0;
         return;
       }
+      const elapsedMs = now - lastSnowFrameRef.current;
+      if (elapsedMs < FIXED_60FPS_MS - 0.6) {
+        snowRafRef.current = requestAnimationFrame(stepSnow);
+        return;
+      }
       const ctx = canvas.getContext('2d');
       if (!ctx) {
         snowRafRef.current = 0;
         return;
       }
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       const cssW = canvas.clientWidth || 360;
       const cssH = canvas.clientHeight || 92;
       if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
@@ -1094,7 +1109,7 @@ export function TrustPaySnowNavBar({
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, cssW, cssH);
 
-      const dt = Math.min(2.2, Math.max(0.25, (now - lastSnowFrameRef.current) / 16.667));
+      const dt = Math.min(2.0, Math.max(0.5, elapsedMs / FIXED_60FPS_MS));
       lastSnowFrameRef.current = now;
 
       const list = particlesRef.current;
@@ -1122,16 +1137,7 @@ export function TrustPaySnowNavBar({
         const twinkle = 0.8 + 0.2 * Math.sin(p.age * 11 + p.phase);
         const alpha = fadeIn * fadeOut * twinkle * p.maxAlpha;
 
-        ctx.save();
-        if (darkRef.current) {
-          ctx.shadowColor = p.glow;
-          ctx.shadowBlur = 6;
-        } else {
-          ctx.shadowColor = 'rgba(124, 58, 237, 0.30)';
-          ctx.shadowBlur = 4;
-        }
         drawTinyCrystal(ctx, p.x, p.y, p.r, p.rot, p.color, alpha, p.isStar);
-        ctx.restore();
 
         list[writeIdx++] = p;
       }
@@ -1221,12 +1227,17 @@ export function TrustPaySnowNavBar({
     }
     if (p.rafId) return;
     p.lastTs = performance.now();
+    const FIXED_60FPS_MS = 1000 / 60;
 
     const step = (now) => {
-      const rawDt = (now - p.lastTs) / 1000;
+      const elapsedMs = now - p.lastTs;
+      if (elapsedMs < FIXED_60FPS_MS - 0.6) {
+        p.rafId = requestAnimationFrame(step);
+        return;
+      }
       p.lastTs = now;
-      // Frame-rate independent delta-time (automatically smooth on 60Hz, 90Hz, and 120Hz phones!)
-      const dt = Math.min(Math.max(rawDt, 0.001), 0.032);
+      // Strict Fixed 60 FPS step (zero lag on any Android/iOS phone)
+      const dt = Math.min(Math.max(elapsedMs / 1000, 0.008), 0.032);
 
       // Soft under-damped liquid droplet spring
       const k = 285;
