@@ -5306,7 +5306,9 @@ app.post('/api/miniapp/two-step', async (req, res) => {
     }
 });
 
-// ==================== BRANDED TRUSTPAY EMAIL DISPATCHER (BREVO 300/DAY FREE -> RESEND 100/DAY -> SUPABASE FALLBACK) ====================
+// ==================== BRANDED TRUSTPAY EMAIL DISPATCHER (GMAIL HTTPS RELAY -> BREVO -> RESEND -> SUPABASE) ====================
+let gmailRelayRoundRobinIdx = 0;
+
 function buildTrustPayBrandedEmailHtml({ purpose, actionUrl, targetEmail }) {
     const isReset = purpose === 'reset_pin';
     const badgeText = isReset ? '2-STEP SECURITY RESET' : 'EMAIL VERIFICATION';
@@ -5362,8 +5364,65 @@ async function sendTrustPayAuthEmail({ toEmail, purpose, actionUrl, strUserId, t
         ? 'TrustPay — Approve 2-Step PIN Reset'
         : 'TrustPay — Verify Your Recovery Email';
     const htmlContent = buildTrustPayBrandedEmailHtml({ purpose, actionUrl, targetEmail: toEmail });
+    const fromName = String(process.env.MAIL_FROM_NAME || 'TrustPay').trim() || 'TrustPay';
 
-    // Provider 1: Brevo Transactional Email API (300 FREE emails/day, Custom TrustPay Name & Logo!)
+    // Provider 1: Gmail HTTPS Relay via Google Apps Script (100 FREE emails/day per Gmail, supports multiple comma-separated URLs for 300-500+/day, works on Render Free Port 443!)
+    const rawRelayUrls = [
+        process.env.GMAIL_RELAY_URLS || '',
+        process.env.GMAIL_RELAY_URL || ''
+    ]
+        .join(',')
+        .split(/[\n,;]+/)
+        .map(u => String(u || '').trim())
+        .filter(u => /^https:\/\/script\.google\.com\/.+\/exec(\?.*)?$/i.test(u));
+
+    if (rawRelayUrls.length > 0) {
+        const relaySecret = String(process.env.GMAIL_RELAY_SECRET || '').trim();
+        const startIdx = gmailRelayRoundRobinIdx % rawRelayUrls.length;
+        gmailRelayRoundRobinIdx = (gmailRelayRoundRobinIdx + 1) % rawRelayUrls.length;
+        let lastRelayErr = null;
+
+        for (let attempt = 0; attempt < rawRelayUrls.length; attempt++) {
+            const urlIdx = (startIdx + attempt) % rawRelayUrls.length;
+            const relayUrl = rawRelayUrls[urlIdx];
+            try {
+                const resp = await axios.post(
+                    relayUrl,
+                    {
+                        secret: relaySecret,
+                        to: toEmail,
+                        subject,
+                        html: htmlContent,
+                        fromName
+                    },
+                    {
+                        headers: { 'Content-Type': 'application/json' },
+                        maxRedirects: 5,
+                        timeout: 18000
+                    }
+                );
+                let data = resp?.data;
+                if (typeof data === 'string') {
+                    try { data = JSON.parse(data); } catch (_) {}
+                }
+                if (data && typeof data === 'object' && data.ok === true) {
+                    return { provider: 'gmail_relay', relayIndex: urlIdx };
+                }
+                const errReason = (data && typeof data === 'object' && (data.error || data.message))
+                    ? String(data.error || data.message)
+                    : 'Invalid Gmail relay response (check Apps Script deployment access = Anyone)';
+                throw new Error(errReason);
+            } catch (relayErr) {
+                lastRelayErr = relayErr;
+                console.warn(`Gmail relay #${urlIdx + 1} failed:`, relayErr?.message || relayErr);
+            }
+        }
+        if (lastRelayErr) {
+            throw lastRelayErr;
+        }
+    }
+
+    // Provider 2: Brevo Transactional Email API (300 FREE emails/day, Custom TrustPay Name & Logo!)
     const brevoApiKey = String(process.env.BREVO_API_KEY || '').trim();
     const brevoSenderEmail = String(process.env.BREVO_SENDER_EMAIL || process.env.MAIL_FROM_EMAIL || '').trim();
     if (brevoApiKey && brevoSenderEmail) {
@@ -5371,7 +5430,7 @@ async function sendTrustPayAuthEmail({ toEmail, purpose, actionUrl, strUserId, t
             'https://api.brevo.com/v3/smtp/email',
             {
                 sender: {
-                    name: process.env.MAIL_FROM_NAME || 'TrustPay',
+                    name: fromName,
                     email: brevoSenderEmail
                 },
                 to: [{ email: toEmail }],
@@ -5390,7 +5449,7 @@ async function sendTrustPayAuthEmail({ toEmail, purpose, actionUrl, strUserId, t
         return { provider: 'brevo' };
     }
 
-    // Provider 2: Resend Transactional Email API (100 FREE emails/day, Custom TrustPay Name & Logo!)
+    // Provider 3: Resend Transactional Email API (100 FREE emails/day, Custom TrustPay Name & Logo!)
     const resendApiKey = String(process.env.RESEND_API_KEY || '').trim();
     const resendFrom = String(process.env.RESEND_FROM_EMAIL || 'TrustPay <noreply@trustpay-bot.com>').trim();
     if (resendApiKey) {
