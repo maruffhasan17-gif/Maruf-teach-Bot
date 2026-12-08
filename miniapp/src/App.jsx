@@ -13085,9 +13085,9 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
                             }`}>
                                 {refuelLocked ? <Lock size={15} strokeWidth={2.5} /> : <Zap size={16} fill="currentColor" />}
                             </span>
-                            <span className="relative z-10 flex-1 text-center whitespace-nowrap tracking-wide text-[12.5px]">
+                            <span className="relative z-10 flex-1 min-w-0 text-center truncate px-1 tracking-tight text-[12px]">
                                 {refuelLocked
-                                    ? (lang === 'bn' ? 'বাই লক করা · রিফুয়েলের অপেক্ষায়' : 'Buy Locked · Waiting for Refuel')
+                                    ? (lang === 'bn' ? 'বাই লক · রিফুয়েলের অপেক্ষায়' : 'Buy Locked · Refueling')
                                     : (hasInsufficientBalance
                                         ? (lang === 'bn' ? 'টাকা যোগ করুন' : 'Add Money')
                                         : (lang === 'bn' ? 'ক্রয় কনফার্ম করুন' : 'Confirm Buy'))}
