@@ -12637,7 +12637,35 @@ app.get('/healthz', (req, res) => {
     res.status(200).json({ ok: true, bot: '@TrustPay_app', appUrl: 'https://trustpay-bot.com/app', ts: Date.now() });
 });
 
-// 2. Public Live Verified Payment Proofs Feed (60s Cached, Masked IDs, Diverse Real Users — AdsGram Clause 8 Compliant!)
+const TREASURY_EXPLORER_URL = 'https://tonviewer.com/UQDaMgqOpvhdqNXHicYl_muvjEHVkDjJRn3-2iUFKhZPn4Ck';
+
+function extractPublicTxExplorer(d = {}) {
+    let txHash = String(d.txResult?.txHash || d.txHash || d.tonTxHash || '').trim();
+    if (!txHash && d.txResult?.boc) {
+        try {
+            const { Cell } = require('@ton/core');
+            txHash = Cell.fromBase64(String(d.txResult.boc)).hash().toString('hex');
+        } catch (_) {}
+    }
+    const walletAddr = String(d.receiveAddress || d.wallet || d.walletAddress || '').trim();
+    const maskedWallet = walletAddr.length > 10
+        ? `${walletAddr.slice(0, 5)}...${walletAddr.slice(-4)}`
+        : '';
+    let explorerUrl = PAYOUT_GROUP_URL;
+    if (txHash && /^[a-f0-9]{32,}$/i.test(txHash)) {
+        explorerUrl = `https://tonviewer.com/transaction/${txHash}`;
+    } else if (walletAddr && /^(UQ|EQ|kQ|0Q)[A-Za-z0-9_-]{30,}$/.test(walletAddr)) {
+        explorerUrl = `https://tonviewer.com/${walletAddr}`;
+    }
+    return {
+        txHash: txHash || '',
+        maskedWallet,
+        explorerUrl,
+        verifiedOnChain: explorerUrl.startsWith('https://tonviewer.com/')
+    };
+}
+
+// 2. Public Live Verified Payment Proofs Feed (60s Cached, Masked IDs, Diverse Real Users + On-Chain Tonviewer TX Links — AdsGram Clause 8 Compliant!)
 app.get('/api/miniapp/public-payouts', async (req, res) => {
     try {
         const now = Date.now();
@@ -12645,6 +12673,7 @@ app.get('/api/miniapp/public-payouts', async (req, res) => {
             return res.json({
                 success: true,
                 payoutChannelUrl: PAYOUT_GROUP_URL,
+                treasuryExplorerUrl: TREASURY_EXPLORER_URL,
                 payouts: publicPayoutsCache.items
             });
         }
@@ -12669,10 +12698,13 @@ app.get('/api/miniapp/public-payouts', async (req, res) => {
                     type: 'withdraw',
                     asset: method,
                     label: `${method} Cashout`,
+                    orderRef: String(d.trxId || doc.id).slice(0, 14),
                     rawUserId: String(d.userId || ''),
                     maskedUser: maskPublicUserId(d.userId),
                     amountBdt: bdtVal,
                     assetText: `${method} Payout`,
+                    explorerUrl: PAYOUT_GROUP_URL,
+                    verifiedOnChain: false,
                     ts: extractTxMs(d.completedAt || d.timestamp)
                 });
             }
@@ -12686,16 +12718,19 @@ app.get('/api/miniapp/public-payouts', async (req, res) => {
                 const cryptoVal = Number(d.amount || 0);
                 const bdtVal = roundBdt(parseFloat(d.estimatedTk || d.totalBdt || d.bdtAmount) || 0);
                 if (cryptoVal <= 0 || bdtVal <= 0) continue;
+                const proof = extractPublicTxExplorer(d);
                 combined.push({
                     id: `sell_${doc.id}`,
                     type: 'sell',
                     asset,
                     label: `${asset} Sell Payout`,
+                    orderRef: String(d.sellCode || doc.id).slice(0, 14),
                     rawUserId: String(d.userId || ''),
                     maskedUser: maskPublicUserId(d.userId),
                     gramAmount: Number(cryptoVal.toFixed(4)),
                     amountBdt: bdtVal,
                     assetText: `${Number(cryptoVal.toFixed(2))} ${asset}`,
+                    ...proof,
                     ts: extractTxMs(d.timestamp)
                 });
             }
@@ -12709,16 +12744,19 @@ app.get('/api/miniapp/public-payouts', async (req, res) => {
                 const cryptoVal = Number(d.amount || 0);
                 const bdtVal = roundBdt(parseFloat(d.totalBdt || d.bdtAmount) || 0);
                 if (cryptoVal <= 0 || bdtVal <= 0) continue;
+                const proof = extractPublicTxExplorer(d);
                 combined.push({
                     id: `buy_${doc.id}`,
                     type: 'buy',
                     asset,
-                    label: `${asset} Instant Buy`,
+                    label: `${asset} On-Chain Payout`,
+                    orderRef: String(d.orderId || d.trxId || doc.id).slice(0, 14),
                     rawUserId: String(d.userId || ''),
                     maskedUser: maskPublicUserId(d.userId),
                     gramAmount: Number(cryptoVal.toFixed(4)),
                     amountBdt: bdtVal,
                     assetText: `${Number(cryptoVal.toFixed(2))} ${asset}`,
+                    ...proof,
                     ts: extractTxMs(d.timestamp)
                 });
             }
@@ -12740,12 +12778,13 @@ app.get('/api/miniapp/public-payouts', async (req, res) => {
                 overflow.push(cleanItem);
             }
         }
-        const sorted = [...diverseFirst, ...overflow].slice(0, 8);
+        const sorted = [...diverseFirst, ...overflow].slice(0, 12);
 
         publicPayoutsCache = { ts: now, items: sorted };
         res.json({
             success: true,
             payoutChannelUrl: PAYOUT_GROUP_URL,
+            treasuryExplorerUrl: TREASURY_EXPLORER_URL,
             payouts: sorted
         });
     } catch (e) {
@@ -12753,6 +12792,7 @@ app.get('/api/miniapp/public-payouts', async (req, res) => {
         res.json({
             success: true,
             payoutChannelUrl: PAYOUT_GROUP_URL,
+            treasuryExplorerUrl: TREASURY_EXPLORER_URL,
             payouts: publicPayoutsCache.items || []
         });
     }

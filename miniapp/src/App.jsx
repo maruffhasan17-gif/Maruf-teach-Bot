@@ -8855,14 +8855,23 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
   const [claimingId, setClaimingId] = useState(null);
   const [taskFeedback, setTaskFeedback] = useState({});
   const [snowClaimEvent, setSnowClaimEvent] = useState(null);
+  const [livePayoutProofs, setLivePayoutProofs] = useState([]);
+  const [payoutChannelUrl, setPayoutChannelUrl] = useState('https://t.me/TrustPay_payout');
+  const [treasuryExplorerUrl, setTreasuryExplorerUrl] = useState('https://tonviewer.com/UQDaMgqOpvhdqNXHicYl_muvjEHVkDjJRn3-2iUFKhZPn4Ck');
 
   const loadTasksAndAds = useCallback(async (showSpinner = false) => {
     if (showSpinner) setLoadingTasks(true);
     try {
-      const [cfgRes, taskRes] = await Promise.all([
+      const [cfgRes, taskRes, proofRes] = await Promise.all([
         fetchAdsConfig(uid),
-        fetchMiniappTasks(uid)
+        fetchMiniappTasks(uid),
+        fetchPublicPayouts().catch(() => null)
       ]);
+      if (proofRes) {
+        if (proofRes.payoutChannelUrl) setPayoutChannelUrl(proofRes.payoutChannelUrl);
+        if (proofRes.treasuryExplorerUrl) setTreasuryExplorerUrl(proofRes.treasuryExplorerUrl);
+        if (Array.isArray(proofRes.payouts)) setLivePayoutProofs(proofRes.payouts);
+      }
       if (cfgRes) {
         const limit = Number(cfgRes.dailyLimit || 5);
         const done = Number(cfgRes.todayCount || 0);
@@ -9883,6 +9892,118 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
             })}
           </div>
         )}
+      </div>
+
+      {/* =========================================================================
+          3. VERIFIED LIVE PAYOUT PROOFS (ADSGRAM CLAUSE 8 — ON-CHAIN + CHANNEL VERIFIABLE)
+          ========================================================================= */}
+      <div className="tp-task-sheet relative overflow-hidden rounded-[30px] p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span
+              className="w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 text-white shadow-[0_8px_18px_-6px_rgba(139,92,246,0.55)]"
+              style={{ background: 'linear-gradient(135deg, #6D28D9 0%, #8B5CF6 55%, #D946EF 100%)' }}
+            >
+              <ShieldCheck size={18} strokeWidth={2.2} />
+            </span>
+            <div className="min-w-0">
+              <h3 className={`text-[14px] font-black tracking-tight truncate ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
+                {lang === 'bn' ? 'ভেরিফায়েড লাইভ পে-আউট প্রুফ' : 'Verified Live Payout Proofs'}
+              </h3>
+              <p className="text-[10.5px] text-slate-400 font-medium truncate">
+                {lang === 'bn' ? 'রিয়েল ব্লকচেইন TX ও পাবলিক চ্যানেল প্রুফ' : 'Public on-chain TX hashes & @TrustPay_payout'}
+              </p>
+            </div>
+          </div>
+          <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[9.5px] font-black uppercase tracking-wider border shrink-0 ${
+            darkMode
+              ? 'bg-emerald-500/14 border-emerald-400/30 text-emerald-300'
+              : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+          }`}>
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+            VERIFIED
+          </span>
+        </div>
+
+        {livePayoutProofs.length > 0 && (
+          <div className={`rounded-[20px] border divide-y overflow-hidden ${
+            darkMode
+              ? 'bg-[#121A30]/75 border-white/[0.07] divide-white/[0.06]'
+              : 'bg-violet-50/35 border-violet-100/90 divide-violet-100/80'
+          }`}>
+            {livePayoutProofs.slice(0, 5).map((p) => {
+              const timeStr = p.ts
+                ? new Date(p.ts).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+                : '';
+              return (
+                <div key={p.id} className="flex items-center justify-between gap-2 px-3 py-2.5">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <CheckCircle2 size={12} className="text-emerald-500 shrink-0" />
+                      <span className={`text-[11.5px] font-extrabold truncate ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
+                        {p.label || `${p.asset || 'GRAM'} Payout`}
+                      </span>
+                    </div>
+                    <p className="text-[10px] text-slate-400 font-medium truncate mt-0.5 tabular-nums">
+                      User {p.maskedUser}{p.maskedWallet ? ` · ${p.maskedWallet}` : ''}{timeStr ? ` · ${timeStr}` : ''}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <div className="text-right">
+                      <p className={`text-[11.5px] font-black leading-tight tabular-nums ${darkMode ? 'text-violet-300' : 'text-[#6D28D9]'}`}>
+                        {p.assetText || `৳${p.amountBdt}`}
+                      </p>
+                      <span className="text-[9.5px] font-extrabold text-emerald-500 tabular-nums">
+                        ৳{Number(p.amountBdt || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => openTaskLink(p.explorerUrl || payoutChannelUrl)}
+                      className={`px-2 py-1 rounded-lg text-[9.5px] font-black flex items-center gap-1 border active:scale-95 transition cursor-pointer ${
+                        darkMode
+                          ? 'bg-violet-500/20 border-violet-400/35 text-violet-200'
+                          : 'bg-white border-violet-200 text-violet-700 shadow-2xs'
+                      }`}
+                    >
+                      <span>{p.verifiedOnChain ? 'TX' : 'Proof'}</span>
+                      <ExternalLink size={9.5} />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => openTaskLink(payoutChannelUrl)}
+            style={{
+              background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)',
+              boxShadow: '0 10px 20px -8px rgba(139, 92, 246, 0.5)'
+            }}
+            className="h-[42px] px-3 rounded-2xl text-white font-black text-[11px] flex items-center justify-center gap-1.5 active:scale-95 transition cursor-pointer"
+          >
+            <CheckCircle2 size={13} />
+            <span className="truncate">@TrustPay_payout</span>
+            <ExternalLink size={11} className="shrink-0" />
+          </button>
+          <button
+            type="button"
+            onClick={() => openTaskLink(treasuryExplorerUrl)}
+            className={`h-[42px] px-3 rounded-2xl font-black text-[11px] flex items-center justify-center gap-1.5 border active:scale-95 transition cursor-pointer ${
+              darkMode
+                ? 'bg-white/[0.06] border-white/15 text-violet-200'
+                : 'bg-violet-50 border-violet-200 text-violet-800'
+            }`}
+          >
+            <ShieldCheck size={13} className="text-emerald-500 shrink-0" />
+            <span className="truncate">{lang === 'bn' ? 'Tonviewer প্রুফ' : 'Tonviewer TXs'}</span>
+            <ExternalLink size={11} className="shrink-0" />
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -15733,15 +15854,40 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'en', t, 
                       </p>
                     </div>
                   </div>
-                  <div className="text-right shrink-0">
-                    <p className={`text-[12px] font-black leading-tight tabular-nums ${darkMode ? 'text-violet-300' : 'text-[#6D28D9]'}`}>
-                      {p.assetText || `${Number(p.gramAmount || 0).toFixed(2)} ${p.asset || 'GRAM'}`}
-                    </p>
-                    <span className={`inline-block mt-0.5 px-1.5 py-[1px] rounded-md text-[9.5px] font-extrabold tabular-nums ${
-                      darkMode ? 'bg-emerald-500/15 text-emerald-300' : 'bg-emerald-50 text-emerald-700'
-                    }`}>
-                      ৳{Number(p.amountBdt || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}
-                    </span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <div className="text-right">
+                      <p className={`text-[12px] font-black leading-tight tabular-nums ${darkMode ? 'text-violet-300' : 'text-[#6D28D9]'}`}>
+                        {p.assetText || `${Number(p.gramAmount || 0).toFixed(2)} ${p.asset || 'GRAM'}`}
+                      </p>
+                      <span className={`inline-block mt-0.5 px-1.5 py-[1px] rounded-md text-[9.5px] font-extrabold tabular-nums ${
+                        darkMode ? 'bg-emerald-500/15 text-emerald-300' : 'bg-emerald-50 text-emerald-700'
+                      }`}>
+                        ৳{Number(p.amountBdt || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}
+                      </span>
+                    </div>
+                    {p.explorerUrl && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const target = p.explorerUrl;
+                          if (window.Telegram?.WebApp?.openLink && !target.includes('t.me/')) {
+                            window.Telegram.WebApp.openLink(target);
+                          } else if (window.Telegram?.WebApp?.openTelegramLink && target.includes('t.me/')) {
+                            window.Telegram.WebApp.openTelegramLink(target);
+                          } else {
+                            window.open(target, '_blank', 'noopener,noreferrer');
+                          }
+                        }}
+                        className={`px-2 py-1 rounded-lg text-[9.5px] font-black flex items-center gap-1 border active:scale-95 transition cursor-pointer ${
+                          darkMode
+                            ? 'bg-violet-500/20 border-violet-400/35 text-violet-200'
+                            : 'bg-white border-violet-200 text-violet-700 shadow-2xs'
+                        }`}
+                      >
+                        <span>{p.verifiedOnChain ? 'TX' : 'Proof'}</span>
+                        <ExternalLink size={9.5} />
+                      </button>
+                    )}
                   </div>
                 </div>
               );
