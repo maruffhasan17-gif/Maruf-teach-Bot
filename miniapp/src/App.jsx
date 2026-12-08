@@ -12390,7 +12390,6 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
                 cryptoAmount: parseFloat(calculatedCrypto),
                 rate: cryptoRate,
                 receiveAddress: targetAddress.trim(),
-                memo: memo.trim() || undefined,
                 twoStepPin: enteredPin || undefined
             });
 
@@ -12599,22 +12598,6 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
                                 <Wallet size={12} />
                                 <span>{receiveAddress === userTonAddress ? (lang === 'bn' ? '✓ কানেক্টেড ওয়ালেট সিলেক্টেড' : '✓ Connected Wallet Selected') : (lang === 'bn' ? '+ কানেক্টেড ওয়ালেট এড্রেস দিন' : '+ Use Connected Wallet')}</span>
                             </button>
-                        </div>
-                    )}
-
-                    {/* Memo (Optional for TON) */}
-                    {(selectedAsset === 'GRAM' || selectedNetwork === 'TON') && (
-                        <div className="mt-2">
-                            <input
-                                type="text"
-                                value={memo}
-                                onChange={e => setMemo(e.target.value)}
-                                placeholder="Memo / Comment (Optional)"
-                                style={{ color: darkMode ? '#ffffff' : '#0f172a' }}
-                                className={`w-full h-[40px] px-3.5 rounded-xl text-xs font-mono font-bold outline-none border transition-all ${
-                                    darkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-900'
-                                }`}
-                            />
                         </div>
                     )}
                 </div>

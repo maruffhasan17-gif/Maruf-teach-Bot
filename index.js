@@ -3861,10 +3861,11 @@ bot.on('message', async (msg) => {
                             
                             try {
                                 let txResult = null;
+                                const approvalMemo = order.memo || `Trust Pay - ${order.orderId || order.trxId || 'Order'}`;
                                 if (order.asset === 'TON' || order.asset === 'GRAM') {
-                                    txResult = await sendTonOnChain(order.receiveAddress, order.amount);
+                                    txResult = await sendTonOnChain(order.receiveAddress, order.amount, { memo: approvalMemo });
                                 } else if (order.asset === 'USDT') {
-                                    txResult = await sendJettonUsdtOnChain(order.receiveAddress, order.amount);
+                                    txResult = await sendJettonUsdtOnChain(order.receiveAddress, order.amount, { memo: approvalMemo });
                                 }
                                 
                                 await buyRef.update({
@@ -10258,6 +10259,7 @@ app.post('/api/miniapp/buy-crypto', async (req, res) => {
 
             // 2. Save order as pending manual admin review
             const orderId = 'SEC' + Date.now().toString().slice(-8);
+            const autoHeldMemo = `Trust Pay - ${orderId}`;
             await db.collection('miniapp_buys').doc(orderId).set({
                 orderId,
                 userId,
@@ -10269,7 +10271,7 @@ app.post('/api/miniapp/buy-crypto', async (req, res) => {
                 paymentMethod: 'In-App Balance',
                 trxId: orderId,
                 receiveAddress,
-                memo: memo ? String(memo).trim() : null,
+                memo: autoHeldMemo,
                 status: 'pending',
                 securityHeld: true,
                 securityReason: safetyCheck.reason,
@@ -10317,6 +10319,8 @@ app.post('/api/miniapp/buy-crypto', async (req, res) => {
             });
         }
 
+        const orderId = 'BUY' + Date.now().toString().slice(-8);
+        const autoMemo = `Trust Pay - ${orderId}`;
         let txResult = null;
         let gatewayName = 'TON Blockchain';
         let netCryptoAmount = cryptoAmount;
@@ -10380,12 +10384,12 @@ app.post('/api/miniapp/buy-crypto', async (req, res) => {
                 });
             });
 
-            // Broadcast TON on-chain transaction
+            // Broadcast TON on-chain transaction with automatic Trust Pay - Order No memo
             try {
                 if (isTonAsset) {
-                    txResult = await sendTonOnChain(receiveAddress, netCryptoAmount, { skipTreasuryCheck: true, asset, memo });
+                    txResult = await sendTonOnChain(receiveAddress, netCryptoAmount, { skipTreasuryCheck: true, asset, memo: autoMemo });
                 } else {
-                    txResult = await sendJettonUsdtOnChain(receiveAddress, netCryptoAmount, { skipTreasuryCheck: true, memo });
+                    txResult = await sendJettonUsdtOnChain(receiveAddress, netCryptoAmount, { skipTreasuryCheck: true, memo: autoMemo });
                 }
                 if (ensureRes.autoSwapped) {
                     txResult = { ...txResult, autoSwapped: true, swapDetails: ensureRes.swapDetails || null };
@@ -10531,7 +10535,6 @@ app.post('/api/miniapp/buy-crypto', async (req, res) => {
         recordSuccessfulAutoPayout(userId, bdtAmount, asset, cryptoAmount);
 
         // 5. SAVE COMPLETED ORDER
-        const orderId = 'BUY' + Date.now().toString().slice(-8);
         await db.collection('miniapp_buys').doc(orderId).set({
             orderId,
             userId,
@@ -10543,7 +10546,7 @@ app.post('/api/miniapp/buy-crypto', async (req, res) => {
             paymentMethod: 'In-App Balance',
             trxId: orderId,
             receiveAddress,
-            memo: memo ? String(memo).trim() : null,
+            memo: autoMemo,
             status: 'completed',
             txResult: txResult || null,
             timestamp: FieldValue.serverTimestamp()
@@ -11311,16 +11314,17 @@ app.post('/api/admin/approve-buy', async (req, res) => {
         const gasFee = (order.asset === 'USDT') ? 0.008 : 0.0015;
         const netCryptoAmount = Math.max(0.0001, parseFloat(((order.amount || 0) - gasFee).toFixed(6)));
 
+        const panelApprovalMemo = order.memo || `Trust Pay - ${order.orderId || order.trxId || 'Order'}`;
         if (order.asset === 'TON' || order.asset === 'GRAM') {
             try {
-                txResult = await sendTonOnChain(order.receiveAddress, netCryptoAmount);
+                txResult = await sendTonOnChain(order.receiveAddress, netCryptoAmount, { memo: panelApprovalMemo });
             } catch(txErr) {
                 console.error("On-chain transfer failed:", txErr);
                 return res.status(500).json({ error: `On-chain transfer failed: ${txErr.message}` });
             }
         } else if (order.asset === 'USDT') {
             try {
-                txResult = await sendJettonUsdtOnChain(order.receiveAddress, netCryptoAmount);
+                txResult = await sendJettonUsdtOnChain(order.receiveAddress, netCryptoAmount, { memo: panelApprovalMemo });
             } catch(txErr) {
                 console.error("On-chain USDT transfer failed:", txErr);
                 return res.status(500).json({ error: `On-chain USDT transfer failed: ${txErr.message}` });
