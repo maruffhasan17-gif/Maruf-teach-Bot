@@ -12,5 +12,5 @@
   "userLogGroupId": "-1004477003451",
   "withdrawEnabled": true,
   "bkashWithdrawEnabled": true,
-  "nagadWithdrawEnabled": true
+  "nagadWithdrawEnabled": false
 }
