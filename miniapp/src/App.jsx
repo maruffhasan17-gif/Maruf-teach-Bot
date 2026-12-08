@@ -11990,22 +11990,48 @@ function OnChainTransferProgressModal({
           50% { transform: scale(1.18); opacity: 0.15; }
         }
       `}</style>
-      <div className={`w-full max-w-sm rounded-[32px] p-6 sm:p-7 border shadow-2xl relative text-center overflow-hidden animate-in zoom-in-95 duration-300 ${
-        darkMode ? 'bg-slate-900 border-slate-800 text-white' : 'bg-white border-slate-200/90 text-slate-900'
+      <div className={`w-full max-w-[360px] rounded-[30px] p-6 border relative text-center overflow-hidden animate-in zoom-in-95 duration-300 ${
+        darkMode
+          ? 'bg-[#0D1322] border-violet-400/25 text-white shadow-[0_28px_70px_-16px_rgba(0,0,0,0.88)]'
+          : 'bg-white border-violet-200/90 text-slate-900 shadow-[0_26px_64px_-16px_rgba(109,40,217,0.3)]'
       }`}>
+        {/* Top Luminous Accent Bar */}
+        <div
+          className="absolute top-0 left-0 right-0 h-[3.5px]"
+          style={{
+            background: stage === 'success'
+              ? 'linear-gradient(90deg, #059669 0%, #10B981 50%, #34D399 100%)'
+              : stage === 'refuel'
+                ? 'linear-gradient(90deg, #D97706 0%, #F59E0B 50%, #8B5CF6 100%)'
+                : stage === 'error'
+                  ? 'linear-gradient(90deg, #E11D48 0%, #F43F5E 50%, #FB7185 100%)'
+                  : 'linear-gradient(90deg, #6D28D9 0%, #8B5CF6 50%, #D946EF 100%)'
+          }}
+        />
+
         {/* Top-Right Dismiss Button */}
         <button
           type="button"
           onClick={onClose}
           aria-label="Close"
-          className="absolute top-4 right-4 w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-800 dark:hover:text-white flex items-center justify-center text-sm font-bold z-30 cursor-pointer active:scale-90"
+          className={`absolute top-4 right-4 w-8 h-8 rounded-full border flex items-center justify-center z-30 cursor-pointer active:scale-90 transition ${
+            darkMode
+              ? 'bg-white/[0.06] border-white/[0.1] text-slate-300 hover:text-white'
+              : 'bg-violet-50 border-violet-200/80 text-slate-600 hover:text-[#1E1B4B]'
+          }`}
         >
-          ✕
+          <X size={15} />
         </button>
 
         {/* Soft luxury ambient glow */}
-        <div className={`absolute top-0 left-1/2 -translate-x-1/2 w-64 h-32 rounded-full blur-3xl pointer-events-none ${
-          stage === 'success' ? 'bg-emerald-500/20' : stage === 'error' ? 'bg-rose-500/20' : 'bg-purple-500/20'
+        <div className={`absolute -top-6 left-1/2 -translate-x-1/2 w-64 h-36 rounded-full blur-3xl pointer-events-none ${
+          stage === 'success'
+            ? 'bg-emerald-500/22'
+            : stage === 'refuel'
+              ? 'bg-amber-500/20'
+              : stage === 'error'
+                ? 'bg-rose-500/20'
+                : 'bg-violet-500/24'
         }`} />
 
         {stage === 'success' ? (
@@ -12017,43 +12043,43 @@ function OnChainTransferProgressModal({
               src={sakuraBranchArt}
               alt=""
               className={`absolute -top-5 -right-5 w-28 h-28 object-contain pointer-events-none select-none ${
-                darkMode ? 'opacity-[0.14] brightness-125' : 'opacity-[0.16]'
+                darkMode ? 'opacity-[0.14] brightness-125' : 'opacity-[0.22]'
               }`}
             />
 
             <LuxurySuccessEmblem badgeText={lang === 'bn' ? 'অন-চেইন সফল' : 'ON-CHAIN VERIFIED'} />
 
             <div>
-              <h3 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">
+              <h3 className={`text-[21px] font-black tracking-tight ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
                 {lang === 'bn' ? (isBuy ? 'ক্রিপ্টো ক্রয় সম্পন্ন!' : 'ক্রিপ্টো বিক্রয় সম্পন্ন!') : (isBuy ? 'Purchase Complete!' : 'Sale Complete!')}
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+              <p className="text-[11.5px] text-slate-400 mt-1 font-medium">
                 {lang === 'bn' ? 'ব্লকচেইনে স্বয়ংক্রিয়ভাবে লেনদেন সফল হয়েছে' : 'Successfully confirmed on blockchain'}
               </p>
             </div>
 
             {/* Executive Receipt Card */}
-            <div className={`p-4 rounded-2xl border transition-all my-2 ${
-              darkMode ? 'bg-slate-800/60 border-slate-700/80' : 'bg-slate-50 border-slate-200'
+            <div className={`p-4 rounded-[22px] border transition-all my-2 ${
+              darkMode ? 'bg-[#121A30]/90 border-white/[0.08]' : 'bg-violet-50/45 border-violet-100'
             }`}>
-              <div className="text-2xl font-black font-mono tracking-tight text-emerald-600 dark:text-emerald-400">
+              <div className="text-2xl font-black font-mono tracking-tight text-emerald-500 tabular-nums">
                 +{amount} {asset}
               </div>
               {bdtAmount != null && Number(bdtAmount) > 0 && (
-                <div className="text-sm font-black font-mono text-purple-600 dark:text-purple-400 mt-0.5">
+                <div className={`text-sm font-black font-mono mt-0.5 tabular-nums ${darkMode ? 'text-violet-300' : 'text-[#6D28D9]'}`}>
                   {isBuy ? `৳${roundBdt(bdtAmount).toFixed(2)} BDT` : `+৳${roundBdt(bdtAmount).toFixed(2)} BDT`}
                 </div>
               )}
-              <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-1 truncate">
-                {isBuy ? `Sent to ${truncatedAddress}` : 'ব্যালেন্সে সরাসরি টাকা যোগ হয়েছে'}
+              <p className="text-[11px] font-semibold text-slate-400 mt-1 truncate">
+                {isBuy ? (lang === 'bn' ? `পাঠানো হয়েছে: ${truncatedAddress}` : `Sent to ${truncatedAddress}`) : (lang === 'bn' ? 'ব্যালেন্সে সরাসরি টাকা যোগ হয়েছে' : 'Credited directly to your balance')}
               </p>
             </div>
 
             {/* Auto-closing Countdown Bar */}
             <div className="space-y-1.5 pt-1">
-              <div className="w-full h-1 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
-                <div 
-                  className="h-full bg-emerald-500 transition-all duration-1000 ease-linear rounded-full"
+              <div className={`w-full h-1.5 rounded-full overflow-hidden ${darkMode ? 'bg-white/[0.08]' : 'bg-violet-100'}`}>
+                <div
+                  className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-1000 ease-linear rounded-full"
                   style={{ width: `${(countdown / 3) * 100}%` }}
                 />
               </div>
@@ -12063,29 +12089,117 @@ function OnChainTransferProgressModal({
               </div>
             </div>
           </div>
+        ) : stage === 'refuel' ? (
+          /* =========================================================================
+             LUXURY TREASURY REFUELING / INSUFFICIENT RESERVE CARD (BILINGUAL + BOT NOTIFY!)
+             ========================================================================= */
+          <div className="py-1.5 space-y-4 animate-in zoom-in-95 duration-250 relative z-10">
+            <img
+              src={roseBotanicalArt}
+              alt=""
+              aria-hidden="true"
+              className={`absolute -top-6 -right-6 w-32 h-32 object-contain pointer-events-none select-none ${
+                darkMode ? 'opacity-[0.16] brightness-125' : 'opacity-[0.26]'
+              }`}
+            />
+
+            <div className="relative mx-auto w-[74px] h-[74px] flex items-center justify-center">
+              <div
+                className="absolute inset-0 rounded-full border-2 border-dashed border-amber-400/50 animate-spin"
+                style={{ animationDuration: '9s' }}
+              />
+              <div
+                style={{
+                  background: 'linear-gradient(135deg, #D97706 0%, #F59E0B 52%, #8B5CF6 100%)',
+                  boxShadow: '0 14px 28px -8px rgba(245, 158, 11, 0.5)'
+                }}
+                className="w-[58px] h-[58px] rounded-full p-[2px] flex items-center justify-center"
+              >
+                <div className={`w-full h-full rounded-full flex items-center justify-center ${darkMode ? 'bg-[#0D1322]' : 'bg-white'}`}>
+                  <Clock size={26} className="text-amber-500" strokeWidth={2.3} />
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border ${
+                darkMode
+                  ? 'bg-amber-500/15 border-amber-400/35 text-amber-300'
+                  : 'bg-amber-50 border-amber-200 text-amber-700'
+              }`}>
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                {lang === 'bn' ? 'রিফুয়েলিং চলছে' : 'VAULT REFUELING'}
+              </span>
+              <h3 className={`text-[18.5px] font-black tracking-tight mt-2.5 leading-snug ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
+                {lang === 'bn'
+                  ? `এই মুহূর্তে পর্যাপ্ত ${asset} নেই`
+                  : `Insufficient ${asset} Reserve`}
+              </h3>
+              <p className={`text-[12px] mt-2 px-1 leading-relaxed font-medium ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
+                {lang === 'bn'
+                  ? `এই মুহূর্তে আমাদের ওয়ালেটে পর্যাপ্ত ${asset} নেই। রিফুয়েল সম্পন্ন হওয়া পর্যন্ত অনুগ্রহ করে অপেক্ষা করুন — অ্যাডমিন রিফুয়েল করা মাত্রই বট আপনাকে রিয়েল-টাইমে নোটিফাই করবে।`
+                  : `There is currently not enough ${asset} in our liquidity vault. Please wait until refuel completes — our bot will notify you in real-time the moment Buy unlocks.`}
+              </p>
+            </div>
+
+            <div className={`p-3 rounded-[20px] border flex items-center justify-center gap-2 text-[11px] font-bold ${
+              darkMode
+                ? 'bg-emerald-500/12 border-emerald-400/30 text-emerald-300'
+                : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+            }`}>
+              <Bell size={14} className="shrink-0 text-emerald-500" />
+              <span>
+                {lang === 'bn'
+                  ? 'আপনার ব্যালেন্স নিরাপদ • রিফুয়েল হলে অটো নোটিফিকেশন পাবেন'
+                  : 'Balance 100% Safe • Auto Telegram Alert Enabled'}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={onClose}
+              style={{
+                background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)',
+                boxShadow: '0 14px 26px -8px rgba(139, 92, 246, 0.55)'
+              }}
+              className="w-full h-[48px] rounded-full text-white font-black text-[13px] cursor-pointer active:scale-[0.98] transition-all flex items-center justify-center gap-2"
+            >
+              <CheckCircle2 size={15} />
+              <span>{lang === 'bn' ? 'ঠিক আছে, রিফুয়েল হলে জানাবেন' : 'Got It · Notify Me When Ready'}</span>
+            </button>
+          </div>
         ) : stage === 'error' ? (
           /* =========================================================================
-             DIGNIFIED ERROR STATE (WITH RE-CHECK BUTTON)
+             LUXURY DIGNIFIED ERROR STATE
              ========================================================================= */
-          <div className="py-2 space-y-4 animate-in zoom-in-90 duration-200 relative z-10">
-            <div className="w-18 h-18 rounded-full bg-rose-500/15 border-2 border-rose-500/30 text-rose-500 flex items-center justify-center mx-auto shadow-[0_8px_30px_rgba(244,63,94,0.3)]">
-              <AlertCircle size={40} />
+          <div className="py-1.5 space-y-4 animate-in zoom-in-95 duration-200 relative z-10">
+            <div className="w-[68px] h-[68px] rounded-full bg-rose-500/14 border border-rose-400/35 text-rose-500 flex items-center justify-center mx-auto shadow-[0_12px_28px_-8px_rgba(244,63,94,0.4)]">
+              <AlertCircle size={34} strokeWidth={2.2} />
             </div>
             <div>
-              <h3 className="text-xl font-black text-rose-600">
+              <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[9.5px] font-black uppercase tracking-wider border ${
+                darkMode ? 'bg-rose-500/14 border-rose-400/30 text-rose-300' : 'bg-rose-50 border-rose-200 text-rose-600'
+              }`}>
+                {lang === 'bn' ? 'বিজ্ঞপ্তি' : 'NOTICE'}
+              </span>
+              <h3 className={`text-[19px] font-black tracking-tight mt-2 ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
                 {lang === 'bn' ? 'লেনদেন সম্পন্ন হয়নি' : 'Transaction Incomplete'}
               </h3>
-              <p className="text-xs text-slate-600 dark:text-slate-300 mt-1.5 px-2 leading-relaxed">
+              <p className={`text-[12px] mt-1.5 px-1.5 leading-relaxed font-medium ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
                 {errorMessage || (lang === 'bn' ? 'অনুগ্রহ করে আবার চেষ্টা করুন।' : 'Please try again.')}
               </p>
             </div>
 
-            <div className="space-y-2 pt-2">
+            <div className="space-y-2 pt-1">
               {onRetryCheck && (
                 <button
                   type="button"
                   onClick={onRetryCheck}
-                  className="w-full h-[46px] rounded-2xl bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-black text-xs shadow-md active:scale-95 transition-all cursor-pointer flex items-center justify-center gap-2"
+                  style={{
+                    background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)',
+                    boxShadow: '0 12px 24px -8px rgba(139, 92, 246, 0.52)'
+                  }}
+                  className="w-full h-[46px] rounded-full text-white font-black text-xs active:scale-95 transition-all cursor-pointer flex items-center justify-center gap-2"
                 >
                   <RefreshCw size={15} />
                   <span>{lang === 'bn' ? 'ডিপোজিট চেক করুন' : 'Check Deposit On-Chain'}</span>
@@ -12094,7 +12208,11 @@ function OnChainTransferProgressModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="w-full h-[44px] rounded-2xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs cursor-pointer active:scale-95 transition-all"
+                className={`w-full h-[44px] rounded-full border font-bold text-xs cursor-pointer active:scale-95 transition-all ${
+                  darkMode
+                    ? 'bg-white/[0.06] border-white/[0.1] text-slate-200 hover:bg-white/[0.1]'
+                    : 'bg-violet-50/75 border-violet-200/80 text-[#1E1B4B] hover:bg-violet-100/70'
+                }`}
               >
                 {lang === 'bn' ? 'বন্ধ করুন' : 'Close'}
               </button>
@@ -12102,79 +12220,113 @@ function OnChainTransferProgressModal({
           </div>
         ) : (
           /* =========================================================================
-             HIGH-END PROCESSING STATE (ORBITAL GLOW & CLEAN FINTECH ROUTING)
+             LUXURY TRUSTPAY PROCESSING STATE (ROYAL VIOLET -> FUCHSIA ORBITAL DESIGN)
              ========================================================================= */
-          <div className="py-2 space-y-5 relative z-10">
-            {/* Center Orbital Crypto Token */}
-            <div className="relative mx-auto my-2 w-20 h-20 flex items-center justify-center">
-              <div className="absolute inset-0 rounded-full border-2 border-dashed border-purple-500/40 animate-spin" style={{ animationDuration: '6s' }} />
-              <div className="w-16 h-16 rounded-full bg-gradient-to-tr from-purple-600 via-indigo-600 to-violet-500 p-[2px] shadow-[0_8px_30px_rgba(147,51,234,0.35)] flex items-center justify-center">
-                <div className="w-full h-full rounded-full bg-white dark:bg-slate-900 flex items-center justify-center">
-                  <img 
-                    src={`${import.meta.env.BASE_URL}${assetLogo}`} 
-                    alt={asset} 
-                    className="w-9 h-9 object-contain rounded-full drop-shadow" 
+          <div className="py-1.5 space-y-4 relative z-10">
+            <img
+              src={roseBotanicalArt}
+              alt=""
+              aria-hidden="true"
+              className={`absolute -top-6 -right-6 w-32 h-32 object-contain pointer-events-none select-none ${
+                darkMode ? 'opacity-[0.16] brightness-125' : 'opacity-[0.26]'
+              }`}
+            />
+
+            {/* Center Orbital Crypto Medallion */}
+            <div className="relative mx-auto mt-1 w-[82px] h-[82px] flex items-center justify-center">
+              <div
+                className="absolute inset-0 rounded-full border-2 border-dashed border-violet-400/50 animate-spin"
+                style={{ animationDuration: '7s' }}
+              />
+              <div
+                style={{
+                  background: 'linear-gradient(135deg, #6D28D9 0%, #8B5CF6 52%, #D946EF 100%)',
+                  boxShadow: '0 14px 30px -8px rgba(139, 92, 246, 0.58)'
+                }}
+                className="w-[64px] h-[64px] rounded-full p-[2.5px] flex items-center justify-center"
+              >
+                <div className={`w-full h-full rounded-full flex items-center justify-center ${darkMode ? 'bg-[#0D1322]' : 'bg-white'}`}>
+                  <img
+                    src={`${import.meta.env.BASE_URL}${assetLogo}`}
+                    alt={asset}
+                    className="w-9 h-9 object-contain rounded-full drop-shadow"
                   />
                 </div>
               </div>
             </div>
 
             <div>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10.5px] font-black uppercase tracking-wider bg-purple-500/15 text-purple-600 dark:text-purple-400 border border-purple-200/50 dark:border-purple-800/50">
-                <span className="w-2 h-2 rounded-full bg-purple-600 animate-ping inline-block" />
-                {stage === 'verifying' ? (lang === 'bn' ? 'যাচাই করা হচ্ছে...' : 'Verifying Network...') : (lang === 'bn' ? 'অন-চেইন ব্রডকাস্ট...' : 'Broadcasting On-Chain...')}
+              <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border ${
+                darkMode
+                  ? 'bg-violet-500/16 border-violet-400/35 text-violet-200'
+                  : 'bg-violet-50 border-violet-200 text-[#6D28D9]'
+              }`}>
+                <span className="w-1.5 h-1.5 rounded-full bg-fuchsia-500 animate-ping inline-block" />
+                {stage === 'verifying'
+                  ? (lang === 'bn' ? 'নেটওয়ার্ক যাচাই হচ্ছে...' : 'Verifying Network...')
+                  : (lang === 'bn' ? 'অন-চেইন ব্রডকাস্ট...' : 'Broadcasting On-Chain...')}
               </span>
-              <h3 className="text-xl font-black text-slate-900 dark:text-white tracking-tight mt-2">
+              <h3 className={`text-[20px] font-black tracking-tight mt-2.5 ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
                 {isBuy ? (lang === 'bn' ? 'ক্রিপ্টো পাঠানো হচ্ছে' : 'Sending Crypto') : (lang === 'bn' ? 'পেমেন্ট প্রসেসিং হচ্ছে' : 'Processing Sell')}
               </h3>
-              <p className="text-xs font-mono font-bold text-purple-600 dark:text-purple-400 mt-0.5">
-                {amount} {asset} ({network})
+              <p className={`text-[12.5px] font-mono font-extrabold mt-0.5 tabular-nums ${darkMode ? 'text-violet-300' : 'text-[#6D28D9]'}`}>
+                {amount} {asset} · {network}
               </p>
             </div>
 
-            {/* Apple Pay Style Smooth Gradient Shimmer Bar */}
+            {/* Luminous Royal Violet -> Fuchsia -> Emerald Progress Bar */}
             <div className="space-y-1.5">
-              <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden relative">
-                <div 
-                  className="h-full bg-gradient-to-r from-purple-600 via-indigo-500 to-emerald-400 transition-all duration-300 rounded-full"
-                  style={{ width: `${progressPercent}%` }}
+              <div className={`w-full h-2 rounded-full overflow-hidden relative ${darkMode ? 'bg-white/[0.08]' : 'bg-violet-100'}`}>
+                <div
+                  className="h-full transition-all duration-300 rounded-full"
+                  style={{
+                    width: `${progressPercent}%`,
+                    background: 'linear-gradient(90deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 78%, #10B981 100%)'
+                  }}
                 />
               </div>
               <div className="flex justify-between items-center text-[10.5px] font-bold text-slate-400">
-                <span>Routing to {truncatedAddress}</span>
-                <span className="font-mono text-purple-600 dark:text-purple-400">{progressPercent}%</span>
+                <span>{lang === 'bn' ? `গন্তব্য: ${truncatedAddress}` : `Routing to ${truncatedAddress}`}</span>
+                <span className={`font-mono font-black ${darkMode ? 'text-violet-300' : 'text-[#6D28D9]'}`}>{progressPercent}%</span>
               </div>
             </div>
 
-            {/* Clean Real-Time Checklist */}
-            <div className={`p-3.5 rounded-2xl border text-left space-y-2 text-xs ${
-              darkMode ? 'bg-slate-800/40 border-slate-700/60' : 'bg-slate-50 border-slate-200/80'
+            {/* Unified Inner Luxury Step Card */}
+            <div className={`p-3.5 rounded-[22px] border text-left space-y-2.5 text-xs ${
+              darkMode
+                ? 'bg-[#121A30]/85 border-white/[0.08]'
+                : 'bg-violet-50/45 border-violet-100/90'
             }`}>
-              <div className="flex items-center gap-2">
-                <div className={`w-4 h-4 rounded-full flex items-center justify-center text-[9px] font-bold ${
-                  progressPercent >= 35 ? 'bg-emerald-500 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-500'
-                }`}>✓</div>
-                <span className={progressPercent >= 35 ? 'font-bold text-slate-800 dark:text-slate-200' : 'text-slate-400'}>
+              <div className="flex items-center gap-2.5">
+                <div className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-black shrink-0 ${
+                  progressPercent >= 35 ? 'bg-emerald-500 text-white' : (darkMode ? 'bg-white/10 text-slate-500' : 'bg-slate-200 text-slate-500')
+                }`}>
+                  {progressPercent >= 35 ? <Check size={11} strokeWidth={3} /> : '1'}
+                </div>
+                <span className={progressPercent >= 35 ? (darkMode ? 'font-bold text-white' : 'font-bold text-[#1E1B4B]') : 'text-slate-400 font-medium'}>
                   {lang === 'bn' ? 'সিকিউর নোড কানেকশন' : 'Secure node connection'}
                 </span>
               </div>
-              <div className="flex items-center gap-2">
-                <div className={`w-4 h-4 rounded-full flex items-center justify-center text-[9px] font-bold ${
-                  progressPercent >= 65 ? 'bg-emerald-500 text-white' : progressPercent >= 35 ? 'bg-purple-600 text-white animate-spin' : 'bg-slate-200 dark:bg-slate-700 text-slate-500'
-                }`}>
-                  {progressPercent >= 65 ? '✓' : '•'}
+              <div className="flex items-center gap-2.5">
+                <div
+                  style={progressPercent >= 35 && progressPercent < 65 ? { background: 'linear-gradient(135deg, #6D28D9, #D946EF)' } : undefined}
+                  className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-black shrink-0 ${
+                    progressPercent >= 65 ? 'bg-emerald-500 text-white' : progressPercent >= 35 ? 'text-white' : (darkMode ? 'bg-white/10 text-slate-500' : 'bg-slate-200 text-slate-500')
+                  }`}
+                >
+                  {progressPercent >= 65 ? <Check size={11} strokeWidth={3} /> : progressPercent >= 35 ? <Loader2 size={11} className="animate-spin" /> : '2'}
                 </div>
-                <span className={progressPercent >= 65 ? 'font-bold text-slate-800 dark:text-slate-200' : 'text-slate-400'}>
+                <span className={progressPercent >= 65 ? (darkMode ? 'font-bold text-white' : 'font-bold text-[#1E1B4B]') : 'text-slate-400 font-medium'}>
                   {lang === 'bn' ? 'স্মার্ট কন্ট্রাক্ট অন-চেইন ব্রডকাস্ট' : 'Smart contract broadcast'}
                 </span>
               </div>
-              <div className="flex items-center gap-2">
-                <div className={`w-4 h-4 rounded-full flex items-center justify-center text-[9px] font-bold ${
-                  progressPercent >= 100 ? 'bg-emerald-500 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-500'
+              <div className="flex items-center gap-2.5">
+                <div className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-black shrink-0 ${
+                  progressPercent >= 100 ? 'bg-emerald-500 text-white' : (darkMode ? 'bg-white/10 text-slate-500' : 'bg-slate-200 text-slate-500')
                 }`}>
-                  {progressPercent >= 100 ? '✓' : '•'}
+                  {progressPercent >= 100 ? <Check size={11} strokeWidth={3} /> : '3'}
                 </div>
-                <span className={progressPercent >= 100 ? 'font-bold text-emerald-600' : 'text-slate-400'}>
+                <span className={progressPercent >= 100 ? 'font-bold text-emerald-500' : 'text-slate-400 font-medium'}>
                   {lang === 'bn' ? 'ব্লকচেইন কনফার্মেশন সম্পন্ন' : 'Blockchain confirmation complete'}
                 </span>
               </div>
@@ -12183,9 +12335,13 @@ function OnChainTransferProgressModal({
             <button
               type="button"
               onClick={onClose}
-              className="w-full mt-3 h-[42px] rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-100/90 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-xs cursor-pointer active:scale-95 transition-all shadow-sm"
+              className={`w-full h-[44px] rounded-full border font-bold text-xs cursor-pointer active:scale-95 transition-all ${
+                darkMode
+                  ? 'bg-white/[0.06] border-white/[0.1] text-slate-200 hover:bg-white/[0.1]'
+                  : 'bg-violet-50/75 border-violet-200/80 text-[#1E1B4B] hover:bg-violet-100/70'
+              }`}
             >
-              {lang === 'bn' ? 'মডেল বন্ধ করুন (ব্যাকগ্রাউন্ডে চলবে)' : 'Close Modal (Runs in Background)'}
+              {lang === 'bn' ? 'পপআপ বন্ধ করুন (ব্যাকগ্রাউন্ডে চলবে)' : 'Close Modal (Runs in Background)'}
             </button>
           </div>
         )}
@@ -12248,6 +12404,43 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
     const [txResult, setTxResult] = useState(null);
     const [showBuyPinModal, setShowBuyPinModal] = useState(false);
     const [buyPinError, setBuyPinError] = useState('');
+    const [refuelLocked, setRefuelLocked] = useState(false);
+    const [refuelUnlockedBanner, setRefuelUnlockedBanner] = useState(false);
+    const prevRefuelLockedRef = useRef(false);
+
+    // Real-time Treasury Refuel Lock Checker & Auto-Unlocker
+    useEffect(() => {
+        let alive = true;
+        const uid = user?.id || '';
+        const checkLock = async () => {
+            try {
+                const res = await checkTreasuryAvailability(selectedAsset, 0.25, selectedNetwork, uid, lang);
+                if (!alive || !res) return;
+                const nextLocked = Boolean(res.refuelLocked);
+                if (prevRefuelLockedRef.current && !nextLocked) {
+                    playAppSound('success');
+                    setRefuelUnlockedBanner(true);
+                    setErrorMessage('');
+                }
+                prevRefuelLockedRef.current = nextLocked;
+                setRefuelLocked(nextLocked);
+            } catch (_) {}
+        };
+        checkLock();
+        const intervalMs = refuelLocked ? 10000 : 30000;
+        const timer = setInterval(checkLock, intervalMs);
+        const onVis = () => {
+            if (document.visibilityState === 'visible') checkLock();
+        };
+        window.addEventListener('focus', checkLock);
+        document.addEventListener('visibilitychange', onVis);
+        return () => {
+            alive = false;
+            clearInterval(timer);
+            window.removeEventListener('focus', checkLock);
+            document.removeEventListener('visibilitychange', onVis);
+        };
+    }, [selectedAsset, selectedNetwork, refuelLocked, user?.id, lang]);
 
     // Automatically synchronize connected TON wallet or saved EVM address
     useEffect(() => {
@@ -12390,7 +12583,8 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
                 cryptoAmount: parseFloat(calculatedCrypto),
                 rate: cryptoRate,
                 receiveAddress: targetAddress.trim(),
-                twoStepPin: enteredPin || undefined
+                twoStepPin: enteredPin || undefined,
+                lang
             });
 
             isCompleted = true;
@@ -12398,6 +12592,8 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
 
             if (res.success) {
                 isSuccessRef.current = true;
+                setRefuelLocked(false);
+                prevRefuelLockedRef.current = false;
                 setTxResult(res);
                 setTransferStage('success');
                 try {
@@ -12411,6 +12607,15 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
         } catch (err) {
             isCompleted = true;
             clearTimeout(progressTimer);
+            if (err?.code === 'WAIT_FOR_REFUEL' || err?.refuelLocked) {
+                setRefuelLocked(true);
+                prevRefuelLockedRef.current = true;
+                setRefuelUnlockedBanner(false);
+                setErrorMessage('');
+                setTransferStage('refuel');
+                playAppSound('error');
+                return;
+            }
             setErrorMessage(err.message || (lang === 'bn' ? 'ক্রয় ব্যর্থ হয়েছে।' : 'Purchase failed.'));
             setTransferStage('error');
             playAppSound('error');
@@ -12418,6 +12623,7 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
     };
 
     const handleConfirmBuy = async () => {
+        if (refuelLocked) return;
         setErrorMessage('');
         const targetAddress = (destMode === 'connected' ? (userTonAddress || receiveAddress) : receiveAddress).trim();
         if (!targetAddress || addressValidity !== true) {
@@ -12812,29 +13018,86 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
                         </span>
                     </div>
 
+                    {/* Bilingual Real-Time Refuel Lock Banner (Shown Above Buy Button!) */}
+                    {refuelLocked && (
+                        <div className={`p-3.5 rounded-[22px] border flex items-start gap-2.5 animate-in fade-in ${
+                            darkMode
+                                ? 'bg-amber-500/12 border-amber-400/35 text-amber-200'
+                                : 'bg-amber-50 border-amber-200 text-amber-900'
+                        }`}>
+                            <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-500 flex items-center justify-center shrink-0 mt-0.5">
+                                <Lock size={15} strokeWidth={2.4} />
+                            </div>
+                            <div className="min-w-0 space-y-0.5">
+                                <p className="text-[12px] font-black leading-tight">
+                                    {lang === 'bn'
+                                        ? `এই মুহূর্তে পর্যাপ্ত ${selectedAsset} নেই`
+                                        : `Insufficient ${selectedAsset} Reserve`}
+                                </p>
+                                <p className={`text-[11px] font-semibold leading-relaxed ${darkMode ? 'text-amber-300/90' : 'text-amber-800'}`}>
+                                    {lang === 'bn'
+                                        ? `অ্যাডমিন ওয়ালেট রিফুয়েল করা পর্যন্ত অপেক্ষা করুন — রিফুয়েল সম্পন্ন হলেই বট রিয়েল-টাইমে নোটিফাই করবে এবং Buy বাটন আনলক হবে।`
+                                        : `Please wait until our admin wallet is refueled — you will be notified in real-time by the bot as soon as Buy unlocks.`}
+                                </p>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Real-Time Auto-Unlocked Success Banner */}
+                    {!refuelLocked && refuelUnlockedBanner && (
+                        <div className={`p-3 rounded-[20px] border flex items-center gap-2.5 animate-in fade-in ${
+                            darkMode
+                                ? 'bg-emerald-500/14 border-emerald-400/35 text-emerald-200'
+                                : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                        }`}>
+                            <CheckCircle2 size={16} className="text-emerald-500 shrink-0" />
+                            <p className="text-[11.5px] font-extrabold leading-tight">
+                                {lang === 'bn'
+                                    ? `রিফুয়েল সম্পন্ন হয়েছে! এখন ইনস্ট্যান্ট ${selectedAsset} কিনতে পারবেন।`
+                                    : `Refuel complete! ${selectedAsset} Buy is now unlocked.`}
+                            </p>
+                        </div>
+                    )}
+
                     <div className="relative">
-                        {(hasInsufficientBalance || (numBdt >= 20)) && <ButtonSnowCap variant="pill" />}
+                        {!refuelLocked && (hasInsufficientBalance || (numBdt >= 20)) && <ButtonSnowCap variant="pill" />}
                         <button
                             type="button"
-                            onClick={hasInsufficientBalance ? onGoToAddMoney : handleConfirmBuy}
-                            disabled={!hasInsufficientBalance && (!numBdt || numBdt < 20)}
-                            style={{
+                            onClick={refuelLocked ? undefined : (hasInsufficientBalance ? onGoToAddMoney : handleConfirmBuy)}
+                            disabled={refuelLocked || (!hasInsufficientBalance && (!numBdt || numBdt < 20))}
+                            style={refuelLocked ? undefined : {
                                 background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)',
                                 boxShadow: '0 14px 28px -8px rgba(139, 92, 246, 0.52), inset 0 1px 0 rgba(255,255,255,0.42)'
                             }}
-                            className="group relative overflow-hidden w-full h-[54px] px-2.5 rounded-full font-black text-[13.5px] flex items-center justify-between gap-2 transition-all active:scale-[0.98] disabled:opacity-55 text-white cursor-pointer"
+                            className={`group relative overflow-hidden w-full h-[54px] px-2.5 rounded-full font-black text-[13.5px] flex items-center justify-between gap-2 transition-all active:scale-[0.98] ${
+                                refuelLocked
+                                    ? (darkMode
+                                        ? 'bg-slate-800/95 border border-amber-400/30 text-amber-200/90 cursor-not-allowed'
+                                        : 'bg-slate-200/90 border border-amber-300/80 text-slate-600 cursor-not-allowed')
+                                    : 'disabled:opacity-55 text-white cursor-pointer'
+                            }`}
                         >
-                            <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/20 to-transparent rounded-t-full" />
-                            <span className="relative z-10 w-9 h-9 rounded-full bg-white/18 border border-white/25 flex items-center justify-center shrink-0">
-                                <Zap size={16} fill="currentColor" />
+                            {!refuelLocked && <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/20 to-transparent rounded-t-full" />}
+                            <span className={`relative z-10 w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
+                                refuelLocked
+                                    ? (darkMode ? 'bg-amber-500/20 border border-amber-400/30 text-amber-300' : 'bg-amber-100 border border-amber-200 text-amber-700')
+                                    : 'bg-white/18 border border-white/25'
+                            }`}>
+                                {refuelLocked ? <Lock size={15} strokeWidth={2.5} /> : <Zap size={16} fill="currentColor" />}
                             </span>
-                            <span className="relative z-10 flex-1 text-center whitespace-nowrap tracking-wide">
-                                {hasInsufficientBalance
-                                    ? (lang === 'bn' ? 'টাকা যোগ করুন' : 'Add Money')
-                                    : (lang === 'bn' ? 'ক্রয় কনফার্ম করুন' : 'Confirm Buy')}
+                            <span className="relative z-10 flex-1 text-center whitespace-nowrap tracking-wide text-[12.5px]">
+                                {refuelLocked
+                                    ? (lang === 'bn' ? 'বাই লক করা · রিফুয়েলের অপেক্ষায়' : 'Buy Locked · Waiting for Refuel')
+                                    : (hasInsufficientBalance
+                                        ? (lang === 'bn' ? 'টাকা যোগ করুন' : 'Add Money')
+                                        : (lang === 'bn' ? 'ক্রয় কনফার্ম করুন' : 'Confirm Buy'))}
                             </span>
-                            <span className="relative z-10 w-9 h-9 rounded-full bg-white/20 border border-white/25 flex items-center justify-center shrink-0">
-                                <ArrowRight size={15} strokeWidth={2.6} />
+                            <span className={`relative z-10 w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
+                                refuelLocked
+                                    ? (darkMode ? 'bg-white/[0.06] border border-white/[0.08] text-amber-300' : 'bg-white/80 border border-slate-200 text-amber-600')
+                                    : 'bg-white/20 border border-white/25'
+                            }`}>
+                                {refuelLocked ? <Clock size={14} /> : <ArrowRight size={15} strokeWidth={2.6} />}
                             </span>
                         </button>
                     </div>
@@ -12878,7 +13141,9 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
                 errorMessage={errorMessage}
                 onClose={() => {
                     setIsTransferModalOpen(false);
-                    onBack();
+                    if (transferStage !== 'refuel' && transferStage !== 'error') {
+                        onBack();
+                    }
                 }}
                 lang={lang}
                 darkMode={darkMode}

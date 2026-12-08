@@ -4333,43 +4333,219 @@ app.get('/api/miniapp/rates', async (req, res) => {
     });
 });
 
+// ==================== REAL-TIME TREASURY REFUEL LOCK, WATCHER & USER NOTIFIER ====================
+const treasuryRefuelState = {
+    GRAM: { locked: false, lockedAt: 0, minUnlockAmount: 0.25, waiters: {} },
+    USDT: { locked: false, lockedAt: 0, minUnlockAmount: 0.5, waiters: {} }
+};
+let treasuryRefuelWatcherTimer = null;
+
+async function persistTreasuryRefuelState() {
+    try {
+        await db.collection('settings').doc('treasury_refuel_locks').set({
+            GRAM: treasuryRefuelState.GRAM,
+            USDT: treasuryRefuelState.USDT,
+            updatedAt: Date.now()
+        }, { merge: true });
+    } catch (e) {
+        console.warn('persistTreasuryRefuelState warn:', e.message);
+    }
+}
+
+async function loadTreasuryRefuelState() {
+    try {
+        const doc = await db.collection('settings').doc('treasury_refuel_locks').get();
+        if (doc.exists) {
+            const d = doc.data() || {};
+            ['GRAM', 'USDT'].forEach((k) => {
+                if (d[k] && typeof d[k] === 'object') {
+                    treasuryRefuelState[k] = {
+                        locked: Boolean(d[k].locked),
+                        lockedAt: Number(d[k].lockedAt || 0),
+                        minUnlockAmount: Number(d[k].minUnlockAmount || (k === 'USDT' ? 0.5 : 0.25)),
+                        waiters: (d[k].waiters && typeof d[k].waiters === 'object') ? d[k].waiters : {}
+                    };
+                }
+            });
+            if (treasuryRefuelState.GRAM.locked || treasuryRefuelState.USDT.locked) {
+                ensureTreasuryRefuelWatcher();
+            }
+        }
+    } catch (e) {
+        console.warn('loadTreasuryRefuelState warn:', e.message);
+    }
+}
+
+async function markAssetRefuelLocked(rawAsset, userId = null, requiredAmount = 0, userLang = 'en') {
+    const assetKey = (String(rawAsset || 'GRAM').toUpperCase() === 'USDT') ? 'USDT' : 'GRAM';
+    const st = treasuryRefuelState[assetKey];
+    st.locked = true;
+    if (!st.lockedAt) st.lockedAt = Date.now();
+    const minFloor = assetKey === 'USDT' ? 0.5 : 0.22;
+    const reqNum = Number(requiredAmount) || minFloor;
+    st.minUnlockAmount = Math.max(minFloor, Math.min(reqNum, assetKey === 'USDT' ? 50 : 50));
+    if (userId && Number(userId) !== 123456789) {
+        st.waiters[String(userId)] = {
+            lang: userLang === 'bn' ? 'bn' : 'en',
+            requestedAt: Date.now()
+        };
+    }
+    ensureTreasuryRefuelWatcher();
+    await persistTreasuryRefuelState();
+}
+
+async function unlockAssetAfterRefuel(rawAsset, liveBalance = 0) {
+    const assetKey = (String(rawAsset || 'GRAM').toUpperCase() === 'USDT') ? 'USDT' : 'GRAM';
+    const st = treasuryRefuelState[assetKey];
+    if (!st.locked) return 0;
+
+    const waitersSnapshot = { ...(st.waiters || {}) };
+    st.locked = false;
+    st.lockedAt = 0;
+    st.minUnlockAmount = assetKey === 'USDT' ? 0.5 : 0.25;
+    st.waiters = {};
+    await persistTreasuryRefuelState();
+
+    const waiterEntries = Object.entries(waitersSnapshot);
+    let notifiedCount = 0;
+    if (bot && waiterEntries.length > 0) {
+        for (const [uid, info] of waiterEntries) {
+            const isBn = info?.lang === 'bn';
+            const msg = isBn
+                ? `${PE.sparkles} <b>রিফুয়েল সম্পন্ন হয়েছে! এখন ${assetKey} কিনতে পারবেন!</b>\n\n` +
+                  `<blockquote>${PE.check} আমাদের ওয়ালেট সফলভাবে রিফুয়েল করা হয়েছে।\n` +
+                  `${PE.zap} আপনার <b>Buy ${assetKey}</b> বাটন এখন রিয়েল-টাইমে আনলক হয়ে গেছে।</blockquote>\n\n` +
+                  `👇 <i>নিচের বাটনে ট্যাপ করে এখনই ইনস্ট্যান্ট ${assetKey} ক্রয় করুন:</i>`
+                : `${PE.sparkles} <b>Refuel Complete! ${assetKey} is Back in Stock!</b>\n\n` +
+                  `<blockquote>${PE.check} Our liquidity vault has been refueled.\n` +
+                  `${PE.zap} Your <b>Buy ${assetKey}</b> button is now unlocked in real-time.</blockquote>\n\n` +
+                  `👇 <i>Tap below to purchase ${assetKey} instantly:</i>`;
+            try {
+                await bot.sendMessage(uid, msg, {
+                    parse_mode: 'HTML',
+                    reply_markup: {
+                        inline_keyboard: [
+                            [{ text: isBn ? `🚀 এখনই ${assetKey} কিনুন` : `🚀 Buy ${assetKey} Now`, web_app: { url: WEB_APP_URL } }]
+                        ]
+                    }
+                });
+                notifiedCount++;
+            } catch (_) {}
+        }
+    }
+
+    if (bot && MASTER_ADMIN_ID) {
+        const adminTxt = `✅ <b>${assetKey} Refuel Auto-Detected!</b>\n\n` +
+            `• Live Vault Balance: <code>${Number(liveBalance || 0).toFixed(4)} ${assetKey}</code>\n` +
+            `• Buy Button Status: <b>UNLOCKED</b>\n` +
+            `• Waiting Users Notified: <b>${notifiedCount}</b>`;
+        bot.sendMessage(MASTER_ADMIN_ID, adminTxt, { parse_mode: 'HTML' }).catch(() => {});
+    }
+
+    if (!treasuryRefuelState.GRAM.locked && !treasuryRefuelState.USDT.locked && treasuryRefuelWatcherTimer) {
+        clearInterval(treasuryRefuelWatcherTimer);
+        treasuryRefuelWatcherTimer = null;
+    }
+    return notifiedCount;
+}
+
+async function checkAndAutoUnlockRefuelLocks(forceFetch = true) {
+    if (!treasuryRefuelState.GRAM.locked && !treasuryRefuelState.USDT.locked) {
+        if (treasuryRefuelWatcherTimer) {
+            clearInterval(treasuryRefuelWatcherTimer);
+            treasuryRefuelWatcherTimer = null;
+        }
+        return;
+    }
+    try {
+        const treasury = await getAdminTreasuryBalances(forceFetch);
+        if (treasuryRefuelState.GRAM.locked) {
+            const neededTon = Math.max(0.22, Number(treasuryRefuelState.GRAM.minUnlockAmount || 0.25) + 0.02);
+            if (Number(treasury.ton || 0) >= neededTon) {
+                await unlockAssetAfterRefuel('GRAM', treasury.ton);
+            }
+        }
+        if (treasuryRefuelState.USDT.locked) {
+            const neededUsdt = Math.max(0.5, Number(treasuryRefuelState.USDT.minUnlockAmount || 0.5));
+            if (Number(treasury.usdt || 0) >= neededUsdt && Number(treasury.ton || 0) >= 0.04) {
+                await unlockAssetAfterRefuel('USDT', treasury.usdt);
+            }
+        }
+    } catch (e) {
+        console.warn('checkAndAutoUnlockRefuelLocks warn:', e.message);
+    }
+}
+
+function ensureTreasuryRefuelWatcher() {
+    if (treasuryRefuelWatcherTimer) return;
+    treasuryRefuelWatcherTimer = setInterval(() => {
+        checkAndAutoUnlockRefuelLocks(true);
+    }, 20000);
+}
+
+setTimeout(() => { loadTreasuryRefuelState(); }, 4500);
+
 app.get('/api/miniapp/check-treasury', async (req, res) => {
     try {
         const rawAsset = String(req.query.asset || 'GRAM').toUpperCase().trim();
         const asset = (rawAsset === 'TON') ? 'GRAM' : rawAsset;
+        const assetKey = asset === 'USDT' ? 'USDT' : 'GRAM';
         const amount = parseFloat(req.query.amount || '0');
         const network = String(req.query.network || 'TON').toUpperCase().trim();
+        const reqUserId = String(req.query.userId || '').trim();
+        const reqLang = String(req.query.lang || 'en').toLowerCase() === 'bn' ? 'bn' : 'en';
 
-        const treasury = await getAdminTreasuryBalances();
+        const lockObj = treasuryRefuelState[assetKey];
+        const treasury = await getAdminTreasuryBalances(Boolean(lockObj?.locked));
 
         if (asset === 'GRAM' || asset === 'TON') {
-            const requiredTon = amount + 0.02;
-            const hasEnough = treasury.ton >= requiredTon;
+            const minCheck = Math.max(amount > 0 ? amount : 0.2, lockObj?.locked ? Number(lockObj.minUnlockAmount || 0.25) : 0);
+            const requiredTon = minCheck + 0.02;
+            const hasEnough = Number(treasury.ton || 0) >= requiredTon;
+            if (lockObj?.locked && hasEnough) {
+                await unlockAssetAfterRefuel('GRAM', treasury.ton);
+            } else if (lockObj?.locked && reqUserId && Number(reqUserId) !== 123456789 && !lockObj.waiters[reqUserId]) {
+                lockObj.waiters[reqUserId] = { lang: reqLang, requestedAt: Date.now() };
+                persistTreasuryRefuelState();
+            }
+            const stillLocked = Boolean(treasuryRefuelState.GRAM.locked);
             return res.json({
                 success: true,
-                hasEnough,
+                hasEnough: hasEnough && !stillLocked,
+                refuelLocked: stillLocked,
+                lockedAt: treasuryRefuelState.GRAM.lockedAt || 0,
                 asset: 'GRAM',
                 network: 'TON',
                 required: Number(requiredTon.toFixed(4)),
                 available: treasury.ton,
-                refuelNeeded: !hasEnough,
-                message: !hasEnough ? 'Wait for refuel' : 'Treasury reserve ready'
+                refuelNeeded: !hasEnough || stillLocked,
+                message: (!hasEnough || stillLocked) ? 'Wait for refuel' : 'Treasury reserve ready'
             });
         }
 
         if (asset === 'USDT') {
             if (network === 'TON') {
-                const hasEnough = treasury.usdt >= amount && treasury.ton >= 0.04;
+                const minCheck = Math.max(amount > 0 ? amount : 0.5, lockObj?.locked ? Number(lockObj.minUnlockAmount || 0.5) : 0);
+                const hasEnough = Number(treasury.usdt || 0) >= minCheck && Number(treasury.ton || 0) >= 0.04;
+                if (lockObj?.locked && hasEnough) {
+                    await unlockAssetAfterRefuel('USDT', treasury.usdt);
+                } else if (lockObj?.locked && reqUserId && Number(reqUserId) !== 123456789 && !lockObj.waiters[reqUserId]) {
+                    lockObj.waiters[reqUserId] = { lang: reqLang, requestedAt: Date.now() };
+                    persistTreasuryRefuelState();
+                }
+                const stillLocked = Boolean(treasuryRefuelState.USDT.locked);
                 return res.json({
                     success: true,
-                    hasEnough,
+                    hasEnough: hasEnough && !stillLocked,
+                    refuelLocked: stillLocked,
+                    lockedAt: treasuryRefuelState.USDT.lockedAt || 0,
                     asset: 'USDT',
                     network: 'TON',
-                    required: amount,
+                    required: minCheck,
                     available: treasury.usdt,
                     gasAvailable: treasury.ton,
-                    refuelNeeded: !hasEnough,
-                    message: !hasEnough ? 'Wait for refuel' : 'Treasury reserve ready'
+                    refuelNeeded: !hasEnough || stillLocked,
+                    message: (!hasEnough || stillLocked) ? 'Wait for refuel' : 'Treasury reserve ready'
                 });
             } else {
                 const netCfg = EVM_NETWORKS_CONFIG[network];
@@ -10350,6 +10526,9 @@ app.post('/api/miniapp/buy-crypto', async (req, res) => {
                 const targetAsset = (asset === 'USDT') ? 'USDT' : 'GRAM';
                 const availableVal = (targetAsset === 'USDT') ? treasury.usdt : treasury.ton;
                 const deficitVal = Math.max(0, netCryptoAmount - availableVal).toFixed(4);
+                const userLang = (String(req.body?.lang || userData?.language || 'en').toLowerCase() === 'bn') ? 'bn' : 'en';
+
+                await markAssetRefuelLocked(targetAsset, userId, netCryptoAmount, userLang);
 
                 sendTreasuryRefuelAlert({
                     userId,
@@ -10361,14 +10540,23 @@ app.post('/api/miniapp/buy-crypto', async (req, res) => {
                     deficitVal
                 }).catch(() => {});
 
+                const msgBn = `এই মুহূর্তে পর্যাপ্ত ${targetAsset} নেই। রিফুয়েল সম্পন্ন হওয়া পর্যন্ত অনুগ্রহ করে অপেক্ষা করুন — রিফুয়েল হলেই বট আপনাকে রিয়েল-টাইমে নোটিফাই করবে! আপনার ব্যালেন্স ১০০% নিরাপদ আছে।`;
+                const msgEn = `Insufficient ${targetAsset} reserve right now. Please wait until refuel completes — our bot will notify you in real-time as soon as it's ready! Your balance is 100% safe.`;
+
                 return res.status(400).json({
-                    error: `ট্রেজারি রিফুয়েলিং চলছে! অ্যাডমিন ওয়ালেটে এই মুহূর্তে পর্যাপ্ত ${targetAsset} ব্যালেন্স নেই। রিফুয়েল হওয়ার পর ক্রয় সম্পন্ন করা যাবে, অনুগ্রহ করে ১ থেকে ২ ঘণ্টা পর আবার চেষ্টা করুন বা ওয়ালেট রিফিল হওয়া পর্যন্ত অপেক্ষা করুন। আপনার অ্যাকাউন্টের টাকা সম্পূর্ণ নিরাপদ ও অক্ষত রয়েছে।`,
+                    error: userLang === 'bn' ? msgBn : msgEn,
+                    errorBn: msgBn,
+                    errorEn: msgEn,
                     code: 'WAIT_FOR_REFUEL',
                     asset: targetAsset,
                     requiredAmount: netCryptoAmount,
                     availableAmount: availableVal,
-                    refuelInProgress: true
+                    refuelInProgress: true,
+                    refuelLocked: true
                 });
+            }
+            if (treasuryRefuelState[asset === 'USDT' ? 'USDT' : 'GRAM']?.locked) {
+                unlockAssetAfterRefuel(asset === 'USDT' ? 'USDT' : 'GRAM', asset === 'USDT' ? ensureRes.treasury?.usdt : ensureRes.treasury?.ton).catch(() => {});
             }
 
             // ZERO-TRUST ATOMIC BALANCE DEDUCTION (Prevents race-condition double spending)
