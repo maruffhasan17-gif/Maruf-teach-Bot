@@ -8828,8 +8828,8 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
   const clickedStorageKey = `tp_tasks_clicked_${uid}`;
 
   const [adsConfig, setAdsConfig] = useState({
-    adsgramBlockId: '',
-    enabled: false,
+    adsgramBlockId: '64270',
+    enabled: true,
     rewardBdt: 0.25,
     dailyLimit: 5,
     todayCount: 0,
