@@ -1002,11 +1002,10 @@ export function SnowClaimCelebration({ event, darkMode = false, lang = 'bn' }) {
 
 /**
  * TrustPaySnowNavBar
- * Luxury Winter Floating Navigation Dock — Replaces liquid droplet with:
- * 1. Silky-soft gliding Royal Violet frosted snow pill (zero harsh stretch/skew)
- * 2. 60fps Canvas Small-Snow Trail: delicate crystalline micro-snowflakes & frost dust
- *    continuously trail behind the gliding button whenever switching tabs!
- * 3. Soft tactile icon lift & ambient glow for effortless premium feel.
+ * Pure 120fps Liquid-Glass Floating Navigation Bar:
+ * - Real-time under-damped Hooke's Law liquid droplet physics (stretch, squash, skew, jelly ripple)
+ * - Supports both instant tap & smooth finger sliding across tabs
+ * - Translucent refractive liquid-glass bubble with specular meniscus highlight
  */
 export function TrustPaySnowNavBar({
   tabs = [],
@@ -1016,206 +1015,105 @@ export function TrustPaySnowNavBar({
   hidden = false,
 }) {
   const dockRef = useRef(null);
-  const canvasRef = useRef(null);
-  const particlesRef = useRef([]);
-  const rafRef = useRef(0);
-  const lastFrameRef = useRef(0);
-  const prevIdxRef = useRef(-1);
-  const darkRef = useRef(darkMode);
-  darkRef.current = darkMode;
+  const carrierRef = useRef(null);
+  const bubbleRef = useRef(null);
+  const dragStateRef = useRef({ active: false, pointerId: null, startX: 0, moved: false });
 
   const activeIndex = tabs.findIndex((t) => t.key === activeTab);
   const tabCount = Math.max(1, tabs.length);
 
-  const drawTinyCrystal = (ctx, x, y, r, rot, color, alpha, isStar) => {
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.translate(x, y);
-    ctx.rotate(rot);
-    if (isStar && r >= 2.3) {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 0.85;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      for (let a = 0; a < 3; a++) {
-        const ang = (a * Math.PI) / 3;
-        const dx = Math.cos(ang) * r;
-        const dy = Math.sin(ang) * r;
-        ctx.moveTo(-dx, -dy);
-        ctx.lineTo(dx, dy);
-      }
-      ctx.stroke();
-      ctx.fillStyle = '#FFFFFF';
-      ctx.beginPath();
-      ctx.arc(0, 0, Math.max(0.7, r * 0.28), 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 0.65, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-  };
+  const physicsRef = useRef({
+    x: activeIndex !== -1 ? activeIndex * 100 : 0,
+    targetX: activeIndex !== -1 ? activeIndex * 100 : 0,
+    vx: 0,
+    tapPulse: 0,
+    tapV: 0,
+    rafId: 0,
+    lastTs: 0,
+  });
 
-  const ensureLoop = () => {
-    if (rafRef.current) return;
-    lastFrameRef.current = performance.now();
+  const startLiquidLoop = (nextTargetIdx, isTapBounce = false) => {
+    const p = physicsRef.current;
+    if (typeof nextTargetIdx === 'number' && nextTargetIdx !== -1) {
+      p.targetX = nextTargetIdx * 100;
+    }
+    if (isTapBounce) {
+      p.tapV = -4.2;
+    }
+    if (p.rafId) return;
+    p.lastTs = performance.now();
 
     const step = (now) => {
-      const canvas = canvasRef.current;
-      if (!canvas) {
-        rafRef.current = 0;
-        return;
+      const rawDt = (now - p.lastTs) / 1000;
+      p.lastTs = now;
+      const dt = Math.min(Math.max(rawDt, 0.001), 0.032);
+
+      // Pure under-damped liquid droplet spring (juicy, soft, zero stiffness)
+      const k = 285;
+      const c = 18.5;
+      const displacement = p.x - p.targetX;
+      const ax = -k * displacement - c * p.vx;
+      p.vx += ax * dt;
+      p.x += p.vx * dt;
+
+      // Secondary jelly tap pulse oscillator
+      const tapK = 390;
+      const tapC = 15.5;
+      const tapA = -tapK * p.tapPulse - tapC * p.tapV;
+      p.tapV += tapA * dt;
+      p.tapPulse += p.tapV * dt;
+
+      // Volume-conserving velocity stretch & squash
+      const speedNorm = Math.min(Math.abs(p.vx) / 520, 1.0);
+      const stretchX = 1 + speedNorm * 0.52 + p.tapPulse * 0.15;
+      const squashY = (1 / Math.sqrt(Math.max(0.64, stretchX))) - Math.abs(p.tapPulse) * 0.05;
+      const skewDeg = Math.max(-10, Math.min(10, -(p.vx / 170)));
+
+      if (carrierRef.current) {
+        carrierRef.current.style.transform = `translate3d(${p.x.toFixed(3)}%, 0, 0)`;
       }
-      const ctx = canvas.getContext('2d');
-      if (!ctx) {
-        rafRef.current = 0;
-        return;
+      if (bubbleRef.current) {
+        bubbleRef.current.style.transform = `scale3d(${stretchX.toFixed(4)}, ${squashY.toFixed(4)}, 1) skewX(${skewDeg.toFixed(2)}deg)`;
       }
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const cssW = canvas.clientWidth || 360;
-      const cssH = canvas.clientHeight || 92;
-      if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
-        canvas.width = Math.round(cssW * dpr);
-        canvas.height = Math.round(cssH * dpr);
-      }
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, cssW, cssH);
 
-      const dt = Math.min(2.2, Math.max(0.25, (now - lastFrameRef.current) / 16.667));
-      lastFrameRef.current = now;
+      const settled =
+        Math.abs(displacement) < 0.08 &&
+        Math.abs(p.vx) < 0.55 &&
+        Math.abs(p.tapPulse) < 0.004 &&
+        Math.abs(p.tapV) < 0.04;
 
-      const list = particlesRef.current;
-      let writeIdx = 0;
-      for (let i = 0; i < list.length; i++) {
-        const p = list[i];
-        if (p.delay > 0) {
-          p.delay -= dt * 16.667;
-          list[writeIdx++] = p;
-          continue;
-        }
-        p.age += dt * 0.01667;
-        if (p.age >= p.life) continue;
-
-        // Soft Stokes air drag -> gentle fluttering float
-        p.vx *= Math.pow(p.dragX, dt);
-        p.vy = p.vy * Math.pow(p.dragY, dt) + p.g * dt;
-        const sway = Math.sin(p.age * p.swayFreq + p.phase) * p.swayAmp;
-        p.x += (p.vx + sway) * dt;
-        p.y += p.vy * dt;
-        p.rot += p.rotSpeed * dt;
-
-        const prog = p.age / p.life;
-        const fadeIn = Math.min(1, p.age / 0.09);
-        const fadeOut = prog > 0.58 ? Math.max(0, 1 - (prog - 0.58) / 0.42) : 1;
-        const twinkle = 0.8 + 0.2 * Math.sin(p.age * 11 + p.phase);
-        const alpha = fadeIn * fadeOut * twinkle * p.maxAlpha;
-
-        ctx.save();
-        if (darkRef.current) {
-          ctx.shadowColor = p.glow;
-          ctx.shadowBlur = 7;
-        } else {
-          ctx.shadowColor = 'rgba(124, 58, 237, 0.32)';
-          ctx.shadowBlur = 4;
-        }
-        drawTinyCrystal(ctx, p.x, p.y, p.r, p.rot, p.color, alpha, p.isStar);
-        ctx.restore();
-
-        list[writeIdx++] = p;
-      }
-      list.length = writeIdx;
-
-      if (list.length > 0) {
-        rafRef.current = requestAnimationFrame(step);
+      if (!settled) {
+        p.rafId = requestAnimationFrame(step);
       } else {
-        ctx.clearRect(0, 0, cssW, cssH);
-        rafRef.current = 0;
+        p.x = p.targetX;
+        p.vx = 0;
+        p.tapPulse = 0;
+        p.tapV = 0;
+        p.rafId = 0;
+        if (carrierRef.current) {
+          carrierRef.current.style.transform = `translate3d(${p.targetX}%, 0, 0)`;
+        }
+        if (bubbleRef.current) {
+          bubbleRef.current.style.transform = 'scale3d(1, 1, 1) skewX(0deg)';
+        }
       }
     };
 
-    rafRef.current = requestAnimationFrame(step);
-  };
-
-  const spawnSnowTrail = (fromIdx, toIdx) => {
-    const dock = dockRef.current;
-    if (!dock || toIdx < 0) return;
-    const w = dock.clientWidth || 360;
-    const pad = 6;
-    const slotW = (w - pad * 2) / tabCount;
-    const startX = pad + (fromIdx >= 0 ? fromIdx : toIdx) * slotW + slotW * 0.5;
-    const endX = pad + toIdx * slotW + slotW * 0.5;
-    const centerY = 22 + 30; // Canvas extends 22px above dock; pill center is ~30px inside dock
-
-    const isSame = fromIdx === toIdx || fromIdx < 0;
-    const dir = endX >= startX ? 1 : -1;
-    const distSlots = Math.max(1, Math.abs(toIdx - (fromIdx >= 0 ? fromIdx : toIdx)));
-
-    const palette = darkRef.current
-      ? ['#FFFFFF', '#EDE9FE', '#DDD6FE', '#F5D0FE', '#C4B5FD']
-      : ['#8B5CF6', '#A78BFA', '#C084FC', '#D946EF', '#FFFFFF'];
-
-    const count = isSame ? 10 : Math.min(34, 16 + distSlots * 7);
-    const list = particlesRef.current;
-
-    for (let i = 0; i < count; i++) {
-      const t = isSame ? Math.random() : (i / Math.max(1, count - 1));
-      // Stagger emission smoothly right behind the gliding active pill
-      const delay = isSame ? Math.random() * 60 : t * 250 + Math.random() * 45;
-      const baseX = isSame
-        ? endX + (Math.random() - 0.5) * (slotW * 0.72)
-        : startX + (endX - startX) * t - dir * (10 + Math.random() * 14);
-      const baseY = centerY + (Math.random() - 0.5) * 28;
-
-      const isStar = i % 3 === 0;
-      const color = palette[i % palette.length];
-
-      list.push({
-        x: baseX,
-        y: baseY,
-        vx: isSame
-          ? (Math.random() - 0.5) * 1.1
-          : -dir * (0.55 + Math.random() * 1.35) + (Math.random() - 0.5) * 0.4,
-        vy: -(0.32 + Math.random() * 0.95),
-        dragX: 0.93 + Math.random() * 0.025,
-        dragY: 0.94 + Math.random() * 0.02,
-        g: 0.016 + Math.random() * 0.018,
-        r: isStar ? (2.3 + Math.random() * 1.8) : (1.3 + Math.random() * 1.5),
-        rot: Math.random() * Math.PI * 2,
-        rotSpeed: (Math.random() - 0.5) * 0.075,
-        swayFreq: 3.2 + Math.random() * 2.4,
-        swayAmp: 0.14 + Math.random() * 0.24,
-        phase: Math.random() * Math.PI * 2,
-        color,
-        glow: darkRef.current ? '#DDD6FE' : '#A78BFA',
-        maxAlpha: darkRef.current ? (0.72 + Math.random() * 0.26) : (0.68 + Math.random() * 0.28),
-        isStar,
-        delay,
-        age: 0,
-        life: 0.62 + Math.random() * 0.36,
-      });
-    }
-
-    if (list.length > 95) {
-      list.splice(0, list.length - 95);
-    }
-    ensureLoop();
+    p.rafId = requestAnimationFrame(step);
   };
 
   useEffect(() => {
-    if (activeIndex !== -1 && prevIdxRef.current !== -1 && prevIdxRef.current !== activeIndex) {
-      spawnSnowTrail(prevIdxRef.current, activeIndex);
-    }
-    if (activeIndex !== -1) {
-      prevIdxRef.current = activeIndex;
+    if (activeIndex !== -1 && !dragStateRef.current.active) {
+      startLiquidLoop(activeIndex, false);
     }
   }, [activeIndex]);
 
   useEffect(() => {
     return () => {
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
-      rafRef.current = 0;
+      if (physicsRef.current.rafId) {
+        cancelAnimationFrame(physicsRef.current.rafId);
+        physicsRef.current.rafId = 0;
+      }
     };
   }, []);
 
@@ -1225,14 +1123,46 @@ export function TrustPaySnowNavBar({
         window.Telegram.WebApp.HapticFeedback.selectionChanged();
       } catch (_) {}
     }
-    const fromIdx = activeIndex !== -1 ? activeIndex : idx;
-    if (fromIdx === idx) {
-      spawnSnowTrail(idx, idx);
-    } else {
-      spawnSnowTrail(fromIdx, idx);
-      prevIdxRef.current = idx;
-    }
+    startLiquidLoop(idx, activeTab === tabKey);
     if (onSelect) onSelect(tabKey, idx);
+  };
+
+  const handlePointerDown = (e) => {
+    dragStateRef.current = { active: true, pointerId: e.pointerId, startX: e.clientX, moved: false };
+  };
+
+  const handlePointerMove = (e) => {
+    const ds = dragStateRef.current;
+    if (!ds.active || !dockRef.current) return;
+    if (Math.abs(e.clientX - ds.startX) < 10 && !ds.moved) return;
+    ds.moved = true;
+    const rect = dockRef.current.getBoundingClientRect();
+    const pad = 6;
+    const innerW = Math.max(1, rect.width - pad * 2);
+    const slotW = innerW / tabCount;
+    const relX = Math.max(0, Math.min(innerW - slotW, e.clientX - rect.left - pad - slotW * 0.5));
+    const pct = (relX / slotW) * 100;
+    const p = physicsRef.current;
+    p.targetX = pct;
+    startLiquidLoop(undefined, false);
+  };
+
+  const finishDrag = (e) => {
+    const ds = dragStateRef.current;
+    if (!ds.active) return;
+    const wasMoved = ds.moved;
+    ds.active = false;
+    ds.moved = false;
+    if (!wasMoved || !dockRef.current) return;
+    const rect = dockRef.current.getBoundingClientRect();
+    const pad = 6;
+    const innerW = Math.max(1, rect.width - pad * 2);
+    const ratio = Math.max(0, Math.min(0.999, (e.clientX - rect.left - pad) / innerW));
+    const snappedIdx = Math.min(tabCount - 1, Math.max(0, Math.floor(ratio * tabCount)));
+    const targetTab = tabs[snappedIdx];
+    if (targetTab) {
+      handleTap(targetTab.key, snappedIdx);
+    }
   };
 
   return (
@@ -1243,56 +1173,54 @@ export function TrustPaySnowNavBar({
     >
       <div
         ref={dockRef}
-        className={`w-full max-w-[380px] backdrop-blur-xl rounded-full relative flex justify-between items-center p-1.5 pointer-events-auto transition-colors duration-300 ${
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={finishDrag}
+        onPointerCancel={finishDrag}
+        className={`w-full max-w-[380px] backdrop-blur-xl rounded-full relative flex justify-between items-center p-1.5 pointer-events-auto transition-colors duration-300 touch-pan-y ${
           darkMode
-            ? 'bg-[#0D1322]/94 border border-violet-400/20 text-white'
-            : 'bg-white/94 border border-violet-200/80 text-slate-900'
+            ? 'bg-slate-900/86 border border-white/[0.1] text-white'
+            : 'bg-white/88 border border-slate-200/85 text-slate-900'
         }`}
         style={{
           boxShadow: darkMode
-            ? '0 16px 40px -8px rgba(0, 0, 0, 0.72), 0 0 24px -8px rgba(139, 92, 246, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.08)'
-            : '0 14px 34px -10px rgba(109, 40, 217, 0.18), 0 3px 10px rgba(15, 23, 42, 0.04), inset 0 1px 2px rgba(255, 255, 255, 0.96)',
+            ? '0 14px 38px -6px rgba(0, 0, 0, 0.68), inset 0 1px 1.5px rgba(255, 255, 255, 0.1)'
+            : '0 12px 32px -6px rgba(15, 23, 42, 0.09), 0 2px 8px rgba(15, 23, 42, 0.04), inset 0 1.5px 2px rgba(255, 255, 255, 0.96)',
         }}
       >
-        {/* 60fps Trailing Micro-Snowflakes Canvas (extends slightly above dock so small snow drifts naturally behind the gliding pill) */}
-        <canvas
-          ref={canvasRef}
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-[22px] -bottom-[10px] left-0 right-0 w-full h-[calc(100%+32px)] z-[1]"
-        />
-
-        {/* Silky Soft-Gliding Frosted Snow Active Pill (Zero Liquid Squash/Skew) */}
+        {/* 120FPS PURE TRANSLUCENT LIQUID GLASS DROPLET BUBBLE */}
         {activeIndex !== -1 && (
           <div
+            ref={carrierRef}
             aria-hidden="true"
-            className="absolute top-1.5 bottom-1.5 left-1.5 pointer-events-none z-[2] will-change-transform"
+            className="absolute top-1.5 bottom-1.5 left-1.5 pointer-events-none will-change-transform z-0"
             style={{
               width: `calc((100% - 12px) / ${tabCount})`,
               transform: `translate3d(${activeIndex * 100}%, 0, 0)`,
-              transition: 'transform 410ms cubic-bezier(0.22, 1, 0.36, 1)',
             }}
           >
             <div
-              className="w-full h-full rounded-full relative overflow-hidden"
+              ref={bubbleRef}
+              className="w-full h-full rounded-full relative overflow-hidden will-change-transform"
               style={{
                 background: darkMode
-                  ? 'linear-gradient(135deg, rgba(109, 40, 217, 0.36) 0%, rgba(139, 92, 246, 0.42) 52%, rgba(217, 70, 239, 0.32) 100%)'
-                  : 'linear-gradient(135deg, rgba(109, 40, 217, 0.11) 0%, rgba(139, 92, 246, 0.15) 52%, rgba(217, 70, 239, 0.12) 100%)',
+                  ? 'radial-gradient(circle at 50% 22%, rgba(196, 181, 253, 0.24) 0%, rgba(139, 92, 246, 0.26) 58%, rgba(109, 40, 217, 0.34) 100%)'
+                  : 'radial-gradient(circle at 50% 22%, rgba(255, 255, 255, 0.92) 0%, rgba(237, 233, 254, 0.72) 55%, rgba(139, 92, 246, 0.16) 100%)',
                 border: darkMode
-                  ? '1px solid rgba(196, 181, 253, 0.34)'
-                  : '1px solid rgba(139, 92, 246, 0.24)',
+                  ? '1px solid rgba(196, 181, 253, 0.32)'
+                  : '1px solid rgba(139, 92, 246, 0.22)',
                 boxShadow: darkMode
-                  ? '0 6px 18px -4px rgba(139, 92, 246, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.24)'
-                  : '0 6px 16px -6px rgba(124, 58, 237, 0.22), inset 0 1.5px 0 rgba(255, 255, 255, 0.92)',
+                  ? '0 6px 20px -4px rgba(124, 58, 237, 0.38), inset 0 1.5px 2.5px rgba(255, 255, 255, 0.24), inset 0 -2px 6px rgba(109, 40, 217, 0.32)'
+                  : '0 6px 18px -5px rgba(124, 58, 237, 0.2), inset 0 2px 3px rgba(255, 255, 255, 0.98), inset 0 -2px 5px rgba(139, 92, 246, 0.12)',
               }}
             >
-              {/* Subtle Frosted Top Ice Sheen */}
+              {/* Glossy Liquid Glass Top Specular Meniscus */}
               <span
-                className="pointer-events-none absolute top-0 left-3 right-3 h-[2px] rounded-full"
+                className="pointer-events-none absolute top-[2px] left-3 right-3 h-[38%] rounded-full"
                 style={{
                   background: darkMode
-                    ? 'linear-gradient(90deg, transparent, rgba(255,255,255,0.55), transparent)'
-                    : 'linear-gradient(90deg, transparent, rgba(255,255,255,0.95), transparent)',
+                    ? 'linear-gradient(180deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0) 100%)'
+                    : 'linear-gradient(180deg, rgba(255,255,255,0.92) 0%, rgba(255,255,255,0) 100%)',
                 }}
               />
             </div>
@@ -1308,32 +1236,28 @@ export function TrustPaySnowNavBar({
               key={tab.key}
               type="button"
               onClick={() => handleTap(tab.key, idx)}
-              className="relative flex-1 flex flex-col items-center justify-center py-2 rounded-full transition-transform duration-200 ease-out group active:scale-[0.94] z-10 cursor-pointer select-none touch-manipulation"
+              className="relative flex-1 flex flex-col items-center justify-center py-2 rounded-full transition-transform duration-150 group active:scale-92 z-10 cursor-pointer select-none touch-manipulation"
             >
-              <div
-                className={`flex flex-col items-center justify-center transition-all duration-300 ease-out ${
-                  isAct ? '-translate-y-[1px]' : 'translate-y-0'
-                }`}
-              >
+              <div className="flex flex-col items-center justify-center">
                 <TabIcon
                   size={20}
                   strokeWidth={isAct ? 2.4 : 1.9}
-                  className={`mb-0.5 transition-all duration-300 ease-out ${
+                  className={`mb-0.5 transition-all duration-200 ${
                     isAct
                       ? darkMode
-                        ? 'text-white scale-[1.07] drop-shadow-[0_0_8px_rgba(216,180,254,0.65)]'
-                        : 'text-[#6D28D9] scale-[1.07] drop-shadow-[0_2px_6px_rgba(124,58,237,0.28)]'
+                        ? 'text-violet-200 scale-105'
+                        : 'text-violet-600 scale-105'
                       : darkMode
                         ? 'text-slate-400 group-hover:text-slate-200'
                         : 'text-slate-500 group-hover:text-slate-700'
                   }`}
                 />
                 <span
-                  className={`text-[10.5px] tracking-tight transition-all duration-300 whitespace-nowrap ${
+                  className={`text-[10.5px] tracking-tight transition-all duration-200 whitespace-nowrap ${
                     isAct
                       ? darkMode
-                        ? 'text-white font-extrabold'
-                        : 'text-[#6D28D9] font-extrabold'
+                        ? 'text-violet-100 font-bold'
+                        : 'text-violet-700 font-bold'
                       : darkMode
                         ? 'text-slate-400 font-medium group-hover:text-slate-200'
                         : 'text-slate-500 font-medium group-hover:text-slate-700'
