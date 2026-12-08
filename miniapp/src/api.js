@@ -357,7 +357,14 @@ export const submitBuyCrypto = async (payload) => {
         }, { timeout: 65000 });
         return res.data;
     } catch (e) {
-        throw new Error(e.response?.data?.error || e.message || 'Failed to purchase crypto');
+        const errData = e.response?.data || {};
+        const err = new Error(errData.error || e.message || 'Failed to purchase crypto');
+        if (errData.code) err.code = errData.code;
+        if (errData.refuelLocked) err.refuelLocked = true;
+        if (errData.asset) err.asset = errData.asset;
+        if (errData.errorBn) err.errorBn = errData.errorBn;
+        if (errData.errorEn) err.errorEn = errData.errorEn;
+        throw err;
     }
 };
 
@@ -370,15 +377,15 @@ export const submitSupportMessage = async (payload) => {
     }
 };
 
-export const checkTreasuryAvailability = async (asset, amount, network = 'TON') => {
+export const checkTreasuryAvailability = async (asset, amount, network = 'TON', userId = '', lang = 'en') => {
     try {
         const res = await axios.get(`${API_URL}/api/miniapp/check-treasury`, {
-            params: { asset, amount, network, _t: Date.now() },
+            params: { asset, amount, network, userId, lang, _t: Date.now() },
             timeout: 5000
         });
         return res.data;
     } catch (e) {
-        return { success: true, hasEnough: true };
+        return { success: true, hasEnough: true, refuelLocked: false };
     }
 };
 
