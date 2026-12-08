@@ -5309,47 +5309,86 @@ app.post('/api/miniapp/two-step', async (req, res) => {
 // ==================== BRANDED TRUSTPAY EMAIL DISPATCHER (GMAIL HTTPS RELAY -> BREVO -> RESEND -> SUPABASE) ====================
 let gmailRelayRoundRobinIdx = 0;
 
+function buildTrustPayPlainTextEmail({ purpose, actionUrl, targetEmail }) {
+    const isReset = purpose === 'reset_pin';
+    if (isReset) {
+        return [
+            'TrustPay — 2-Step Security PIN Reset',
+            '',
+            `Hello (${maskEmailAddress(targetEmail)}),`,
+            '',
+            'We received a request to reset your forgotten TrustPay 2-Step Security PIN.',
+            'Open the link below within 15 minutes to approve and reset your PIN:',
+            '',
+            actionUrl,
+            '',
+            'If you did not request this inside TrustPay (@TrustPay_app), you can safely ignore this email.',
+            '',
+            '— TrustPay Security Team',
+            'https://trustpay-bot.com'
+        ].join('\n');
+    }
+    return [
+        'TrustPay — Verify Your Recovery Email',
+        '',
+        `Hello (${maskEmailAddress(targetEmail)}),`,
+        '',
+        'Please confirm ownership of this email address to link it to your TrustPay 2-Step Security Vault.',
+        'Open the link below within 15 minutes to verify your email:',
+        '',
+        actionUrl,
+        '',
+        'If you did not request this inside TrustPay (@TrustPay_app), you can safely ignore this email.',
+        '',
+        '— TrustPay Security Team',
+        'https://trustpay-bot.com'
+    ].join('\n');
+}
+
 function buildTrustPayBrandedEmailHtml({ purpose, actionUrl, targetEmail }) {
     const isReset = purpose === 'reset_pin';
-    const badgeText = isReset ? '2-STEP SECURITY RESET' : 'EMAIL VERIFICATION';
+    const badgeText = isReset ? '2-STEP PIN RESET' : 'EMAIL VERIFICATION';
     const heading = isReset ? 'Approve 2-Step PIN Reset' : 'Verify Your TrustPay Email';
     const bodyText = isReset
-        ? 'We received a request to reset your forgotten TrustPay 2-Step Security PIN. Tap the button below to confirm and unlock your account.'
-        : 'Tap the button below to confirm ownership and securely link this email to your TrustPay 2-Step Vault Protection.';
-    const btnText = isReset ? 'Approve & Reset 2-Step PIN' : 'Verify & Link Email';
+        ? 'We received a request to reset your forgotten TrustPay 2-Step Security PIN. Click the button below to confirm and unlock your account.'
+        : 'Click the button below to confirm ownership and securely link this email to your TrustPay 2-Step Security Vault.';
+    const btnText = isReset ? 'Approve & Reset PIN' : 'Verify Recovery Email';
     const safeUrl = escapeHtml(actionUrl);
     const safeMail = escapeHtml(maskEmailAddress(targetEmail));
 
     return `<!DOCTYPE html>
-<html>
+<html lang="en">
 <head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1.0" /></head>
-<body style="margin:0;padding:24px 12px;background:#070B14;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#F8FAFC;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:440px;margin:0 auto;background:#0D1322;border:1px solid rgba(167,139,250,0.28);border-radius:26px;overflow:hidden;">
+<body style="margin:0;padding:28px 12px;background:#F4F5F8;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#111827;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:460px;margin:0 auto;background:#FFFFFF;border:1px solid #E5E7EB;border-radius:18px;overflow:hidden;">
     <tr>
-      <td style="height:4px;background:linear-gradient(90deg,#6D28D9 0%,#8B5CF6 50%,#D946EF 100%);font-size:0;line-height:0;">&nbsp;</td>
+      <td style="height:4px;background:#7C3AED;font-size:0;line-height:0;">&nbsp;</td>
     </tr>
     <tr>
-      <td style="padding:28px 24px 26px;text-align:center;">
-        <img src="https://trustpay-bot.com/app/trustpaylogo.png" alt="TrustPay" width="58" height="58" style="display:block;margin:0 auto 14px;border-radius:16px;" />
-        <div style="display:inline-block;padding:5px 13px;border-radius:999px;background:rgba(139,92,246,0.18);border:1px solid rgba(167,139,250,0.35);color:#DDD6FE;font-size:10px;font-weight:800;letter-spacing:0.1em;text-transform:uppercase;margin-bottom:12px;">
+      <td style="padding:30px 26px 26px;text-align:center;">
+        <img src="https://trustpay-bot.com/app/logo-256.png" alt="TrustPay" width="56" height="56" style="display:block;margin:0 auto 14px;border-radius:14px;border:0;" />
+        <div style="display:inline-block;padding:4px 12px;border-radius:999px;background:#F3E8FF;color:#6D28D9;font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;margin-bottom:12px;">
           ${badgeText}
         </div>
-        <h1 style="margin:0 0 10px;font-size:21px;font-weight:900;color:#FFFFFF;letter-spacing:-0.02em;">
+        <h1 style="margin:0 0 10px;font-size:21px;font-weight:800;color:#111827;letter-spacing:-0.01em;">
           ${heading}
         </h1>
-        <p style="margin:0 0 18px;font-size:13.5px;line-height:1.6;color:#94A3B8;">
+        <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#4B5563;">
           ${bodyText}
         </p>
-        <div style="display:inline-block;padding:6px 14px;border-radius:999px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);font-family:monospace;font-size:12px;font-weight:700;color:#E2E8F0;margin-bottom:22px;">
+        <div style="display:inline-block;padding:6px 14px;border-radius:999px;background:#F9FAFB;border:1px solid #E5E7EB;font-family:monospace;font-size:12px;font-weight:600;color:#374151;margin-bottom:22px;">
           ${safeMail}
         </div>
-        <div style="margin:0 0 20px;">
-          <a href="${safeUrl}" style="display:inline-block;padding:15px 30px;border-radius:999px;background:linear-gradient(100deg,#6D28D9 0%,#8B5CF6 48%,#D946EF 100%);color:#FFFFFF;font-size:14px;font-weight:900;text-decoration:none;letter-spacing:0.01em;">
+        <div style="margin:0 0 22px;">
+          <a href="${safeUrl}" style="display:inline-block;padding:13px 28px;border-radius:10px;background:#7C3AED;color:#FFFFFF;font-size:14px;font-weight:700;text-decoration:none;">
             ${btnText}
           </a>
         </div>
-        <p style="margin:0;font-size:11px;line-height:1.5;color:#64748B;">
+        <p style="margin:0 0 10px;font-size:12px;line-height:1.5;color:#6B7280;">
           This secure link expires in 15 minutes. If you did not request this inside TrustPay (@TrustPay_app), you can safely ignore this email.
+        </p>
+        <p style="margin:0;font-size:11px;color:#9CA3AF;">
+          TrustPay Security &bull; trustpay-bot.com
         </p>
       </td>
     </tr>
@@ -5361,9 +5400,10 @@ function buildTrustPayBrandedEmailHtml({ purpose, actionUrl, targetEmail }) {
 async function sendTrustPayAuthEmail({ toEmail, purpose, actionUrl, strUserId, token }) {
     const isReset = purpose === 'reset_pin';
     const subject = isReset
-        ? 'TrustPay — Approve 2-Step PIN Reset'
-        : 'TrustPay — Verify Your Recovery Email';
+        ? 'TrustPay: Approve 2-Step PIN Reset'
+        : 'TrustPay: Verify Your Recovery Email';
     const htmlContent = buildTrustPayBrandedEmailHtml({ purpose, actionUrl, targetEmail: toEmail });
+    const textContent = buildTrustPayPlainTextEmail({ purpose, actionUrl, targetEmail: toEmail });
     const fromName = String(process.env.MAIL_FROM_NAME || 'TrustPay').trim() || 'TrustPay';
 
     // Provider 1: Gmail HTTPS Relay via Google Apps Script (100 FREE emails/day per Gmail, supports multiple comma-separated URLs for 300-500+/day, works on Render Free Port 443!)
@@ -5392,6 +5432,7 @@ async function sendTrustPayAuthEmail({ toEmail, purpose, actionUrl, strUserId, t
                         secret: relaySecret,
                         to: toEmail,
                         subject,
+                        text: textContent,
                         html: htmlContent,
                         fromName
                     },
@@ -5435,6 +5476,7 @@ async function sendTrustPayAuthEmail({ toEmail, purpose, actionUrl, strUserId, t
                 },
                 to: [{ email: toEmail }],
                 subject,
+                textContent,
                 htmlContent
             },
             {
@@ -5459,6 +5501,7 @@ async function sendTrustPayAuthEmail({ toEmail, purpose, actionUrl, strUserId, t
                 from: resendFrom,
                 to: [toEmail],
                 subject,
+                text: textContent,
                 html: htmlContent
             },
             {
