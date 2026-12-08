@@ -9519,6 +9519,13 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
           </button>
         </div>
 
+        {/* Transparent Optional Rewarded Ad Placement Caption (AdsGram Clauses 6 & 10 Compliance) */}
+        <p className="relative z-10 mt-2 text-center text-[10px] font-semibold text-slate-400">
+          {lang === 'bn'
+            ? 'ঐচ্ছিক স্পনসর ভিডিও রিওয়ার্ড • মূল ওয়ালেট ব্যবহারের জন্য অ্যাড বাধ্যতামূলক নয়'
+            : 'Optional rewarded video placement · Voluntary bonus, never required for wallet actions'}
+        </p>
+
         {adFeedback && (
           <div className={`relative z-10 mt-2.5 px-3.5 py-2.5 rounded-2xl text-[11.5px] font-bold flex items-center gap-2 border ${
             adFeedback.type === 'success'
@@ -15663,7 +15670,7 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'en', t, 
                 {lang === 'bn' ? 'লাইভ পেমেন্ট প্রুফ' : 'Live Payment Proofs'}
               </h4>
               <p className="text-[10.5px] text-slate-400 font-medium truncate mt-0.5">
-                {lang === 'bn' ? 'ভেরিফায়েড অন-চেইন GRAM পে-আউট' : 'Verified on-chain GRAM payouts'}
+                {lang === 'bn' ? 'ভেরিফায়েড রিয়েল-টাইম পে-আউট ও লেনদেন' : 'Verified real-time payouts & settlements'}
               </p>
             </div>
           </div>
@@ -15685,11 +15692,18 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'en', t, 
               ? 'bg-[#121A30]/75 border-white/[0.07] divide-white/[0.06]'
               : 'bg-violet-50/35 border-violet-100/90 divide-violet-100/80'
           }`}>
-            {gramProofs.slice(0, 5).map((p) => {
+            {gramProofs.slice(0, 6).map((p) => {
+              const isWithdraw = p.type === 'withdraw';
               const isSell = p.type === 'sell';
+              const isUsdt = String(p.asset || '').toUpperCase() === 'USDT';
               const timeStr = p.ts
                 ? new Date(p.ts).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
                 : '';
+              const rowTitle = isWithdraw
+                ? (lang === 'bn' ? `${p.asset || 'bKash'} ক্যাশআউট পে-আউট` : `${p.asset || 'bKash'} Cashout Payout`)
+                : isSell
+                  ? (lang === 'bn' ? `${p.asset || 'GRAM'} বিক্রয় পে-আউট` : `${p.asset || 'GRAM'} Sell Payout`)
+                  : (lang === 'bn' ? `${p.asset || 'GRAM'} ইনস্ট্যান্ট ক্রয়` : `${p.asset || 'GRAM'} Instant Buy`);
               return (
                 <div
                   key={p.id}
@@ -15699,14 +15713,18 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'en', t, 
                     <div className={`w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 border ${
                       darkMode ? 'bg-[#0D1322] border-white/[0.08]' : 'bg-white border-violet-100 shadow-2xs'
                     }`}>
-                      <GramTokenLogo size={24} />
+                      {isWithdraw ? (
+                        <Wallet size={17} className="text-emerald-500" />
+                      ) : isUsdt ? (
+                        <UsdtTokenLogo size={24} />
+                      ) : (
+                        <GramTokenLogo size={24} />
+                      )}
                     </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
                         <span className={`text-[12px] font-extrabold truncate ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
-                          {isSell
-                            ? (lang === 'bn' ? 'GRAM বিক্রয় পে-আউট' : 'GRAM Sell Payout')
-                            : (lang === 'bn' ? 'GRAM ইনস্ট্যান্ট ক্রয়' : 'GRAM Instant Buy')}
+                          {rowTitle}
                         </span>
                         <CheckCircle2 size={12} className="text-emerald-500 shrink-0" />
                       </div>
@@ -15717,7 +15735,7 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'en', t, 
                   </div>
                   <div className="text-right shrink-0">
                     <p className={`text-[12px] font-black leading-tight tabular-nums ${darkMode ? 'text-violet-300' : 'text-[#6D28D9]'}`}>
-                      {p.assetText || `${Number(p.gramAmount || 0).toFixed(2)} GRAM`}
+                      {p.assetText || `${Number(p.gramAmount || 0).toFixed(2)} ${p.asset || 'GRAM'}`}
                     </p>
                     <span className={`inline-block mt-0.5 px-1.5 py-[1px] rounded-md text-[9.5px] font-extrabold tabular-nums ${
                       darkMode ? 'bg-emerald-500/15 text-emerald-300' : 'bg-emerald-50 text-emerald-700'

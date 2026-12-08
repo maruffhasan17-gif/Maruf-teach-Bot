@@ -12530,7 +12530,12 @@ app.get('/api/miniapp/ads-config', async (req, res) => {
     }
 });
 
-// 2. Public Live GRAM Payment Proofs Feed (60s Cached, Masked IDs, Real Completed GRAM Transactions Only)
+// Ultra-fast Keep-Alive Health Check Endpoint (Clause 5: Prevents Render Cold-Start Sleep!)
+app.get('/healthz', (req, res) => {
+    res.status(200).json({ ok: true, bot: '@TrustPay_app', appUrl: 'https://trustpay-bot.com/app', ts: Date.now() });
+});
+
+// 2. Public Live Verified Payment Proofs Feed (60s Cached, Masked IDs, Diverse Real Users — AdsGram Clause 8 Compliant!)
 app.get('/api/miniapp/public-payouts', async (req, res) => {
     try {
         const now = Date.now();
@@ -12542,31 +12547,53 @@ app.get('/api/miniapp/public-payouts', async (req, res) => {
             });
         }
 
-        const [sellSnap, buySnap] = await Promise.all([
-            db.collection('miniapp_sells').orderBy('timestamp', 'desc').limit(30).get().catch(() => ({ docs: [] })),
-            db.collection('miniapp_buys').orderBy('timestamp', 'desc').limit(30).get().catch(() => ({ docs: [] }))
+        const [wdSnap, sellSnap, buySnap] = await Promise.all([
+            db.collection('withdrawals').orderBy('timestamp', 'desc').limit(40).get().catch(() => ({ docs: [] })),
+            db.collection('miniapp_sells').orderBy('timestamp', 'desc').limit(40).get().catch(() => ({ docs: [] })),
+            db.collection('miniapp_buys').orderBy('timestamp', 'desc').limit(40).get().catch(() => ({ docs: [] }))
         ]);
 
         const combined = [];
 
+        for (const doc of (wdSnap?.docs || [])) {
+            const d = doc.data() || {};
+            const st = String(d.status || '').toLowerCase();
+            if (st === 'completed' || st === 'paid' || st === 'approved') {
+                const bdtVal = roundBdt(parseFloat(d.netAmount || d.amount || 0) || 0);
+                if (bdtVal <= 0) continue;
+                const method = String(d.method || 'bKash').trim();
+                combined.push({
+                    id: `wd_${doc.id}`,
+                    type: 'withdraw',
+                    asset: method,
+                    label: `${method} Cashout`,
+                    rawUserId: String(d.userId || ''),
+                    maskedUser: maskPublicUserId(d.userId),
+                    amountBdt: bdtVal,
+                    assetText: `${method} Payout`,
+                    ts: extractTxMs(d.completedAt || d.timestamp)
+                });
+            }
+        }
+
         for (const doc of (sellSnap?.docs || [])) {
             const d = doc.data() || {};
             const st = String(d.status || '').toLowerCase();
-            const asset = String(d.asset || '').toUpperCase();
-            if (asset !== 'GRAM') continue;
+            const asset = String(d.asset || 'GRAM').toUpperCase();
             if (st === 'completed' || st === 'paid' || st === 'verified') {
-                const gramVal = Number(d.amount || 0);
+                const cryptoVal = Number(d.amount || 0);
                 const bdtVal = roundBdt(parseFloat(d.estimatedTk || d.totalBdt || d.bdtAmount) || 0);
-                if (gramVal <= 0 || bdtVal <= 0) continue;
+                if (cryptoVal <= 0 || bdtVal <= 0) continue;
                 combined.push({
                     id: `sell_${doc.id}`,
                     type: 'sell',
-                    asset: 'GRAM',
-                    label: 'GRAM Sell Payout',
+                    asset,
+                    label: `${asset} Sell Payout`,
+                    rawUserId: String(d.userId || ''),
                     maskedUser: maskPublicUserId(d.userId),
-                    gramAmount: Number(gramVal.toFixed(4)),
+                    gramAmount: Number(cryptoVal.toFixed(4)),
                     amountBdt: bdtVal,
-                    assetText: `${Number(gramVal.toFixed(2))} GRAM`,
+                    assetText: `${Number(cryptoVal.toFixed(2))} ${asset}`,
                     ts: extractTxMs(d.timestamp)
                 });
             }
@@ -12575,29 +12602,43 @@ app.get('/api/miniapp/public-payouts', async (req, res) => {
         for (const doc of (buySnap?.docs || [])) {
             const d = doc.data() || {};
             const st = String(d.status || '').toLowerCase();
-            const asset = String(d.asset || '').toUpperCase();
-            if (asset !== 'GRAM') continue;
+            const asset = String(d.asset || 'GRAM').toUpperCase();
             if (st === 'completed' || st === 'paid' || st === 'verified') {
-                const gramVal = Number(d.amount || 0);
+                const cryptoVal = Number(d.amount || 0);
                 const bdtVal = roundBdt(parseFloat(d.totalBdt || d.bdtAmount) || 0);
-                if (gramVal <= 0 || bdtVal <= 0) continue;
+                if (cryptoVal <= 0 || bdtVal <= 0) continue;
                 combined.push({
                     id: `buy_${doc.id}`,
                     type: 'buy',
-                    asset: 'GRAM',
-                    label: 'GRAM Instant Buy',
+                    asset,
+                    label: `${asset} Instant Buy`,
+                    rawUserId: String(d.userId || ''),
                     maskedUser: maskPublicUserId(d.userId),
-                    gramAmount: Number(gramVal.toFixed(4)),
+                    gramAmount: Number(cryptoVal.toFixed(4)),
                     amountBdt: bdtVal,
-                    assetText: `${Number(gramVal.toFixed(2))} GRAM`,
+                    assetText: `${Number(cryptoVal.toFixed(2))} ${asset}`,
                     ts: extractTxMs(d.timestamp)
                 });
             }
         }
 
-        const sorted = combined
-            .sort((a, b) => (b.ts || 0) - (a.ts || 0))
-            .slice(0, 6);
+        // Prioritize diverse unique users first (prevents single-user repeating feed for Clause 8)
+        combined.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+        const seenUsers = new Set();
+        const diverseFirst = [];
+        const overflow = [];
+        for (const item of combined) {
+            const uk = item.rawUserId || item.maskedUser;
+            const cleanItem = { ...item };
+            delete cleanItem.rawUserId;
+            if (uk && !seenUsers.has(uk)) {
+                seenUsers.add(uk);
+                diverseFirst.push(cleanItem);
+            } else {
+                overflow.push(cleanItem);
+            }
+        }
+        const sorted = [...diverseFirst, ...overflow].slice(0, 8);
 
         publicPayoutsCache = { ts: now, items: sorted };
         res.json({
