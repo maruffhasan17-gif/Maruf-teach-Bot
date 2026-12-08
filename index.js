@@ -4333,18 +4333,43 @@ app.get('/api/miniapp/rates', async (req, res) => {
     });
 });
 
-// ==================== REAL-TIME TREASURY REFUEL LOCK, WATCHER & USER NOTIFIER ====================
+// ==================== REAL-TIME PER-USER TREASURY REFUEL LOCK (1 HOUR AUTO-UNLOCK + INSTANT REFUEL NOTIFY) ====================
+const REFUEL_LOCK_TTL_MS = 60 * 60 * 1000; // 1 hour per-user auto-unlock
 const treasuryRefuelState = {
-    GRAM: { locked: false, lockedAt: 0, minUnlockAmount: 0.25, waiters: {} },
-    USDT: { locked: false, lockedAt: 0, minUnlockAmount: 0.5, waiters: {} }
+    GRAM: { waiters: {} },
+    USDT: { waiters: {} }
 };
 let treasuryRefuelWatcherTimer = null;
+
+function hasAnyActiveRefuelWaiters() {
+    return Object.keys(treasuryRefuelState.GRAM.waiters || {}).length > 0 ||
+        Object.keys(treasuryRefuelState.USDT.waiters || {}).length > 0;
+}
+
+function pruneExpiredRefuelLocks() {
+    const now = Date.now();
+    let changed = false;
+    ['GRAM', 'USDT'].forEach((k) => {
+        const w = treasuryRefuelState[k].waiters || {};
+        for (const [uid, entry] of Object.entries(w)) {
+            if (!entry || !entry.expiresAt || now >= Number(entry.expiresAt)) {
+                delete w[uid];
+                changed = true;
+            }
+        }
+    });
+    if (!hasAnyActiveRefuelWaiters() && treasuryRefuelWatcherTimer) {
+        clearInterval(treasuryRefuelWatcherTimer);
+        treasuryRefuelWatcherTimer = null;
+    }
+    return changed;
+}
 
 async function persistTreasuryRefuelState() {
     try {
         await db.collection('settings').doc('treasury_refuel_locks').set({
-            GRAM: treasuryRefuelState.GRAM,
-            USDT: treasuryRefuelState.USDT,
+            GRAM: { waiters: treasuryRefuelState.GRAM.waiters || {} },
+            USDT: { waiters: treasuryRefuelState.USDT.waiters || {} },
             updatedAt: Date.now()
         }, { merge: true });
     } catch (e) {
@@ -4357,17 +4382,23 @@ async function loadTreasuryRefuelState() {
         const doc = await db.collection('settings').doc('treasury_refuel_locks').get();
         if (doc.exists) {
             const d = doc.data() || {};
+            const now = Date.now();
             ['GRAM', 'USDT'].forEach((k) => {
-                if (d[k] && typeof d[k] === 'object') {
-                    treasuryRefuelState[k] = {
-                        locked: Boolean(d[k].locked),
-                        lockedAt: Number(d[k].lockedAt || 0),
-                        minUnlockAmount: Number(d[k].minUnlockAmount || (k === 'USDT' ? 0.5 : 0.25)),
-                        waiters: (d[k].waiters && typeof d[k].waiters === 'object') ? d[k].waiters : {}
-                    };
+                const rawWaiters = (d[k] && typeof d[k].waiters === 'object') ? d[k].waiters : {};
+                const clean = {};
+                for (const [uid, entry] of Object.entries(rawWaiters)) {
+                    if (entry && Number(entry.expiresAt || 0) > now) {
+                        clean[uid] = {
+                            lang: entry.lang === 'bn' ? 'bn' : 'en',
+                            requiredAmount: Number(entry.requiredAmount || (k === 'USDT' ? 0.5 : 0.22)),
+                            lockedAt: Number(entry.lockedAt || now),
+                            expiresAt: Number(entry.expiresAt)
+                        };
+                    }
                 }
+                treasuryRefuelState[k].waiters = clean;
             });
-            if (treasuryRefuelState.GRAM.locked || treasuryRefuelState.USDT.locked) {
+            if (hasAnyActiveRefuelWaiters()) {
                 ensureTreasuryRefuelWatcher();
             }
         }
@@ -4377,72 +4408,94 @@ async function loadTreasuryRefuelState() {
 }
 
 async function markAssetRefuelLocked(rawAsset, userId = null, requiredAmount = 0, userLang = 'en') {
+    if (!userId || Number(userId) === 123456789) return;
     const assetKey = (String(rawAsset || 'GRAM').toUpperCase() === 'USDT') ? 'USDT' : 'GRAM';
     const st = treasuryRefuelState[assetKey];
-    st.locked = true;
-    if (!st.lockedAt) st.lockedAt = Date.now();
+    const now = Date.now();
     const minFloor = assetKey === 'USDT' ? 0.5 : 0.22;
-    const reqNum = Number(requiredAmount) || minFloor;
-    st.minUnlockAmount = Math.max(minFloor, Math.min(reqNum, assetKey === 'USDT' ? 50 : 50));
-    if (userId && Number(userId) !== 123456789) {
-        st.waiters[String(userId)] = {
-            lang: userLang === 'bn' ? 'bn' : 'en',
-            requestedAt: Date.now()
-        };
-    }
+    const reqNum = Math.max(minFloor, Number(requiredAmount) || minFloor);
+
+    // Lock ONLY this specific user for 1 hour (auto-unlocks after 1h OR instantly on admin refuel!)
+    st.waiters[String(userId)] = {
+        lang: userLang === 'bn' ? 'bn' : 'en',
+        requiredAmount: Number(reqNum.toFixed(6)),
+        lockedAt: now,
+        expiresAt: now + REFUEL_LOCK_TTL_MS
+    };
     ensureTreasuryRefuelWatcher();
     await persistTreasuryRefuelState();
 }
 
-async function unlockAssetAfterRefuel(rawAsset, liveBalance = 0) {
+async function notifySingleUserRefuelUnlocked(uid, assetKey, userLang = 'en') {
+    if (!bot || !uid) return false;
+    const isBn = userLang === 'bn';
+    const msg = isBn
+        ? `${PE.sparkles} <b>রিফুয়েল সম্পন্ন হয়েছে! এখন ${assetKey} কিনতে পারবেন!</b>\n\n` +
+          `<blockquote>${PE.check} আমাদের ওয়ালেট সফলভাবে রিফুয়েল করা হয়েছে।\n` +
+          `${PE.zap} আপনার <b>Buy ${assetKey}</b> বাটন এখন সাথে সাথেই আনলক হয়ে গেছে।</blockquote>\n\n` +
+          `👇 <i>নিচের বাটনে ট্যাপ করে এখনই ইনস্ট্যান্ট ${assetKey} ক্রয় করুন:</i>`
+        : `${PE.sparkles} <b>Refuel Complete! ${assetKey} is Back in Stock!</b>\n\n` +
+          `<blockquote>${PE.check} Our liquidity vault has been refueled.\n` +
+          `${PE.zap} Your <b>Buy ${assetKey}</b> button is now unlocked instantly.</blockquote>\n\n` +
+          `👇 <i>Tap below to purchase ${assetKey} instantly:</i>`;
+    try {
+        await bot.sendMessage(uid, msg, {
+            parse_mode: 'HTML',
+            reply_markup: {
+                inline_keyboard: [
+                    [{ text: isBn ? `🚀 এখনই ${assetKey} কিনুন` : `🚀 Buy ${assetKey} Now`, web_app: { url: WEB_APP_URL } }]
+                ]
+            }
+        });
+        return true;
+    } catch (_) {
+        return false;
+    }
+}
+
+async function unlockEligibleUsersAfterRefuel(rawAsset, liveTon = 0, liveUsdt = 0) {
     const assetKey = (String(rawAsset || 'GRAM').toUpperCase() === 'USDT') ? 'USDT' : 'GRAM';
     const st = treasuryRefuelState[assetKey];
-    if (!st.locked) return 0;
+    const now = Date.now();
+    const toNotify = [];
+    let stateChanged = false;
 
-    const waitersSnapshot = { ...(st.waiters || {}) };
-    st.locked = false;
-    st.lockedAt = 0;
-    st.minUnlockAmount = assetKey === 'USDT' ? 0.5 : 0.25;
-    st.waiters = {};
-    await persistTreasuryRefuelState();
-
-    const waiterEntries = Object.entries(waitersSnapshot);
-    let notifiedCount = 0;
-    if (bot && waiterEntries.length > 0) {
-        for (const [uid, info] of waiterEntries) {
-            const isBn = info?.lang === 'bn';
-            const msg = isBn
-                ? `${PE.sparkles} <b>রিফুয়েল সম্পন্ন হয়েছে! এখন ${assetKey} কিনতে পারবেন!</b>\n\n` +
-                  `<blockquote>${PE.check} আমাদের ওয়ালেট সফলভাবে রিফুয়েল করা হয়েছে।\n` +
-                  `${PE.zap} আপনার <b>Buy ${assetKey}</b> বাটন এখন রিয়েল-টাইমে আনলক হয়ে গেছে।</blockquote>\n\n` +
-                  `👇 <i>নিচের বাটনে ট্যাপ করে এখনই ইনস্ট্যান্ট ${assetKey} ক্রয় করুন:</i>`
-                : `${PE.sparkles} <b>Refuel Complete! ${assetKey} is Back in Stock!</b>\n\n` +
-                  `<blockquote>${PE.check} Our liquidity vault has been refueled.\n` +
-                  `${PE.zap} Your <b>Buy ${assetKey}</b> button is now unlocked in real-time.</blockquote>\n\n` +
-                  `👇 <i>Tap below to purchase ${assetKey} instantly:</i>`;
-            try {
-                await bot.sendMessage(uid, msg, {
-                    parse_mode: 'HTML',
-                    reply_markup: {
-                        inline_keyboard: [
-                            [{ text: isBn ? `🚀 এখনই ${assetKey} কিনুন` : `🚀 Buy ${assetKey} Now`, web_app: { url: WEB_APP_URL } }]
-                        ]
-                    }
-                });
-                notifiedCount++;
-            } catch (_) {}
+    for (const [uid, entry] of Object.entries(st.waiters || {})) {
+        if (!entry || now >= Number(entry.expiresAt || 0)) {
+            delete st.waiters[uid];
+            stateChanged = true;
+            continue;
+        }
+        const reqAmt = Number(entry.requiredAmount || (assetKey === 'USDT' ? 0.5 : 0.22));
+        const hasEnoughForUser = assetKey === 'USDT'
+            ? (Number(liveUsdt || 0) >= reqAmt && Number(liveTon || 0) >= 0.04)
+            : (Number(liveTon || 0) >= (reqAmt + 0.02));
+        if (hasEnoughForUser) {
+            delete st.waiters[uid];
+            stateChanged = true;
+            toNotify.push({ uid, lang: entry.lang || 'en' });
         }
     }
 
-    if (bot && MASTER_ADMIN_ID) {
+    if (stateChanged) {
+        await persistTreasuryRefuelState();
+    }
+
+    let notifiedCount = 0;
+    for (const item of toNotify) {
+        const ok = await notifySingleUserRefuelUnlocked(item.uid, assetKey, item.lang);
+        if (ok) notifiedCount++;
+    }
+
+    if (notifiedCount > 0 && bot && MASTER_ADMIN_ID) {
+        const liveVal = assetKey === 'USDT' ? liveUsdt : liveTon;
         const adminTxt = `✅ <b>${assetKey} Refuel Auto-Detected!</b>\n\n` +
-            `• Live Vault Balance: <code>${Number(liveBalance || 0).toFixed(4)} ${assetKey}</code>\n` +
-            `• Buy Button Status: <b>UNLOCKED</b>\n` +
-            `• Waiting Users Notified: <b>${notifiedCount}</b>`;
+            `• Live Vault Balance: <code>${Number(liveVal || 0).toFixed(4)} ${assetKey}</code>\n` +
+            `• Waiting Users Unlocked & Notified: <b>${notifiedCount}</b>`;
         bot.sendMessage(MASTER_ADMIN_ID, adminTxt, { parse_mode: 'HTML' }).catch(() => {});
     }
 
-    if (!treasuryRefuelState.GRAM.locked && !treasuryRefuelState.USDT.locked && treasuryRefuelWatcherTimer) {
+    if (!hasAnyActiveRefuelWaiters() && treasuryRefuelWatcherTimer) {
         clearInterval(treasuryRefuelWatcherTimer);
         treasuryRefuelWatcherTimer = null;
     }
@@ -4450,26 +4503,19 @@ async function unlockAssetAfterRefuel(rawAsset, liveBalance = 0) {
 }
 
 async function checkAndAutoUnlockRefuelLocks(forceFetch = true) {
-    if (!treasuryRefuelState.GRAM.locked && !treasuryRefuelState.USDT.locked) {
-        if (treasuryRefuelWatcherTimer) {
-            clearInterval(treasuryRefuelWatcherTimer);
-            treasuryRefuelWatcherTimer = null;
-        }
-        return;
+    const pruned = pruneExpiredRefuelLocks();
+    if (pruned) {
+        persistTreasuryRefuelState();
     }
+    if (!hasAnyActiveRefuelWaiters()) return;
+
     try {
         const treasury = await getAdminTreasuryBalances(forceFetch);
-        if (treasuryRefuelState.GRAM.locked) {
-            const neededTon = Math.max(0.22, Number(treasuryRefuelState.GRAM.minUnlockAmount || 0.25) + 0.02);
-            if (Number(treasury.ton || 0) >= neededTon) {
-                await unlockAssetAfterRefuel('GRAM', treasury.ton);
-            }
+        if (Object.keys(treasuryRefuelState.GRAM.waiters || {}).length > 0) {
+            await unlockEligibleUsersAfterRefuel('GRAM', treasury.ton, treasury.usdt);
         }
-        if (treasuryRefuelState.USDT.locked) {
-            const neededUsdt = Math.max(0.5, Number(treasuryRefuelState.USDT.minUnlockAmount || 0.5));
-            if (Number(treasury.usdt || 0) >= neededUsdt && Number(treasury.ton || 0) >= 0.04) {
-                await unlockAssetAfterRefuel('USDT', treasury.usdt);
-            }
+        if (Object.keys(treasuryRefuelState.USDT.waiters || {}).length > 0) {
+            await unlockEligibleUsersAfterRefuel('USDT', treasury.ton, treasury.usdt);
         }
     } catch (e) {
         console.warn('checkAndAutoUnlockRefuelLocks warn:', e.message);
@@ -4493,59 +4539,66 @@ app.get('/api/miniapp/check-treasury', async (req, res) => {
         const amount = parseFloat(req.query.amount || '0');
         const network = String(req.query.network || 'TON').toUpperCase().trim();
         const reqUserId = String(req.query.userId || '').trim();
-        const reqLang = String(req.query.lang || 'en').toLowerCase() === 'bn' ? 'bn' : 'en';
 
-        const lockObj = treasuryRefuelState[assetKey];
-        const treasury = await getAdminTreasuryBalances(Boolean(lockObj?.locked));
+        const pruned = pruneExpiredRefuelLocks();
+        if (pruned) persistTreasuryRefuelState();
 
-        if (asset === 'GRAM' || asset === 'TON') {
-            const minCheck = Math.max(amount > 0 ? amount : 0.2, lockObj?.locked ? Number(lockObj.minUnlockAmount || 0.25) : 0);
-            const requiredTon = minCheck + 0.02;
-            const hasEnough = Number(treasury.ton || 0) >= requiredTon;
-            if (lockObj?.locked && hasEnough) {
-                await unlockAssetAfterRefuel('GRAM', treasury.ton);
-            } else if (lockObj?.locked && reqUserId && Number(reqUserId) !== 123456789 && !lockObj.waiters[reqUserId]) {
-                lockObj.waiters[reqUserId] = { lang: reqLang, requestedAt: Date.now() };
-                persistTreasuryRefuelState();
-            }
-            const stillLocked = Boolean(treasuryRefuelState.GRAM.locked);
+        // Per-User Lock Check ONLY: users who did NOT trigger insufficient reserve NEVER see a lock!
+        const userLock = (reqUserId && Number(reqUserId) !== 123456789)
+            ? treasuryRefuelState[assetKey].waiters[reqUserId]
+            : null;
+        const hasActiveUserLock = Boolean(userLock && Number(userLock.expiresAt || 0) > Date.now());
+
+        if (!hasActiveUserLock) {
             return res.json({
                 success: true,
-                hasEnough: hasEnough && !stillLocked,
+                hasEnough: true,
+                refuelLocked: false,
+                lockRemainingSec: 0,
+                asset: assetKey,
+                network,
+                refuelNeeded: false,
+                message: 'Treasury reserve ready'
+            });
+        }
+
+        // Only this locked user triggers a live vault re-check to unlock immediately if admin refueled!
+        const treasury = await getAdminTreasuryBalances(true);
+        await unlockEligibleUsersAfterRefuel(assetKey, treasury.ton, treasury.usdt);
+
+        const freshLock = treasuryRefuelState[assetKey].waiters[reqUserId];
+        const stillLocked = Boolean(freshLock && Number(freshLock.expiresAt || 0) > Date.now());
+        const remainingSec = stillLocked ? Math.max(0, Math.ceil((Number(freshLock.expiresAt) - Date.now()) / 1000)) : 0;
+
+        if (asset === 'GRAM' || asset === 'TON') {
+            return res.json({
+                success: true,
+                hasEnough: !stillLocked,
                 refuelLocked: stillLocked,
-                lockedAt: treasuryRefuelState.GRAM.lockedAt || 0,
+                lockRemainingSec: remainingSec,
+                lockedAt: stillLocked ? freshLock.lockedAt : 0,
                 asset: 'GRAM',
                 network: 'TON',
-                required: Number(requiredTon.toFixed(4)),
                 available: treasury.ton,
-                refuelNeeded: !hasEnough || stillLocked,
-                message: (!hasEnough || stillLocked) ? 'Wait for refuel' : 'Treasury reserve ready'
+                refuelNeeded: stillLocked,
+                message: stillLocked ? 'Wait for refuel' : 'Treasury reserve ready'
             });
         }
 
         if (asset === 'USDT') {
             if (network === 'TON') {
-                const minCheck = Math.max(amount > 0 ? amount : 0.5, lockObj?.locked ? Number(lockObj.minUnlockAmount || 0.5) : 0);
-                const hasEnough = Number(treasury.usdt || 0) >= minCheck && Number(treasury.ton || 0) >= 0.04;
-                if (lockObj?.locked && hasEnough) {
-                    await unlockAssetAfterRefuel('USDT', treasury.usdt);
-                } else if (lockObj?.locked && reqUserId && Number(reqUserId) !== 123456789 && !lockObj.waiters[reqUserId]) {
-                    lockObj.waiters[reqUserId] = { lang: reqLang, requestedAt: Date.now() };
-                    persistTreasuryRefuelState();
-                }
-                const stillLocked = Boolean(treasuryRefuelState.USDT.locked);
                 return res.json({
                     success: true,
-                    hasEnough: hasEnough && !stillLocked,
+                    hasEnough: !stillLocked,
                     refuelLocked: stillLocked,
-                    lockedAt: treasuryRefuelState.USDT.lockedAt || 0,
+                    lockRemainingSec: remainingSec,
+                    lockedAt: stillLocked ? freshLock.lockedAt : 0,
                     asset: 'USDT',
                     network: 'TON',
-                    required: minCheck,
                     available: treasury.usdt,
                     gasAvailable: treasury.ton,
-                    refuelNeeded: !hasEnough || stillLocked,
-                    message: (!hasEnough || stillLocked) ? 'Wait for refuel' : 'Treasury reserve ready'
+                    refuelNeeded: stillLocked,
+                    message: stillLocked ? 'Wait for refuel' : 'Treasury reserve ready'
                 });
             } else {
                 const netCfg = EVM_NETWORKS_CONFIG[network];
@@ -10555,8 +10608,10 @@ app.post('/api/miniapp/buy-crypto', async (req, res) => {
                     refuelLocked: true
                 });
             }
-            if (treasuryRefuelState[asset === 'USDT' ? 'USDT' : 'GRAM']?.locked) {
-                unlockAssetAfterRefuel(asset === 'USDT' ? 'USDT' : 'GRAM', asset === 'USDT' ? ensureRes.treasury?.usdt : ensureRes.treasury?.ton).catch(() => {});
+            const buyAssetKey = asset === 'USDT' ? 'USDT' : 'GRAM';
+            if (treasuryRefuelState[buyAssetKey]?.waiters?.[String(userId)]) {
+                delete treasuryRefuelState[buyAssetKey].waiters[String(userId)];
+                persistTreasuryRefuelState();
             }
 
             // ZERO-TRUST ATOMIC BALANCE DEDUCTION (Prevents race-condition double spending)

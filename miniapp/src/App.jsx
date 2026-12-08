@@ -12405,10 +12405,11 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
     const [showBuyPinModal, setShowBuyPinModal] = useState(false);
     const [buyPinError, setBuyPinError] = useState('');
     const [refuelLocked, setRefuelLocked] = useState(false);
+    const [refuelLockRemainingSec, setRefuelLockRemainingSec] = useState(0);
     const [refuelUnlockedBanner, setRefuelUnlockedBanner] = useState(false);
     const prevRefuelLockedRef = useRef(false);
 
-    // Real-time Treasury Refuel Lock Checker & Auto-Unlocker
+    // Real-time Per-User Treasury Refuel Lock Checker & Auto-Unlocker (1-Hour TTL or Instant Admin Refuel!)
     useEffect(() => {
         let alive = true;
         const uid = user?.id || '';
@@ -12417,6 +12418,7 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
                 const res = await checkTreasuryAvailability(selectedAsset, 0.25, selectedNetwork, uid, lang);
                 if (!alive || !res) return;
                 const nextLocked = Boolean(res.refuelLocked);
+                const remSec = Number(res.lockRemainingSec || 0);
                 if (prevRefuelLockedRef.current && !nextLocked) {
                     playAppSound('success');
                     setRefuelUnlockedBanner(true);
@@ -12424,6 +12426,7 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
                 }
                 prevRefuelLockedRef.current = nextLocked;
                 setRefuelLocked(nextLocked);
+                setRefuelLockRemainingSec(nextLocked ? remSec : 0);
             } catch (_) {}
         };
         checkLock();
@@ -12441,6 +12444,22 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
             document.removeEventListener('visibilitychange', onVis);
         };
     }, [selectedAsset, selectedNetwork, refuelLocked, user?.id, lang]);
+
+    // Live 1-second local countdown for the 1-hour auto-unlock timer
+    useEffect(() => {
+        if (!refuelLocked || refuelLockRemainingSec <= 0) return;
+        const t = setInterval(() => {
+            setRefuelLockRemainingSec((prev) => {
+                if (prev <= 1) {
+                    prevRefuelLockedRef.current = false;
+                    setRefuelLocked(false);
+                    return 0;
+                }
+                return prev - 1;
+            });
+        }, 1000);
+        return () => clearInterval(t);
+    }, [refuelLocked, refuelLockRemainingSec > 0]);
 
     // Automatically synchronize connected TON wallet or saved EVM address
     useEffect(() => {
@@ -12609,6 +12628,7 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
             clearTimeout(progressTimer);
             if (err?.code === 'WAIT_FOR_REFUEL' || err?.refuelLocked) {
                 setRefuelLocked(true);
+                setRefuelLockRemainingSec(3600);
                 prevRefuelLockedRef.current = true;
                 setRefuelUnlockedBanner(false);
                 setErrorMessage('');
@@ -13028,16 +13048,25 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
                             <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-500 flex items-center justify-center shrink-0 mt-0.5">
                                 <Lock size={15} strokeWidth={2.4} />
                             </div>
-                            <div className="min-w-0 space-y-0.5">
-                                <p className="text-[12px] font-black leading-tight">
-                                    {lang === 'bn'
-                                        ? `এই মুহূর্তে পর্যাপ্ত ${selectedAsset} নেই`
-                                        : `Insufficient ${selectedAsset} Reserve`}
-                                </p>
+                            <div className="min-w-0 space-y-0.5 flex-1">
+                                <div className="flex items-center justify-between gap-2">
+                                    <p className="text-[12px] font-black leading-tight">
+                                        {lang === 'bn'
+                                            ? `এই মুহূর্তে পর্যাপ্ত ${selectedAsset} নেই`
+                                            : `Insufficient ${selectedAsset} Reserve`}
+                                    </p>
+                                    {refuelLockRemainingSec > 0 && (
+                                        <span className={`px-2 py-[1px] rounded-full text-[9.5px] font-black font-mono shrink-0 ${
+                                            darkMode ? 'bg-amber-500/20 text-amber-300' : 'bg-amber-100 text-amber-800'
+                                        }`}>
+                                            {Math.floor(refuelLockRemainingSec / 60)}:{String(refuelLockRemainingSec % 60).padStart(2, '0')}
+                                        </span>
+                                    )}
+                                </div>
                                 <p className={`text-[11px] font-semibold leading-relaxed ${darkMode ? 'text-amber-300/90' : 'text-amber-800'}`}>
                                     {lang === 'bn'
-                                        ? `অ্যাডমিন ওয়ালেট রিফুয়েল করা পর্যন্ত অপেক্ষা করুন — রিফুয়েল সম্পন্ন হলেই বট রিয়েল-টাইমে নোটিফাই করবে এবং Buy বাটন আনলক হবে।`
-                                        : `Please wait until our admin wallet is refueled — you will be notified in real-time by the bot as soon as Buy unlocks.`}
+                                        ? `১ ঘণ্টার মধ্যে অটো আনলক হবে — আর অ্যাডমিন আগে রিফুয়েল করলেই বট রিয়েল-টাইমে মেসেজ দিয়ে সাথে সাথে আনলক করে দেবে।`
+                                        : `Auto-unlocks in 1 hour — or unlocks instantly with a real-time Telegram notification as soon as admin refuels.`}
                                 </p>
                             </div>
                         </div>
