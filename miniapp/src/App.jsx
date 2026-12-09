@@ -4644,21 +4644,12 @@ function SupportPage({
         />
         <div className="relative z-10 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <button
-              type="button"
-              onClick={() => {
-                playAppSound('tap');
-                if (supportCategory && !supportFeedback) setSupportCategory(null);
-                else onBack();
-              }}
-              className={`w-10 h-10 rounded-full flex items-center justify-center border transition active:scale-90 cursor-pointer shrink-0 ${
-                darkMode
-                  ? 'bg-[#0D1322]/90 border-white/[0.09] text-white'
-                  : 'bg-white/95 border-violet-200/80 text-[#1E1B4B] shadow-2xs'
-              }`}
+            <div
+              style={{ background: 'linear-gradient(135deg, #6D28D9 0%, #8B5CF6 55%, #D946EF 100%)' }}
+              className="w-10 h-10 rounded-2xl text-white flex items-center justify-center shrink-0 shadow-[0_8px_18px_-6px_rgba(139,92,246,0.55)]"
             >
-              <ChevronRight size={18} className="rotate-180" strokeWidth={2.5} />
-            </button>
+              <Headphones size={18} strokeWidth={2.3} />
+            </div>
             <div className="min-w-0">
               <h2 className={`text-[17px] font-black tracking-tight leading-tight truncate ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
                 {lang === 'bn' ? 'কাস্টমার সাপোর্ট' : 'Support Center'}
@@ -7392,6 +7383,8 @@ export default function App() {
                        }
                        if (activeTab === 'add-money' && addMoneyStep === 2) {
                          setAddMoneyStep(1);
+                       } else if (activeTab === 'legal-about' || activeTab === 'legal-privacy' || activeTab === 'legal-terms' || activeTab === 'legal-security' || activeTab === 'support') {
+                         setActiveTab('profile');
                        } else {
                          setActiveTab('home');
                        }
@@ -7405,16 +7398,26 @@ export default function App() {
                    >
                      <ChevronLeft size={18} strokeWidth={2.6} />
                    </button>
-                   <h1 className="text-[15.5px] font-black tracking-tight text-[var(--color-text-primary)] leading-tight whitespace-nowrap">
+                   <h1 className="text-[15.5px] font-black tracking-tight text-[var(--color-text-primary)] leading-tight whitespace-nowrap truncate">
                      {activeTab === 'add-money'
                        ? (lang === 'bn' ? 'অ্যাড মানি' : 'Add Money')
                        : activeTab === 'tasks'
                          ? (lang === 'bn' ? 'টাস্ক' : 'Tasks')
                          : activeTab === 'profile'
                            ? (lang === 'bn' ? 'প্রোফাইল' : 'Profile')
-                           : activeTab === 'leaderboard'
-                             ? (lang === 'bn' ? 'লিডারবোর্ড' : 'Leaderboard')
-                             : t.appName}
+                           : (activeTab === 'leaderboard' || activeTab === 'referral-leaderboard')
+                             ? (lang === 'bn' ? 'টপ ২০ লিডারবোর্ড' : 'Top 20 Leaderboard')
+                             : activeTab === 'legal-about'
+                               ? (lang === 'bn' ? 'ডেভেলপার ও পরিচিতি' : 'About & Developer')
+                               : activeTab === 'legal-privacy'
+                                 ? (lang === 'bn' ? 'প্রাইভেসি পলিসি' : 'Privacy Policy')
+                                 : activeTab === 'legal-terms'
+                                   ? (lang === 'bn' ? 'টার্মস ও রিফান্ড' : 'Terms & Refund')
+                                   : activeTab === 'legal-security'
+                                     ? (lang === 'bn' ? 'সিকিউরিটি ও স্বচ্ছতা' : 'Security & Proof')
+                                     : activeTab === 'support'
+                                       ? (lang === 'bn' ? 'কাস্টমার সাপোর্ট' : 'Customer Support')
+                                       : t.appName}
                    </h1>
                  </div>
                )}
@@ -7471,7 +7474,7 @@ export default function App() {
           {/* PERSISTENT PRIMARY TABS (0ms Zero-Unmount Switching + Smooth Entry Animation + No Transform Clipping) */}
           <div className={activeTab === 'home' ? `block ${pageAnimClass}` : 'hidden'}>
               <HomePage 
-                  onGoToLeaderboard={() => setActiveTab('leaderboard')}
+                  onGoToLeaderboard={() => setActiveTab('referral-leaderboard')}
                   isHomeActive={activeTab === 'home'}
                   balance={balance} 
                   balanceLoaded={balanceLoaded}
@@ -8186,6 +8189,7 @@ function CryptoAssetSelectModal({
 }
 
 function HomePage({ 
+  onGoToLeaderboard,
   balance, 
   balanceLoaded = false, 
   appMarketRates,
@@ -8206,6 +8210,18 @@ function HomePage({
   lang = 'en', 
   t = {} 
 }) {
+  const [homePayouts, setHomePayouts] = useState([]);
+  const [homePayoutChannelUrl, setHomePayoutChannelUrl] = useState('https://t.me/TrustPay_payout');
+  useEffect(() => {
+    let mounted = true;
+    fetchPublicPayouts().then((res) => {
+      if (!mounted || !res) return;
+      if (res.payoutChannelUrl) setHomePayoutChannelUrl(res.payoutChannelUrl);
+      if (Array.isArray(res.payouts)) setHomePayouts(res.payouts.slice(0, 3));
+    }).catch(() => {});
+    return () => { mounted = false; };
+  }, []);
+
   const [showBalance, setShowBalance] = useState(() => {
     try {
       const saved = localStorage.getItem('trustpay_show_balance');
@@ -8744,6 +8760,88 @@ function HomePage({
             );
           })}
         </div>
+      </div>
+
+      {/* =========================================================================
+          2B. LIVE PAYOUTS (3 CLEAN GRAM TXs) + TOP 20 LEADERBOARD — RIGHT ABOVE EXCHANGE RATES
+          ========================================================================= */}
+      <div className={`rounded-[26px] p-3.5 border space-y-2.5 ${
+        darkMode
+          ? 'bg-[#0D1322] border-white/[0.08] shadow-[0_12px_28px_-12px_rgba(0,0,0,0.5)]'
+          : 'bg-white border-violet-100/90 shadow-[0_12px_28px_-14px_rgba(109,40,217,0.14)]'
+      }`}>
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              playAppSound('tap');
+              if (window.Telegram?.WebApp?.openTelegramLink) {
+                window.Telegram.WebApp.openTelegramLink(homePayoutChannelUrl);
+              } else {
+                window.open(homePayoutChannelUrl, '_blank', 'noopener,noreferrer');
+              }
+            }}
+            className="flex items-center gap-2 min-w-0 cursor-pointer active:scale-95 transition"
+          >
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+            <span className={`text-[12.5px] font-black truncate ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
+              {lang === 'bn' ? 'লাইভ পে-আউট' : 'Live Payouts'}
+            </span>
+            <ExternalLink size={11.5} className="text-violet-500 shrink-0" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => { playAppSound('tap'); onGoToLeaderboard?.(); }}
+            style={{ background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)' }}
+            className="px-3 py-1.5 rounded-full text-white text-[10.5px] font-black flex items-center gap-1.5 active:scale-95 transition cursor-pointer shrink-0 shadow-[0_6px_14px_-4px_rgba(139,92,246,0.55)]"
+          >
+            <Trophy size={11.5} />
+            <span>{lang === 'bn' ? 'লিডারবোর্ড' : 'Leaderboard'}</span>
+          </button>
+        </div>
+
+        {homePayouts.length > 0 && (
+          <div className={`rounded-[18px] border divide-y overflow-hidden ${
+            darkMode ? 'bg-white/[0.03] border-white/[0.06] divide-white/[0.06]' : 'bg-violet-50/35 border-violet-100 divide-violet-100/80'
+          }`}>
+            {homePayouts.slice(0, 3).map((p) => (
+              <div key={`hp-${p.id}`} className="flex items-center justify-between gap-2 px-3 py-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <CheckCircle2 size={13} className="text-emerald-500 shrink-0" />
+                  <span className={`text-[12px] font-black shrink-0 ${darkMode ? 'text-violet-300' : 'text-[#6D28D9]'}`}>
+                    {p.assetText || `${Number(p.gramAmount || 0).toFixed(2)} GRAM`}
+                  </span>
+                  <span className="text-[10.5px] font-semibold text-slate-400 truncate">
+                    · ID {p.maskedUser}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="text-[11px] font-extrabold text-emerald-500 tabular-nums">
+                    ৳{Number(p.amountBdt || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = p.explorerUrl || homePayoutChannelUrl;
+                      if (window.Telegram?.WebApp?.openLink && !target.includes('t.me/')) {
+                        window.Telegram.WebApp.openLink(target);
+                      } else {
+                        window.open(target, '_blank', 'noopener,noreferrer');
+                      }
+                    }}
+                    className={`px-2 py-0.5 rounded-md text-[9.5px] font-black flex items-center gap-0.5 border cursor-pointer ${
+                      darkMode ? 'bg-violet-500/20 border-violet-400/35 text-violet-200' : 'bg-white border-violet-200 text-violet-700'
+                    }`}
+                  >
+                    <span>TX</span>
+                    <ExternalLink size={9} />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* =========================================================================
@@ -9694,71 +9792,6 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
             <span>{adFeedback.text}</span>
           </div>
         )}
-
-        {/* COMPACT LIVE PAYOUT BUTTON + 3 CLEAN GRAM PAYOUTS (Above the fold, zero clutter!) */}
-        <div className={`relative z-10 mt-3 rounded-[22px] p-3 border space-y-2 ${
-          darkMode
-            ? 'bg-[#0D1322]/90 border-violet-400/20'
-            : 'bg-white/95 border-violet-200/80 shadow-[0_8px_20px_-14px_rgba(109,40,217,0.18)]'
-        }`}>
-          <div className="flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => openTaskLink(payoutChannelUrl)}
-              className="flex items-center gap-1.5 min-w-0 cursor-pointer active:scale-95 transition"
-            >
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-              <span className={`text-[11.5px] font-black truncate ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
-                {lang === 'bn' ? 'লাইভ পে-আউট' : 'Live Payouts'}
-              </span>
-              <ExternalLink size={10.5} className="text-violet-500 shrink-0" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onOpenLeaderboard?.()}
-              style={{ background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)' }}
-              className="px-2.5 py-1 rounded-full text-white text-[10px] font-black flex items-center gap-1 active:scale-95 transition cursor-pointer shrink-0 shadow-xs"
-            >
-              <Trophy size={10.5} />
-              <span>{lang === 'bn' ? 'টপ ২০ লিডারবোর্ড' : 'Top 20'}</span>
-            </button>
-          </div>
-
-          {livePayoutProofs.length > 0 && (
-            <div className={`rounded-2xl border divide-y overflow-hidden ${
-              darkMode ? 'bg-white/[0.03] border-white/[0.06] divide-white/[0.06]' : 'bg-violet-50/35 border-violet-100 divide-violet-100/80'
-            }`}>
-              {livePayoutProofs.slice(0, 3).map((p) => (
-                <div key={`top-${p.id}`} className="flex items-center justify-between gap-2 px-3 py-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <CheckCircle2 size={12.5} className="text-emerald-500 shrink-0" />
-                    <span className={`text-[11.5px] font-black shrink-0 ${darkMode ? 'text-violet-300' : 'text-[#6D28D9]'}`}>
-                      {p.assetText || `${Number(p.gramAmount || 0).toFixed(2)} GRAM`}
-                    </span>
-                    <span className="text-[10.5px] font-semibold text-slate-400 truncate">
-                      · ID {p.maskedUser}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <span className="text-[10.5px] font-extrabold text-emerald-500 tabular-nums">
-                      ৳{Number(p.amountBdt || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => openTaskLink(p.explorerUrl || payoutChannelUrl)}
-                      className={`px-2 py-0.5 rounded-md text-[9.5px] font-black flex items-center gap-0.5 border cursor-pointer ${
-                        darkMode ? 'bg-violet-500/20 border-violet-400/35 text-violet-200' : 'bg-white border-violet-200 text-violet-700'
-                      }`}
-                    >
-                      <span>TX</span>
-                      <ExternalLink size={9} />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
       </section>
 
       {/* =========================================================================
