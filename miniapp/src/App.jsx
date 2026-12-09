@@ -6532,8 +6532,8 @@ export default function App() {
     };
 
     if (deferTelegramHeader) {
-      // Switch Telegram's native top header right as the bottom-right wave arrives at the top (~350ms)
-      setTimeout(syncTelegramHeader, 350);
+      // Trigger Telegram's native header cross-fade mid-wave (~220ms) so it blends smoothly as the wave reaches the top
+      setTimeout(syncTelegramHeader, 220);
     } else {
       syncTelegramHeader();
     }
