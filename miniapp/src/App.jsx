@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { Home, Calendar, Clipboard, Camera, User, Users, Shield, ShieldCheck, Award, ArrowLeft, ArrowDown, ArrowUp, ArrowRight, ChevronLeft, ChevronRight, Zap, Share2, Copy, X, ArrowRightLeft, Wallet, Gift, ArrowUpRight, ArrowDownLeft, MinusCircle, TrendingUp, Sparkles, Info, CircleDollarSign, Gem, Coins, Delete, ChevronDown, Clock, Save, CheckCircle2 , Volume2, VolumeX, Check, Settings , ClipboardPaste, Loader2, Plus, PlusCircle, AlertCircle, AlertTriangle, RefreshCw, Headphones, Send, Edit3, ExternalLink, LogOut, PlayCircle, Moon, Sun, Bell, Eye, EyeOff, Search, QrCode, HelpCircle, FileText, Trophy, Crown, Medal, Flame, Mail, Heart, Globe, Lock } from 'lucide-react';
 import { TonConnectUIProvider, TonConnectButton, useTonAddress, useTonConnectUI, THEME } from '@tonconnect/ui-react';
 import WebApp from '@twa-dev/sdk';
@@ -2985,14 +2985,14 @@ function UserRecipientCard({ u, index = 0, onSelect, darkMode = false, lang = 'e
       <button
         type="button"
         onClick={() => onSelect(u)}
-        className={`w-full rounded-2xl border flex items-center justify-between transition-all duration-200 active:scale-[0.98] cursor-pointer text-left group relative ${
+        className={`w-full rounded-[22px] border flex items-center justify-between gap-2.5 transition-all duration-200 active:scale-[0.98] cursor-pointer text-left group relative ${
           isBoss
             ? (darkMode
-                ? 'py-3.5 px-3.5 bg-gradient-to-r from-amber-950/40 via-amber-900/30 to-amber-950/40 border-2 border-amber-400/80 shadow-[0_4px_20px_rgba(245,158,11,0.25)] ring-1 ring-amber-400/40 hover:border-amber-300'
-                : 'py-3.5 px-3.5 bg-gradient-to-r from-amber-50 via-yellow-50/70 to-amber-50 border-2 border-amber-400/90 shadow-[0_4px_20px_rgba(245,158,11,0.2)] ring-1 ring-amber-400/30 hover:border-amber-500')
-            : (darkMode 
-                ? 'p-3.5 bg-slate-900/90 border-slate-800 hover:border-purple-600/60 shadow-2xs overflow-hidden' 
-                : 'p-3.5 bg-white border-slate-200/80 hover:border-purple-300 hover:shadow-xs overflow-hidden')
+                ? 'py-3.5 px-3.5 bg-gradient-to-r from-amber-950/40 via-amber-900/30 to-amber-950/40 border-2 border-amber-400/80 shadow-[0_6px_22px_rgba(245,158,11,0.22)] ring-1 ring-amber-400/40 hover:border-amber-300'
+                : 'py-3.5 px-3.5 bg-gradient-to-r from-amber-50 via-yellow-50/70 to-amber-50 border-2 border-amber-400/90 shadow-[0_6px_22px_rgba(245,158,11,0.18)] ring-1 ring-amber-400/30 hover:border-amber-500')
+            : (darkMode
+                ? 'p-3 bg-[#0D1322]/90 border-white/[0.08] hover:border-violet-400/50 shadow-[0_8px_22px_-12px_rgba(0,0,0,0.65)] overflow-hidden'
+                : 'p-3 bg-white/95 border-violet-100/90 hover:border-violet-300 shadow-[0_8px_22px_-14px_rgba(109,40,217,0.18)] overflow-hidden')
         }`}
       >
         {/* Subtle Golden Ambient Shimmer for Boss VIP Card */}
@@ -3039,21 +3039,21 @@ function UserRecipientCard({ u, index = 0, onSelect, darkMode = false, lang = 'e
             ) : null}
           </div>
 
-          {/* Left: Name & TrustPay ID */}
-          <div className="min-w-0 flex-1 leading-tight flex items-center">
+          {/* Left: Name & TrustPay ID (Strict min-w-0 so long names never overlap badges!) */}
+          <div className="min-w-0 flex-1 overflow-hidden leading-tight flex items-center">
             {isBoss ? (
-              <div className="flex items-center min-w-0 pl-3.5">
-                <h4 className="font-black text-base sm:text-[17px] text-amber-950 dark:text-amber-200 shrink-0 whitespace-nowrap tracking-tight">
+              <div className="flex items-center min-w-0 pl-3.5 overflow-hidden">
+                <h4 className="font-black text-base sm:text-[17px] text-amber-950 dark:text-amber-200 truncate tracking-tight">
                   {u.name}
                 </h4>
               </div>
             ) : (
-              <div>
-                <h4 className="font-black text-sm text-slate-900 dark:text-white truncate">
+              <div className="min-w-0 w-full overflow-hidden">
+                <h4 className="font-black text-[13.5px] text-slate-900 dark:text-white truncate">
                   {u.name}
                 </h4>
-                <div className="flex items-center gap-2 mt-1.5">
-                  <span className="text-[10px] font-mono font-black px-2 py-0.5 rounded-md border shadow-2xs text-purple-600 dark:text-purple-400 bg-purple-500/10 border-purple-500/20">
+                <div className="flex items-center gap-1.5 mt-1">
+                  <span className="text-[10px] font-mono font-black px-2 py-0.5 rounded-full border text-violet-700 dark:text-violet-300 bg-violet-500/10 border-violet-500/25 truncate max-w-full">
                     {u.mbsId}
                   </span>
                 </div>
@@ -5287,55 +5287,106 @@ function TransferMoneyPage({
       {/* SCREEN 1: SEARCH & SELECT RECIPIENT                                   */}
       {/* ==================================================================== */}
       {!selectedRecipient ? (
-        <div className="space-y-3">
-          {/* Top Header */}
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
+        <div className="space-y-4">
+          {/* Top Luxury Header */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
               <button
                 type="button"
                 onClick={onBack}
-                className="w-8 h-8 bg-white dark:bg-slate-900 rounded-xl flex items-center justify-center shadow-xs border border-slate-200 dark:border-slate-800 active:scale-95 transition-transform text-slate-700 dark:text-slate-300 cursor-pointer"
+                className={`w-9 h-9 rounded-full flex items-center justify-center border active:scale-90 transition-transform cursor-pointer shrink-0 ${
+                  darkMode
+                    ? 'bg-white/[0.06] border-white/10 text-white'
+                    : 'bg-white border-violet-100 text-[#1E1B4B] shadow-xs'
+                }`}
               >
-                <ChevronRight size={16} className="rotate-180" strokeWidth={2.5} />
+                <ChevronLeft size={18} strokeWidth={2.5} />
               </button>
-              <div>
-                <h2 className="text-sm font-black text-slate-900 dark:text-white leading-tight">
-                  {lang === 'bn' ? 'মানি ট্রান্সফার (P2P Transfer)' : 'P2P Money Transfer'}
+              <div className="min-w-0">
+                <h2 className={`text-[15px] font-black tracking-tight leading-tight truncate ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
+                  {lang === 'bn' ? 'মানি ট্রান্সফার' : 'P2P Transfer'}
                 </h2>
-                <p className="text-[10px] text-slate-400 font-medium leading-none">
-                  {lang === 'bn' ? 'প্রাপক নির্বাচন করুন' : 'Select Recipient'}
+                <p className="text-[10.5px] text-slate-400 font-semibold truncate">
+                  {lang === 'bn' ? 'প্রাপক নির্বাচন করুন • ইনস্ট্যান্ট' : 'Select recipient • Instant P2P'}
                 </p>
               </div>
             </div>
-            <div className="text-right">
-              <span className="text-[9.5px] font-bold text-slate-400 block leading-tight">{lang === 'bn' ? 'ব্যালেন্স' : 'Balance'}</span>
-              <span className="text-xs font-black font-mono text-purple-600 dark:text-purple-400">৳{Number(balance || 0).toFixed(2)}</span>
+            <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black border shrink-0 ${
+              darkMode
+                ? 'bg-emerald-500/14 border-emerald-400/30 text-emerald-300'
+                : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+            }`}>
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              {lang === 'bn' ? '০% ফি' : '0% Fee'}
+            </span>
+          </div>
+
+          {/* Card-less Hero Balance Stage (Unified HomePage & Withdraw Style) */}
+          <div className="relative pt-1 pb-2 px-1 overflow-hidden">
+            <img
+              src={lotusLineArt}
+              alt=""
+              aria-hidden="true"
+              className={`pointer-events-none select-none absolute -right-4 -top-4 w-36 h-36 object-contain ${
+                darkMode ? 'opacity-[0.13] brightness-150' : 'opacity-[0.16]'
+              }`}
+            />
+            <div className="relative z-10">
+              <p className="text-[11px] font-bold text-slate-400 tracking-wide">
+                {lang === 'bn' ? 'উপলব্ধ ব্যালেন্স' : 'Available Balance'}
+              </p>
+              <div className="flex items-baseline gap-1 mt-0.5">
+                <span className={`text-[20px] font-black ${darkMode ? 'text-violet-400' : 'text-[#6D28D9]'}`}>৳</span>
+                <span className={`text-[34px] font-black tracking-tight leading-none tabular-nums ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
+                  {Math.floor(Number(balance || 0)).toLocaleString('en-US')}
+                </span>
+                <span className="text-[17px] font-extrabold text-slate-400 tabular-nums">
+                  .{(Number(balance || 0).toFixed(2).split('.')[1] || '00')}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 mt-2">
+                <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-extrabold border ${
+                  darkMode
+                    ? 'bg-violet-500/15 border-violet-400/30 text-violet-200'
+                    : 'bg-violet-50 border-violet-200/80 text-violet-700'
+                }`}>
+                  <Zap size={10.5} className="text-fuchsia-500" />
+                  {lang === 'bn' ? 'তাৎক্ষণিক P2P ট্রান্সফার' : 'Instant Zero-Fee P2P'}
+                </span>
+                <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold border ${
+                  darkMode
+                    ? 'bg-white/[0.04] border-white/[0.08] text-slate-300'
+                    : 'bg-white border-slate-200/80 text-slate-500'
+                }`}>
+                  {lang === 'bn' ? 'সর্বনিম্ন ৳১০' : 'Min ৳10'}
+                </span>
+              </div>
             </div>
           </div>
 
-          {/* 1. Clean Standalone Search Bar (NO outer wrapper card) */}
+          {/* 1. Elevated Royal Violet Search Pill */}
           <div className="space-y-1.5">
-            <div className={`relative flex items-center rounded-2xl border transition-all px-3.5 h-[48px] shadow-2xs ${
-              darkMode 
-                ? 'bg-slate-900/90 border-slate-800 focus-within:border-purple-500 backdrop-blur-md' 
-                : 'bg-white/95 border-slate-200/90 focus-within:border-purple-500 backdrop-blur-md'
+            <div className={`relative flex items-center rounded-full border transition-all px-4 h-[50px] ${
+              darkMode
+                ? 'bg-[#0D1322]/90 border-white/[0.1] focus-within:border-violet-400 shadow-[0_10px_24px_-12px_rgba(0,0,0,0.7)]'
+                : 'bg-white border-violet-100 focus-within:border-violet-400 shadow-[0_10px_24px_-14px_rgba(109,40,217,0.22)]'
             }`}>
-              <Search size={18} className="text-purple-500 dark:text-purple-400 mr-2.5 shrink-0" />
+              <Search size={17} className="text-violet-500 dark:text-violet-400 mr-2.5 shrink-0" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
-                placeholder={lang === 'bn' ? 'TrustPay ID দিন...' : 'Enter TrustPay ID...'}
+                placeholder={lang === 'bn' ? 'TrustPay ID বা নাম লিখুন...' : 'Enter TrustPay ID or name...'}
                 style={{ color: darkMode ? '#ffffff' : '#0f172a' }}
-                className="w-full bg-transparent text-xs sm:text-sm font-bold outline-none pr-16 placeholder:text-slate-400 placeholder:font-normal"
+                className="w-full bg-transparent text-xs sm:text-sm font-bold outline-none pr-20 placeholder:text-slate-400 placeholder:font-medium"
               />
 
-              <div className="absolute right-2 flex items-center gap-1">
+              <div className="absolute right-1.5 flex items-center gap-1">
                 {searchQuery ? (
                   <button
                     type="button"
                     onClick={() => setSearchQuery('')}
-                    className="w-7 h-7 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-300 flex items-center justify-center text-xs hover:bg-slate-200 cursor-pointer transition-colors"
+                    className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-300 flex items-center justify-center text-xs hover:bg-slate-200 cursor-pointer transition-colors"
                   >
                     <X size={13} strokeWidth={2.5} />
                   </button>
@@ -5343,20 +5394,24 @@ function TransferMoneyPage({
                   <button
                     type="button"
                     onClick={handlePasteSearch}
-                    className={`flex items-center gap-1 px-3 py-1.5 rounded-xl text-[10.5px] font-black transition-all cursor-pointer border-b-[2px] active:translate-y-[2px] active:border-b-0 shadow-2xs ${
+                    style={pastedFeedback ? undefined : {
+                      background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)',
+                      boxShadow: '0 6px 14px -4px rgba(139, 92, 246, 0.55)'
+                    }}
+                    className={`flex items-center gap-1 px-3.5 h-[36px] rounded-full text-[11px] font-black transition-all cursor-pointer active:scale-95 ${
                       pastedFeedback
-                        ? 'bg-emerald-600 text-white border-emerald-800'
-                        : 'bg-purple-600 hover:bg-purple-700 text-white border-[#3730a3]'
+                        ? 'bg-emerald-600 text-white'
+                        : 'text-white'
                     }`}
                   >
                     {pastedFeedback ? (
                       <>
-                        <Check size={11} strokeWidth={3} />
+                        <Check size={12} strokeWidth={3} />
                         <span>{lang === 'bn' ? 'পেস্ট!' : 'Pasted!'}</span>
                       </>
                     ) : (
                       <>
-                        <Clipboard size={11} />
+                        <Clipboard size={12} />
                         <span>{lang === 'bn' ? 'পেস্ট' : 'Paste'}</span>
                       </>
                     )}
@@ -6484,12 +6539,72 @@ export default function App() {
     }
   };
 
-  const handleToggleDarkMode = () => {
+  const handleToggleDarkMode = (e) => {
     const nextDark = !darkMode;
-    applyThemeMode(nextDark, true);
     if (window.Telegram?.WebApp?.HapticFeedback) {
       window.Telegram.WebApp.HapticFeedback.impactOccurred('medium');
     }
+
+    // Calculate exact origin coordinates from clicked Sun/Moon button for Telegram-style circular wave reveal
+    let x = typeof window !== 'undefined' ? window.innerWidth - 92 : 280;
+    let y = 38;
+    try {
+      if (e && typeof e.clientX === 'number' && e.clientX > 0) {
+        x = e.clientX;
+        y = e.clientY;
+      } else if (e?.currentTarget?.getBoundingClientRect) {
+        const r = e.currentTarget.getBoundingClientRect();
+        x = r.left + r.width / 2;
+        y = r.top + r.height / 2;
+      }
+    } catch (_) {}
+
+    const maxX = Math.max(x, window.innerWidth - x);
+    const maxY = Math.max(y, window.innerHeight - y);
+    const endRadius = Math.hypot(maxX, maxY) + 12;
+
+    if (typeof document !== 'undefined' && typeof document.startViewTransition === 'function') {
+      try {
+        const transition = document.startViewTransition(() => {
+          flushSync(() => {
+            applyThemeMode(nextDark, true);
+          });
+        });
+        transition.ready.then(() => {
+          document.documentElement.animate(
+            {
+              clipPath: [
+                `circle(0px at ${x}px ${y}px)`,
+                `circle(${endRadius}px at ${x}px ${y}px)`
+              ]
+            },
+            {
+              duration: 540,
+              easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+              pseudoElement: '::view-transition-new(root)'
+            }
+          );
+        }).catch(() => {});
+        return;
+      } catch (_) {}
+    }
+
+    // Smooth GPU radial wave fallback for older WebViews without View Transitions API
+    try {
+      const wave = document.createElement('div');
+      wave.className = 'tp-theme-wave-fallback';
+      wave.style.left = `${x}px`;
+      wave.style.top = `${y}px`;
+      wave.style.width = `${endRadius * 2}px`;
+      wave.style.height = `${endRadius * 2}px`;
+      wave.style.background = nextDark
+        ? 'radial-gradient(circle, rgba(15,23,42,0.95) 0%, rgba(109,40,217,0.45) 65%, transparent 100%)'
+        : 'radial-gradient(circle, rgba(255,255,255,0.95) 0%, rgba(196,181,253,0.45) 65%, transparent 100%)';
+      document.body.appendChild(wave);
+      setTimeout(() => wave.remove(), 600);
+    } catch (_) {}
+
+    applyThemeMode(nextDark, true);
   };
 
   const handleSetLang = (newLang) => {

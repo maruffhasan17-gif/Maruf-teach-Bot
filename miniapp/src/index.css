@@ -890,3 +890,40 @@ html.dark .tp-spin-card-idle {
   animation: tpPageSubEnter 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* Telegram-Style Circular Expanding Wave Dark <-> Light Mode Transition */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+  display: block;
+}
+::view-transition-old(root) {
+  z-index: 1;
+}
+::view-transition-new(root) {
+  z-index: 999999;
+}
+
+@keyframes tpThemeWaveFallback {
+  0% {
+    opacity: 0.72;
+    transform: translate(-50%, -50%) scale(0);
+  }
+  65% {
+    opacity: 0.42;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+.tp-theme-wave-fallback {
+  position: fixed;
+  pointer-events: none;
+  z-index: 999999;
+  border-radius: 9999px;
+  will-change: transform, opacity;
+  animation: tpThemeWaveFallback 0.56s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+
