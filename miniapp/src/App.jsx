@@ -6789,13 +6789,23 @@ export default function App() {
     }
   }, [activeTab]);
 
-  // Global Continuous 3D Dual-Roller Conveyor-Belt Scroll Engine (GPU 60 FPS across ALL TrustPay pages)
+  // Global 60 FPS Conveyor-Belt Scroll Animation anchored to Bottom Nav Bar (Zero-Jitter Untransformed Layout Math)
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const selector = '[data-tp-fold], .tp-task-sheet, .rounded-\\[28px\\], .rounded-\\[26px\\], .rounded-\\[24px\\], .rounded-\\[22px\\], .rounded-\\[30px\\]';
-    let items = [];
+    let entries = []; // { el, docTop, height }
     let rafId = 0;
     let rescanTimer = 0;
+
+    const getUntransformedDocTop = (el) => {
+      let y = 0;
+      let cur = el;
+      while (cur) {
+        y += cur.offsetTop || 0;
+        cur = cur.offsetParent;
+      }
+      return y;
+    };
 
     const collectItems = () => {
       const vh = window.innerHeight || 800;
@@ -6811,70 +6821,70 @@ export default function App() {
         ) {
           return;
         }
-        // Skip nested roller items inside another roller item to avoid double-bending
         if (el.parentElement && el.parentElement.closest('.tp-roller-item')) {
           return;
         }
-        const rect = el.getBoundingClientRect();
-        if (rect.height < 28 || rect.height > vh * 0.88) return;
+        const h = el.offsetHeight || 0;
+        if (h < 28 || h > vh * 0.88) return;
         el.classList.add('tp-roller-item');
-        found.push(el);
+        found.push({
+          el,
+          docTop: getUntransformedDocTop(el),
+          height: h,
+        });
       });
-      items = found;
+      entries = found;
     };
 
     const updateRoller = () => {
       rafId = 0;
-      if (!items.length) return;
+      if (!entries.length) return;
+      const scrollY = window.scrollY || window.pageYOffset || 0;
       const vh = window.innerHeight || 800;
-      const bottomZoneStart = vh - 195;
-      const bottomZoneSpan = 240;
-      const topZoneEnd = 128;
-      const topZoneSpan = 195;
+      const navTop = vh - 76; // Right where the floating bottom nav bar sits
+      const bottomZoneStart = navTop - 135;
+      const bottomZoneSpan = 175;
+      const topZoneEnd = 90;
+      const topZoneSpan = 150;
 
-      // Pass 1: Read all rects (zero layout thrash)
-      const rects = new Array(items.length);
-      for (let i = 0; i < items.length; i++) {
-        rects[i] = items[i].getBoundingClientRect();
-      }
+      for (let i = 0; i < entries.length; i++) {
+        const { el, docTop, height } = entries[i];
+        const viewTop = docTop - scrollY;
+        const viewBottom = viewTop + height;
 
-      // Pass 2: Apply 3D cylinder / conveyor-belt transforms
-      for (let i = 0; i < items.length; i++) {
-        const el = items[i];
-        const r = rects[i];
-        if (r.height < 10) continue;
-
-        // Bottom roller: item is emerging from or curling under bottom wheel
-        const midY = r.top + Math.min(r.height * 0.45, 72);
-        if (midY > bottomZoneStart) {
-          const raw = Math.min(1, Math.max(0, (midY - bottomZoneStart) / bottomZoneSpan));
-          const curve = raw * raw;
-          const deg = -(curve * 48);
-          const sc = 1 - curve * 0.14;
-          const ty = curve * 14;
-          const op = 1 - curve * 0.65;
+        // 1. Bottom Nav Bar Roller: emerges smoothly UP from behind the nav bar & tucks back under it
+        const bottomRef = viewTop + Math.min(height * 0.28, 44);
+        if (bottomRef > bottomZoneStart) {
+          const t = Math.min(1, Math.max(0, (bottomRef - bottomZoneStart) / bottomZoneSpan));
+          const curve = t * t;
+          // POSITIVE rotateX with top origin curls the bottom BACKWARD behind the nav bar!
+          const deg = curve * 42;
+          const sc = 1 - curve * 0.11;
+          const tz = -(curve * 28);
+          const op = 1 - curve * 0.72;
           el.style.transformOrigin = '50% 0%';
-          el.style.transform = `perspective(820px) translate3d(0, ${ty.toFixed(1)}px, 0) rotateX(${deg.toFixed(1)}deg) scale(${sc.toFixed(3)})`;
+          el.style.transform = `perspective(860px) translate3d(0, 0, ${tz.toFixed(1)}px) rotateX(${deg.toFixed(1)}deg) scale(${sc.toFixed(3)})`;
           el.style.opacity = op.toFixed(3);
           continue;
         }
 
-        // Top roller: item is rolling over top wheel
-        const topRef = r.bottom - Math.min(r.height * 0.45, 72);
+        // 2. Top Roller: gently curls backward as it leaves the top of the screen
+        const topRef = viewBottom - Math.min(height * 0.28, 44);
         if (topRef < topZoneEnd) {
-          const raw = Math.min(1, Math.max(0, (topZoneEnd - topRef) / topZoneSpan));
-          const curve = raw * raw;
-          const deg = curve * 44;
-          const sc = 1 - curve * 0.13;
-          const ty = -(curve * 12);
-          const op = 1 - curve * 0.62;
+          const t = Math.min(1, Math.max(0, (topZoneEnd - topRef) / topZoneSpan));
+          const curve = t * t;
+          // NEGATIVE rotateX with bottom origin curls the top BACKWARD away from viewer!
+          const deg = -(curve * 28);
+          const sc = 1 - curve * 0.08;
+          const tz = -(curve * 18);
+          const op = 1 - curve * 0.55;
           el.style.transformOrigin = '50% 100%';
-          el.style.transform = `perspective(820px) translate3d(0, ${ty.toFixed(1)}px, 0) rotateX(${deg.toFixed(1)}deg) scale(${sc.toFixed(3)})`;
+          el.style.transform = `perspective(860px) translate3d(0, 0, ${tz.toFixed(1)}px) rotateX(${deg.toFixed(1)}deg) scale(${sc.toFixed(3)})`;
           el.style.opacity = op.toFixed(3);
           continue;
         }
 
-        // Flat center face of the conveyor belt
+        // 3. Flat center belt: crystal clear, zero transform
         if (el.style.transform) {
           el.style.transform = '';
           el.style.opacity = '';
@@ -6895,17 +6905,17 @@ export default function App() {
     };
 
     const t1 = setTimeout(rescan, 60);
-    const t2 = setTimeout(rescan, 400);
-    const t3 = setTimeout(rescan, 1100);
+    const t2 = setTimeout(rescan, 380);
+    const t3 = setTimeout(rescan, 1000);
 
     window.addEventListener('scroll', scheduleFrame, { passive: true });
-    window.addEventListener('resize', scheduleFrame, { passive: true });
+    window.addEventListener('resize', rescan, { passive: true });
 
     let mo = null;
     if (typeof MutationObserver !== 'undefined') {
       mo = new MutationObserver(() => {
         clearTimeout(rescanTimer);
-        rescanTimer = setTimeout(rescan, 120);
+        rescanTimer = setTimeout(rescan, 150);
       });
       mo.observe(document.body, { childList: true, subtree: true });
     }
@@ -6917,9 +6927,9 @@ export default function App() {
       clearTimeout(rescanTimer);
       if (rafId) window.cancelAnimationFrame(rafId);
       window.removeEventListener('scroll', scheduleFrame);
-      window.removeEventListener('resize', scheduleFrame);
+      window.removeEventListener('resize', rescan);
       if (mo) mo.disconnect();
-      items.forEach((el) => {
+      entries.forEach(({ el }) => {
         el.style.transform = '';
         el.style.opacity = '';
         el.style.transformOrigin = '';
