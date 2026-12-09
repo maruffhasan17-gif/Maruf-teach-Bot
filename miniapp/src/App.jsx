@@ -6789,11 +6789,12 @@ export default function App() {
     }
   }, [activeTab]);
 
-  // Global 60 FPS Conveyor-Belt Scroll Animation anchored to Bottom Nav Bar (Zero-Jitter Untransformed Layout Math)
+  // Global 60 FPS 3D Fold-Under-Nav-Bar Scroll Animation (Cards unfold UP from beneath the blurred nav bar & fold away underneath it)
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const selector = '[data-tp-fold], .tp-task-sheet, .rounded-\\[28px\\], .rounded-\\[26px\\], .rounded-\\[24px\\], .rounded-\\[22px\\], .rounded-\\[30px\\]';
-    let entries = []; // { el, docTop, height }
+    const hasBottomNav = ['home', 'tasks', 'add-money', 'profile'].includes(activeTab);
+    let entries = [];
     let rafId = 0;
     let rescanTimer = 0;
 
@@ -6836,56 +6837,32 @@ export default function App() {
       entries = found;
     };
 
-    const updateRoller = () => {
+    const updateFold = () => {
       rafId = 0;
       if (!entries.length) return;
       const scrollY = window.scrollY || window.pageYOffset || 0;
       const vh = window.innerHeight || 800;
-      const navTop = vh - 76; // Right where the floating bottom nav bar sits
-      const bottomZoneStart = navTop - 135;
-      const bottomZoneSpan = 175;
-      const topZoneEnd = 90;
-      const topZoneSpan = 150;
+      const navTop = hasBottomNav ? vh - 86 : vh - 36;
+      const foldStart = navTop - 135;
+      const foldSpan = 165;
 
       for (let i = 0; i < entries.length; i++) {
         const { el, docTop, height } = entries[i];
         const viewTop = docTop - scrollY;
-        const viewBottom = viewTop + height;
+        const refY = viewTop + Math.min(height * 0.25, 38);
 
-        // 1. Bottom Nav Bar Roller: emerges smoothly UP from behind the nav bar & tucks back under it
-        const bottomRef = viewTop + Math.min(height * 0.28, 44);
-        if (bottomRef > bottomZoneStart) {
-          const t = Math.min(1, Math.max(0, (bottomRef - bottomZoneStart) / bottomZoneSpan));
-          const curve = t * t;
-          // POSITIVE rotateX with top origin curls the bottom BACKWARD behind the nav bar!
-          const deg = curve * 42;
-          const sc = 1 - curve * 0.11;
-          const tz = -(curve * 28);
-          const op = 1 - curve * 0.72;
+        if (refY > foldStart) {
+          const t = Math.min(1, Math.max(0, (refY - foldStart) / foldSpan));
+          const ease = t * t * (3 - 2 * t); // Silky smoothstep S-curve
+          // Positive rotateX with top origin folds the card smoothly BACKWARD under the nav bar & blur curtain
+          const deg = ease * 54;
+          const sc = 1 - ease * 0.14;
+          const tz = -(ease * 38);
+          const op = 1 - ease * 0.88;
           el.style.transformOrigin = '50% 0%';
-          el.style.transform = `perspective(860px) translate3d(0, 0, ${tz.toFixed(1)}px) rotateX(${deg.toFixed(1)}deg) scale(${sc.toFixed(3)})`;
+          el.style.transform = `perspective(820px) translate3d(0, 0, ${tz.toFixed(1)}px) rotateX(${deg.toFixed(1)}deg) scale(${sc.toFixed(3)})`;
           el.style.opacity = op.toFixed(3);
-          continue;
-        }
-
-        // 2. Top Roller: gently curls backward as it leaves the top of the screen
-        const topRef = viewBottom - Math.min(height * 0.28, 44);
-        if (topRef < topZoneEnd) {
-          const t = Math.min(1, Math.max(0, (topZoneEnd - topRef) / topZoneSpan));
-          const curve = t * t;
-          // NEGATIVE rotateX with bottom origin curls the top BACKWARD away from viewer!
-          const deg = -(curve * 28);
-          const sc = 1 - curve * 0.08;
-          const tz = -(curve * 18);
-          const op = 1 - curve * 0.55;
-          el.style.transformOrigin = '50% 100%';
-          el.style.transform = `perspective(860px) translate3d(0, 0, ${tz.toFixed(1)}px) rotateX(${deg.toFixed(1)}deg) scale(${sc.toFixed(3)})`;
-          el.style.opacity = op.toFixed(3);
-          continue;
-        }
-
-        // 3. Flat center belt: crystal clear, zero transform
-        if (el.style.transform) {
+        } else if (el.style.transform) {
           el.style.transform = '';
           el.style.opacity = '';
           el.style.transformOrigin = '';
@@ -6895,7 +6872,7 @@ export default function App() {
 
     const scheduleFrame = () => {
       if (!rafId) {
-        rafId = window.requestAnimationFrame(updateRoller);
+        rafId = window.requestAnimationFrame(updateFold);
       }
     };
 
@@ -6905,10 +6882,11 @@ export default function App() {
     };
 
     const t1 = setTimeout(rescan, 60);
-    const t2 = setTimeout(rescan, 380);
-    const t3 = setTimeout(rescan, 1000);
+    const t2 = setTimeout(rescan, 360);
+    const t3 = setTimeout(rescan, 950);
 
     window.addEventListener('scroll', scheduleFrame, { passive: true });
+    window.addEventListener('touchmove', scheduleFrame, { passive: true });
     window.addEventListener('resize', rescan, { passive: true });
 
     let mo = null;
@@ -6927,6 +6905,7 @@ export default function App() {
       clearTimeout(rescanTimer);
       if (rafId) window.cancelAnimationFrame(rafId);
       window.removeEventListener('scroll', scheduleFrame);
+      window.removeEventListener('touchmove', scheduleFrame);
       window.removeEventListener('resize', rescan);
       if (mo) mo.disconnect();
       entries.forEach(({ el }) => {
@@ -7933,6 +7912,39 @@ export default function App() {
           </div>
           )}
         </div>
+
+        {/* SOFT PROGRESSIVE BLUR VEIL UNDER NAVIGATION BAR (Dissolves folded cards seamlessly behind the nav bar) */}
+        {!isModalOpen && !isKeyboardVisible && (
+          <div
+            aria-hidden="true"
+            className="fixed bottom-0 left-0 right-0 pointer-events-none z-30"
+            style={{
+              height: ['home', 'tasks', 'add-money', 'profile'].includes(activeTab) && !(activeTab === 'add-money' && addMoneyStep === 2)
+                ? '116px'
+                : '64px',
+            }}
+          >
+            {/* Progressive Frosted Glass Blur Layer */}
+            <div
+              className="absolute inset-0"
+              style={{
+                backdropFilter: 'blur(18px) saturate(145%)',
+                WebkitBackdropFilter: 'blur(18px) saturate(145%)',
+                maskImage: 'linear-gradient(to top, rgba(0,0,0,1) 0%, rgba(0,0,0,0.95) 48%, rgba(0,0,0,0.45) 76%, rgba(0,0,0,0) 100%)',
+                WebkitMaskImage: 'linear-gradient(to top, rgba(0,0,0,1) 0%, rgba(0,0,0,0.95) 48%, rgba(0,0,0,0.45) 76%, rgba(0,0,0,0) 100%)',
+              }}
+            />
+            {/* Soft Theme-Matched Gradient Curtain */}
+            <div
+              className="absolute inset-0"
+              style={{
+                background: darkMode
+                  ? 'linear-gradient(to top, rgba(7, 11, 20, 0.96) 0%, rgba(7, 11, 20, 0.78) 44%, rgba(7, 11, 20, 0.22) 76%, transparent 100%)'
+                  : 'linear-gradient(to top, rgba(248, 250, 252, 0.96) 0%, rgba(248, 250, 252, 0.78) 44%, rgba(248, 250, 252, 0.22) 76%, transparent 100%)',
+              }}
+            />
+          </div>
+        )}
 
         {/* TRUSTPAY WINTER SNOW-TRAIL FLOATING NAVIGATION BAR */}
         {!isModalOpen && ['home', 'tasks', 'add-money', 'profile'].includes(activeTab) && (
