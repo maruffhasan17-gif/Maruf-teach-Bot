@@ -6788,6 +6788,7 @@ export default function App() {
   // Global 60 FPS Row-by-Row 3D Fold-Under-Nav-Bar Scroll Animation (Zero-Glitch Exact Layout Math + Dark/Light Mode Safe)
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    if (['withdraw', 'buy', 'sell', 'two-step', 'support'].includes(activeTab)) return;
     const hasBottomNav = ['home', 'tasks', 'add-money', 'profile'].includes(activeTab);
     let entries = [];
     let rafId = 0;
@@ -7932,8 +7933,8 @@ export default function App() {
           )}
         </div>
 
-        {/* SOFT PROGRESSIVE BLUR VEIL STRICTLY BEHIND/UNDER NAVIGATION BAR (Never rises above the nav bar) */}
-        {!isModalOpen && !isKeyboardVisible && (
+        {/* SOFT PROGRESSIVE BLUR VEIL STRICTLY BEHIND/UNDER NAVIGATION BAR (Disabled on Withdraw/Buy/Sell/2-Step/Support CTA pages) */}
+        {!isModalOpen && !isKeyboardVisible && !['withdraw', 'buy', 'sell', 'two-step', 'support'].includes(activeTab) && (
           <div
             aria-hidden="true"
             className="fixed bottom-0 left-0 right-0 pointer-events-none z-30"
