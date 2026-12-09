@@ -66,6 +66,8 @@ export default function MerchantApiHub({ isDark = true, apiBase }) {
   const [historyTab, setHistoryTab] = useState('all'); // all | deposits | withdraws | codes
   const [showKey, setShowKey] = useState(false);
   const [showSecret, setShowSecret] = useState(false);
+  const [showPortalSecret, setShowPortalSecret] = useState(false);
+  const [portalRequests, setPortalRequests] = useState([]);
 
   // Create API Modal state
   const [showCreate, setShowCreate] = useState(false);
@@ -90,10 +92,17 @@ export default function MerchantApiHub({ isDark = true, apiBase }) {
   const loadList = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     try {
-      const res = await fetch(`${cleanBase}/api/admin/merchant-api/list`);
+      const [res, pRes] = await Promise.all([
+        fetch(`${cleanBase}/api/admin/merchant-api/list`),
+        fetch(`${cleanBase}/api/admin/merchant-api/portal-requests`)
+      ]);
       const json = await res.json();
       if (json?.success && Array.isArray(json.apis)) {
         setApis(json.apis);
+      }
+      const pJson = await pRes.json().catch(() => null);
+      if (pJson?.success && Array.isArray(pJson.requests)) {
+        setPortalRequests(pJson.requests);
       }
     } catch (_) {
       notify('Failed to load API list', 'err');
@@ -214,6 +223,62 @@ export default function MerchantApiHub({ isDark = true, apiBase }) {
       notify('Expiry updated successfully!');
       loadList(true);
       if (selectedApiId === apiId) loadDetails(apiId, true);
+    } catch (e) {
+      notify(e.message, 'err');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleApprovePortal = async (reqItem) => {
+    if (!window.confirm(`Confirm & grant dashboard access to ${reqItem.telegramName} (${reqItem.location} · IP ${reqItem.ip}) for "${reqItem.apiName}"?`)) return;
+    setBusy(true);
+    try {
+      const res = await fetch(`${cleanBase}/api/admin/merchant-api/portal-requests/${encodeURIComponent(reqItem.id)}/approve`, { method: 'POST' });
+      const json = await res.json();
+      if (!json?.success) throw new Error(json?.error || 'Approve failed');
+      notify('Approved! Secret Bot notified user.');
+      loadList(true);
+      if (selectedApiId) loadDetails(selectedApiId, true);
+    } catch (e) {
+      notify(e.message, 'err');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRejectPortal = async (reqItem) => {
+    if (!window.confirm(`Reject ${reqItem.telegramName}? Old Secret Key will be REMOVED and a brand-new 32–64 char Secret Key will be generated automatically.`)) return;
+    setBusy(true);
+    try {
+      const res = await fetch(`${cleanBase}/api/admin/merchant-api/portal-requests/${encodeURIComponent(reqItem.id)}/reject`, { method: 'POST' });
+      const json = await res.json();
+      if (!json?.success) throw new Error(json?.error || 'Reject failed');
+      notify('Rejected! Old Secret Key deleted & new 32–64 char Secret Key generated.');
+      loadList(true);
+      if (selectedApiId) {
+        await loadDetails(selectedApiId, true);
+        setShowPortalSecret(true);
+      }
+    } catch (e) {
+      notify(e.message, 'err');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRotatePortalSecret = async (api) => {
+    if (!window.confirm(`Generate a brand-new 32–64 character Portal Secret Key for "${api.name}"?`)) return;
+    setBusy(true);
+    try {
+      const res = await fetch(`${cleanBase}/api/admin/merchant-api/${encodeURIComponent(api.apiId)}/rotate-portal-secret`, { method: 'POST' });
+      const json = await res.json();
+      if (!json?.success) throw new Error(json?.error || 'Rotate failed');
+      notify('New 32–64 char Portal Secret Key generated!');
+      if (selectedApiId) {
+        await loadDetails(selectedApiId, true);
+        setShowPortalSecret(true);
+      }
     } catch (e) {
       notify(e.message, 'err');
     } finally {
@@ -559,6 +624,36 @@ export default function MerchantApiHub({ isDark = true, apiBase }) {
                 </div>
               </div>
 
+              {/* Merchant Portal 32–64 Char Secret Key */}
+              <div className={`p-3.5 rounded-xl border space-y-1.5 ${insetBg}`}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[10.5px] font-black uppercase text-amber-500">
+                    🔐 Secret Bot Login Key (32–64 Chars · Telegram Bot Only)
+                  </span>
+                  <div className="flex items-center gap-2.5">
+                    {api.portalSecretKey && (
+                      <>
+                        <button type="button" onClick={() => setShowPortalSecret(s => !s)} className={`text-xs font-bold flex items-center gap-1 cursor-pointer ${subText}`}>
+                          {showPortalSecret ? <EyeOff size={13} /> : <Eye size={13} />}
+                          <span>{showPortalSecret ? 'Hide' : 'Show'}</span>
+                        </button>
+                        <button type="button" onClick={() => copyText(api.portalSecretKey, 'c_psec', 'Portal Secret Key copied!')} className="text-xs font-black text-amber-500 flex items-center gap-1 cursor-pointer">
+                          {copiedId === 'c_psec' ? <Check size={13} /> : <Copy size={13} />}
+                          <span>Copy</span>
+                        </button>
+                      </>
+                    )}
+                    <button type="button" disabled={busy} onClick={() => handleRotatePortalSecret(api)} className="text-[11px] font-black text-indigo-500 flex items-center gap-1 cursor-pointer">
+                      <RotateCcw size={12} />
+                      <span>{api.portalSecretKey ? 'Regenerate' : 'Generate Key'}</span>
+                    </button>
+                  </div>
+                </div>
+                <p className="font-mono text-xs break-all select-all">
+                  {api.portalSecretKey ? (showPortalSecret ? api.portalSecretKey : (api.portalSecretMasked || '••••••••••••••••••••••••••••••••')) : 'Not generated yet — click Generate Key'}
+                </p>
+              </div>
+
               {/* Endpoint URLs */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                 {endpoints.map((ep) => (
@@ -579,6 +674,63 @@ export default function MerchantApiHub({ isDark = true, apiBase }) {
                 ))}
               </div>
             </div>
+
+            {/* 3B. Portal Device Login Requests & Approvals for THIS API */}
+            {(details?.portalSessions && details.portalSessions.length > 0) && (
+              <div className={`rounded-2xl border p-5 space-y-3 ${cardBg}`}>
+                <h3 className="text-sm font-black flex items-center gap-2">
+                  <ShieldCheck size={16} className="text-amber-500" />
+                  <span>Secret Bot Login Devices &amp; Approvals ({details.portalSessions.length})</span>
+                </h3>
+                <div className="space-y-2.5">
+                  {details.portalSessions.map((ps) => (
+                    <div key={ps.id} className={`p-3.5 rounded-xl border flex flex-wrap items-center justify-between gap-3 text-xs ${insetBg}`}>
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-black text-sm">{ps.telegramName}</span>
+                          {ps.telegramUsername && <span className="text-indigo-500 font-bold">@{ps.telegramUsername}</span>}
+                          <span className={`px-2 py-0.5 rounded-full text-[9.5px] font-black uppercase border ${
+                            ps.status === 'approved'
+                              ? 'bg-emerald-500/15 text-emerald-500 border-emerald-500/30'
+                              : ps.status === 'rejected'
+                                ? 'bg-rose-500/15 text-rose-500 border-rose-500/30'
+                                : 'bg-amber-500/15 text-amber-500 border-amber-500/30'
+                          }`}>{ps.status}</span>
+                        </div>
+                        <p className={`text-[11px] ${subText}`}>
+                          <b>TG ID:</b> {ps.telegramUserId} · <b>Location:</b> {ps.location} · <b>IP:</b> {ps.ip} ({ps.isp})
+                        </p>
+                        <p className={`text-[10.5px] ${subText}`}>
+                          <b>Device:</b> {ps.platform} · {ps.screen || 'N/A'} · <b>TZ:</b> {ps.timezone || 'N/A'} · {formatDateTime(ps.requestedAt)}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {ps.status !== 'approved' && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleApprovePortal(ps)}
+                            className="px-3.5 py-2 rounded-xl text-xs font-black bg-emerald-600 hover:bg-emerald-500 text-white shadow cursor-pointer"
+                          >
+                            ✓ Confirm
+                          </button>
+                        )}
+                        {ps.status !== 'rejected' && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleRejectPortal(ps)}
+                            className="px-3.5 py-2 rounded-xl text-xs font-black bg-rose-600 hover:bg-rose-500 text-white shadow cursor-pointer"
+                          >
+                            ✕ Reject &amp; Rotate Key
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* 4. Full A-to-Z Tabbed History (All | Deposits | Withdrawals | Deposit Codes) */}
             <div className={`rounded-2xl border p-5 space-y-4 ${cardBg}`}>
@@ -742,6 +894,50 @@ export default function MerchantApiHub({ isDark = true, apiBase }) {
           </button>
         </div>
       </div>
+
+      {/* PENDING PORTAL LOGIN APPROVALS BANNER */}
+      {portalRequests.filter(r => r.status === 'pending').length > 0 && (
+        <div className={`rounded-2xl border-2 border-amber-500/50 p-4 space-y-3 ${isDark ? 'bg-amber-500/10' : 'bg-amber-50'}`}>
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-black text-amber-600 dark:text-amber-400 flex items-center gap-2">
+              <AlertTriangle size={16} />
+              <span>Pending Secret Bot Login Approvals ({portalRequests.filter(r => r.status === 'pending').length})</span>
+            </h3>
+          </div>
+          <div className="space-y-2">
+            {portalRequests.filter(r => r.status === 'pending').map((pr) => (
+              <div key={pr.id} className={`p-3 rounded-xl border flex flex-wrap items-center justify-between gap-3 text-xs ${cardBg}`}>
+                <div className="space-y-0.5 min-w-0">
+                  <p className="font-black text-sm">
+                    {pr.apiName} — <span className="text-indigo-500">{pr.telegramName}</span> {pr.telegramUsername ? `(@${pr.telegramUsername})` : `(ID ${pr.telegramUserId})`}
+                  </p>
+                  <p className={`text-[11px] ${subText}`}>
+                    📍 <b>{pr.location}</b> · IP: <code>{pr.ip}</code> ({pr.isp}) · 📱 {pr.platform} {pr.screen} · {pr.timezone}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => handleApprovePortal(pr)}
+                    className="px-3.5 py-2 rounded-xl text-xs font-black bg-emerald-600 hover:bg-emerald-500 text-white shadow cursor-pointer"
+                  >
+                    ✓ Confirm
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => handleRejectPortal(pr)}
+                    className="px-3.5 py-2 rounded-xl text-xs font-black bg-rose-600 hover:bg-rose-500 text-white shadow cursor-pointer"
+                  >
+                    ✕ Reject
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Vertical Scrollable Row-by-Row API List */}
       {loading ? (
