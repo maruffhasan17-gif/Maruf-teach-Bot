@@ -6789,10 +6789,9 @@ export default function App() {
     }
   }, [activeTab]);
 
-  // Global 60 FPS 3D Fold-Under-Nav-Bar Scroll Animation (Cards unfold UP from beneath the blurred nav bar & fold away underneath it)
+  // Global 60 FPS Row-by-Row 3D Fold-Under-Nav-Bar Scroll Animation (Every individual row/step unfolds smoothly from beneath the nav bar)
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const selector = '[data-tp-fold], .tp-task-sheet, .rounded-\\[28px\\], .rounded-\\[26px\\], .rounded-\\[24px\\], .rounded-\\[22px\\], .rounded-\\[30px\\]';
     const hasBottomNav = ['home', 'tasks', 'add-money', 'profile'].includes(activeTab);
     let entries = [];
     let rafId = 0;
@@ -6811,8 +6810,24 @@ export default function App() {
     const collectItems = () => {
       const vh = window.innerHeight || 800;
       const found = [];
-      const nodes = document.querySelectorAll(selector);
+      const seen = new Set();
+
+      // Target individual rows, menu items, policy text blocks, list rows & compact cards — NEVER giant wrapper boxes
+      const rowSelector = [
+        '.divide-y > *',
+        '[data-tp-fold] > *',
+        '[data-tp-fold]',
+        '.space-y-2 > *',
+        '.space-y-2\\.5 > *',
+        '.space-y-3 > *',
+        '.space-y-3\\.5 > *',
+        '.grid > *',
+        'button.w-full',
+      ].join(', ');
+
+      const nodes = document.querySelectorAll(rowSelector);
       nodes.forEach((el) => {
+        if (seen.has(el)) return;
         if (
           el.closest('nav') ||
           el.closest('#main-app-header') ||
@@ -6822,11 +6837,18 @@ export default function App() {
         ) {
           return;
         }
-        if (el.parentElement && el.parentElement.closest('.tp-roller-item')) {
-          return;
-        }
         const h = el.offsetHeight || 0;
-        if (h < 28 || h > vh * 0.88) return;
+        // Only individual rows / steps / compact items (20px to 260px tall)
+        if (h < 20 || h > Math.min(260, vh * 0.38)) return;
+        // Skip containers that themselves contain multiple direct list rows (so their inner rows fold individually!)
+        if (el.classList.contains('divide-y') || el.querySelector(':scope > .divide-y')) return;
+        // Avoid nested double-folding
+        let p = el.parentElement;
+        while (p) {
+          if (seen.has(p)) return;
+          p = p.parentElement;
+        }
+        seen.add(el);
         el.classList.add('tp-roller-item');
         found.push({
           el,
@@ -6842,25 +6864,25 @@ export default function App() {
       if (!entries.length) return;
       const scrollY = window.scrollY || window.pageYOffset || 0;
       const vh = window.innerHeight || 800;
-      const navTop = hasBottomNav ? vh - 86 : vh - 36;
-      const foldStart = navTop - 135;
-      const foldSpan = 165;
+      // Tightly anchored right at the top edge of the floating navigation bar
+      const navTop = hasBottomNav ? vh - 82 : vh - 32;
+      const foldStart = navTop - 46;
+      const foldSpan = 78;
 
       for (let i = 0; i < entries.length; i++) {
         const { el, docTop, height } = entries[i];
         const viewTop = docTop - scrollY;
-        const refY = viewTop + Math.min(height * 0.25, 38);
+        const refY = viewTop + Math.min(height * 0.5, 28);
 
         if (refY > foldStart) {
           const t = Math.min(1, Math.max(0, (refY - foldStart) / foldSpan));
-          const ease = t * t * (3 - 2 * t); // Silky smoothstep S-curve
-          // Positive rotateX with top origin folds the card smoothly BACKWARD under the nav bar & blur curtain
-          const deg = ease * 54;
-          const sc = 1 - ease * 0.14;
-          const tz = -(ease * 38);
-          const op = 1 - ease * 0.88;
+          const ease = t * t * (3 - 2 * t);
+          const deg = ease * 50;
+          const sc = 1 - ease * 0.11;
+          const tz = -(ease * 30);
+          const op = 1 - ease * 0.85;
           el.style.transformOrigin = '50% 0%';
-          el.style.transform = `perspective(820px) translate3d(0, 0, ${tz.toFixed(1)}px) rotateX(${deg.toFixed(1)}deg) scale(${sc.toFixed(3)})`;
+          el.style.transform = `perspective(780px) translate3d(0, 0, ${tz.toFixed(1)}px) rotateX(${deg.toFixed(1)}deg) scale(${sc.toFixed(3)})`;
           el.style.opacity = op.toFixed(3);
         } else if (el.style.transform) {
           el.style.transform = '';
@@ -7913,25 +7935,25 @@ export default function App() {
           )}
         </div>
 
-        {/* SOFT PROGRESSIVE BLUR VEIL UNDER NAVIGATION BAR (Dissolves folded cards seamlessly behind the nav bar) */}
+        {/* SOFT PROGRESSIVE BLUR VEIL STRICTLY BEHIND/UNDER NAVIGATION BAR (Never rises above the nav bar) */}
         {!isModalOpen && !isKeyboardVisible && (
           <div
             aria-hidden="true"
             className="fixed bottom-0 left-0 right-0 pointer-events-none z-30"
             style={{
               height: ['home', 'tasks', 'add-money', 'profile'].includes(activeTab) && !(activeTab === 'add-money' && addMoneyStep === 2)
-                ? '116px'
-                : '64px',
+                ? '84px'
+                : '40px',
             }}
           >
-            {/* Progressive Frosted Glass Blur Layer */}
+            {/* Progressive Frosted Glass Blur Layer strictly under the nav bar */}
             <div
               className="absolute inset-0"
               style={{
-                backdropFilter: 'blur(18px) saturate(145%)',
-                WebkitBackdropFilter: 'blur(18px) saturate(145%)',
-                maskImage: 'linear-gradient(to top, rgba(0,0,0,1) 0%, rgba(0,0,0,0.95) 48%, rgba(0,0,0,0.45) 76%, rgba(0,0,0,0) 100%)',
-                WebkitMaskImage: 'linear-gradient(to top, rgba(0,0,0,1) 0%, rgba(0,0,0,0.95) 48%, rgba(0,0,0,0.45) 76%, rgba(0,0,0,0) 100%)',
+                backdropFilter: 'blur(14px) saturate(135%)',
+                WebkitBackdropFilter: 'blur(14px) saturate(135%)',
+                maskImage: 'linear-gradient(to top, rgba(0,0,0,1) 0%, rgba(0,0,0,0.92) 55%, rgba(0,0,0,0) 100%)',
+                WebkitMaskImage: 'linear-gradient(to top, rgba(0,0,0,1) 0%, rgba(0,0,0,0.92) 55%, rgba(0,0,0,0) 100%)',
               }}
             />
             {/* Soft Theme-Matched Gradient Curtain */}
@@ -7939,8 +7961,8 @@ export default function App() {
               className="absolute inset-0"
               style={{
                 background: darkMode
-                  ? 'linear-gradient(to top, rgba(7, 11, 20, 0.96) 0%, rgba(7, 11, 20, 0.78) 44%, rgba(7, 11, 20, 0.22) 76%, transparent 100%)'
-                  : 'linear-gradient(to top, rgba(248, 250, 252, 0.96) 0%, rgba(248, 250, 252, 0.78) 44%, rgba(248, 250, 252, 0.22) 76%, transparent 100%)',
+                  ? 'linear-gradient(to top, rgba(7, 11, 20, 0.96) 0%, rgba(7, 11, 20, 0.72) 52%, transparent 100%)'
+                  : 'linear-gradient(to top, rgba(248, 250, 252, 0.96) 0%, rgba(248, 250, 252, 0.72) 52%, transparent 100%)',
               }}
             />
           </div>
