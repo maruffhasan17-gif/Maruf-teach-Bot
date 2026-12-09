@@ -933,12 +933,13 @@ html.tp-theme-switching *::after {
   animation: tpThemeWaveFallback 0.48s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-/* Continuous 3D Dual-Roller Conveyor-Belt Scroll (GPU 60 FPS, rAF-driven) */
+/* Continuous 3D Fold-Under-Nav-Bar Scroll (GPU 60 FPS, zero transition-all rubber-band jump!) */
 .tp-roller-item {
   will-change: transform, opacity;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
   transform-style: preserve-3d;
+  transition-property: background-color, border-color, color, box-shadow !important;
 }
 
 
