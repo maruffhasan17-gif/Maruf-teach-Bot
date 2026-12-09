@@ -1,0 +1,1232 @@
+/**
+ * ============================================================================
+ * TRUSTPAY MULTI-TENANT ZERO-TRUST MERCHANT API ENGINE (v2.0)
+ * ============================================================================
+ * - Unlimited API Keys for Unlimited External Bots (strictly isolated per API)
+ * - Each API Key has its OWN dedicated AES-256-GCM encrypted TON (GRAM) & BSC (USDT BEP20) wallets
+ * - Each API Key has its OWN isolated balance ledger (zero cross-bot mixing)
+ * - Configurable Expiry: 1 Month (30d), 3 Months (90d), 12 Months (365d), or No Expiry
+ * - Auto-Deposit GRAM: Cryptographically unique persistent 9-char alphanumeric comment code per
+ *   (apiId, externalUserId) — stays fixed until used, then atomically marked USED & auto-rotated!
+ * - Auto-Deposit USDT BEP20: On-chain BSC RPC Transfer log verification + replay-proof txHash lock
+ * - Auto-Withdraw GRAM & USDT BEP20: Idempotent, atomic per-API balance deduction, real on-chain
+ *   payout from THAT API's dedicated wallet, automatic atomic refund on broadcast failure.
+ * - Zero-Trust Security: Constant-time SHA-256 key verification, strict expiry check, sliding
+ *   rate-limiter, replay-proof claimed TX store, zero secret leakage in API responses.
+ */
+
+const crypto = require('crypto');
+const axios = require('axios');
+const { ethers } = require('ethers');
+const { mnemonicNew, mnemonicToPrivateKey } = require('@ton/crypto');
+const { WalletContractV4, internal, SendMode, toNano, beginCell, Address, external, storeMessage } = require('@ton/ton');
+
+const BSC_RPC_URLS = [
+  'https://bsc.publicnode.com',
+  'https://bsc-dataseed.binance.org',
+  'https://bsc-dataseed1.defibit.io'
+];
+const BSC_USDT_CONTRACT = '0x55d398326f99059fF775485246999027B3197955';
+const BSC_USDT_LOWER = BSC_USDT_CONTRACT.toLowerCase();
+const ERC20_TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
+const ERC20_MIN_ABI = [
+  'function balanceOf(address owner) view returns (uint256)',
+  'function transfer(address to, uint256 value) returns (bool)'
+];
+
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // No 0/O/1/I confusion
+const API_KEY_PREFIX = 'TPK_';
+const WEBHOOK_SECRET_PREFIX = 'TPS_';
+
+const EXPIRY_PLANS = {
+  '1m': { label: '1 Month (30 Days)', ms: 30 * 24 * 60 * 60 * 1000 },
+  '3m': { label: '3 Months (90 Days)', ms: 90 * 24 * 60 * 60 * 1000 },
+  '12m': { label: '12 Months (365 Days)', ms: 365 * 24 * 60 * 60 * 1000 },
+  'never': { label: 'No Expiry (Lifetime)', ms: null }
+};
+
+// ==================== ZERO-TRUST CRYPTO HELPERS ====================
+function getMasterEncryptionKey() {
+  const seed = String(
+    process.env.TP_API_MASTER_KEY ||
+    process.env.BOT_EVM_PRIVATE_KEY ||
+    process.env.TELEGRAM_BOT_TOKEN ||
+    process.env.BOT_TOKEN ||
+    ''
+  ).trim();
+  if (!seed) {
+    throw new Error('SECURITY_FATAL: Missing master encryption seed (TP_API_MASTER_KEY / BOT_EVM_PRIVATE_KEY / BOT_TOKEN).');
+  }
+  return crypto.scryptSync(seed, 'trustpay-merchant-api-vault-v2', 32);
+}
+
+function encryptSecret(plainText) {
+  const key = getMasterEncryptionKey();
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const enc = Buffer.concat([cipher.update(String(plainText), 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `${iv.toString('hex')}:${tag.toString('hex')}:${enc.toString('hex')}`;
+}
+
+function decryptSecret(payload) {
+  const parts = String(payload || '').split(':');
+  if (parts.length !== 3) throw new Error('Corrupted encrypted wallet secret');
+  const [ivHex, tagHex, encHex] = parts;
+  const key = getMasterEncryptionKey();
+  const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(ivHex, 'hex'));
+  decipher.setAuthTag(Buffer.from(tagHex, 'hex'));
+  const plain = Buffer.concat([decipher.update(Buffer.from(encHex, 'hex')), decipher.final()]);
+  return plain.toString('utf8');
+}
+
+function sha256Hex(str) {
+  return crypto.createHash('sha256').update(String(str)).digest('hex');
+}
+
+function safeEqualHex(a, b) {
+  const sa = String(a || '');
+  const sb = String(b || '');
+  if (!sa || sa.length !== sb.length) return false;
+  try {
+    return crypto.timingSafeEqual(Buffer.from(sa, 'utf8'), Buffer.from(sb, 'utf8'));
+  } catch (_) {
+    return false;
+  }
+}
+
+function randomFromAlphabet(length) {
+  const bytes = crypto.randomBytes(length * 2);
+  let out = '';
+  for (let i = 0; i < bytes.length && out.length < length; i++) {
+    out += CODE_ALPHABET[bytes[i] % CODE_ALPHABET.length];
+  }
+  return out;
+}
+
+function generateApiKey() {
+  return API_KEY_PREFIX + randomFromAlphabet(28);
+}
+
+function generateWebhookSecret() {
+  return WEBHOOK_SECRET_PREFIX + crypto.randomBytes(24).toString('hex');
+}
+
+function maskApiKey(rawKey) {
+  const s = String(rawKey || '');
+  if (s.length <= 10) return 'TPK_****';
+  return `${s.slice(0, 8)}••••••••${s.slice(-4)}`;
+}
+
+function roundCrypto(val, decimals = 6) {
+  const p = Math.pow(10, decimals);
+  return Math.round((Number(val || 0) + Number.EPSILON) * p) / p;
+}
+
+async function getWorkingBscProvider() {
+  for (const rpcUrl of BSC_RPC_URLS) {
+    try {
+      const provider = new ethers.JsonRpcProvider(rpcUrl, 56, { staticNetwork: true });
+      await Promise.race([
+        provider.getBlockNumber(),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('RPC timeout')), 4500))
+      ]);
+      return provider;
+    } catch (_) {}
+  }
+  return new ethers.JsonRpcProvider(BSC_RPC_URLS[0], 56, { staticNetwork: true });
+}
+
+async function generateIsolatedWallets() {
+  // 1. Dedicated TON v4R2 Wallet for GRAM
+  const mnemonics = await mnemonicNew(24);
+  const kp = await mnemonicToPrivateKey(mnemonics);
+  const tonWallet = WalletContractV4.create({ workchain: 0, publicKey: kp.publicKey });
+  const gramWalletAddress = tonWallet.address.toString({ bounceable: false, urlSafe: true });
+
+  // 2. Dedicated BSC BEP20 Wallet for USDT
+  const evmWallet = ethers.Wallet.createRandom();
+  const usdtWalletAddress = evmWallet.address;
+
+  return {
+    gramWalletAddress,
+    gramSecretEnc: encryptSecret(JSON.stringify(mnemonics)),
+    usdtWalletAddress,
+    usdtSecretEnc: encryptSecret(evmWallet.privateKey)
+  };
+}
+
+async function fetchLiveWalletBalances(gramWalletAddress, usdtWalletAddress) {
+  const result = {
+    onChainGram: 0,
+    onChainUsdt: 0,
+    onChainBnbGas: 0
+  };
+
+  // 1. TON (GRAM) Balance
+  if (gramWalletAddress) {
+    try {
+      const res = await axios.get(`https://tonapi.io/v2/accounts/${encodeURIComponent(gramWalletAddress)}`, { timeout: 5000 });
+      const nano = Number(res.data?.balance || 0);
+      if (Number.isFinite(nano)) result.onChainGram = roundCrypto(nano / 1e9, 4);
+    } catch (_) {
+      try {
+        const res2 = await axios.get(`https://toncenter.com/api/v2/getAddressBalance?address=${encodeURIComponent(gramWalletAddress)}`, { timeout: 5000 });
+        const nano = Number(res2.data?.result || 0);
+        if (Number.isFinite(nano)) result.onChainGram = roundCrypto(nano / 1e9, 4);
+      } catch (_) {}
+    }
+  }
+
+  // 2. BSC BEP20 USDT + BNB Gas Balance
+  if (usdtWalletAddress && ethers.isAddress(usdtWalletAddress)) {
+    try {
+      const provider = await getWorkingBscProvider();
+      const contract = new ethers.Contract(BSC_USDT_CONTRACT, ERC20_MIN_ABI, provider);
+      const [usdtRaw, bnbRaw] = await Promise.all([
+        contract.balanceOf(usdtWalletAddress),
+        provider.getBalance(usdtWalletAddress)
+      ]);
+      result.onChainUsdt = roundCrypto(Number(ethers.formatUnits(usdtRaw, 18)), 4);
+      result.onChainBnbGas = roundCrypto(Number(ethers.formatEther(bnbRaw)), 5);
+    } catch (_) {}
+  }
+
+  return result;
+}
+
+async function sendGramFromIsolatedWallet(gramSecretEnc, toAddress, amountGram, comment = 'TrustPay API Payout') {
+  const parsedTo = Address.parse(String(toAddress || '').trim());
+  const mnemonics = JSON.parse(decryptSecret(gramSecretEnc));
+  const kp = await mnemonicToPrivateKey(mnemonics);
+  const wallet = WalletContractV4.create({ workchain: 0, publicKey: kp.publicKey });
+  const walletAddr = wallet.address.toString({ bounceable: false, urlSafe: true });
+
+  // Fetch current seqno
+  let seqno = 0;
+  try {
+    const infoRes = await axios.get(`https://tonapi.io/v2/wallet/${encodeURIComponent(walletAddr)}/seqno`, { timeout: 5500 });
+    seqno = Number(infoRes.data?.seqno || 0);
+  } catch (_) {
+    try {
+      const info2 = await axios.get(`https://toncenter.com/api/v2/getWalletInformation?address=${encodeURIComponent(walletAddr)}`, { timeout: 5500 });
+      seqno = Number(info2.data?.result?.seqno || 0);
+    } catch (_) {
+      seqno = 0;
+    }
+  }
+
+  const nanoAmount = toNano(Number(amountGram).toFixed(6));
+  const bodyCell = beginCell().storeUint(0, 32).storeStringTail(String(comment || '').slice(0, 96)).endCell();
+  const transfer = wallet.createTransfer({
+    seqno,
+    secretKey: kp.secretKey,
+    sendMode: SendMode.PAY_GAS_SEPARATELY + SendMode.IGNORE_ERRORS,
+    messages: [
+      internal({
+        to: parsedTo,
+        value: nanoAmount,
+        bounce: false,
+        body: bodyCell
+      })
+    ]
+  });
+
+  const ext = external({
+    to: wallet.address,
+    init: seqno === 0 ? wallet.init : undefined,
+    body: transfer
+  });
+  const boc = beginCell().store(storeMessage(ext)).endCell().toBoc().toString('base64');
+
+  let txHash = '';
+  try {
+    await axios.post('https://tonapi.io/v2/blockchain/message', { boc }, { timeout: 9000 });
+    txHash = crypto.createHash('sha256').update(Buffer.from(boc, 'base64')).digest('hex');
+  } catch (err1) {
+    try {
+      const res2 = await axios.post('https://toncenter.com/api/v2/sendBoc', { boc }, { timeout: 9000 });
+      if (!res2.data?.ok) throw new Error(res2.data?.error || 'TonCenter sendBoc failed');
+      txHash = crypto.createHash('sha256').update(Buffer.from(boc, 'base64')).digest('hex');
+    } catch (err2) {
+      throw new Error(err2.message || err1.message || 'TON broadcast failed');
+    }
+  }
+
+  return { txHash, explorerUrl: `https://tonviewer.com/${walletAddr}` };
+}
+
+async function sendUsdtBep20FromIsolatedWallet(usdtSecretEnc, toAddress, amountUsdt) {
+  if (!ethers.isAddress(toAddress)) throw new Error('Invalid BEP20 address');
+  const privateKey = decryptSecret(usdtSecretEnc);
+  const provider = await getWorkingBscProvider();
+  const signer = new ethers.Wallet(privateKey, provider);
+  const contract = new ethers.Contract(BSC_USDT_CONTRACT, ERC20_MIN_ABI, signer);
+
+  const amountWei = ethers.parseUnits(Number(amountUsdt).toFixed(6), 18);
+  const [usdtBal, bnbBal] = await Promise.all([
+    contract.balanceOf(signer.address),
+    provider.getBalance(signer.address)
+  ]);
+
+  if (bnbBal < ethers.parseEther('0.00025')) {
+    const err = new Error('INSUFFICIENT_GAS: API BEP20 wallet needs BNB gas (min 0.001 BNB).');
+    err.code = 'INSUFFICIENT_GAS';
+    throw err;
+  }
+  if (usdtBal < amountWei) {
+    const err = new Error('INSUFFICIENT_ONCHAIN_USDT: API BEP20 wallet on-chain USDT balance is too low.');
+    err.code = 'INSUFFICIENT_ONCHAIN_USDT';
+    throw err;
+  }
+
+  const tx = await contract.transfer(toAddress, amountWei);
+  return {
+    txHash: tx.hash,
+    explorerUrl: `https://bscscan.com/tx/${tx.hash}`
+  };
+}
+
+// ==================== MAIN ENGINE REGISTRATION ====================
+function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTelegram }) {
+  const MERCHANTS_COL = 'tp_merchant_apis';
+  const CODES_COL = 'tp_merchant_deposit_codes';
+  const CLAIMED_COL = 'tp_merchant_claimed_txs';
+  const TXS_COL = 'tp_merchant_txs';
+
+  // In-memory sliding-window rate limiter per API Key (120 req / 60s)
+  const rateBuckets = new Map();
+  function checkRateLimit(apiId) {
+    const now = Date.now();
+    const bucket = rateBuckets.get(apiId) || [];
+    const recent = bucket.filter(ts => now - ts < 60000);
+    if (recent.length >= 120) return false;
+    recent.push(now);
+    rateBuckets.set(apiId, recent);
+    return true;
+  }
+
+  // Per-API lock to prevent concurrent withdraw race conditions
+  const withdrawLocks = new Set();
+
+  // Generate globally unique 9-char alphanumeric code (never collides across any bot or user!)
+  async function generateUniqueDepositCode() {
+    for (let attempt = 0; attempt < 12; attempt++) {
+      const len = 9; // 8-10 digits/letters mixed
+      const candidate = randomFromAlphabet(len);
+      // Ensure at least 1 letter and 1 digit
+      if (!/[A-Z]/.test(candidate) || !/[2-9]/.test(candidate)) continue;
+      const existing = await db.collection(CODES_COL).doc(candidate).get();
+      if (!existing.exists) return candidate;
+    }
+    return randomFromAlphabet(10);
+  }
+
+  async function getOrCreateActiveUserCode(apiId, externalUserId, asset) {
+    const cleanUid = String(externalUserId || '').trim();
+    const cleanAsset = String(asset || 'GRAM').toUpperCase() === 'USDT' ? 'USDT' : 'GRAM';
+
+    const snap = await db.collection(CODES_COL)
+      .where('apiId', '==', apiId)
+      .where('externalUserId', '==', cleanUid)
+      .where('asset', '==', cleanAsset)
+      .get();
+
+    for (const doc of (snap?.docs || [])) {
+      const d = doc.data() || {};
+      if (d.status === 'active') {
+        return d;
+      }
+    }
+
+    const code = await generateUniqueDepositCode();
+    const codeDoc = {
+      code,
+      apiId,
+      externalUserId: cleanUid,
+      asset: cleanAsset,
+      status: 'active',
+      createdAt: Date.now(),
+      usedAt: null,
+      txHash: null,
+      creditedAmount: 0
+    };
+    await db.collection(CODES_COL).doc(code).set(codeDoc);
+    return codeDoc;
+  }
+
+  // ==================== ZERO-TRUST API KEY AUTH MIDDLEWARE ====================
+  async function authenticateMerchantApi(req, res, next) {
+    try {
+      let rawKey = String(req.headers['x-api-key'] || '').trim();
+      if (!rawKey && typeof req.headers.authorization === 'string' && req.headers.authorization.startsWith('Bearer ')) {
+        rawKey = req.headers.authorization.slice(7).trim();
+      }
+      if (!rawKey || !rawKey.startsWith(API_KEY_PREFIX) || rawKey.length < 20) {
+        return res.status(401).json({ success: false, code: 'INVALID_API_KEY', error: 'Missing or invalid X-API-Key header.' });
+      }
+
+      const incomingHash = sha256Hex(rawKey);
+      const snap = await db.collection(MERCHANTS_COL).where('apiKeyHash', '==', incomingHash).limit(1).get();
+      if (!snap || snap.empty) {
+        return res.status(401).json({ success: false, code: 'API_KEY_NOT_FOUND', error: 'Invalid API key.' });
+      }
+
+      const doc = snap.docs[0];
+      const merchant = doc.data() || {};
+      if (!safeEqualHex(merchant.apiKeyHash, incomingHash)) {
+        return res.status(401).json({ success: false, code: 'INVALID_API_KEY', error: 'Invalid API key.' });
+      }
+
+      if (merchant.status !== 'active') {
+        return res.status(403).json({ success: false, code: 'API_KEY_PAUSED', error: 'This API key is currently paused or revoked by admin.' });
+      }
+
+      if (merchant.expiresAt && Date.now() > Number(merchant.expiresAt)) {
+        return res.status(401).json({ success: false, code: 'API_KEY_EXPIRED', error: 'This API key has expired. Contact TrustPay admin to renew.' });
+      }
+
+      if (!checkRateLimit(merchant.apiId)) {
+        return res.status(429).json({ success: false, code: 'RATE_LIMITED', error: 'Too many requests. Max 120 req/min per API key.' });
+      }
+
+      // Optional HMAC-SHA256 verification if client sends X-Signature
+      const sigHeader = String(req.headers['x-signature'] || '').trim();
+      const tsHeader = String(req.headers['x-timestamp'] || '').trim();
+      if (sigHeader) {
+        const tsNum = Number(tsHeader || 0);
+        if (!tsNum || Math.abs(Date.now() - tsNum) > 120000) {
+          return res.status(401).json({ success: false, code: 'STALE_TIMESTAMP', error: 'X-Timestamp must be within ±120 seconds.' });
+        }
+        const secret = decryptSecret(merchant.webhookSecretEnc);
+        const bodyStr = JSON.stringify(req.body || {});
+        const expectedSig = crypto.createHmac('sha256', secret).update(`${tsHeader}.${bodyStr}`).digest('hex');
+        if (!safeEqualHex(sigHeader, expectedSig)) {
+          return res.status(401).json({ success: false, code: 'INVALID_SIGNATURE', error: 'HMAC-SHA256 signature mismatch.' });
+        }
+      }
+
+      req.merchant = { ...merchant, apiId: merchant.apiId || doc.id };
+      req.merchantRef = db.collection(MERCHANTS_COL).doc(req.merchant.apiId);
+      next();
+    } catch (e) {
+      console.error('[Merchant API Auth Error]:', e.message);
+      return res.status(500).json({ success: false, code: 'AUTH_ERROR', error: 'Authentication verification failed.' });
+    }
+  }
+
+  // ==================== PUBLIC MERCHANT API v1 ROUTES ====================
+
+  // 1. Get Isolated API Wallet Balances & Deposit Addresses
+  app.get('/api/v1/merchant/balance', authenticateMerchantApi, async (req, res) => {
+    try {
+      const m = req.merchant;
+      const live = await fetchLiveWalletBalances(m.gramWalletAddress, m.usdtWalletAddress);
+      return res.json({
+        success: true,
+        apiId: m.apiId,
+        name: m.name,
+        status: m.status,
+        expiresAt: m.expiresAt || null,
+        wallets: {
+          GRAM: {
+            network: 'TON',
+            address: m.gramWalletAddress,
+            ledgerBalance: roundCrypto(m.balanceGram || 0, 6),
+            onChainBalance: live.onChainGram
+          },
+          USDT: {
+            network: 'BEP20',
+            tokenContract: BSC_USDT_CONTRACT,
+            address: m.usdtWalletAddress,
+            ledgerBalance: roundCrypto(m.balanceUsdt || 0, 6),
+            onChainBalance: live.onChainUsdt,
+            bnbGasBalance: live.onChainBnbGas
+          }
+        },
+        totals: {
+          depositedGram: roundCrypto(m.totalDepositedGram || 0, 6),
+          depositedUsdt: roundCrypto(m.totalDepositedUsdt || 0, 6),
+          withdrawnGram: roundCrypto(m.totalWithdrawnGram || 0, 6),
+          withdrawnUsdt: roundCrypto(m.totalWithdrawnUsdt || 0, 6)
+        }
+      });
+    } catch (e) {
+      return res.status(500).json({ success: false, error: e.message });
+    }
+  });
+
+  // 2. Initialize Deposit (Returns Persistent Unique 9-Char Code + Isolated Deposit Address)
+  app.post('/api/v1/merchant/deposit/init', authenticateMerchantApi, async (req, res) => {
+    try {
+      const m = req.merchant;
+      const externalUserId = String(req.body?.externalUserId || '').trim();
+      const asset = String(req.body?.asset || 'GRAM').toUpperCase();
+      if (!externalUserId || externalUserId.length > 80) {
+        return res.status(400).json({ success: false, code: 'INVALID_USER_ID', error: 'externalUserId is required (1-80 chars).' });
+      }
+      if (asset !== 'GRAM' && asset !== 'USDT') {
+        return res.status(400).json({ success: false, code: 'UNSUPPORTED_ASSET', error: 'Supported assets: GRAM (TON) or USDT (BEP20).' });
+      }
+
+      const codeDoc = await getOrCreateActiveUserCode(m.apiId, externalUserId, asset);
+
+      if (asset === 'GRAM') {
+        return res.json({
+          success: true,
+          asset: 'GRAM',
+          network: 'TON',
+          externalUserId,
+          depositAddress: m.gramWalletAddress,
+          commentCode: codeDoc.code,
+          status: 'active',
+          note: 'User MUST put commentCode in the TON transaction comment/memo. Code stays fixed for this user until deposit is verified, then auto-rotates.'
+        });
+      }
+
+      return res.json({
+        success: true,
+        asset: 'USDT',
+        network: 'BEP20',
+        tokenContract: BSC_USDT_CONTRACT,
+        externalUserId,
+        depositAddress: m.usdtWalletAddress,
+        referenceCode: codeDoc.code,
+        status: 'active',
+        note: 'User sends USDT (BEP20) to depositAddress and submits txHash to /api/v1/merchant/deposit/verify-usdt. referenceCode rotates automatically after verified deposit.'
+      });
+    } catch (e) {
+      return res.status(500).json({ success: false, error: e.message });
+    }
+  });
+
+  // 3. Auto-Verify GRAM Deposit on TON by Persistent Comment Code (Marks Code Used & Rotates!)
+  app.post('/api/v1/merchant/deposit/verify-gram', authenticateMerchantApi, async (req, res) => {
+    try {
+      const m = req.merchant;
+      const externalUserId = String(req.body?.externalUserId || '').trim();
+      if (!externalUserId) {
+        return res.status(400).json({ success: false, code: 'INVALID_USER_ID', error: 'externalUserId is required.' });
+      }
+
+      const activeCodeDoc = await getOrCreateActiveUserCode(m.apiId, externalUserId, 'GRAM');
+      const targetCode = String(req.body?.commentCode || activeCodeDoc.code || '').trim().toUpperCase();
+      if (targetCode !== String(activeCodeDoc.code).toUpperCase()) {
+        return res.status(400).json({ success: false, code: 'CODE_MISMATCH', error: 'Provided commentCode does not match user active code.' });
+      }
+
+      // Query TonAPI for incoming TonTransfer events to THIS API's dedicated GRAM wallet
+      let events = [];
+      try {
+        const evRes = await axios.get(`https://tonapi.io/v2/accounts/${encodeURIComponent(m.gramWalletAddress)}/events?limit=40`, { timeout: 8000 });
+        events = Array.isArray(evRes.data?.events) ? evRes.data.events : [];
+      } catch (err) {
+        return res.status(502).json({ success: false, code: 'TON_API_UNAVAILABLE', error: 'Unable to reach TON explorer right now. Retry in a moment.' });
+      }
+
+      const myRawAddr = Address.parse(m.gramWalletAddress).toRawString().toLowerCase();
+      let matchedTx = null;
+
+      for (const ev of events) {
+        if (ev.in_progress) continue;
+        const txHash = String(ev.event_id || '').trim();
+        if (!txHash) continue;
+        for (const act of (ev.actions || [])) {
+          if (act.type !== 'TonTransfer' || act.status !== 'ok') continue;
+          const t = act.TonTransfer || {};
+          const recipientRaw = String(t.recipient?.address || '').toLowerCase();
+          if (recipientRaw !== myRawAddr) continue;
+          const memo = String(t.comment || '').trim().toUpperCase();
+          if (memo !== targetCode) continue;
+          const amountGram = roundCrypto(Number(t.amount || 0) / 1e9, 6);
+          if (amountGram <= 0) continue;
+
+          // Check not already claimed
+          const claimedSnap = await db.collection(CLAIMED_COL).doc(`GRAM_${txHash}`).get();
+          if (claimedSnap.exists) continue;
+
+          matchedTx = {
+            txHash,
+            amount: amountGram,
+            sender: t.sender?.address || '',
+            timestamp: Number(ev.timestamp || 0) * 1000
+          };
+          break;
+        }
+        if (matchedTx) break;
+      }
+
+      if (!matchedTx) {
+        return res.json({
+          success: true,
+          credited: false,
+          status: 'pending',
+          commentCode: targetCode,
+          depositAddress: m.gramWalletAddress,
+          message: 'No confirmed GRAM deposit found with this comment code yet.'
+        });
+      }
+
+      // Atomically claim TX, mark code USED/EXPIRED, credit THIS API's isolated balanceGram
+      const claimRef = db.collection(CLAIMED_COL).doc(`GRAM_${matchedTx.txHash}`);
+      const codeRef = db.collection(CODES_COL).doc(targetCode);
+      const txDocId = `dep_gram_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+
+      const result = await db.runTransaction(async (t) => {
+        const [cSnap, kSnap, mSnap] = await Promise.all([
+          t.get(claimRef),
+          t.get(codeRef),
+          t.get(req.merchantRef)
+        ]);
+        if (cSnap.exists) return { alreadyClaimed: true };
+        if (!kSnap.exists || kSnap.data()?.status !== 'active') return { codeAlreadyUsed: true };
+
+        const curM = mSnap.data() || {};
+        const newBal = roundCrypto(Number(curM.balanceGram || 0) + matchedTx.amount, 6);
+        const newDep = roundCrypto(Number(curM.totalDepositedGram || 0) + matchedTx.amount, 6);
+
+        t.set(claimRef, {
+          txHash: matchedTx.txHash,
+          asset: 'GRAM',
+          apiId: m.apiId,
+          externalUserId,
+          commentCode: targetCode,
+          amount: matchedTx.amount,
+          claimedAt: Date.now()
+        });
+
+        t.set(codeRef, {
+          status: 'used',
+          usedAt: Date.now(),
+          txHash: matchedTx.txHash,
+          creditedAmount: matchedTx.amount
+        }, { merge: true });
+
+        t.set(req.merchantRef, {
+          balanceGram: newBal,
+          totalDepositedGram: newDep,
+          lastActivityAt: Date.now()
+        }, { merge: true });
+
+        t.set(db.collection(TXS_COL).doc(txDocId), {
+          id: txDocId,
+          apiId: m.apiId,
+          apiName: m.name,
+          type: 'deposit',
+          asset: 'GRAM',
+          network: 'TON',
+          externalUserId,
+          amount: matchedTx.amount,
+          commentCode: targetCode,
+          txHash: matchedTx.txHash,
+          status: 'completed',
+          createdAt: Date.now()
+        });
+
+        return { ok: true, newBal };
+      });
+
+      if (result.alreadyClaimed || result.codeAlreadyUsed) {
+        return res.status(409).json({ success: false, code: 'ALREADY_PROCESSED', error: 'This deposit or code was already credited.' });
+      }
+
+      // Immediately generate brand-new unused code for the user's next deposit!
+      const nextCodeDoc = await getOrCreateActiveUserCode(m.apiId, externalUserId, 'GRAM');
+
+      return res.json({
+        success: true,
+        credited: true,
+        asset: 'GRAM',
+        network: 'TON',
+        amount: matchedTx.amount,
+        txHash: matchedTx.txHash,
+        explorerUrl: `https://tonviewer.com/transaction/${matchedTx.txHash}`,
+        usedCode: targetCode,
+        nextCommentCode: nextCodeDoc.code,
+        apiBalanceGram: result.newBal
+      });
+    } catch (e) {
+      console.error('[Merchant Verify GRAM Error]:', e.message);
+      return res.status(500).json({ success: false, error: e.message });
+    }
+  });
+
+  // 4. Auto-Verify USDT BEP20 Deposit by On-Chain TX Hash (Replay-Proof + Auto-Rotates Reference Code!)
+  app.post('/api/v1/merchant/deposit/verify-usdt', authenticateMerchantApi, async (req, res) => {
+    try {
+      const m = req.merchant;
+      const externalUserId = String(req.body?.externalUserId || '').trim();
+      const rawHash = String(req.body?.txHash || '').trim();
+      if (!externalUserId) {
+        return res.status(400).json({ success: false, code: 'INVALID_USER_ID', error: 'externalUserId is required.' });
+      }
+      if (!/^0x[a-fA-F0-9]{64}$/.test(rawHash)) {
+        return res.status(400).json({ success: false, code: 'INVALID_TX_HASH', error: 'Valid BEP20 transaction hash (0x + 64 hex chars) is required.' });
+      }
+
+      const normHash = rawHash.toLowerCase();
+      const claimRef = db.collection(CLAIMED_COL).doc(`USDT_${normHash}`);
+      const existingClaim = await claimRef.get();
+      if (existingClaim.exists) {
+        return res.status(409).json({ success: false, code: 'TX_ALREADY_CLAIMED', error: 'This BEP20 transaction hash has already been claimed.' });
+      }
+
+      // Fetch real on-chain receipt from BSC Mainnet
+      const provider = await getWorkingBscProvider();
+      const receipt = await provider.getTransactionReceipt(normHash);
+      if (!receipt) {
+        return res.json({
+          success: true,
+          credited: false,
+          status: 'pending',
+          message: 'Transaction not confirmed on BSC yet. Please wait a few seconds and retry.'
+        });
+      }
+      if (Number(receipt.status) !== 1) {
+        return res.status(400).json({ success: false, code: 'TX_FAILED_ONCHAIN', error: 'This BEP20 transaction failed on-chain.' });
+      }
+
+      const myWalletLower = String(m.usdtWalletAddress || '').toLowerCase();
+      let totalWei = 0n;
+
+      for (const log of (receipt.logs || [])) {
+        if (String(log.address || '').toLowerCase() !== BSC_USDT_LOWER) continue;
+        if (!Array.isArray(log.topics) || log.topics.length < 3) continue;
+        if (String(log.topics[0]).toLowerCase() !== ERC20_TRANSFER_TOPIC) continue;
+        const toTopic = '0x' + String(log.topics[2]).slice(-40).toLowerCase();
+        if (toTopic !== myWalletLower) continue;
+        try {
+          totalWei += BigInt(log.data);
+        } catch (_) {}
+      }
+
+      if (totalWei <= 0n) {
+        return res.status(400).json({
+          success: false,
+          code: 'NO_MATCHING_USDT_TRANSFER',
+          error: `No official BSC USDT transfer to this API wallet (${m.usdtWalletAddress}) found in this transaction.`
+        });
+      }
+
+      const verifiedAmount = roundCrypto(Number(ethers.formatUnits(totalWei, 18)), 6);
+      const activeCodeDoc = await getOrCreateActiveUserCode(m.apiId, externalUserId, 'USDT');
+      const codeRef = db.collection(CODES_COL).doc(activeCodeDoc.code);
+      const txDocId = `dep_usdt_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+
+      const result = await db.runTransaction(async (t) => {
+        const [cSnap, mSnap] = await Promise.all([
+          t.get(claimRef),
+          t.get(req.merchantRef)
+        ]);
+        if (cSnap.exists) return { alreadyClaimed: true };
+
+        const curM = mSnap.data() || {};
+        const newBal = roundCrypto(Number(curM.balanceUsdt || 0) + verifiedAmount, 6);
+        const newDep = roundCrypto(Number(curM.totalDepositedUsdt || 0) + verifiedAmount, 6);
+
+        t.set(claimRef, {
+          txHash: normHash,
+          asset: 'USDT',
+          network: 'BEP20',
+          apiId: m.apiId,
+          externalUserId,
+          referenceCode: activeCodeDoc.code,
+          amount: verifiedAmount,
+          claimedAt: Date.now()
+        });
+
+        t.set(codeRef, {
+          status: 'used',
+          usedAt: Date.now(),
+          txHash: normHash,
+          creditedAmount: verifiedAmount
+        }, { merge: true });
+
+        t.set(req.merchantRef, {
+          balanceUsdt: newBal,
+          totalDepositedUsdt: newDep,
+          lastActivityAt: Date.now()
+        }, { merge: true });
+
+        t.set(db.collection(TXS_COL).doc(txDocId), {
+          id: txDocId,
+          apiId: m.apiId,
+          apiName: m.name,
+          type: 'deposit',
+          asset: 'USDT',
+          network: 'BEP20',
+          externalUserId,
+          amount: verifiedAmount,
+          referenceCode: activeCodeDoc.code,
+          txHash: normHash,
+          status: 'completed',
+          createdAt: Date.now()
+        });
+
+        return { ok: true, newBal };
+      });
+
+      if (result.alreadyClaimed) {
+        return res.status(409).json({ success: false, code: 'TX_ALREADY_CLAIMED', error: 'This BEP20 transaction hash has already been claimed.' });
+      }
+
+      const nextCodeDoc = await getOrCreateActiveUserCode(m.apiId, externalUserId, 'USDT');
+
+      return res.json({
+        success: true,
+        credited: true,
+        asset: 'USDT',
+        network: 'BEP20',
+        amount: verifiedAmount,
+        txHash: normHash,
+        explorerUrl: `https://bscscan.com/tx/${normHash}`,
+        usedReferenceCode: activeCodeDoc.code,
+        nextReferenceCode: nextCodeDoc.code,
+        apiBalanceUsdt: result.newBal
+      });
+    } catch (e) {
+      console.error('[Merchant Verify USDT Error]:', e.message);
+      return res.status(500).json({ success: false, error: e.message });
+    }
+  });
+
+  // 5. Auto-Withdraw GRAM or USDT BEP20 (Isolated Per-API Balance + Idempotent + Atomic Refund on Error)
+  app.post('/api/v1/merchant/withdraw', authenticateMerchantApi, async (req, res) => {
+    const m = req.merchant;
+    const asset = String(req.body?.asset || '').toUpperCase();
+    const toAddress = String(req.body?.toAddress || '').trim();
+    const externalUserId = String(req.body?.externalUserId || 'external').trim();
+    const amount = roundCrypto(Number(req.body?.amount || 0), 6);
+    const idempKey = String(req.body?.idempotencyKey || req.headers['idempotency-key'] || '').trim();
+    const comment = String(req.body?.comment || `${m.name} Payout`).slice(0, 80);
+
+    if (asset !== 'GRAM' && asset !== 'USDT') {
+      return res.status(400).json({ success: false, code: 'UNSUPPORTED_ASSET', error: 'Asset must be GRAM or USDT.' });
+    }
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return res.status(400).json({ success: false, code: 'INVALID_AMOUNT', error: 'Amount must be greater than 0.' });
+    }
+    if (!idempKey || idempKey.length < 6 || idempKey.length > 100) {
+      return res.status(400).json({ success: false, code: 'MISSING_IDEMPOTENCY_KEY', error: 'Unique idempotencyKey (6-100 chars) is required to prevent double payouts.' });
+    }
+
+    // Validate destination address & block self-send / burn address
+    if (asset === 'GRAM') {
+      try {
+        const parsed = Address.parse(toAddress);
+        const myRaw = Address.parse(m.gramWalletAddress).toRawString();
+        if (parsed.toRawString() === myRaw) {
+          return res.status(400).json({ success: false, code: 'SELF_SEND_BLOCKED', error: 'Cannot withdraw to own API wallet.' });
+        }
+      } catch (_) {
+        return res.status(400).json({ success: false, code: 'INVALID_TON_ADDRESS', error: 'Invalid TON/GRAM destination address.' });
+      }
+      if (m.maxWithdrawGram && amount > Number(m.maxWithdrawGram)) {
+        return res.status(400).json({ success: false, code: 'EXCEEDS_MAX_TX', error: `Exceeds max per-TX limit (${m.maxWithdrawGram} GRAM).` });
+      }
+    } else {
+      if (!ethers.isAddress(toAddress) || toAddress.toLowerCase() === '0x0000000000000000000000000000000000000000') {
+        return res.status(400).json({ success: false, code: 'INVALID_BEP20_ADDRESS', error: 'Invalid BEP20 destination address.' });
+      }
+      if (toAddress.toLowerCase() === String(m.usdtWalletAddress || '').toLowerCase()) {
+        return res.status(400).json({ success: false, code: 'SELF_SEND_BLOCKED', error: 'Cannot withdraw to own API wallet.' });
+      }
+      if (m.maxWithdrawUsdt && amount > Number(m.maxWithdrawUsdt)) {
+        return res.status(400).json({ success: false, code: 'EXCEEDS_MAX_TX', error: `Exceeds max per-TX limit (${m.maxWithdrawUsdt} USDT).` });
+      }
+    }
+
+    const txDocId = `wd_${m.apiId}_${sha256Hex(idempKey).slice(0, 20)}`;
+    const txRef = db.collection(TXS_COL).doc(txDocId);
+
+    // Idempotency check
+    const existingTx = await txRef.get();
+    if (existingTx.exists) {
+      const prev = existingTx.data() || {};
+      return res.json({
+        success: prev.status === 'completed',
+        idempotentReplay: true,
+        withdrawId: txDocId,
+        status: prev.status,
+        asset: prev.asset,
+        amount: prev.amount,
+        txHash: prev.txHash || null,
+        explorerUrl: prev.explorerUrl || null,
+        error: prev.error || undefined
+      });
+    }
+
+    if (withdrawLocks.has(m.apiId)) {
+      return res.status(429).json({ success: false, code: 'WITHDRAW_IN_PROGRESS', error: 'Another withdrawal for this API is processing. Retry in 2 seconds.' });
+    }
+    withdrawLocks.add(m.apiId);
+
+    try {
+      // 1. Atomic deduction strictly from THIS API's isolated balance
+      const balField = asset === 'GRAM' ? 'balanceGram' : 'balanceUsdt';
+      const wdField = asset === 'GRAM' ? 'totalWithdrawnGram' : 'totalWithdrawnUsdt';
+
+      const deductRes = await db.runTransaction(async (t) => {
+        const [mSnap, tSnap] = await Promise.all([t.get(req.merchantRef), t.get(txRef)]);
+        if (tSnap.exists) return { replay: tSnap.data() };
+        const curM = mSnap.data() || {};
+        const curBal = Number(curM[balField] || 0);
+        if (curBal < amount) {
+          return { insufficient: true, available: roundCrypto(curBal, 6) };
+        }
+        const nextBal = roundCrypto(curBal - amount, 6);
+        t.set(req.merchantRef, {
+          [balField]: nextBal,
+          lastActivityAt: Date.now()
+        }, { merge: true });
+        t.set(txRef, {
+          id: txDocId,
+          apiId: m.apiId,
+          apiName: m.name,
+          type: 'withdraw',
+          asset,
+          network: asset === 'GRAM' ? 'TON' : 'BEP20',
+          externalUserId,
+          toAddress,
+          amount,
+          idempotencyKey: idempKey,
+          status: 'processing',
+          createdAt: Date.now()
+        });
+        return { ok: true, nextBal };
+      });
+
+      if (deductRes.replay) {
+        return res.json({ success: deductRes.replay.status === 'completed', idempotentReplay: true, ...deductRes.replay });
+      }
+      if (deductRes.insufficient) {
+        return res.status(400).json({
+          success: false,
+          code: 'INSUFFICIENT_API_BALANCE',
+          error: `Insufficient isolated API ${asset} balance. Available: ${deductRes.available} ${asset}.`
+        });
+      }
+
+      // 2. Broadcast real on-chain transfer from THIS API's dedicated wallet
+      try {
+        const sent = asset === 'GRAM'
+          ? await sendGramFromIsolatedWallet(m.gramSecretEnc, toAddress, amount, comment)
+          : await sendUsdtBep20FromIsolatedWallet(m.usdtSecretEnc, toAddress, amount);
+
+        await db.runTransaction(async (t) => {
+          const mSnap = await t.get(req.merchantRef);
+          const curM = mSnap.data() || {};
+          t.set(req.merchantRef, {
+            [wdField]: roundCrypto(Number(curM[wdField] || 0) + amount, 6),
+            lastActivityAt: Date.now()
+          }, { merge: true });
+          t.set(txRef, {
+            status: 'completed',
+            txHash: sent.txHash,
+            explorerUrl: sent.explorerUrl,
+            completedAt: Date.now()
+          }, { merge: true });
+        });
+
+        return res.json({
+          success: true,
+          withdrawId: txDocId,
+          status: 'completed',
+          asset,
+          network: asset === 'GRAM' ? 'TON' : 'BEP20',
+          amount,
+          toAddress,
+          txHash: sent.txHash,
+          explorerUrl: sent.explorerUrl,
+          remainingBalance: deductRes.nextBal
+        });
+      } catch (broadcastErr) {
+        // 3. Automatic Atomic Refund to THIS API's isolated balance on failure!
+        await db.runTransaction(async (t) => {
+          const mSnap = await t.get(req.merchantRef);
+          const curM = mSnap.data() || {};
+          t.set(req.merchantRef, {
+            [balField]: roundCrypto(Number(curM[balField] || 0) + amount, 6)
+          }, { merge: true });
+          t.set(txRef, {
+            status: 'failed_refunded',
+            error: broadcastErr.message,
+            failedAt: Date.now()
+          }, { merge: true });
+        });
+
+        return res.status(400).json({
+          success: false,
+          code: broadcastErr.code || 'BROADCAST_FAILED',
+          refunded: true,
+          error: broadcastErr.message
+        });
+      }
+    } finally {
+      withdrawLocks.delete(m.apiId);
+    }
+  });
+
+  // 6. Get Isolated Transaction History for THIS API Key
+  app.get('/api/v1/merchant/transactions', authenticateMerchantApi, async (req, res) => {
+    try {
+      const snap = await db.collection(TXS_COL).where('apiId', '==', req.merchant.apiId).get();
+      const list = (snap?.docs || [])
+        .map(d => d.data())
+        .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0))
+        .slice(0, 100);
+      return res.json({ success: true, transactions: list });
+    } catch (e) {
+      return res.status(500).json({ success: false, error: e.message });
+    }
+  });
+
+  // ==================== ADMIN PANEL MULTI-TENANT API ROUTES ====================
+
+  // A. List All Unlimited Merchant APIs (Zero secrets returned!)
+  app.get('/api/admin/merchant-api/list', requireAdminAuth, async (req, res) => {
+    try {
+      const snap = await db.collection(MERCHANTS_COL).get();
+      const now = Date.now();
+      const apis = (snap?.docs || [])
+        .map((doc) => {
+          const d = doc.data() || {};
+          const expired = Boolean(d.expiresAt && now > Number(d.expiresAt));
+          return {
+            apiId: d.apiId || doc.id,
+            name: d.name || 'Unnamed API',
+            keyMasked: d.keyMasked || 'TPK_****',
+            status: expired && d.status === 'active' ? 'expired' : (d.status || 'active'),
+            rawStatus: d.status || 'active',
+            expiryPlan: d.expiryPlan || 'never',
+            expiresAt: d.expiresAt || null,
+            expired,
+            gramWalletAddress: d.gramWalletAddress || '',
+            usdtWalletAddress: d.usdtWalletAddress || '',
+            balanceGram: roundCrypto(d.balanceGram || 0, 6),
+            balanceUsdt: roundCrypto(d.balanceUsdt || 0, 6),
+            totalDepositedGram: roundCrypto(d.totalDepositedGram || 0, 6),
+            totalDepositedUsdt: roundCrypto(d.totalDepositedUsdt || 0, 6),
+            totalWithdrawnGram: roundCrypto(d.totalWithdrawnGram || 0, 6),
+            totalWithdrawnUsdt: roundCrypto(d.totalWithdrawnUsdt || 0, 6),
+            maxWithdrawGram: Number(d.maxWithdrawGram || 500),
+            maxWithdrawUsdt: Number(d.maxWithdrawUsdt || 500),
+            createdAt: d.createdAt || 0,
+            lastActivityAt: d.lastActivityAt || 0
+          };
+        })
+        .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+
+      return res.json({ success: true, apis });
+    } catch (e) {
+      return res.status(500).json({ success: false, error: e.message });
+    }
+  });
+
+  // B. Create New Unlimited Merchant API with Dedicated Isolated Wallets + Expiry Plan
+  app.post('/api/admin/merchant-api/create', requireAdminAuth, async (req, res) => {
+    try {
+      const name = String(req.body?.name || '').trim().slice(0, 60);
+      if (!name) {
+        return res.status(400).json({ success: false, error: 'API Name is required.' });
+      }
+      const planKey = String(req.body?.expiryPlan || 'never').toLowerCase();
+      const plan = EXPIRY_PLANS[planKey] || EXPIRY_PLANS.never;
+      const now = Date.now();
+      const expiresAt = plan.ms ? (now + plan.ms) : null;
+
+      const apiId = `m_${crypto.randomBytes(6).toString('hex')}`;
+      const rawApiKey = generateApiKey();
+      const rawWebhookSecret = generateWebhookSecret();
+      const wallets = await generateIsolatedWallets();
+
+      const docData = {
+        apiId,
+        name,
+        apiKeyHash: sha256Hex(rawApiKey),
+        keyMasked: maskApiKey(rawApiKey),
+        webhookSecretEnc: encryptSecret(rawWebhookSecret),
+        status: 'active',
+        expiryPlan: planKey,
+        expiresAt,
+        gramWalletAddress: wallets.gramWalletAddress,
+        gramSecretEnc: wallets.gramSecretEnc,
+        usdtWalletAddress: wallets.usdtWalletAddress,
+        usdtSecretEnc: wallets.usdtSecretEnc,
+        balanceGram: 0,
+        balanceUsdt: 0,
+        totalDepositedGram: 0,
+        totalDepositedUsdt: 0,
+        totalWithdrawnGram: 0,
+        totalWithdrawnUsdt: 0,
+        maxWithdrawGram: Math.max(1, Number(req.body?.maxWithdrawGram || 500)),
+        maxWithdrawUsdt: Math.max(1, Number(req.body?.maxWithdrawUsdt || 500)),
+        createdAt: now,
+        lastActivityAt: now
+      };
+
+      await db.collection(MERCHANTS_COL).doc(apiId).set(docData);
+
+      if (typeof notifyAdminTelegram === 'function') {
+        notifyAdminTelegram(
+          `🔑 <b>New TrustPay Merchant API Created</b>\n` +
+          `• Name: <b>${name}</b>\n` +
+          `• Plan: <code>${plan.label}</code>\n` +
+          `• GRAM Wallet: <code>${wallets.gramWalletAddress}</code>\n` +
+          `• BEP20 Wallet: <code>${wallets.usdtWalletAddress}</code>`
+        ).catch(() => {});
+      }
+
+      return res.json({
+        success: true,
+        api: {
+          apiId,
+          name,
+          keyMasked: docData.keyMasked,
+          status: 'active',
+          expiryPlan: planKey,
+          expiresAt,
+          gramWalletAddress: wallets.gramWalletAddress,
+          usdtWalletAddress: wallets.usdtWalletAddress,
+          balanceGram: 0,
+          balanceUsdt: 0,
+          createdAt: now
+        },
+        // Revealed ONCE on creation — never stored in plain text!
+        oneTimeCredentials: {
+          apiKey: rawApiKey,
+          webhookSecret: rawWebhookSecret
+        }
+      });
+    } catch (e) {
+      return res.status(500).json({ success: false, error: e.message });
+    }
+  });
+
+  // C. Get Live On-Chain Balances + Transactions for a Specific API
+  app.get('/api/admin/merchant-api/:apiId/details', requireAdminAuth, async (req, res) => {
+    try {
+      const apiId = String(req.params.apiId || '').trim();
+      const snap = await db.collection(MERCHANTS_COL).doc(apiId).get();
+      if (!snap.exists) return res.status(404).json({ success: false, error: 'API not found.' });
+      const d = snap.data() || {};
+
+      const [live, txSnap] = await Promise.all([
+        fetchLiveWalletBalances(d.gramWalletAddress, d.usdtWalletAddress),
+        db.collection(TXS_COL).where('apiId', '==', apiId).get()
+      ]);
+
+      const transactions = (txSnap?.docs || [])
+        .map(x => x.data())
+        .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0))
+        .slice(0, 60);
+
+      return res.json({
+        success: true,
+        api: {
+          apiId,
+          name: d.name,
+          keyMasked: d.keyMasked,
+          status: d.status,
+          expiryPlan: d.expiryPlan,
+          expiresAt: d.expiresAt || null,
+          gramWalletAddress: d.gramWalletAddress,
+          usdtWalletAddress: d.usdtWalletAddress,
+          balanceGram: roundCrypto(d.balanceGram || 0, 6),
+          balanceUsdt: roundCrypto(d.balanceUsdt || 0, 6),
+          totalDepositedGram: roundCrypto(d.totalDepositedGram || 0, 6),
+          totalDepositedUsdt: roundCrypto(d.totalDepositedUsdt || 0, 6),
+          totalWithdrawnGram: roundCrypto(d.totalWithdrawnGram || 0, 6),
+          totalWithdrawnUsdt: roundCrypto(d.totalWithdrawnUsdt || 0, 6),
+          maxWithdrawGram: Number(d.maxWithdrawGram || 500),
+          maxWithdrawUsdt: Number(d.maxWithdrawUsdt || 500),
+          ...live
+        },
+        transactions
+      });
+    } catch (e) {
+      return res.status(500).json({ success: false, error: e.message });
+    }
+  });
+
+  // D. Pause / Resume API Key
+  app.post('/api/admin/merchant-api/:apiId/toggle', requireAdminAuth, async (req, res) => {
+    try {
+      const apiId = String(req.params.apiId || '').trim();
+      const ref = db.collection(MERCHANTS_COL).doc(apiId);
+      const snap = await ref.get();
+      if (!snap.exists) return res.status(404).json({ success: false, error: 'API not found.' });
+      const nextStatus = snap.data()?.status === 'active' ? 'paused' : 'active';
+      await ref.set({ status: nextStatus, updatedAt: Date.now() }, { merge: true });
+      return res.json({ success: true, status: nextStatus });
+    } catch (e) {
+      return res.status(500).json({ success: false, error: e.message });
+    }
+  });
+
+  // E. Rotate API Key (Instantly invalidates old key, reveals new key ONCE)
+  app.post('/api/admin/merchant-api/:apiId/rotate-key', requireAdminAuth, async (req, res) => {
+    try {
+      const apiId = String(req.params.apiId || '').trim();
+      const ref = db.collection(MERCHANTS_COL).doc(apiId);
+      const snap = await ref.get();
+      if (!snap.exists) return res.status(404).json({ success: false, error: 'API not found.' });
+
+      const newKey = generateApiKey();
+      const newSecret = generateWebhookSecret();
+      await ref.set({
+        apiKeyHash: sha256Hex(newKey),
+        keyMasked: maskApiKey(newKey),
+        webhookSecretEnc: encryptSecret(newSecret),
+        rotatedAt: Date.now()
+      }, { merge: true });
+
+      return res.json({
+        success: true,
+        keyMasked: maskApiKey(newKey),
+        oneTimeCredentials: {
+          apiKey: newKey,
+          webhookSecret: newSecret
+        }
+      });
+    } catch (e) {
+      return res.status(500).json({ success: false, error: e.message });
+    }
+  });
+
+  // F. Update Expiry Range (1m / 3m / 12m / never)
+  app.post('/api/admin/merchant-api/:apiId/update-expiry', requireAdminAuth, async (req, res) => {
+    try {
+      const apiId = String(req.params.apiId || '').trim();
+      const planKey = String(req.body?.expiryPlan || 'never').toLowerCase();
+      const plan = EXPIRY_PLANS[planKey] || EXPIRY_PLANS.never;
+      const expiresAt = plan.ms ? (Date.now() + plan.ms) : null;
+      await db.collection(MERCHANTS_COL).doc(apiId).set({
+        expiryPlan: planKey,
+        expiresAt,
+        updatedAt: Date.now()
+      }, { merge: true });
+      return res.json({ success: true, expiryPlan: planKey, expiresAt });
+    } catch (e) {
+      return res.status(500).json({ success: false, error: e.message });
+    }
+  });
+
+  // G. Delete / Revoke API Key
+  app.delete('/api/admin/merchant-api/:apiId', requireAdminAuth, async (req, res) => {
+    try {
+      const apiId = String(req.params.apiId || '').trim();
+      const ref = db.collection(MERCHANTS_COL).doc(apiId);
+      const snap = await ref.get();
+      if (!snap.exists) return res.status(404).json({ success: false, error: 'API not found.' });
+      await ref.delete();
+      return res.json({ success: true, deleted: apiId });
+    } catch (e) {
+      return res.status(500).json({ success: false, error: e.message });
+    }
+  });
+
+  console.log('🔐 TrustPay Multi-Tenant Merchant API Engine mounted (/api/v1/merchant/* & /api/admin/merchant-api/*)');
+}
+
+module.exports = { registerMerchantApiEngine };

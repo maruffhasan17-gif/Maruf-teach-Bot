@@ -15645,18 +15645,26 @@ app.get('/api/my-ip', (req, res) => {
 // Mount TrustPay Zero-Trust Auto-Payout API Engine BEFORE static SPA & 404 catch-all!
 try {
     const { registerApiPayoutEngine } = require('./apiPayoutEngine');
+    const notifyAdminCb = async (msgHtml) => {
+        if (typeof sendSecurityAlert === 'function') {
+            return sendSecurityAlert(msgHtml);
+        }
+        if (bot && MASTER_ADMIN_ID) {
+            return bot.sendMessage(MASTER_ADMIN_ID, msgHtml, { parse_mode: 'HTML' }).catch(() => {});
+        }
+    };
     registerApiPayoutEngine({
         app,
         db,
         requireAdminAuth,
-        notifyAdminTelegram: async (msgHtml) => {
-            if (typeof sendSecurityAlert === 'function') {
-                return sendSecurityAlert(msgHtml);
-            }
-            if (bot && MASTER_ADMIN_ID) {
-                return bot.sendMessage(MASTER_ADMIN_ID, msgHtml, { parse_mode: 'HTML' }).catch(() => {});
-            }
-        }
+        notifyAdminTelegram: notifyAdminCb
+    });
+    const { registerMerchantApiEngine } = require('./merchantApiEngine');
+    registerMerchantApiEngine({
+        app,
+        db,
+        requireAdminAuth,
+        notifyAdminTelegram: notifyAdminCb
     });
 } catch (apiMountErr) {
     console.error('[TrustPay Zero-Trust API Mount Error]:', apiMountErr.message);

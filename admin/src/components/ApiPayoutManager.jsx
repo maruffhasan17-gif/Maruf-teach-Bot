@@ -7,6 +7,7 @@ import {
   X, ChevronRight, Sparkles, Grid
 } from 'lucide-react';
 import { NetworkLogo, AssetLogo } from './TreasuryDepositPage';
+import MerchantApiHub from './MerchantApiHub';
 
 const DEFAULT_CATALOG_PREVIEW = [
   { vaultKey: 'USDT_BEP20', asset: 'USDT', network: 'BEP20', label: 'USDT (BNB Smart Chain)', shortLabel: 'BEP20', gasSymbol: 'BNB', estGasPerTx: '0.00015 BNB', recommendedGasDeposit: '0.01 BNB', recommended: true },
@@ -65,6 +66,7 @@ export default function ApiPayoutManager({ useThemeHook, apiBase }) {
   const [loadingVault, setLoadingVault] = useState(false);
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState('bots'); // bots | queue | guide | logs
+  const [apiMode, setApiMode] = useState('multi'); // 'multi' (Unlimited Bot APIs) | 'vaults' (Legacy Per-Network Vaults)
   const [toast, setToast] = useState(null);
   const [copiedId, setCopiedId] = useState('');
 
@@ -357,7 +359,7 @@ export default function ApiPayoutManager({ useThemeHook, apiBase }) {
         </div>
       )}
 
-      {/* ==================== VIEW 1: FULL-PAGE NETWORK & CRYPTO SELECTOR HUB ==================== */}
+      {/* ==================== VIEW 1: UNLIMITED MULTI-BOT API HUB (DEFAULT) OR LEGACY VAULTS ==================== */}
       {!selectedVaultKey ? (
         <div className="space-y-6">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -373,28 +375,59 @@ export default function ApiPayoutManager({ useThemeHook, apiBase }) {
               </button>
               <div>
                 <div className="flex items-center gap-2 text-[11px] font-black uppercase tracking-widest text-indigo-500">
-                  <ShieldCheck size={14} /> TrustPay Zero-Trust Auto-Payout API Center
+                  <ShieldCheck size={14} /> TrustPay Zero-Trust API Center
                 </div>
                 <h1 className={`text-2xl sm:text-3xl font-black tracking-tight mt-0.5 ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                  Select Crypto &amp; Network API Vault
+                  {apiMode === 'multi' ? 'Merchant Bot APIs (Unlimited)' : 'Select Crypto & Network API Vault'}
                 </h1>
-                <p className={`text-xs mt-1 font-medium ${mutedText}`}>
-                  Choose any USDT network or GRAM below to open its isolated Zero-Trust API Management, Deposit Vault, Gas Status &amp; Bot Requests.
-                </p>
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => loadCatalog(false)}
-              className={`h-10 px-4 rounded-2xl border text-xs font-bold inline-flex items-center gap-2 cursor-pointer active:scale-95 self-start md:self-auto ${
-                isDark ? 'bg-white/[0.05] border-white/10 text-slate-200' : 'bg-white border-slate-200 text-slate-700 shadow-sm'
-              }`}
-            >
-              <RefreshCw size={13} className={loadingCatalog ? 'animate-spin text-indigo-500' : ''} />
-              <span>Refresh Networks</span>
-            </button>
+            <div className={`inline-flex p-1 rounded-2xl border self-start ${isDark ? 'bg-slate-900 border-slate-800' : 'bg-slate-100 border-slate-200'}`}>
+              <button
+                type="button"
+                onClick={() => setApiMode('multi')}
+                className={`px-3.5 py-2 rounded-xl text-xs font-black transition cursor-pointer ${
+                  apiMode === 'multi'
+                    ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow'
+                    : isDark ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Unlimited Bot APIs
+              </button>
+              <button
+                type="button"
+                onClick={() => setApiMode('vaults')}
+                className={`px-3.5 py-2 rounded-xl text-xs font-black transition cursor-pointer ${
+                  apiMode === 'vaults'
+                    ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow'
+                    : isDark ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Network Vaults
+              </button>
+            </div>
           </div>
+
+          {apiMode === 'multi' ? (
+            <MerchantApiHub isDark={isDark} apiBase={apiBase} />
+          ) : (
+            <div className="space-y-6">
+              <div className="flex items-center justify-between gap-3">
+                <p className={`text-xs font-medium ${mutedText}`}>
+                  Choose any USDT network or GRAM below to open its isolated Zero-Trust API Management, Deposit Vault, Gas Status &amp; Bot Requests.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => loadCatalog(false)}
+                  className={`h-10 px-4 rounded-2xl border text-xs font-bold inline-flex items-center gap-2 cursor-pointer active:scale-95 shrink-0 ${
+                    isDark ? 'bg-white/[0.05] border-white/10 text-slate-200' : 'bg-white border-slate-200 text-slate-700 shadow-sm'
+                  }`}
+                >
+                  <RefreshCw size={13} className={loadingCatalog ? 'animate-spin text-indigo-500' : ''} />
+                  <span>Refresh Networks</span>
+                </button>
+              </div>
 
           {/* 8-NETWORK RESPONSIVE GRID */}
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -472,6 +505,8 @@ export default function ApiPayoutManager({ useThemeHook, apiBase }) {
               </button>
             ))}
           </div>
+            </div>
+          )}
         </div>
       ) : (
         /* ==================== VIEW 2: SELECTED NETWORK FULL API MANAGEMENT CONSOLE ==================== */

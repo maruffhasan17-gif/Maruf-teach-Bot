@@ -176,8 +176,11 @@ function getMasterEncryptionKey() {
     process.env.BOT_EVM_PRIVATE_KEY ||
     process.env.TELEGRAM_BOT_TOKEN ||
     process.env.BOT_TOKEN ||
-    'trustpay-zero-trust-fallback-seed'
+    ''
   ).trim();
+  if (!seed) {
+    throw new Error('SECURITY_FATAL: Missing master encryption seed (set TP_API_MASTER_KEY or BOT_EVM_PRIVATE_KEY).');
+  }
   return crypto.scryptSync(seed, 'trustpay-zero-trust-vault-v1', 32);
 }
 
