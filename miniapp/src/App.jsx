@@ -16500,6 +16500,25 @@ function ReferralPage({ user, lang = 'en', darkMode = false, onBack, reloadData 
   const [copyBurstKey, setCopyBurstKey] = useState(0);
   const [sharing, setSharing] = useState(false);
   const [shareToast, setShareToast] = useState('');
+  const [visibleRefCount, setVisibleRefCount] = useState(25);
+  const refSentinelRef = useRef(null);
+
+  useEffect(() => {
+    const total = refData.referrals?.length || 0;
+    if (visibleRefCount >= total) return;
+    const el = refSentinelRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          setVisibleRefCount((prev) => Math.min(total, prev + 25));
+        }
+      },
+      { rootMargin: '240px' }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [visibleRefCount, refData.referrals?.length]);
 
   const brandGrad = 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)';
   const brandCtaShadow = '0 14px 28px -8px rgba(139, 92, 246, 0.52), inset 0 1px 0 rgba(255,255,255,0.45)';
@@ -17093,43 +17112,36 @@ function ReferralPage({ user, lang = 'en', darkMode = false, onBack, reloadData 
         </div>
       </div>
 
-      {/* 5. REFINED REFERRED FRIENDS LIST */}
-      <div
-        className={`tp-ref-in relative overflow-hidden rounded-[28px] p-4 space-y-3 border ${
-          darkMode
-            ? 'bg-[#0F162B]/90 border-violet-400/20 shadow-[0_14px_34px_-14px_rgba(0,0,0,0.62)]'
-            : 'bg-white/92 border-violet-200/75 shadow-[0_12px_30px_-14px_rgba(109,40,217,0.16)]'
-        }`}
-        style={{ animationDelay: '250ms', backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)' }}
-      >
-        <div className="flex items-center justify-between">
+      {/* 5. CARD-LESS FREE-FLOWING REFERRED FRIENDS LIST (Compact Individual 3D-Fold Cards + End-of-List Notice) */}
+      <div className="space-y-2.5 pb-6">
+        <div className="flex items-center justify-between px-1 pt-1">
           <div className="flex items-center gap-2">
             <span className={`w-7 h-7 rounded-full flex items-center justify-center ${
-              darkMode ? 'bg-violet-500/15 text-violet-300' : 'bg-violet-50 text-violet-600'
+              darkMode ? 'bg-violet-500/15 text-violet-300' : 'bg-violet-100/80 text-violet-600'
             }`}>
               <Users size={13} strokeWidth={2.5} />
             </span>
-            <h3 className={`text-[12.5px] font-black ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+            <h3 className={`text-[12.5px] font-black uppercase tracking-wider ${darkMode ? 'text-white' : 'text-slate-800'}`}>
               {lang === 'bn' ? 'ইনভাইট করা বন্ধুরা' : 'Invited Friends'}
             </h3>
           </div>
-          <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black ${
-            darkMode ? 'bg-violet-500/15 text-violet-200' : 'bg-violet-50 text-violet-700'
+          <span className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-black border ${
+            darkMode ? 'bg-violet-500/15 border-violet-400/25 text-violet-200' : 'bg-violet-50 border-violet-200 text-violet-700'
           }`}>
             {refData.referrals?.length || 0} {lang === 'bn' ? 'জন' : 'Friends'}
           </span>
         </div>
 
         {loading ? (
-          <div className="py-8 flex flex-col items-center justify-center text-violet-600 dark:text-fuchsia-400 gap-2">
+          <div className="py-10 flex flex-col items-center justify-center text-violet-600 dark:text-fuchsia-400 gap-2">
             <Loader2 size={20} className="animate-spin" />
             <span className="text-[11px] font-bold">{lang === 'bn' ? 'লোড হচ্ছে...' : 'Loading friends...'}</span>
           </div>
         ) : !refData.referrals || refData.referrals.length === 0 ? (
-          <div className={`py-7 px-4 text-center rounded-[22px] flex flex-col items-center border ${
+          <div data-tp-fold="1" className={`py-7 px-4 text-center rounded-[22px] flex flex-col items-center border ${
             darkMode
-              ? 'bg-slate-950/45 border-violet-400/15'
-              : 'bg-violet-50/45 border-violet-100/90'
+              ? 'bg-[#0F162B]/85 border-violet-400/15'
+              : 'bg-white border-violet-100/90 shadow-xs'
           }`}>
             <div
               className="w-12 h-12 rounded-full flex items-center justify-center text-white shadow-md mb-2.5"
@@ -17149,18 +17161,19 @@ function ReferralPage({ user, lang = 'en', darkMode = false, onBack, reloadData 
             </p>
           </div>
         ) : (
-          <div className="space-y-2 max-h-72 overflow-y-auto pr-0.5">
-            {refData.referrals.map((item, idx) => {
+          <div className="space-y-2">
+            {refData.referrals.slice(0, visibleRefCount).map((item, idx) => {
               const isAct = item.status === 'active';
               const isBlocked = item.status === 'rejected_clone' || item.status === 'blocked_clone';
               const initial = String(item.name || item.username || 'U').trim().charAt(0).toUpperCase();
               return (
                 <div
                   key={item.userId || item.id || idx}
-                  className={`p-3 rounded-[20px] border flex items-center justify-between gap-2.5 transition-all ${
+                  data-tp-fold="1"
+                  className={`px-3 py-2.5 rounded-[20px] border flex items-center justify-between gap-2.5 ${
                     darkMode
-                      ? 'bg-slate-950/55 border-violet-400/15'
-                      : 'bg-violet-50/40 border-violet-100/90'
+                      ? 'bg-[#0F162B]/92 border-violet-400/18 shadow-[0_8px_20px_-12px_rgba(0,0,0,0.65)]'
+                      : 'bg-white border-violet-100/90 shadow-[0_6px_18px_-12px_rgba(109,40,217,0.16)]'
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
@@ -17172,7 +17185,7 @@ function ReferralPage({ user, lang = 'en', darkMode = false, onBack, reloadData 
                     </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
-                        <span className={`text-[12px] font-black truncate ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+                        <span className={`text-[12.5px] font-black truncate ${darkMode ? 'text-white' : 'text-slate-900'}`}>
                           {item.name || 'Telegram User'}
                         </span>
                         {item.username && (
@@ -17181,21 +17194,21 @@ function ReferralPage({ user, lang = 'en', darkMode = false, onBack, reloadData 
                           </span>
                         )}
                       </div>
-                      <div className="flex items-center gap-1 mt-1 flex-wrap">
+                      <div className="flex items-center gap-1 mt-0.5 flex-wrap">
                         <span className="px-1.5 py-0.5 rounded-full text-[8.5px] font-extrabold bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
                           ✓ Joined
                         </span>
                         <span className={`px-1.5 py-0.5 rounded-full text-[8.5px] font-extrabold ${
                           item.walletConnected
                             ? 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400'
-                            : darkMode ? 'bg-slate-800 text-slate-400' : 'bg-white text-slate-500'
+                            : darkMode ? 'bg-slate-800/90 text-slate-400' : 'bg-slate-100 text-slate-500'
                         }`}>
                           {item.walletConnected ? '✓ Wallet' : '• Wallet'}
                         </span>
                         <span className={`px-1.5 py-0.5 rounded-full text-[8.5px] font-extrabold ${
                           item.qualifyingTxDone
                             ? 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400'
-                            : darkMode ? 'bg-slate-800 text-slate-400' : 'bg-white text-slate-500'
+                            : darkMode ? 'bg-slate-800/90 text-slate-400' : 'bg-slate-100 text-slate-500'
                         }`}>
                           {item.qualifyingTxDone ? `✓ ৳${minVolAmt}+` : `• ৳${minVolAmt}+`}
                         </span>
@@ -17223,6 +17236,22 @@ function ReferralPage({ user, lang = 'en', darkMode = false, onBack, reloadData 
                 </div>
               );
             })}
+
+            {/* Progressive Auto-Load Sentinel OR End-of-List Notice */}
+            {visibleRefCount < refData.referrals.length ? (
+              <div ref={refSentinelRef} className="py-4 flex items-center justify-center gap-2 text-slate-400 text-[11px] font-bold">
+                <Loader2 size={14} className="animate-spin text-violet-500" />
+                <span>{lang === 'bn' ? 'আরও রেফারেল লোড হচ্ছে...' : 'Loading more referrals...'}</span>
+              </div>
+            ) : (
+              <div className="pt-4 pb-3 flex items-center gap-3 px-2">
+                <div className={`h-[1px] flex-1 ${darkMode ? 'bg-white/10' : 'bg-violet-200/80'}`} />
+                <span className={`text-[11px] font-bold text-center whitespace-nowrap ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                  {lang === 'bn' ? 'সব রেফারেল শেষ · আর কোনো রেফারেল নেই' : 'All referrals shown · No more referrals'}
+                </span>
+                <div className={`h-[1px] flex-1 ${darkMode ? 'bg-white/10' : 'bg-violet-200/80'}`} />
+              </div>
+            )}
           </div>
         )}
       </div>
