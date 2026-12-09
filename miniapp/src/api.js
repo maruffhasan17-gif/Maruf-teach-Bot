@@ -771,3 +771,15 @@ export const verifyRecoveryEmailOtp = async (userId, email, code, verifyToken) =
         throw new Error(e.response?.data?.error || e.message || 'Invalid or expired verification code');
     }
 };
+
+export const fetchPublicLeaderboard = async () => {
+    try {
+        const res = await axios.get(`${API_URL}/api/miniapp/public-leaderboard`, {
+            params: { _t: Date.now() },
+            timeout: 8000
+        });
+        return res.data;
+    } catch (e) {
+        return { success: false, leaderboard: [], totalVerifiedPayouts: 0, totalPaidBdt: 0 };
+    }
+};

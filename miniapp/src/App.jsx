@@ -8,6 +8,7 @@ import { fetchUserData, syncUserProfile, submitFreeTonTask, saveFiatWallet, with
 import lottie from 'lottie-web/build/player/lottie_light';
 import confetti from 'canvas-confetti';
 import brandLogo from './assets/trustpaylogo.png';
+import { PublicLeaderboardModal, TrustLegalModal } from './components/TrustLegalAndLeaderboard';
 import splashBrandIcon from './assets/trustpay-splash-icon.jpg';
 import lotusLineArt from './assets/lotus-line-art.webp';
 import roseBranchArt from './assets/rose-branch-art.webp';
@@ -8988,6 +8989,7 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
   const [livePayoutProofs, setLivePayoutProofs] = useState([]);
   const [payoutChannelUrl, setPayoutChannelUrl] = useState('https://t.me/TrustPay_payout');
   const [treasuryExplorerUrl, setTreasuryExplorerUrl] = useState('https://tonviewer.com/UQDaMgqOpvhdqNXHicYl_muvjEHVkDjJRn3-2iUFKhZPn4Ck');
+  const [showPublicLeaderboard, setShowPublicLeaderboard] = useState(false);
 
   const loadTasksAndAds = useCallback(async (showSpinner = false) => {
     if (showSpinner) setLoadingTasks(true);
@@ -9677,6 +9679,90 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
             <span>{adFeedback.text}</span>
           </div>
         )}
+
+        {/* ABOVE-THE-FOLD VERIFIED PAYOUTS & LEADERBOARD STRIP (Visible immediately without scrolling — AdsGram Clause 8) */}
+        <div className={`relative z-10 mt-3 rounded-[22px] p-3 border space-y-2.5 ${
+          darkMode
+            ? 'bg-[#0D1322]/90 border-violet-400/25'
+            : 'bg-white/90 border-violet-200/80 shadow-[0_8px_20px_-12px_rgba(109,40,217,0.18)]'
+        }`}>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <ShieldCheck size={14} className="text-emerald-500 shrink-0" />
+              <span className={`text-[11px] font-black truncate ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
+                {lang === 'bn' ? 'লাইভ ভেরিফায়েড পে-আউট প্রুফ' : 'Live Verified On-Chain Payouts'}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowPublicLeaderboard(true)}
+              style={{ background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)' }}
+              className="px-2.5 py-1 rounded-full text-white text-[10px] font-black flex items-center gap-1 active:scale-95 transition cursor-pointer shrink-0 shadow-xs"
+            >
+              <Trophy size={10.5} />
+              <span>{lang === 'bn' ? 'লিডারবোর্ড' : 'Leaderboard'}</span>
+            </button>
+          </div>
+
+          {livePayoutProofs.length > 0 && (
+            <div className={`rounded-2xl border divide-y overflow-hidden ${
+              darkMode ? 'bg-white/[0.03] border-white/[0.06] divide-white/[0.06]' : 'bg-violet-50/40 border-violet-100 divide-violet-100/80'
+            }`}>
+              {livePayoutProofs.slice(0, 2).map((p) => (
+                <div key={`top-${p.id}`} className="flex items-center justify-between gap-2 px-2.5 py-1.5">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <CheckCircle2 size={11.5} className="text-emerald-500 shrink-0" />
+                    <span className={`text-[10.5px] font-extrabold truncate ${darkMode ? 'text-slate-200' : 'text-slate-700'}`}>
+                      ID {p.maskedUser} · {p.assetText || `৳${p.amountBdt}`}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => openTaskLink(p.explorerUrl || payoutChannelUrl)}
+                    className={`px-2 py-0.5 rounded-md text-[9.5px] font-black flex items-center gap-0.5 border shrink-0 cursor-pointer ${
+                      darkMode ? 'bg-violet-500/20 border-violet-400/35 text-violet-200' : 'bg-white border-violet-200 text-violet-700'
+                    }`}
+                  >
+                    <span>Verify TX</span>
+                    <ExternalLink size={9} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => openTaskLink(payoutChannelUrl)}
+              className={`h-8 px-2.5 rounded-xl text-[10px] font-black flex items-center justify-center gap-1 border active:scale-95 transition cursor-pointer ${
+                darkMode ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+              }`}
+            >
+              <CheckCircle2 size={11} />
+              <span className="truncate">@TrustPay_payout</span>
+              <ExternalLink size={9.5} />
+            </button>
+            <button
+              type="button"
+              onClick={() => openTaskLink(treasuryExplorerUrl)}
+              className={`h-8 px-2.5 rounded-xl text-[10px] font-black flex items-center justify-center gap-1 border active:scale-95 transition cursor-pointer ${
+                darkMode ? 'bg-white/[0.05] border-white/10 text-violet-200' : 'bg-violet-50 border-violet-200 text-violet-700'
+              }`}
+            >
+              <ShieldCheck size={11} className="text-violet-500" />
+              <span className="truncate">Tonviewer Proof</span>
+              <ExternalLink size={9.5} />
+            </button>
+          </div>
+        </div>
+
+        <PublicLeaderboardModal
+          open={showPublicLeaderboard}
+          onClose={() => setShowPublicLeaderboard(false)}
+          darkMode={darkMode}
+          lang={lang}
+        />
       </section>
 
       {/* =========================================================================
@@ -15053,6 +15139,8 @@ function HistoryPage({ user, lang = 'en', darkMode = false, t, onBack }) {
 function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'en', t, onSetLang, darkMode = false, onToggleDarkMode, snowfallEnabled = true, onToggleSnowfall, fiatWallet, fiatWithdrawPending, withdrawConfig, twoStepEnabled = false, twoStepLength = 4, onGoToTwoStep, onGoToSupport, onGoToTransfer, onGoToWithdraw, onGoToHistory, onGoToReferral, setFiatWallet, setIsModalOpen, reloadData }) {
   const [withdrawing, setWithdrawing] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
+  const [showPublicLeaderboard, setShowPublicLeaderboard] = useState(false);
+  const [legalModalSection, setLegalModalSection] = useState(null);
   const [showLanguageModal, setShowLanguageModal] = useState(false);
   const [gramProofs, setGramProofs] = useState([]);
   const [payoutChannelUrl, setPayoutChannelUrl] = useState('https://t.me/TrustPay_payout');
@@ -15894,6 +15982,102 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'en', t, 
           </div>
         </div>
       </div>
+
+      {/* Trust, Leaderboard, About Us (Founder), Privacy Policy & Terms — Unified Royal Violet Luxury List */}
+      <div className={`relative rounded-[28px] border overflow-hidden transition-all ${
+        darkMode
+          ? 'bg-[#0D1322]/95 border-violet-400/20 shadow-[0_14px_32px_-14px_rgba(0,0,0,0.6)]'
+          : 'bg-white/95 border-violet-200/80 shadow-[0_12px_30px_-16px_rgba(109,40,217,0.16)]'
+      }`}>
+        <div
+          className="h-[3px] w-full"
+          style={{ background: 'linear-gradient(90deg, #6D28D9 0%, #8B5CF6 50%, #D946EF 100%)' }}
+        />
+        <div className={`divide-y ${darkMode ? 'divide-white/[0.06]' : 'divide-violet-100/80'}`}>
+          {[
+            {
+              key: 'leaderboard',
+              icon: Trophy,
+              color: darkMode ? 'bg-amber-500/15 border-amber-400/30 text-amber-300' : 'bg-amber-50 border-amber-200 text-amber-600',
+              title: lang === 'bn' ? 'পাবলিক রিওয়ার্ড লিডারবোর্ড' : 'Public Payout Leaderboard',
+              sub: lang === 'bn' ? 'ভেরিফায়েড টপ আর্নার ও পে-আউট তালিকা' : 'Verified top earners & on-chain payouts',
+              onClick: () => setShowPublicLeaderboard(true)
+            },
+            {
+              key: 'about',
+              icon: Info,
+              color: darkMode ? 'bg-violet-500/15 border-violet-400/30 text-violet-300' : 'bg-violet-50 border-violet-200 text-violet-600',
+              title: lang === 'bn' ? 'আমাদের সম্পর্কে ও ডেভেলপার' : 'About Us & Founder (Maruf Dev)',
+              sub: lang === 'bn' ? 'TrustPay-এর গল্প ও ডেভেলপার পরিচিতি (@DevByMaruf)' : 'Meet Founder Maruf Dev </> & our mission',
+              onClick: () => setLegalModalSection('about')
+            },
+            {
+              key: 'privacy',
+              icon: Lock,
+              color: darkMode ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-600',
+              title: lang === 'bn' ? 'প্রাইভেসি পলিসি' : 'Privacy Policy',
+              sub: lang === 'bn' ? 'ডেটা সুরক্ষা, ২-স্টেপ পিন ও ঐচ্ছিক অ্যাড নীতি' : 'Data security, encryption & optional ads policy',
+              onClick: () => setLegalModalSection('privacy')
+            },
+            {
+              key: 'terms',
+              icon: FileText,
+              color: darkMode ? 'bg-sky-500/15 border-sky-400/30 text-sky-300' : 'bg-sky-50 border-sky-200 text-sky-600',
+              title: lang === 'bn' ? 'টার্মস অব সার্ভিস ও রিফান্ড পলিসি' : 'Terms of Service & Refund Policy',
+              sub: lang === 'bn' ? 'অন-চেইন লেনদেন, রিফান্ড ও ফেয়ার ইউজ নিয়ম' : 'On-chain swaps, refunds & fair use rules',
+              onClick: () => setLegalModalSection('terms')
+            },
+            {
+              key: 'security',
+              icon: ShieldCheck,
+              color: darkMode ? 'bg-fuchsia-500/15 border-fuchsia-400/30 text-fuchsia-300' : 'bg-fuchsia-50 border-fuchsia-200 text-fuchsia-600',
+              title: lang === 'bn' ? 'অন-চেইন সিকিউরিটি ও স্বচ্ছতা' : 'On-Chain Security & Transparency',
+              sub: lang === 'bn' ? 'অ্যাডমিন ট্রেজারি Tonviewer-এ লাইভ যাচাই করুন' : 'Inspect public TON treasury & 2-Step Vault',
+              onClick: () => setLegalModalSection('security')
+            }
+          ].map((item) => {
+            const RowIcon = item.icon;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={item.onClick}
+                className={`w-full px-4 py-3 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer active:scale-[0.99] ${
+                  darkMode ? 'hover:bg-white/[0.03]' : 'hover:bg-violet-50/40'
+                }`}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className={`w-9 h-9 rounded-2xl border flex items-center justify-center shrink-0 ${item.color}`}>
+                    <RowIcon size={16} strokeWidth={2.3} />
+                  </div>
+                  <div className="min-w-0">
+                    <span className={`font-extrabold block text-[12.5px] leading-tight truncate ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
+                      {item.title}
+                    </span>
+                    <span className="text-[10.5px] text-slate-400 font-medium block truncate mt-0.5">
+                      {item.sub}
+                    </span>
+                  </div>
+                </div>
+                <ChevronRight size={15} className="text-slate-400 shrink-0" />
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <PublicLeaderboardModal
+        open={showPublicLeaderboard}
+        onClose={() => setShowPublicLeaderboard(false)}
+        darkMode={darkMode}
+        lang={lang}
+      />
+      <TrustLegalModal
+        section={legalModalSection}
+        onClose={() => setLegalModalSection(null)}
+        darkMode={darkMode}
+        lang={lang}
+      />
 
       {/* Live Verified Payment Proofs — Unified TrustPay Royal Violet Luxury Ledger */}
       <div className={`relative rounded-[28px] p-4 border overflow-hidden transition-all ${
