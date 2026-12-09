@@ -415,6 +415,14 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
     }
   }
 
+  // Zero-Trust Security Headers on all Merchant API routes (never breaks existing CORS/SPA)
+  app.use(['/api/v1/merchant', '/api/admin/merchant-api'], (req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    next();
+  });
+
   // ==================== PUBLIC MERCHANT API v1 ROUTES ====================
 
   // 1. Get Isolated API Wallet Balances & Deposit Addresses

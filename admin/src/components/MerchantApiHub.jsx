@@ -447,7 +447,7 @@ export default function MerchantApiHub({ isDark = true, apiBase }) {
                 required
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
-                placeholder="e.g. Ronuk SMM Panel"
+                placeholder="e.g. TrustPay Partner Bot"
                 className={`w-full px-3.5 py-2.5 rounded-xl text-sm border outline-none ${
                   isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'
                 }`}
@@ -462,14 +462,18 @@ export default function MerchantApiHub({ isDark = true, apiBase }) {
                     key={opt.key}
                     type="button"
                     onClick={() => setNewExpiry(opt.key)}
-                    className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${
+                    className={`p-2.5 rounded-xl border-2 text-left transition cursor-pointer ${
                       newExpiry === opt.key
-                        ? 'bg-indigo-600/20 border-indigo-500 text-indigo-300'
-                        : isDark ? 'bg-slate-950/60 border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-700'
+                        ? isDark
+                          ? 'bg-indigo-600/30 border-indigo-400 text-white shadow-sm'
+                          : 'bg-indigo-600 border-indigo-600 text-white shadow-md shadow-indigo-500/25'
+                        : isDark
+                          ? 'bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-700'
+                          : 'bg-slate-50 border-slate-200 text-slate-800 hover:border-indigo-300'
                     }`}
                   >
                     <p className="text-xs font-black">{opt.label}</p>
-                    <p className="text-[10px] opacity-70">{opt.sub}</p>
+                    <p className={`text-[10px] font-semibold ${newExpiry === opt.key ? 'text-indigo-100' : 'opacity-70'}`}>{opt.sub}</p>
                   </button>
                 ))}
               </div>
@@ -524,7 +528,11 @@ export default function MerchantApiHub({ isDark = true, apiBase }) {
                 <X size={18} />
               </button>
             </div>
-            <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-bold">
+            <div className={`p-3 rounded-xl border text-xs font-bold ${
+              isDark
+                ? 'bg-amber-500/15 border-amber-500/30 text-amber-300'
+                : 'bg-amber-50 border-amber-300 text-amber-900'
+            }`}>
               ⚠️ Zero-Trust Notice: Save this API Key & Secret NOW! We only store a SHA-256 hash — it will never be shown again.
             </div>
             {[
