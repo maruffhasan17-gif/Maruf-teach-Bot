@@ -408,6 +408,9 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
 
       req.merchant = { ...merchant, apiId: merchant.apiId || doc.id };
       req.merchantRef = db.collection(MERCHANTS_COL).doc(req.merchant.apiId);
+      // Increment live API hit counter asynchronously (non-blocking)
+      const nextHits = Number(merchant.totalHits || 0) + 1;
+      req.merchantRef.set({ totalHits: nextHits, lastHitAt: Date.now() }, { merge: true }).catch(() => {});
       next();
     } catch (e) {
       console.error('[Merchant API Auth Error]:', e.message);
@@ -613,6 +616,7 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
         t.set(req.merchantRef, {
           balanceGram: newBal,
           totalDepositedGram: newDep,
+          totalSuccessDeposits: Number(curM.totalSuccessDeposits || 0) + 1,
           lastActivityAt: Date.now()
         }, { merge: true });
 
@@ -753,6 +757,7 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
         t.set(req.merchantRef, {
           balanceUsdt: newBal,
           totalDepositedUsdt: newDep,
+          totalSuccessDeposits: Number(curM.totalSuccessDeposits || 0) + 1,
           lastActivityAt: Date.now()
         }, { merge: true });
 
@@ -926,6 +931,7 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
           const curM = mSnap.data() || {};
           t.set(req.merchantRef, {
             [wdField]: roundCrypto(Number(curM[wdField] || 0) + amount, 6),
+            totalSuccessWithdraws: Number(curM.totalSuccessWithdraws || 0) + 1,
             lastActivityAt: Date.now()
           }, { merge: true });
           t.set(txRef, {
@@ -1017,10 +1023,14 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
             totalDepositedUsdt: roundCrypto(d.totalDepositedUsdt || 0, 6),
             totalWithdrawnGram: roundCrypto(d.totalWithdrawnGram || 0, 6),
             totalWithdrawnUsdt: roundCrypto(d.totalWithdrawnUsdt || 0, 6),
+            totalHits: Number(d.totalHits || 0),
+            totalSuccessDeposits: Number(d.totalSuccessDeposits || 0),
+            totalSuccessWithdraws: Number(d.totalSuccessWithdraws || 0),
             maxWithdrawGram: Number(d.maxWithdrawGram || 500),
             maxWithdrawUsdt: Number(d.maxWithdrawUsdt || 500),
             createdAt: d.createdAt || 0,
-            lastActivityAt: d.lastActivityAt || 0
+            lastActivityAt: d.lastActivityAt || 0,
+            lastHitAt: d.lastHitAt || 0
           };
         })
         .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
@@ -1052,6 +1062,7 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
         apiId,
         name,
         apiKeyHash: sha256Hex(rawApiKey),
+        apiKeyEnc: encryptSecret(rawApiKey),
         keyMasked: maskApiKey(rawApiKey),
         webhookSecretEnc: encryptSecret(rawWebhookSecret),
         status: 'active',
@@ -1067,10 +1078,14 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
         totalDepositedUsdt: 0,
         totalWithdrawnGram: 0,
         totalWithdrawnUsdt: 0,
+        totalHits: 0,
+        totalSuccessDeposits: 0,
+        totalSuccessWithdraws: 0,
         maxWithdrawGram: Math.max(1, Number(req.body?.maxWithdrawGram || 500)),
         maxWithdrawUsdt: Math.max(1, Number(req.body?.maxWithdrawUsdt || 500)),
         createdAt: now,
-        lastActivityAt: now
+        lastActivityAt: now,
+        lastHitAt: 0
       };
 
       await db.collection(MERCHANTS_COL).doc(apiId).set(docData);
@@ -1119,15 +1134,29 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
       if (!snap.exists) return res.status(404).json({ success: false, error: 'API not found.' });
       const d = snap.data() || {};
 
-      const [live, txSnap] = await Promise.all([
+      const [live, txSnap, codesSnap] = await Promise.all([
         fetchLiveWalletBalances(d.gramWalletAddress, d.usdtWalletAddress),
-        db.collection(TXS_COL).where('apiId', '==', apiId).get()
+        db.collection(TXS_COL).where('apiId', '==', apiId).get(),
+        db.collection(CODES_COL).where('apiId', '==', apiId).get()
       ]);
 
       const transactions = (txSnap?.docs || [])
         .map(x => x.data())
         .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0))
-        .slice(0, 60);
+        .slice(0, 150);
+
+      const depositCodes = (codesSnap?.docs || [])
+        .map(x => x.data())
+        .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0))
+        .slice(0, 100);
+
+      let decryptedApiKey = null;
+      let decryptedWebhookSecret = null;
+      try { if (d.apiKeyEnc) decryptedApiKey = decryptSecret(d.apiKeyEnc); } catch (_) {}
+      try { if (d.webhookSecretEnc) decryptedWebhookSecret = decryptSecret(d.webhookSecretEnc); } catch (_) {}
+
+      const now = Date.now();
+      const expired = Boolean(d.expiresAt && now > Number(d.expiresAt));
 
       return res.json({
         success: true,
@@ -1135,9 +1164,13 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
           apiId,
           name: d.name,
           keyMasked: d.keyMasked,
-          status: d.status,
-          expiryPlan: d.expiryPlan,
+          apiKey: decryptedApiKey,
+          webhookSecret: decryptedWebhookSecret,
+          status: expired && d.status === 'active' ? 'expired' : (d.status || 'active'),
+          rawStatus: d.status || 'active',
+          expiryPlan: d.expiryPlan || 'never',
           expiresAt: d.expiresAt || null,
+          expired,
           gramWalletAddress: d.gramWalletAddress,
           usdtWalletAddress: d.usdtWalletAddress,
           balanceGram: roundCrypto(d.balanceGram || 0, 6),
@@ -1146,11 +1179,18 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
           totalDepositedUsdt: roundCrypto(d.totalDepositedUsdt || 0, 6),
           totalWithdrawnGram: roundCrypto(d.totalWithdrawnGram || 0, 6),
           totalWithdrawnUsdt: roundCrypto(d.totalWithdrawnUsdt || 0, 6),
+          totalHits: Number(d.totalHits || 0),
+          totalSuccessDeposits: Number(d.totalSuccessDeposits || 0),
+          totalSuccessWithdraws: Number(d.totalSuccessWithdraws || 0),
           maxWithdrawGram: Number(d.maxWithdrawGram || 500),
           maxWithdrawUsdt: Number(d.maxWithdrawUsdt || 500),
+          createdAt: d.createdAt || 0,
+          lastActivityAt: d.lastActivityAt || 0,
+          lastHitAt: d.lastHitAt || 0,
           ...live
         },
-        transactions
+        transactions,
+        depositCodes
       });
     } catch (e) {
       return res.status(500).json({ success: false, error: e.message });
@@ -1184,6 +1224,7 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
       const newSecret = generateWebhookSecret();
       await ref.set({
         apiKeyHash: sha256Hex(newKey),
+        apiKeyEnc: encryptSecret(newKey),
         keyMasked: maskApiKey(newKey),
         webhookSecretEnc: encryptSecret(newSecret),
         rotatedAt: Date.now()
