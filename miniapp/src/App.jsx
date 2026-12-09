@@ -6502,7 +6502,7 @@ export default function App() {
     }
   });
 
-  const applyThemeMode = (isDark, syncBackend = false) => {
+  const applyThemeMode = (isDark, syncBackend = false, deferTelegramHeader = false) => {
     const modeStr = isDark ? 'dark' : 'light';
     window.__TP_THEME__ = modeStr;
     try {
@@ -6517,17 +6517,26 @@ export default function App() {
       document.cookie = 'tp_theme_mode=' + modeStr + '; path=/; max-age=31536000; SameSite=Lax';
     } catch (_) {}
 
-    try {
-      const tg = window.Telegram?.WebApp;
-      if (tg) {
-        const bgHex = isDark ? '#070b14' : '#f8fafc';
-        if (typeof tg.setHeaderColor === 'function') tg.setHeaderColor(bgHex);
-        if (typeof tg.setBackgroundColor === 'function') tg.setBackgroundColor(bgHex);
-        if (tg.CloudStorage && typeof tg.CloudStorage.setItem === 'function') {
-          tg.CloudStorage.setItem('tp_theme_mode', modeStr, () => {});
+    const syncTelegramHeader = () => {
+      try {
+        const tg = window.Telegram?.WebApp;
+        if (tg) {
+          const bgHex = isDark ? '#070b14' : '#f8fafc';
+          if (typeof tg.setHeaderColor === 'function') tg.setHeaderColor(bgHex);
+          if (typeof tg.setBackgroundColor === 'function') tg.setBackgroundColor(bgHex);
+          if (tg.CloudStorage && typeof tg.CloudStorage.setItem === 'function') {
+            tg.CloudStorage.setItem('tp_theme_mode', modeStr, () => {});
+          }
         }
-      }
-    } catch (_) {}
+      } catch (_) {}
+    };
+
+    if (deferTelegramHeader) {
+      // Switch Telegram's native top header right as the bottom-right wave arrives at the top (~350ms)
+      setTimeout(syncTelegramHeader, 350);
+    } else {
+      syncTelegramHeader();
+    }
 
     setDarkMode(isDark);
 
@@ -6560,7 +6569,7 @@ export default function App() {
         rootEl.classList.add('tp-theme-switching');
         const transition = document.startViewTransition(() => {
           flushSync(() => {
-            applyThemeMode(nextDark, true);
+            applyThemeMode(nextDark, true, true);
           });
         });
         transition.ready.then(() => {
