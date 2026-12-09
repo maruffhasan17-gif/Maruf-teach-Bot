@@ -6789,57 +6789,142 @@ export default function App() {
     }
   }, [activeTab]);
 
-  // Global Telegram-Style 3D Barrel / Fold-Out Scroll Animation (GPU 60 FPS across all TrustPay pages)
+  // Global Continuous 3D Dual-Roller Conveyor-Belt Scroll Engine (GPU 60 FPS across ALL TrustPay pages)
   useEffect(() => {
-    if (typeof window === 'undefined' || typeof IntersectionObserver === 'undefined') return;
-    const selector = '[data-tp-fold], .tp-task-sheet, .rounded-\\[28px\\], .rounded-\\[26px\\], .rounded-\\[24px\\], .rounded-\\[30px\\]';
-    const observed = new WeakSet();
+    if (typeof window === 'undefined') return;
+    const selector = '[data-tp-fold], .tp-task-sheet, .rounded-\\[28px\\], .rounded-\\[26px\\], .rounded-\\[24px\\], .rounded-\\[22px\\], .rounded-\\[30px\\]';
+    let items = [];
+    let rafId = 0;
+    let rescanTimer = 0;
 
-    const io = new IntersectionObserver(
-      (entries) => {
-        const vh = window.innerHeight || 800;
-        for (const entry of entries) {
-          const el = entry.target;
-          if (entry.isIntersecting) {
-            el.classList.add('tp-fold-in');
-            el.classList.remove('tp-fold-below');
-          } else if (entry.boundingClientRect.top > vh * 0.55) {
-            el.classList.remove('tp-fold-in');
-            el.classList.add('tp-fold-below');
-          } else {
-            el.classList.add('tp-fold-in');
-            el.classList.remove('tp-fold-below');
-          }
+    const collectItems = () => {
+      const vh = window.innerHeight || 800;
+      const found = [];
+      const nodes = document.querySelectorAll(selector);
+      nodes.forEach((el) => {
+        if (
+          el.closest('nav') ||
+          el.closest('#main-app-header') ||
+          el.closest('[role="dialog"]') ||
+          el.closest('[data-tp-no-roller]') ||
+          el.classList.contains('fixed')
+        ) {
+          return;
         }
-      },
-      { root: null, rootMargin: '0px 0px -56px 0px', threshold: 0.04 }
-    );
-
-    const bindAll = () => {
-      try {
-        const nodes = document.querySelectorAll(selector);
-        const vh = window.innerHeight || 800;
-        nodes.forEach((el) => {
-          if (observed.has(el) || el.closest('nav') || el.closest('[role="dialog"]')) return;
-          observed.add(el);
-          el.classList.add('tp-fold-item');
-          const rect = el.getBoundingClientRect();
-          if (rect.top > vh - 40) {
-            el.classList.add('tp-fold-below');
-          } else {
-            el.classList.add('tp-fold-in');
-          }
-          io.observe(el);
-        });
-      } catch (_) {}
+        // Skip nested roller items inside another roller item to avoid double-bending
+        if (el.parentElement && el.parentElement.closest('.tp-roller-item')) {
+          return;
+        }
+        const rect = el.getBoundingClientRect();
+        if (rect.height < 28 || rect.height > vh * 0.88) return;
+        el.classList.add('tp-roller-item');
+        found.push(el);
+      });
+      items = found;
     };
 
-    const t1 = setTimeout(bindAll, 80);
-    const t2 = setTimeout(bindAll, 420);
+    const updateRoller = () => {
+      rafId = 0;
+      if (!items.length) return;
+      const vh = window.innerHeight || 800;
+      const bottomZoneStart = vh - 195;
+      const bottomZoneSpan = 240;
+      const topZoneEnd = 128;
+      const topZoneSpan = 195;
+
+      // Pass 1: Read all rects (zero layout thrash)
+      const rects = new Array(items.length);
+      for (let i = 0; i < items.length; i++) {
+        rects[i] = items[i].getBoundingClientRect();
+      }
+
+      // Pass 2: Apply 3D cylinder / conveyor-belt transforms
+      for (let i = 0; i < items.length; i++) {
+        const el = items[i];
+        const r = rects[i];
+        if (r.height < 10) continue;
+
+        // Bottom roller: item is emerging from or curling under bottom wheel
+        const midY = r.top + Math.min(r.height * 0.45, 72);
+        if (midY > bottomZoneStart) {
+          const raw = Math.min(1, Math.max(0, (midY - bottomZoneStart) / bottomZoneSpan));
+          const curve = raw * raw;
+          const deg = -(curve * 48);
+          const sc = 1 - curve * 0.14;
+          const ty = curve * 14;
+          const op = 1 - curve * 0.65;
+          el.style.transformOrigin = '50% 0%';
+          el.style.transform = `perspective(820px) translate3d(0, ${ty.toFixed(1)}px, 0) rotateX(${deg.toFixed(1)}deg) scale(${sc.toFixed(3)})`;
+          el.style.opacity = op.toFixed(3);
+          continue;
+        }
+
+        // Top roller: item is rolling over top wheel
+        const topRef = r.bottom - Math.min(r.height * 0.45, 72);
+        if (topRef < topZoneEnd) {
+          const raw = Math.min(1, Math.max(0, (topZoneEnd - topRef) / topZoneSpan));
+          const curve = raw * raw;
+          const deg = curve * 44;
+          const sc = 1 - curve * 0.13;
+          const ty = -(curve * 12);
+          const op = 1 - curve * 0.62;
+          el.style.transformOrigin = '50% 100%';
+          el.style.transform = `perspective(820px) translate3d(0, ${ty.toFixed(1)}px, 0) rotateX(${deg.toFixed(1)}deg) scale(${sc.toFixed(3)})`;
+          el.style.opacity = op.toFixed(3);
+          continue;
+        }
+
+        // Flat center face of the conveyor belt
+        if (el.style.transform) {
+          el.style.transform = '';
+          el.style.opacity = '';
+          el.style.transformOrigin = '';
+        }
+      }
+    };
+
+    const scheduleFrame = () => {
+      if (!rafId) {
+        rafId = window.requestAnimationFrame(updateRoller);
+      }
+    };
+
+    const rescan = () => {
+      collectItems();
+      scheduleFrame();
+    };
+
+    const t1 = setTimeout(rescan, 60);
+    const t2 = setTimeout(rescan, 400);
+    const t3 = setTimeout(rescan, 1100);
+
+    window.addEventListener('scroll', scheduleFrame, { passive: true });
+    window.addEventListener('resize', scheduleFrame, { passive: true });
+
+    let mo = null;
+    if (typeof MutationObserver !== 'undefined') {
+      mo = new MutationObserver(() => {
+        clearTimeout(rescanTimer);
+        rescanTimer = setTimeout(rescan, 120);
+      });
+      mo.observe(document.body, { childList: true, subtree: true });
+    }
+
     return () => {
       clearTimeout(t1);
       clearTimeout(t2);
-      io.disconnect();
+      clearTimeout(t3);
+      clearTimeout(rescanTimer);
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', scheduleFrame);
+      window.removeEventListener('resize', scheduleFrame);
+      if (mo) mo.disconnect();
+      items.forEach((el) => {
+        el.style.transform = '';
+        el.style.opacity = '';
+        el.style.transformOrigin = '';
+        el.classList.remove('tp-roller-item');
+      });
     };
   }, [activeTab]);
 
@@ -7418,7 +7503,7 @@ export default function App() {
         
         <div className={`relative z-10 p-4 max-w-md mx-auto`}>
           {/* Header - Home shows Trust Pay logo; inner pages show sleek Back + Page Name */}
-          {activeTab !== 'buy' && activeTab !== 'sell' && activeTab !== 'withdraw' && activeTab !== 'notifications' && activeTab !== 'claim' && activeTab !== 'history'  && activeTab !== 'transfer' && activeTab !== 'two-step' && activeTab !== 'support'  && (
+          {activeTab !== 'buy' && activeTab !== 'sell' && activeTab !== 'withdraw' && activeTab !== 'notifications' && activeTab !== 'claim' && activeTab !== 'history' && activeTab !== 'transfer' && activeTab !== 'two-step' && (
             <div id="main-app-header" className={`flex justify-between items-center mb-4 pt-2 transition-all duration-300`}>
                {activeTab === 'home' ? (
                  <div className="flex items-center gap-3">

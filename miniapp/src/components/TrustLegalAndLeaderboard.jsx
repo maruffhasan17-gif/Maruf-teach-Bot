@@ -48,8 +48,43 @@ function openExternalSafe(url) {
   window.open(url, '_blank', 'noopener,noreferrer');
 }
 
+function LeaderboardAvatar({ row, size = 44, ringClass = '', badgeText = null, badgeClass = '' }) {
+  const [step, setStep] = useState(0);
+  const sources = [];
+  if (row?.avatarUrl) sources.push(row.avatarUrl);
+  if (row?.username) sources.push(`https://t.me/i/userpic/320/${String(row.username).replace(/^@/, '')}.jpg`);
+  const initials = String(row?.displayName || 'U')
+    .replace(/^[^a-zA-Z0-9\u0980-\u09FF]+/, '')
+    .slice(0, 2)
+    .toUpperCase() || 'TP';
+
+  return (
+    <div className="relative inline-flex shrink-0" style={{ width: size, height: size }}>
+      <div className={`w-full h-full rounded-full p-[2.5px] ${ringClass || 'bg-gradient-to-tr from-violet-500 to-fuchsia-500'}`}>
+        {row && step < sources.length ? (
+          <img
+            src={sources[step]}
+            alt={row.displayName || 'User'}
+            onError={() => setStep((s) => s + 1)}
+            className="w-full h-full rounded-full object-cover bg-[#13192D]"
+          />
+        ) : (
+          <div className="w-full h-full rounded-full bg-gradient-to-br from-violet-600 to-indigo-900 flex items-center justify-center text-white font-black text-[13px]">
+            {initials}
+          </div>
+        )}
+      </div>
+      {badgeText && (
+        <span className={`absolute -bottom-1 -right-1 min-w-[20px] h-[20px] px-1 rounded-full text-[10px] font-black flex items-center justify-center border-2 border-white dark:border-[#070B14] shadow-md ${badgeClass}`}>
+          {badgeText}
+        </span>
+      )}
+    </div>
+  );
+}
+
 /* ============================================================================
-   1. FLAGSHIP MONTHLY TOP-20 REFERRAL LEADERBOARD (৳11,000 GIVEAWAY — 3D PODIUM)
+   1. CARD-LESS MONTHLY TOP-20 REFERRAL LEADERBOARD (৳11,000 GIVEAWAY + USER PHOTOS)
    ============================================================================ */
 export function ReferralLeaderboardPage({ onGoToReferral, darkMode = false, lang = 'en' }) {
   const isBn = lang === 'bn';
@@ -86,104 +121,127 @@ export function ReferralLeaderboardPage({ onGoToReferral, darkMode = false, lang
   const restList = data.leaderboard.slice(3, 20);
 
   return (
-    <div className="space-y-4 pb-10 max-w-md mx-auto">
-      {/* 1. HERO PRIZE POOL STAGE (Card-less Ambient Glow + Crisp High-Contrast) */}
-      <div
-        className="relative overflow-hidden rounded-[30px] p-5 text-white shadow-[0_18px_40px_-14px_rgba(109,40,217,0.65)] border border-violet-300/25"
-        style={{ background: 'linear-gradient(135deg, #2E1065 0%, #5B21B6 48%, #A21CAF 100%)' }}
-      >
-        <div
-          className="pointer-events-none absolute -top-12 -right-12 w-44 h-44 rounded-full opacity-40 blur-3xl"
-          style={{ background: 'radial-gradient(circle, #F59E0B 0%, transparent 70%)' }}
-        />
-        <div
-          className="pointer-events-none absolute -bottom-12 -left-10 w-44 h-44 rounded-full opacity-35 blur-3xl"
-          style={{ background: 'radial-gradient(circle, #38BDF8 0%, transparent 70%)' }}
-        />
+    <div className="space-y-5 pb-12 max-w-md mx-auto">
+      {/* 1. CARD-LESS EDITORIAL PRIZE POOL HEADER */}
+      <div className="relative pt-1 text-center space-y-2">
+        <div className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[10px] font-black uppercase tracking-wider ${
+          darkMode
+            ? 'bg-amber-400/12 border-amber-300/30 text-amber-300'
+            : 'bg-amber-50 border-amber-200 text-amber-700'
+        }`}>
+          <Crown size={12} className="text-amber-500" />
+          <span>{isBn ? 'মাসিক মেগা রেফারেল গিভঅ্যাওয়ে' : 'MONTHLY REFERRAL GIVEAWAY'}</span>
+        </div>
 
-        <div className="relative z-10 text-center space-y-2">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-200 text-[10.5px] font-black uppercase tracking-wider">
-            <Crown size={12} className="text-amber-300" />
-            <span>{isBn ? 'মাসিক মেগা রেফারেল গিভঅ্যাওয়ে' : 'MONTHLY REFERRAL GIVEAWAY'}</span>
-          </div>
+        <div className="flex items-baseline justify-center gap-1 pt-0.5">
+          <span className="text-[24px] font-black text-amber-500">৳</span>
+          <span
+            className="text-[44px] font-black tracking-tight leading-none bg-clip-text text-transparent"
+            style={{ backgroundImage: 'linear-gradient(100deg, #6D28D9 0%, #9333EA 48%, #EC4899 100%)' }}
+          >
+            11,000
+          </span>
+        </div>
 
-          <div className="flex items-baseline justify-center gap-1 pt-0.5">
-            <span className="text-[22px] font-black text-amber-300">৳</span>
-            <span className="text-[40px] font-black tracking-tight leading-none">11,000</span>
-          </div>
+        <p className={`text-[12px] font-semibold px-3 ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
+          {isBn
+            ? 'কোনো ভেরিফিকেশন লাগবে না • যে যত বেশি রেফার করবে সে ১ম হবে!'
+            : 'No verification required · Most referrals takes #1 every month!'}
+        </p>
 
-          <p className="text-[12px] font-semibold text-violet-100/90">
-            {isBn
-              ? 'কোনো ভেরিফিকেশন লাগবে না • যে যত বেশি রেফার করবে সে ১ম হবে!'
-              : 'No verification required · Most referrals takes #1 every month!'}
-          </p>
-
-          {/* 3D Podium Showcase (Top 1–3) */}
-          <div className="grid grid-cols-3 items-end gap-2 pt-4">
-            {/* 2nd Place */}
-            <div className="rounded-[20px] bg-white/12 backdrop-blur-md border border-white/20 px-2 pt-3 pb-3 text-center">
-              <div className="w-10 h-10 mx-auto rounded-full bg-gradient-to-br from-slate-200 to-slate-400 text-slate-950 font-black text-sm flex items-center justify-center shadow-md border-2 border-white/70">
-                2
-              </div>
-              <p className="text-[11px] font-black text-white truncate mt-2">
-                {top2 ? top2.displayName : (isBn ? '২য় স্থান' : '2nd Place')}
-              </p>
-              <p className="text-[10px] font-bold text-violet-200">
-                {top2 ? `${top2.referralCount} ${isBn ? 'রেফার' : 'refs'}` : '—'}
-              </p>
-              <div className="mt-2 py-1 rounded-xl bg-white/15 text-[12px] font-black text-white">
-                ৳3,000
-              </div>
-            </div>
-
-            {/* 1st Place (Elevated Gold Crown) */}
-            <div className="rounded-[22px] bg-gradient-to-b from-amber-400/30 to-amber-500/15 backdrop-blur-md border-2 border-amber-300/65 px-2 pt-3 pb-3.5 text-center -mt-3 shadow-[0_12px_28px_-6px_rgba(245,158,11,0.5)]">
-              <Crown size={18} className="mx-auto text-amber-300 mb-1 drop-shadow-sm" />
-              <div className="w-12 h-12 mx-auto rounded-full bg-gradient-to-br from-amber-300 to-yellow-500 text-slate-950 font-black text-base flex items-center justify-center shadow-lg border-2 border-white">
-                1
-              </div>
-              <p className="text-[12px] font-black text-white truncate mt-2">
-                {top1 ? top1.displayName : (isBn ? '১ম স্থান' : '1st Place')}
-              </p>
-              <p className="text-[10.5px] font-extrabold text-amber-200">
-                {top1 ? `${top1.referralCount} ${isBn ? 'রেফার' : 'refs'}` : '—'}
-              </p>
-              <div className="mt-2 py-1 rounded-xl bg-amber-400 text-slate-950 text-[13px] font-black shadow-sm">
-                ৳5,000
-              </div>
-            </div>
-
-            {/* 3rd Place */}
-            <div className="rounded-[20px] bg-white/12 backdrop-blur-md border border-white/20 px-2 pt-3 pb-3 text-center">
-              <div className="w-10 h-10 mx-auto rounded-full bg-gradient-to-br from-orange-400 to-amber-600 text-white font-black text-sm flex items-center justify-center shadow-md border-2 border-white/60">
-                3
-              </div>
-              <p className="text-[11px] font-black text-white truncate mt-2">
-                {top3 ? top3.displayName : (isBn ? '৩য় স্থান' : '3rd Place')}
-              </p>
-              <p className="text-[10px] font-bold text-violet-200">
-                {top3 ? `${top3.referralCount} ${isBn ? 'রেফার' : 'refs'}` : '—'}
-              </p>
-              <div className="mt-2 py-1 rounded-xl bg-white/15 text-[12px] font-black text-white">
-                ৳2,000
-              </div>
-            </div>
-          </div>
-
-          {/* 4th - 20th Split Banner */}
-          <div className="mt-3 rounded-2xl bg-black/25 border border-white/15 px-3.5 py-2.5 flex items-center justify-between text-[11.5px] font-bold">
-            <span className="text-violet-100 flex items-center gap-1.5">
-              <Gift size={14} className="text-amber-300 shrink-0" />
-              {isBn ? '৪র্থ থেকে ২০তম (১৭ জন)' : '4th to 20th (17 Winners)'}
+        {/* 2. FLOATING CARD-LESS TOP-3 PODIUM WITH REAL TELEGRAM PHOTOS */}
+        <div data-tp-fold="1" className="grid grid-cols-3 items-end gap-2 pt-4">
+          {/* 2nd Place */}
+          <div className="flex flex-col items-center text-center px-1 pb-2">
+            <LeaderboardAvatar
+              row={top2}
+              size={60}
+              ringClass="bg-gradient-to-tr from-slate-400 via-slate-200 to-slate-400 shadow-[0_8px_18px_-6px_rgba(148,163,184,0.65)]"
+              badgeText="2"
+              badgeClass="bg-slate-200 text-slate-900"
+            />
+            <p className={`text-[12px] font-black truncate w-full mt-2.5 ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
+              {top2 ? top2.displayName : (isBn ? '২য় স্থান' : '2nd Place')}
+            </p>
+            <p className={`text-[10.5px] font-bold ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+              {top2 ? `${top2.referralCount} ${isBn ? 'রেফার' : 'refs'}` : '—'}
+            </p>
+            <span className={`mt-1.5 px-3 py-0.5 rounded-full text-[11.5px] font-black border ${
+              darkMode
+                ? 'bg-slate-800/80 border-slate-600/60 text-slate-100'
+                : 'bg-slate-100 border-slate-200 text-slate-800'
+            }`}>
+              ৳3,000
             </span>
-            <span className="text-amber-300 font-black">
-              {isBn ? '৳1,000 ভাগ করে' : '৳1,000 Split'}
+          </div>
+
+          {/* 1st Place (Elevated Gold Crown) */}
+          <div className="flex flex-col items-center text-center px-1 -mt-4 pb-2">
+            <Crown size={22} className="text-amber-400 mb-1 drop-shadow-[0_4px_10px_rgba(245,158,11,0.55)]" />
+            <LeaderboardAvatar
+              row={top1}
+              size={76}
+              ringClass="bg-gradient-to-tr from-amber-500 via-yellow-300 to-amber-500 shadow-[0_12px_26px_-6px_rgba(245,158,11,0.75)]"
+              badgeText="1"
+              badgeClass="bg-amber-400 text-slate-950"
+            />
+            <p className={`text-[13px] font-black truncate w-full mt-2.5 ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
+              {top1 ? top1.displayName : (isBn ? '১ম স্থান' : '1st Place')}
+            </p>
+            <p className="text-[11px] font-extrabold text-amber-500 dark:text-amber-300">
+              {top1 ? `${top1.referralCount} ${isBn ? 'রেফার' : 'refs'}` : '—'}
+            </p>
+            <span
+              style={{ background: 'linear-gradient(100deg, #F59E0B 0%, #FBBF24 100%)' }}
+              className="mt-1.5 px-3.5 py-0.5 rounded-full text-[12.5px] font-black text-slate-950 shadow-[0_6px_14px_-4px_rgba(245,158,11,0.6)]"
+            >
+              ৳5,000
+            </span>
+          </div>
+
+          {/* 3rd Place */}
+          <div className="flex flex-col items-center text-center px-1 pb-2">
+            <LeaderboardAvatar
+              row={top3}
+              size={60}
+              ringClass="bg-gradient-to-tr from-orange-600 via-amber-400 to-orange-500 shadow-[0_8px_18px_-6px_rgba(234,88,12,0.55)]"
+              badgeText="3"
+              badgeClass="bg-orange-500 text-white"
+            />
+            <p className={`text-[12px] font-black truncate w-full mt-2.5 ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
+              {top3 ? top3.displayName : (isBn ? '৩য় স্থান' : '3rd Place')}
+            </p>
+            <p className={`text-[10.5px] font-bold ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+              {top3 ? `${top3.referralCount} ${isBn ? 'রেফার' : 'refs'}` : '—'}
+            </p>
+            <span className={`mt-1.5 px-3 py-0.5 rounded-full text-[11.5px] font-black border ${
+              darkMode
+                ? 'bg-orange-500/15 border-orange-400/35 text-orange-200'
+                : 'bg-orange-50 border-orange-200 text-orange-700'
+            }`}>
+              ৳2,000
             </span>
           </div>
         </div>
+
+        {/* Sleek Decorative Divider */}
+        <div className="flex items-center gap-3 pt-1">
+          <div
+            className="h-[1.5px] flex-1 rounded-full"
+            style={{ background: 'linear-gradient(90deg, transparent 0%, #8B5CF6 100%)' }}
+          />
+          <span className={`inline-flex items-center gap-1.5 text-[11px] font-extrabold ${darkMode ? 'text-violet-200' : 'text-violet-700'}`}>
+            <Gift size={13} className="text-amber-500" />
+            {isBn ? '৪র্থ–২০তম: ৳1,000 ভাগ' : '4th–20th: ৳1,000 Split'}
+          </span>
+          <div
+            className="h-[1.5px] flex-1 rounded-full"
+            style={{ background: 'linear-gradient(270deg, transparent 0%, #D946EF 100%)' }}
+          />
+        </div>
       </div>
 
-      {/* 2. INVITE CTA BUTTON */}
+      {/* 3. INVITE CTA BUTTON */}
       {onGoToReferral && (
         <button
           type="button"
@@ -192,26 +250,22 @@ export function ReferralLeaderboardPage({ onGoToReferral, darkMode = false, lang
             background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)',
             boxShadow: '0 12px 26px -8px rgba(139, 92, 246, 0.55)'
           }}
-          className="w-full h-[50px] rounded-full text-white font-black text-[13.5px] flex items-center justify-center gap-2 active:scale-[0.98] transition cursor-pointer"
+          className="w-full h-[48px] rounded-full text-white font-black text-[13px] flex items-center justify-center gap-2 active:scale-[0.98] transition cursor-pointer"
         >
           <Users size={16} />
           <span>{isBn ? 'বন্ধুদের ইনভাইট করে টপ ২০-এ আসুন' : 'Invite Friends & Climb Top 20'}</span>
         </button>
       )}
 
-      {/* 3. RANKS #4 TO #20 CLEAN HIGH-CONTRAST LIST */}
-      <div className={`rounded-[26px] border overflow-hidden ${
-        darkMode ? 'bg-[#0D1322] border-white/[0.09]' : 'bg-white border-violet-100 shadow-sm'
-      }`}>
-        <div className={`px-4 py-3.5 flex items-center justify-between border-b ${
-          darkMode ? 'border-white/[0.07]' : 'border-violet-100'
-        }`}>
+      {/* 4. RANKS #4 TO #20 CLEAN LIST WITH REAL USER PROFILE PHOTOS */}
+      <div className="space-y-2.5">
+        <div className="flex items-center justify-between px-1">
           <span className={`text-[13px] font-black flex items-center gap-2 ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
             <Trophy size={15} className="text-amber-500" />
             {isBn ? 'র‍্যাংকিং তালিকা (৪ – ২০)' : 'Leaderboard Ranks (#4 – #20)'}
           </span>
-          <span className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-black ${
-            darkMode ? 'bg-violet-500/20 text-violet-200' : 'bg-violet-50 text-violet-700'
+          <span className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-black border ${
+            darkMode ? 'bg-violet-500/15 border-violet-400/25 text-violet-200' : 'bg-violet-50 border-violet-200 text-violet-700'
           }`}>
             {data.totalReferrals} {isBn ? 'মোট রেফার' : 'Total Refs'}
           </span>
@@ -223,7 +277,7 @@ export function ReferralLeaderboardPage({ onGoToReferral, darkMode = false, lang
             <span className="text-xs font-bold">{isBn ? 'লিডারবোর্ড লোড হচ্ছে...' : 'Loading leaderboard...'}</span>
           </div>
         ) : restList.length === 0 ? (
-          <div className="py-10 px-5 text-center space-y-1">
+          <div className="py-8 px-4 text-center space-y-1">
             <p className={`text-[13.5px] font-black ${darkMode ? 'text-white' : 'text-slate-800'}`}>
               {isBn ? 'আরও রেফারারদের জায়গা খালি আছে!' : 'Top 4–20 spots are wide open!'}
             </p>
@@ -232,21 +286,34 @@ export function ReferralLeaderboardPage({ onGoToReferral, darkMode = false, lang
             </p>
           </div>
         ) : (
-          <div className={`divide-y ${darkMode ? 'divide-white/[0.06]' : 'divide-violet-100/80'}`}>
+          <div className="space-y-2">
             {restList.map((row) => (
-              <div key={`${row.rank}-${row.maskedUser}`} className="flex items-center justify-between gap-3 px-4 py-3">
+              <div
+                key={`${row.rank}-${row.maskedUser}`}
+                data-tp-fold="1"
+                className={`flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-[22px] border ${
+                  darkMode
+                    ? 'bg-[#0D1322]/90 border-white/[0.08]'
+                    : 'bg-white border-violet-100/90 shadow-[0_6px_18px_-12px_rgba(109,40,217,0.18)]'
+                }`}
+              >
                 <div className="flex items-center gap-3 min-w-0">
-                  <span className={`w-8 h-8 rounded-xl flex items-center justify-center text-[11.5px] font-black shrink-0 ${
-                    darkMode ? 'bg-violet-500/20 text-violet-200 border border-violet-400/25' : 'bg-violet-50 text-violet-700 border border-violet-200'
+                  <span className={`w-7 text-center text-[12px] font-black tabular-nums shrink-0 ${
+                    darkMode ? 'text-violet-300' : 'text-violet-700'
                   }`}>
                     #{row.rank}
                   </span>
+                  <LeaderboardAvatar
+                    row={row}
+                    size={40}
+                    ringClass={darkMode ? 'bg-gradient-to-tr from-violet-500/70 to-fuchsia-500/70' : 'bg-gradient-to-tr from-violet-400 to-fuchsia-400'}
+                  />
                   <div className="min-w-0">
                     <p className={`text-[13.5px] font-black truncate ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
                       {row.displayName}
                     </p>
                     <p className={`text-[11px] font-bold tabular-nums ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                      ID {row.maskedUser} · <span className="text-violet-500 dark:text-violet-300 font-black">{row.referralCount} {isBn ? 'জন রেফার' : 'referrals'}</span>
+                      ID {row.maskedUser} · <span className="text-violet-500 dark:text-violet-300 font-black">{row.referralCount} {isBn ? 'জন রেফার' : 'refs'}</span>
                     </p>
                   </div>
                 </div>
@@ -338,13 +405,13 @@ export function TrustLegalPage({ section, darkMode = false, lang = 'en' }) {
                   : 'bg-violet-50 border-violet-200 text-violet-700'
               }`}>
                 <Terminal size={10.5} />
-                {isBn ? 'ফাউন্ডার ও লিড ডেভেলপার' : 'FOUNDER & DEVELOPER'}
+                {isBn ? 'ডেভেলপার' : 'DEVELOPER'}
               </span>
 
               <p className={`text-[12.5px] leading-[1.65] font-medium ${darkMode ? 'text-slate-200' : 'text-slate-700'}`}>
                 {isBn
-                  ? 'TrustPay-এর প্রতিষ্ঠাতা ও প্রধান ফুল-স্ট্যাক ইঞ্জিনিয়ার। টেলিগ্রাম মিনি অ্যাপ, TON Web3 ব্লকচেইন অটোমেশন ও জিরো-ট্রাস্ট ফিনটেক সিস্টেমে দক্ষ।'
-                  : 'Founder & Lead Full-Stack Engineer behind TrustPay — building fast Telegram Mini Apps, TON Web3 on-chain settlements & zero-trust fintech.'}
+                  ? 'TrustPay-এর প্রধান ফুল-স্ট্যাক ডেভেলপার। টেলিগ্রাম মিনি অ্যাপ, TON Web3 ব্লকচেইন অটোমেশন ও জিরো-ট্রাস্ট ফিনটেক সিস্টেমে দক্ষ।'
+                  : 'Lead Full-Stack Developer behind TrustPay — building fast Telegram Mini Apps, TON Web3 on-chain settlements & zero-trust fintech.'}
               </p>
 
               <button
@@ -711,9 +778,9 @@ export function TrustLegalPage({ section, darkMode = false, lang = 'en' }) {
           }}
           className="w-full h-12 rounded-full text-white font-black text-[13px] flex items-center justify-center gap-2 active:scale-[0.98] transition cursor-pointer"
         >
-          <ShieldCheck size={16} />
-          <span>Verify Treasury on Tonviewer (UQDa...n4Ck)</span>
-          <ExternalLink size={14} />
+          <ShieldCheck size={16} className="shrink-0" />
+          <span className="whitespace-nowrap">{isBn ? 'Tonviewer-এ ভেরিফাই করুন' : 'Verify on Tonviewer'}</span>
+          <ExternalLink size={14} className="shrink-0" />
         </button>
       )}
     </div>

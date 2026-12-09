@@ -933,19 +933,12 @@ html.tp-theme-switching *::after {
   animation: tpThemeWaveFallback 0.48s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-/* Telegram-Style 3D Barrel / Fold-Out Bottom-Nav Scroll Animation (GPU 60 FPS) */
-.tp-fold-item {
-  transform-origin: center top;
-  transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.34s ease-out;
+/* Continuous 3D Dual-Roller Conveyor-Belt Scroll (GPU 60 FPS, rAF-driven) */
+.tp-roller-item {
   will-change: transform, opacity;
-}
-.tp-fold-item.tp-fold-below {
-  opacity: 0.22;
-  transform: perspective(900px) translate3d(0, 26px, -24px) rotateX(-16deg) scale(0.955);
-}
-.tp-fold-item.tp-fold-in {
-  opacity: 1;
-  transform: perspective(900px) translate3d(0, 0, 0) rotateX(0deg) scale(1);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  transform-style: preserve-3d;
 }
 
 

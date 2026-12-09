@@ -12834,6 +12834,7 @@ app.get('/api/miniapp/public-leaderboard', async (req, res) => {
             if (!uid) continue;
             userMeta.set(uid, {
                 name: String(d.firstName || d.name || d.username || '').trim(),
+                username: String(d.username || '').replace(/^@/, '').trim(),
                 mbsId: String(d.mbsId || '').trim(),
                 storedRefs: Number(d.referralCount || d.totalReferrals || d.referrals || 0) || 0
             });
@@ -12871,6 +12872,8 @@ app.get('/api/miniapp/public-leaderboard', async (req, res) => {
                 return {
                     userId: uid,
                     displayName: cleanName,
+                    username: meta.username || '',
+                    avatarUrl: `/api/miniapp/user-avatar/${encodeURIComponent(uid)}`,
                     maskedUser: maskPublicUserId(uid),
                     mbsId: meta.mbsId || '',
                     referralCount: count
@@ -12883,6 +12886,8 @@ app.get('/api/miniapp/public-leaderboard', async (req, res) => {
                 return {
                     rank,
                     displayName: item.displayName,
+                    username: item.username,
+                    avatarUrl: item.avatarUrl,
                     maskedUser: item.maskedUser,
                     mbsId: item.mbsId,
                     referralCount: item.referralCount,
