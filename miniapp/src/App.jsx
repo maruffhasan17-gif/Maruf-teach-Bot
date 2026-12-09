@@ -2978,11 +2978,7 @@ function UserRecipientCard({ u, index = 0, onSelect, darkMode = false, lang = 'e
   const staggerDelay = (index % 5) * 45;
 
   return (
-    <div
-      style={{
-        animation: `slideDownIn 260ms cubic-bezier(0.16, 1, 0.3, 1) ${staggerDelay}ms both`
-      }}
-    >
+    <div data-tp-fold="1">
       <button
         type="button"
         onClick={() => onSelect(u)}
@@ -6864,10 +6860,10 @@ export default function App() {
       if (!entries.length) return;
       const scrollY = window.scrollY || window.pageYOffset || 0;
       const vh = window.innerHeight || 800;
-      // Tightly anchored right at the top edge of the floating navigation bar
-      const navTop = hasBottomNav ? vh - 82 : vh - 32;
-      const foldStart = navTop - 46;
-      const foldSpan = 78;
+      // Tightly anchored right at the top edge of the floating navigation bar (or bottom blur veil on sub-pages like Transfer)
+      const navTop = hasBottomNav ? vh - 82 : vh - 52;
+      const foldStart = hasBottomNav ? navTop - 46 : navTop - 68;
+      const foldSpan = hasBottomNav ? 78 : 96;
 
       for (let i = 0; i < entries.length; i++) {
         const { el, docTop, height } = entries[i];
@@ -7943,7 +7939,7 @@ export default function App() {
             style={{
               height: ['home', 'tasks', 'add-money', 'profile'].includes(activeTab) && !(activeTab === 'add-money' && addMoneyStep === 2)
                 ? '84px'
-                : '40px',
+                : '54px',
             }}
           >
             {/* Progressive Frosted Glass Blur Layer strictly under the nav bar */}
