@@ -12807,104 +12807,113 @@ app.get('/api/miniapp/public-payouts', async (req, res) => {
     }
 });
 
-// 2B. Public Reward & Payout Leaderboard (60s Cached, Diverse Real Users + On-Chain TX Proof — AdsGram Clause 8 Compliant!)
-let publicLeaderboardCache = { ts: 0, items: [], totalVerifiedPayouts: 0, totalPaidBdt: 0 };
+// 2B. Public Monthly Top-20 Referral Leaderboard (৳11,000 Monthly Giveaway — No verification required, pure referral count!)
+let publicLeaderboardCache = { ts: 0, items: [], totalReferrers: 0, totalReferrals: 0 };
 app.get('/api/miniapp/public-leaderboard', async (req, res) => {
     try {
         const now = Date.now();
         if (publicLeaderboardCache.items.length > 0 && (now - publicLeaderboardCache.ts < 60000)) {
             return res.json({
                 success: true,
+                prizePoolBdt: 11000,
                 payoutChannelUrl: PAYOUT_GROUP_URL,
                 treasuryExplorerUrl: TREASURY_EXPLORER_URL,
-                totalVerifiedPayouts: publicLeaderboardCache.totalVerifiedPayouts,
-                totalPaidBdt: publicLeaderboardCache.totalPaidBdt,
+                totalReferrers: publicLeaderboardCache.totalReferrers,
+                totalReferrals: publicLeaderboardCache.totalReferrals,
                 leaderboard: publicLeaderboardCache.items
             });
         }
 
-        const [buySnap, sellSnap, wdSnap] = await Promise.all([
-            db.collection('miniapp_buys').orderBy('timestamp', 'desc').limit(120).get().catch(() => ({ docs: [] })),
-            db.collection('miniapp_sells').orderBy('timestamp', 'desc').limit(120).get().catch(() => ({ docs: [] })),
-            db.collection('withdrawals').orderBy('timestamp', 'desc').limit(120).get().catch(() => ({ docs: [] }))
-        ]);
+        const usersSnap = await db.collection('users').get().catch(() => ({ docs: [] }));
+        const refCounts = new Map();
+        const userMeta = new Map();
 
-        const byUser = new Map();
-        let totalVerifiedPayouts = 0;
-        let totalPaidBdt = 0;
-
-        const addEntry = (uid, bdt, gram, proof, ts) => {
-            const strUid = String(uid || '').trim();
-            if (!strUid || isAdminTestAccount(strUid) || bdt <= 0) return;
-            totalVerifiedPayouts += 1;
-            totalPaidBdt = roundBdt(totalPaidBdt + bdt);
-            const cur = byUser.get(strUid) || {
-                maskedUser: maskPublicUserId(strUid),
-                payoutCount: 0,
-                totalBdt: 0,
-                totalGram: 0,
-                latestTxUrl: PAYOUT_GROUP_URL,
-                verifiedOnChain: false,
-                lastTs: 0
-            };
-            cur.payoutCount += 1;
-            cur.totalBdt = roundBdt(cur.totalBdt + bdt);
-            cur.totalGram = Number((cur.totalGram + (Number(gram) || 0)).toFixed(4));
-            if (proof?.verifiedOnChain && (!cur.verifiedOnChain || ts > cur.lastTs)) {
-                cur.latestTxUrl = proof.explorerUrl;
-                cur.verifiedOnChain = true;
+        for (const doc of (usersSnap?.docs || [])) {
+            const uid = String(doc.id || '').trim();
+            const d = doc.data() || {};
+            if (!uid) continue;
+            userMeta.set(uid, {
+                name: String(d.firstName || d.name || d.username || '').trim(),
+                mbsId: String(d.mbsId || '').trim(),
+                storedRefs: Number(d.referralCount || d.totalReferrals || d.referrals || 0) || 0
+            });
+            const referrer = String(d.referredBy || d.referrerId || d.invitedBy || '').trim();
+            if (referrer && referrer !== uid && !isAdminTestAccount(referrer)) {
+                refCounts.set(referrer, (refCounts.get(referrer) || 0) + 1);
             }
-            if (ts > cur.lastTs) cur.lastTs = ts;
-            byUser.set(strUid, cur);
+        }
+
+        // Merge counted referrals + stored referral counters (highest value wins)
+        for (const [uid, meta] of userMeta.entries()) {
+            if (isAdminTestAccount(uid)) continue;
+            const counted = refCounts.get(uid) || 0;
+            const best = Math.max(counted, meta.storedRefs);
+            if (best > 0) refCounts.set(uid, best);
+        }
+
+        const prizeForRank = (rank) => {
+            if (rank === 1) return 5000;
+            if (rank === 2) return 3000;
+            if (rank === 3) return 2000;
+            if (rank >= 4 && rank <= 20) return Number((1000 / 17).toFixed(2));
+            return 0;
         };
 
-        for (const doc of (buySnap?.docs || [])) {
-            const d = doc.data() || {};
-            const st = String(d.status || '').toLowerCase();
-            if (st === 'completed' || st === 'paid' || st === 'verified') {
-                const bdt = roundBdt(parseFloat(d.totalBdt || d.bdtAmount) || 0);
-                addEntry(d.userId, bdt, d.amount, extractPublicTxExplorer(d), extractTxMs(d.timestamp));
-            }
-        }
-        for (const doc of (sellSnap?.docs || [])) {
-            const d = doc.data() || {};
-            const st = String(d.status || '').toLowerCase();
-            if (st === 'completed' || st === 'paid' || st === 'verified') {
-                const bdt = roundBdt(parseFloat(d.estimatedTk || d.totalBdt || d.bdtAmount) || 0);
-                addEntry(d.userId, bdt, d.amount, extractPublicTxExplorer(d), extractTxMs(d.timestamp));
-            }
-        }
-        for (const doc of (wdSnap?.docs || [])) {
-            const d = doc.data() || {};
-            const st = String(d.status || '').toLowerCase();
-            if (st === 'completed' || st === 'paid' || st === 'approved') {
-                const bdt = roundBdt(parseFloat(d.netAmount || d.amount) || 0);
-                addEntry(d.userId, bdt, 0, { explorerUrl: PAYOUT_GROUP_URL, verifiedOnChain: false }, extractTxMs(d.completedAt || d.timestamp));
-            }
-        }
+        let totalReferrals = 0;
+        const ranked = Array.from(refCounts.entries())
+            .filter(([uid, count]) => count > 0 && !isAdminTestAccount(uid))
+            .map(([uid, count]) => {
+                totalReferrals += count;
+                const meta = userMeta.get(uid) || {};
+                const cleanName = meta.name && meta.name.length > 0
+                    ? meta.name.slice(0, 18)
+                    : `User ${maskPublicUserId(uid)}`;
+                return {
+                    userId: uid,
+                    displayName: cleanName,
+                    maskedUser: maskPublicUserId(uid),
+                    mbsId: meta.mbsId || '',
+                    referralCount: count
+                };
+            })
+            .sort((a, b) => b.referralCount - a.referralCount)
+            .slice(0, 20)
+            .map((item, idx) => {
+                const rank = idx + 1;
+                return {
+                    rank,
+                    displayName: item.displayName,
+                    maskedUser: item.maskedUser,
+                    mbsId: item.mbsId,
+                    referralCount: item.referralCount,
+                    prizeBdt: prizeForRank(rank)
+                };
+            });
 
-        const leaders = Array.from(byUser.values())
-            .sort((a, b) => b.totalBdt - a.totalBdt)
-            .slice(0, 15)
-            .map((item, idx) => ({ rank: idx + 1, ...item }));
-
-        publicLeaderboardCache = { ts: now, items: leaders, totalVerifiedPayouts, totalPaidBdt };
+        publicLeaderboardCache = {
+            ts: now,
+            items: ranked,
+            totalReferrers: refCounts.size,
+            totalReferrals
+        };
         res.json({
             success: true,
+            prizePoolBdt: 11000,
             payoutChannelUrl: PAYOUT_GROUP_URL,
             treasuryExplorerUrl: TREASURY_EXPLORER_URL,
-            totalVerifiedPayouts,
-            totalPaidBdt,
-            leaderboard: leaders
+            totalReferrers: refCounts.size,
+            totalReferrals,
+            leaderboard: ranked
         });
     } catch (e) {
         console.warn('public-leaderboard error:', e.message);
         res.json({
             success: true,
+            prizePoolBdt: 11000,
             payoutChannelUrl: PAYOUT_GROUP_URL,
             treasuryExplorerUrl: TREASURY_EXPLORER_URL,
-            totalVerifiedPayouts: publicLeaderboardCache.totalVerifiedPayouts,
-            totalPaidBdt: publicLeaderboardCache.totalPaidBdt,
+            totalReferrers: publicLeaderboardCache.totalReferrers,
+            totalReferrals: publicLeaderboardCache.totalReferrals,
             leaderboard: publicLeaderboardCache.items || []
         });
     }

@@ -8,7 +8,7 @@ import { fetchUserData, syncUserProfile, submitFreeTonTask, saveFiatWallet, with
 import lottie from 'lottie-web/build/player/lottie_light';
 import confetti from 'canvas-confetti';
 import brandLogo from './assets/trustpaylogo.png';
-import { PublicLeaderboardModal, TrustLegalModal } from './components/TrustLegalAndLeaderboard';
+import { ReferralLeaderboardPage, TrustLegalPage } from './components/TrustLegalAndLeaderboard';
 import splashBrandIcon from './assets/trustpay-splash-icon.jpg';
 import lotusLineArt from './assets/lotus-line-art.webp';
 import roseBranchArt from './assets/rose-branch-art.webp';
@@ -7527,6 +7527,7 @@ export default function App() {
                   darkMode={darkMode}
                   isActive={activeTab === 'tasks'}
                   onBalanceChanged={() => loadData(activeUserIdRef.current)}
+                  onOpenLeaderboard={() => setActiveTab('referral-leaderboard')}
               />
           </div>
 
@@ -7588,6 +7589,7 @@ export default function App() {
                   onGoToWithdraw={() => setActiveTab('withdraw')} 
                   onGoToHistory={() => setActiveTab('history')} 
                   onGoToReferral={() => setActiveTab('referral')}
+                  onOpenTrustPage={(key) => setActiveTab(key)}
                   setFiatWallet={setFiatWallet} 
                   setIsModalOpen={setIsModalOpen}
                   reloadData={() => loadData(user?.id || 123456789)} 
@@ -7597,6 +7599,22 @@ export default function App() {
           {/* DYNAMIC ON-DEMAND SUBPAGES (Smooth Subpage Animation & No Transform Clipping) */}
           {activeTab !== 'home' && activeTab !== 'add-money' && activeTab !== 'profile' && (
           <div key={activeTab} className="tp-page-anim-sub">
+          {activeTab === 'referral-leaderboard' && (
+              <ReferralLeaderboardPage
+                  onBack={() => setActiveTab('profile')}
+                  onGoToReferral={() => setActiveTab('referral')}
+                  darkMode={darkMode}
+                  lang={lang}
+              />
+          )}
+          {(activeTab === 'legal-about' || activeTab === 'legal-privacy' || activeTab === 'legal-terms' || activeTab === 'legal-security') && (
+              <TrustLegalPage
+                  section={activeTab.replace('legal-', '')}
+                  onBack={() => setActiveTab('profile')}
+                  darkMode={darkMode}
+                  lang={lang}
+              />
+          )}
           {activeTab === 'buy' && (
               restrictionInfo?.isRestricted ? (
                   <RestrictedNoticeScreen 
@@ -8954,7 +8972,7 @@ function HomePage({
 // ============================================================================
 // TASKS & DAILY ADSGRAM PAGE (Executive Clean UI — 5 Daily Ads + Dynamic Admin Tasks)
 // ============================================================================
-function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBalanceChanged }) {
+function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBalanceChanged, onOpenLeaderboard }) {
   const uid = user?.id || resolveTelegramUser()?.id || GUEST_ID;
   const clickedStorageKey = `tp_tasks_clicked_${uid}`;
 
@@ -8988,8 +9006,6 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
   const [snowClaimEvent, setSnowClaimEvent] = useState(null);
   const [livePayoutProofs, setLivePayoutProofs] = useState([]);
   const [payoutChannelUrl, setPayoutChannelUrl] = useState('https://t.me/TrustPay_payout');
-  const [treasuryExplorerUrl, setTreasuryExplorerUrl] = useState('https://tonviewer.com/UQDaMgqOpvhdqNXHicYl_muvjEHVkDjJRn3-2iUFKhZPn4Ck');
-  const [showPublicLeaderboard, setShowPublicLeaderboard] = useState(false);
 
   const loadTasksAndAds = useCallback(async (showSpinner = false) => {
     if (showSpinner) setLoadingTasks(true);
@@ -9001,7 +9017,6 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
       ]);
       if (proofRes) {
         if (proofRes.payoutChannelUrl) setPayoutChannelUrl(proofRes.payoutChannelUrl);
-        if (proofRes.treasuryExplorerUrl) setTreasuryExplorerUrl(proofRes.treasuryExplorerUrl);
         if (Array.isArray(proofRes.payouts)) setLivePayoutProofs(proofRes.payouts);
       }
       if (cfgRes) {
@@ -9680,89 +9695,70 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
           </div>
         )}
 
-        {/* ABOVE-THE-FOLD VERIFIED PAYOUTS & LEADERBOARD STRIP (Visible immediately without scrolling — AdsGram Clause 8) */}
-        <div className={`relative z-10 mt-3 rounded-[22px] p-3 border space-y-2.5 ${
+        {/* COMPACT LIVE PAYOUT BUTTON + 3 CLEAN GRAM PAYOUTS (Above the fold, zero clutter!) */}
+        <div className={`relative z-10 mt-3 rounded-[22px] p-3 border space-y-2 ${
           darkMode
-            ? 'bg-[#0D1322]/90 border-violet-400/25'
-            : 'bg-white/90 border-violet-200/80 shadow-[0_8px_20px_-12px_rgba(109,40,217,0.18)]'
+            ? 'bg-[#0D1322]/90 border-violet-400/20'
+            : 'bg-white/95 border-violet-200/80 shadow-[0_8px_20px_-14px_rgba(109,40,217,0.18)]'
         }`}>
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <ShieldCheck size={14} className="text-emerald-500 shrink-0" />
-              <span className={`text-[11px] font-black truncate ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
-                {lang === 'bn' ? 'লাইভ ভেরিফায়েড পে-আউট প্রুফ' : 'Live Verified On-Chain Payouts'}
-              </span>
-            </div>
             <button
               type="button"
-              onClick={() => setShowPublicLeaderboard(true)}
+              onClick={() => openTaskLink(payoutChannelUrl)}
+              className="flex items-center gap-1.5 min-w-0 cursor-pointer active:scale-95 transition"
+            >
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+              <span className={`text-[11.5px] font-black truncate ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
+                {lang === 'bn' ? 'লাইভ পে-আউট' : 'Live Payouts'}
+              </span>
+              <ExternalLink size={10.5} className="text-violet-500 shrink-0" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onOpenLeaderboard?.()}
               style={{ background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)' }}
               className="px-2.5 py-1 rounded-full text-white text-[10px] font-black flex items-center gap-1 active:scale-95 transition cursor-pointer shrink-0 shadow-xs"
             >
               <Trophy size={10.5} />
-              <span>{lang === 'bn' ? 'লিডারবোর্ড' : 'Leaderboard'}</span>
+              <span>{lang === 'bn' ? 'টপ ২০ লিডারবোর্ড' : 'Top 20'}</span>
             </button>
           </div>
 
           {livePayoutProofs.length > 0 && (
             <div className={`rounded-2xl border divide-y overflow-hidden ${
-              darkMode ? 'bg-white/[0.03] border-white/[0.06] divide-white/[0.06]' : 'bg-violet-50/40 border-violet-100 divide-violet-100/80'
+              darkMode ? 'bg-white/[0.03] border-white/[0.06] divide-white/[0.06]' : 'bg-violet-50/35 border-violet-100 divide-violet-100/80'
             }`}>
-              {livePayoutProofs.slice(0, 2).map((p) => (
-                <div key={`top-${p.id}`} className="flex items-center justify-between gap-2 px-2.5 py-1.5">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <CheckCircle2 size={11.5} className="text-emerald-500 shrink-0" />
-                    <span className={`text-[10.5px] font-extrabold truncate ${darkMode ? 'text-slate-200' : 'text-slate-700'}`}>
-                      ID {p.maskedUser} · {p.assetText || `৳${p.amountBdt}`}
+              {livePayoutProofs.slice(0, 3).map((p) => (
+                <div key={`top-${p.id}`} className="flex items-center justify-between gap-2 px-3 py-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <CheckCircle2 size={12.5} className="text-emerald-500 shrink-0" />
+                    <span className={`text-[11.5px] font-black shrink-0 ${darkMode ? 'text-violet-300' : 'text-[#6D28D9]'}`}>
+                      {p.assetText || `${Number(p.gramAmount || 0).toFixed(2)} GRAM`}
+                    </span>
+                    <span className="text-[10.5px] font-semibold text-slate-400 truncate">
+                      · ID {p.maskedUser}
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => openTaskLink(p.explorerUrl || payoutChannelUrl)}
-                    className={`px-2 py-0.5 rounded-md text-[9.5px] font-black flex items-center gap-0.5 border shrink-0 cursor-pointer ${
-                      darkMode ? 'bg-violet-500/20 border-violet-400/35 text-violet-200' : 'bg-white border-violet-200 text-violet-700'
-                    }`}
-                  >
-                    <span>Verify TX</span>
-                    <ExternalLink size={9} />
-                  </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="text-[10.5px] font-extrabold text-emerald-500 tabular-nums">
+                      ৳{Number(p.amountBdt || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => openTaskLink(p.explorerUrl || payoutChannelUrl)}
+                      className={`px-2 py-0.5 rounded-md text-[9.5px] font-black flex items-center gap-0.5 border cursor-pointer ${
+                        darkMode ? 'bg-violet-500/20 border-violet-400/35 text-violet-200' : 'bg-white border-violet-200 text-violet-700'
+                      }`}
+                    >
+                      <span>TX</span>
+                      <ExternalLink size={9} />
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
           )}
-
-          <div className="grid grid-cols-2 gap-1.5">
-            <button
-              type="button"
-              onClick={() => openTaskLink(payoutChannelUrl)}
-              className={`h-8 px-2.5 rounded-xl text-[10px] font-black flex items-center justify-center gap-1 border active:scale-95 transition cursor-pointer ${
-                darkMode ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-700'
-              }`}
-            >
-              <CheckCircle2 size={11} />
-              <span className="truncate">@TrustPay_payout</span>
-              <ExternalLink size={9.5} />
-            </button>
-            <button
-              type="button"
-              onClick={() => openTaskLink(treasuryExplorerUrl)}
-              className={`h-8 px-2.5 rounded-xl text-[10px] font-black flex items-center justify-center gap-1 border active:scale-95 transition cursor-pointer ${
-                darkMode ? 'bg-white/[0.05] border-white/10 text-violet-200' : 'bg-violet-50 border-violet-200 text-violet-700'
-              }`}
-            >
-              <ShieldCheck size={11} className="text-violet-500" />
-              <span className="truncate">Tonviewer Proof</span>
-              <ExternalLink size={9.5} />
-            </button>
-          </div>
         </div>
-
-        <PublicLeaderboardModal
-          open={showPublicLeaderboard}
-          onClose={() => setShowPublicLeaderboard(false)}
-          darkMode={darkMode}
-          lang={lang}
-        />
       </section>
 
       {/* =========================================================================
@@ -10108,118 +10104,6 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
             })}
           </div>
         )}
-      </div>
-
-      {/* =========================================================================
-          3. VERIFIED LIVE PAYOUT PROOFS (ADSGRAM CLAUSE 8 — ON-CHAIN + CHANNEL VERIFIABLE)
-          ========================================================================= */}
-      <div className="tp-task-sheet relative overflow-hidden rounded-[30px] p-4 space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <span
-              className="w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 text-white shadow-[0_8px_18px_-6px_rgba(139,92,246,0.55)]"
-              style={{ background: 'linear-gradient(135deg, #6D28D9 0%, #8B5CF6 55%, #D946EF 100%)' }}
-            >
-              <ShieldCheck size={18} strokeWidth={2.2} />
-            </span>
-            <div className="min-w-0">
-              <h3 className={`text-[14px] font-black tracking-tight truncate ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
-                {lang === 'bn' ? 'ভেরিফায়েড লাইভ পে-আউট প্রুফ' : 'Verified Live Payout Proofs'}
-              </h3>
-              <p className="text-[10.5px] text-slate-400 font-medium truncate">
-                {lang === 'bn' ? 'রিয়েল ব্লকচেইন TX ও পাবলিক চ্যানেল প্রুফ' : 'Public on-chain TX hashes & @TrustPay_payout'}
-              </p>
-            </div>
-          </div>
-          <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[9.5px] font-black uppercase tracking-wider border shrink-0 ${
-            darkMode
-              ? 'bg-emerald-500/14 border-emerald-400/30 text-emerald-300'
-              : 'bg-emerald-50 border-emerald-200 text-emerald-700'
-          }`}>
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-            VERIFIED
-          </span>
-        </div>
-
-        {livePayoutProofs.length > 0 && (
-          <div className={`rounded-[20px] border divide-y overflow-hidden ${
-            darkMode
-              ? 'bg-[#121A30]/75 border-white/[0.07] divide-white/[0.06]'
-              : 'bg-violet-50/35 border-violet-100/90 divide-violet-100/80'
-          }`}>
-            {livePayoutProofs.slice(0, 5).map((p) => {
-              const timeStr = p.ts
-                ? new Date(p.ts).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
-                : '';
-              return (
-                <div key={p.id} className="flex items-center justify-between gap-2 px-3 py-2.5">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <CheckCircle2 size={12} className="text-emerald-500 shrink-0" />
-                      <span className={`text-[11.5px] font-extrabold truncate ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
-                        {p.label || `${p.asset || 'GRAM'} Payout`}
-                      </span>
-                    </div>
-                    <p className="text-[10px] text-slate-400 font-medium truncate mt-0.5 tabular-nums">
-                      User {p.maskedUser}{p.maskedWallet ? ` · ${p.maskedWallet}` : ''}{timeStr ? ` · ${timeStr}` : ''}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <div className="text-right">
-                      <p className={`text-[11.5px] font-black leading-tight tabular-nums ${darkMode ? 'text-violet-300' : 'text-[#6D28D9]'}`}>
-                        {p.assetText || `৳${p.amountBdt}`}
-                      </p>
-                      <span className="text-[9.5px] font-extrabold text-emerald-500 tabular-nums">
-                        ৳{Number(p.amountBdt || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => openTaskLink(p.explorerUrl || payoutChannelUrl)}
-                      className={`px-2 py-1 rounded-lg text-[9.5px] font-black flex items-center gap-1 border active:scale-95 transition cursor-pointer ${
-                        darkMode
-                          ? 'bg-violet-500/20 border-violet-400/35 text-violet-200'
-                          : 'bg-white border-violet-200 text-violet-700 shadow-2xs'
-                      }`}
-                    >
-                      <span>{p.verifiedOnChain ? 'TX' : 'Proof'}</span>
-                      <ExternalLink size={9.5} />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() => openTaskLink(payoutChannelUrl)}
-            style={{
-              background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)',
-              boxShadow: '0 10px 20px -8px rgba(139, 92, 246, 0.5)'
-            }}
-            className="h-[42px] px-3 rounded-2xl text-white font-black text-[11px] flex items-center justify-center gap-1.5 active:scale-95 transition cursor-pointer"
-          >
-            <CheckCircle2 size={13} />
-            <span className="truncate">@TrustPay_payout</span>
-            <ExternalLink size={11} className="shrink-0" />
-          </button>
-          <button
-            type="button"
-            onClick={() => openTaskLink(treasuryExplorerUrl)}
-            className={`h-[42px] px-3 rounded-2xl font-black text-[11px] flex items-center justify-center gap-1.5 border active:scale-95 transition cursor-pointer ${
-              darkMode
-                ? 'bg-white/[0.06] border-white/15 text-violet-200'
-                : 'bg-violet-50 border-violet-200 text-violet-800'
-            }`}
-          >
-            <ShieldCheck size={13} className="text-emerald-500 shrink-0" />
-            <span className="truncate">{lang === 'bn' ? 'Tonviewer প্রুফ' : 'Tonviewer TXs'}</span>
-            <ExternalLink size={11} className="shrink-0" />
-          </button>
-        </div>
       </div>
     </div>
   );
@@ -15136,11 +15020,9 @@ function HistoryPage({ user, lang = 'en', darkMode = false, t, onBack }) {
     );
 }
 
-function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'en', t, onSetLang, darkMode = false, onToggleDarkMode, snowfallEnabled = true, onToggleSnowfall, fiatWallet, fiatWithdrawPending, withdrawConfig, twoStepEnabled = false, twoStepLength = 4, onGoToTwoStep, onGoToSupport, onGoToTransfer, onGoToWithdraw, onGoToHistory, onGoToReferral, setFiatWallet, setIsModalOpen, reloadData }) {
+function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'en', t, onSetLang, darkMode = false, onToggleDarkMode, snowfallEnabled = true, onToggleSnowfall, fiatWallet, fiatWithdrawPending, withdrawConfig, twoStepEnabled = false, twoStepLength = 4, onGoToTwoStep, onGoToSupport, onGoToTransfer, onGoToWithdraw, onGoToHistory, onGoToReferral, onOpenTrustPage, setFiatWallet, setIsModalOpen, reloadData }) {
   const [withdrawing, setWithdrawing] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
-  const [showPublicLeaderboard, setShowPublicLeaderboard] = useState(false);
-  const [legalModalSection, setLegalModalSection] = useState(null);
   const [showLanguageModal, setShowLanguageModal] = useState(false);
   const [gramProofs, setGramProofs] = useState([]);
   const [payoutChannelUrl, setPayoutChannelUrl] = useState('https://t.me/TrustPay_payout');
@@ -15983,7 +15865,7 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'en', t, 
         </div>
       </div>
 
-      {/* Trust, Leaderboard, About Us (Founder), Privacy Policy & Terms — Unified Royal Violet Luxury List */}
+      {/* Trust, Referral Leaderboard (৳11,000), About Us, Privacy Policy & Terms — Each Opens Its Own Full-Screen Page! */}
       <div className={`relative rounded-[28px] border overflow-hidden transition-all ${
         darkMode
           ? 'bg-[#0D1322]/95 border-violet-400/20 shadow-[0_14px_32px_-14px_rgba(0,0,0,0.6)]'
@@ -15996,44 +15878,44 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'en', t, 
         <div className={`divide-y ${darkMode ? 'divide-white/[0.06]' : 'divide-violet-100/80'}`}>
           {[
             {
-              key: 'leaderboard',
+              key: 'referral-leaderboard',
               icon: Trophy,
               color: darkMode ? 'bg-amber-500/15 border-amber-400/30 text-amber-300' : 'bg-amber-50 border-amber-200 text-amber-600',
-              title: lang === 'bn' ? 'পাবলিক রিওয়ার্ড লিডারবোর্ড' : 'Public Payout Leaderboard',
-              sub: lang === 'bn' ? 'ভেরিফায়েড টপ আর্নার ও পে-আউট তালিকা' : 'Verified top earners & on-chain payouts',
-              onClick: () => setShowPublicLeaderboard(true)
+              title: lang === 'bn' ? 'টপ রেফারেল লিডারবোর্ড' : 'Top Referral Leaderboard',
+              sub: lang === 'bn' ? 'মাসিক ৳১১,০০০ গিভঅ্যাওয়ে • টপ ১–২০' : 'Monthly ৳11,000 Giveaway · Top 1–20',
+              onClick: () => onOpenTrustPage?.('referral-leaderboard')
             },
             {
-              key: 'about',
+              key: 'legal-about',
               icon: Info,
               color: darkMode ? 'bg-violet-500/15 border-violet-400/30 text-violet-300' : 'bg-violet-50 border-violet-200 text-violet-600',
-              title: lang === 'bn' ? 'আমাদের সম্পর্কে ও ডেভেলপার' : 'About Us & Founder (Maruf Dev)',
-              sub: lang === 'bn' ? 'TrustPay-এর গল্প ও ডেভেলপার পরিচিতি (@DevByMaruf)' : 'Meet Founder Maruf Dev </> & our mission',
-              onClick: () => setLegalModalSection('about')
+              title: lang === 'bn' ? 'আমাদের সম্পর্কে ও ডেভেলপার' : 'About Us & Founder',
+              sub: lang === 'bn' ? 'Maruf Dev </> (@DevByMaruf)' : 'Meet Founder Maruf Dev </> & TrustPay',
+              onClick: () => onOpenTrustPage?.('legal-about')
             },
             {
-              key: 'privacy',
+              key: 'legal-privacy',
               icon: Lock,
               color: darkMode ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-600',
               title: lang === 'bn' ? 'প্রাইভেসি পলিসি' : 'Privacy Policy',
-              sub: lang === 'bn' ? 'ডেটা সুরক্ষা, ২-স্টেপ পিন ও ঐচ্ছিক অ্যাড নীতি' : 'Data security, encryption & optional ads policy',
-              onClick: () => setLegalModalSection('privacy')
+              sub: lang === 'bn' ? 'ডেটা সুরক্ষা ও অ্যাকাউন্ট নিরাপত্তা নীতি' : 'Data security & privacy policy',
+              onClick: () => onOpenTrustPage?.('legal-privacy')
             },
             {
-              key: 'terms',
+              key: 'legal-terms',
               icon: FileText,
               color: darkMode ? 'bg-sky-500/15 border-sky-400/30 text-sky-300' : 'bg-sky-50 border-sky-200 text-sky-600',
-              title: lang === 'bn' ? 'টার্মস অব সার্ভিস ও রিফান্ড পলিসি' : 'Terms of Service & Refund Policy',
-              sub: lang === 'bn' ? 'অন-চেইন লেনদেন, রিফান্ড ও ফেয়ার ইউজ নিয়ম' : 'On-chain swaps, refunds & fair use rules',
-              onClick: () => setLegalModalSection('terms')
+              title: lang === 'bn' ? 'টার্মস অব সার্ভিস ও রিফান্ড' : 'Terms & Refund Policy',
+              sub: lang === 'bn' ? 'লেনদেন, রিফান্ড ও ফেয়ার ইউজ নিয়ম' : 'Transactions, refunds & fair use rules',
+              onClick: () => onOpenTrustPage?.('legal-terms')
             },
             {
-              key: 'security',
+              key: 'legal-security',
               icon: ShieldCheck,
               color: darkMode ? 'bg-fuchsia-500/15 border-fuchsia-400/30 text-fuchsia-300' : 'bg-fuchsia-50 border-fuchsia-200 text-fuchsia-600',
               title: lang === 'bn' ? 'অন-চেইন সিকিউরিটি ও স্বচ্ছতা' : 'On-Chain Security & Transparency',
-              sub: lang === 'bn' ? 'অ্যাডমিন ট্রেজারি Tonviewer-এ লাইভ যাচাই করুন' : 'Inspect public TON treasury & 2-Step Vault',
-              onClick: () => setLegalModalSection('security')
+              sub: lang === 'bn' ? 'অ্যাডমিন ট্রেজারি Tonviewer-এ যাচাই করুন' : 'Inspect public TON treasury & 2-Step Vault',
+              onClick: () => onOpenTrustPage?.('legal-security')
             }
           ].map((item) => {
             const RowIcon = item.icon;
@@ -16066,20 +15948,7 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'en', t, 
         </div>
       </div>
 
-      <PublicLeaderboardModal
-        open={showPublicLeaderboard}
-        onClose={() => setShowPublicLeaderboard(false)}
-        darkMode={darkMode}
-        lang={lang}
-      />
-      <TrustLegalModal
-        section={legalModalSection}
-        onClose={() => setLegalModalSection(null)}
-        darkMode={darkMode}
-        lang={lang}
-      />
-
-      {/* Live Verified Payment Proofs — Unified TrustPay Royal Violet Luxury Ledger */}
+      {/* Live Verified Payment Proofs — Clean 3 GRAM Payouts + Channel Button */}
       <div className={`relative rounded-[28px] p-4 border overflow-hidden transition-all ${
         darkMode
           ? 'bg-[#0D1322]/95 border-violet-400/20 shadow-[0_16px_36px_-14px_rgba(0,0,0,0.65)]'
@@ -16127,18 +15996,18 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'en', t, 
               ? 'bg-[#121A30]/75 border-white/[0.07] divide-white/[0.06]'
               : 'bg-violet-50/35 border-violet-100/90 divide-violet-100/80'
           }`}>
-            {gramProofs.slice(0, 6).map((p) => {
+            {gramProofs.slice(0, 3).map((p) => {
               const isWithdraw = p.type === 'withdraw';
               const isSell = p.type === 'sell';
               const isUsdt = String(p.asset || '').toUpperCase() === 'USDT';
               const timeStr = p.ts
-                ? new Date(p.ts).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+                ? new Date(p.ts).toLocaleString('en-US', { month: 'short', day: 'numeric' })
                 : '';
               const rowTitle = isWithdraw
-                ? (lang === 'bn' ? `${p.asset || 'bKash'} ক্যাশআউট পে-আউট` : `${p.asset || 'bKash'} Cashout Payout`)
+                ? `${p.asset || 'bKash'} Payout`
                 : isSell
-                  ? (lang === 'bn' ? `${p.asset || 'GRAM'} বিক্রয় পে-আউট` : `${p.asset || 'GRAM'} Sell Payout`)
-                  : (lang === 'bn' ? `${p.asset || 'GRAM'} ইনস্ট্যান্ট ক্রয়` : `${p.asset || 'GRAM'} Instant Buy`);
+                  ? `${p.asset || 'GRAM'} Sell`
+                  : `${p.asset || 'GRAM'} Payout`;
               return (
                 <div
                   key={p.id}
