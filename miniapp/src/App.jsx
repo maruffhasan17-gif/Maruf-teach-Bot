@@ -6763,10 +6763,14 @@ export default function App() {
   });
   const [pageAnimClass, setPageAnimClass] = useState('tp-page-anim-sub');
   const prevActiveTabRef = useRef(activeTab);
+  const lastPrimaryTabRef = useRef('home');
 
   useEffect(() => {
     const navOrder = ['home', 'tasks', 'add-money', 'profile'];
     const nextIdx = navOrder.indexOf(activeTab);
+    if (nextIdx !== -1) {
+      lastPrimaryTabRef.current = activeTab;
+    }
     const prev = prevActiveTabRef.current;
     if (prev === activeTab) return;
     const prevIdx = navOrder.indexOf(prev);
@@ -7381,10 +7385,11 @@ export default function App() {
                        if (window.Telegram?.WebApp?.HapticFeedback) {
                          window.Telegram.WebApp.HapticFeedback.impactOccurred('light');
                        }
+                       const isPrimaryTab = activeTab === 'home' || activeTab === 'tasks' || activeTab === 'add-money' || activeTab === 'profile';
                        if (activeTab === 'add-money' && addMoneyStep === 2) {
                          setAddMoneyStep(1);
-                       } else if (activeTab === 'legal-about' || activeTab === 'legal-privacy' || activeTab === 'legal-terms' || activeTab === 'legal-security' || activeTab === 'support') {
-                         setActiveTab('profile');
+                       } else if (!isPrimaryTab) {
+                         setActiveTab(lastPrimaryTabRef.current || 'home');
                        } else {
                          setActiveTab('home');
                        }
