@@ -20,6 +20,16 @@ import {
   Cpu,
   Layers,
   BadgeCheck,
+  Database,
+  EyeOff,
+  Server,
+  KeyRound,
+  RefreshCw,
+  Scale,
+  AlertTriangle,
+  Fingerprint,
+  Clock,
+  Wallet,
 } from 'lucide-react';
 import { fetchPublicLeaderboard, getUserAvatarUrl } from '../api';
 
@@ -255,108 +265,126 @@ export function ReferralLeaderboardPage({ onGoToReferral, darkMode = false, lang
 }
 
 /* ============================================================================
-   2. FLAGSHIP DEVELOPER PORTFOLIO (DevByMaruf) + PRIVACY + TERMS + SECURITY
+   2. CARD-LESS EDITORIAL DEVELOPER PROFILE (DevByMaruf) + 3,000+ CHAR LEGAL PAGES
    ============================================================================ */
 export function TrustLegalPage({ section, darkMode = false, lang = 'en' }) {
   const isBn = lang === 'bn';
-  const [devAvatarErr, setDevAvatarErr] = useState(false);
-  const devAvatarUrl = getUserAvatarUrl('8799135330');
+  const [avatarStep, setAvatarStep] = useState(0);
+  const avatarSources = [
+    'https://t.me/i/userpic/320/DevByMaruf.jpg',
+    getUserAvatarUrl('8799135330'),
+  ];
 
   const sectionCard = darkMode
-    ? 'rounded-[24px] p-4.5 bg-[#0D1322] border border-white/[0.09] shadow-[0_12px_28px_-14px_rgba(0,0,0,0.65)] space-y-2'
-    : 'rounded-[24px] p-4.5 bg-white border border-violet-100 shadow-[0_12px_28px_-16px_rgba(109,40,217,0.14)] space-y-2';
+    ? 'rounded-[26px] p-5 bg-[#0D1322] border border-white/[0.09] shadow-[0_14px_32px_-16px_rgba(0,0,0,0.7)] space-y-3'
+    : 'rounded-[26px] p-5 bg-white border border-violet-100/90 shadow-[0_14px_30px_-16px_rgba(109,40,217,0.14)] space-y-3';
 
-  const bodyTxt = darkMode ? 'text-[13.5px] leading-[1.68] text-slate-200 font-medium' : 'text-[13.5px] leading-[1.68] text-slate-700 font-medium';
-  const headingTxt = darkMode ? 'text-[15px] font-black text-white' : 'text-[15px] font-black text-[#1E1B4B]';
+  const bodyTxt = darkMode
+    ? 'text-[13.5px] leading-[1.74] text-slate-200 font-medium'
+    : 'text-[13.5px] leading-[1.74] text-slate-700 font-medium';
+  const headingTxt = darkMode
+    ? 'text-[15.5px] font-black text-white leading-snug'
+    : 'text-[15.5px] font-black text-[#1E1B4B] leading-snug';
 
-  /* -------------------- ABOUT US & DEVELOPER (DevByMaruf) -------------------- */
+  /* -------------------- ABOUT US & DEVELOPER (CARD-LESS EDITORIAL) -------------------- */
   if (section === 'about') {
     return (
-      <div className="space-y-4 pb-10 max-w-md mx-auto">
-        {/* Executive Founder Hero Stage */}
-        <div
-          className="relative overflow-hidden rounded-[30px] p-6 text-white shadow-[0_20px_44px_-14px_rgba(109,40,217,0.65)] border border-violet-300/25"
-          style={{ background: 'linear-gradient(145deg, #090D1A 0%, #2E1065 48%, #6D28D9 100%)' }}
-        >
-          <div
-            className="pointer-events-none absolute -top-14 -right-14 w-52 h-52 rounded-full opacity-45 blur-3xl"
-            style={{ background: 'radial-gradient(circle, #D946EF 0%, transparent 70%)' }}
-          />
-          <div
-            className="pointer-events-none absolute -bottom-16 -left-14 w-52 h-52 rounded-full opacity-35 blur-3xl"
-            style={{ background: 'radial-gradient(circle, #38BDF8 0%, transparent 70%)' }}
-          />
-
-          <div className="relative z-10 flex flex-col items-center text-center">
-            {/* Real Developer Telegram Profile Photo with Glowing Ring */}
-            <div className="relative mb-3.5">
-              <div className="w-[96px] h-[96px] rounded-full p-[3px] bg-gradient-to-tr from-violet-400 via-fuchsia-400 to-cyan-300 shadow-[0_0_32px_rgba(167,139,250,0.65)]">
-                {!devAvatarErr ? (
-                  <img
-                    src={devAvatarUrl}
-                    alt="DevByMaruf"
-                    onError={() => setDevAvatarErr(true)}
-                    className="w-full h-full rounded-full object-cover bg-[#0B1020]"
-                  />
-                ) : (
-                  <div className="w-full h-full rounded-full bg-[#0B1020] flex items-center justify-center text-white font-black text-2xl">
-                    DM
-                  </div>
-                )}
-              </div>
-              <span className="absolute bottom-0.5 right-0.5 w-7 h-7 rounded-full bg-gradient-to-tr from-sky-400 to-indigo-500 border-2 border-[#090D1A] flex items-center justify-center shadow-md">
-                <BadgeCheck size={16} className="text-white" />
-              </span>
-            </div>
-
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/12 border border-white/25 text-violet-100 text-[10px] font-black uppercase tracking-widest">
-              <Terminal size={11} className="text-cyan-300" />
-              {isBn ? 'ফাউন্ডার ও সিনিয়র ডেভেলপার' : 'FOUNDER & LEAD ARCHITECT'}
-            </span>
-
-            <h2 className="text-[24px] font-black tracking-tight mt-2 text-white">
-              DevByMaruf
-            </h2>
-            <p className="text-[12.5px] font-bold text-cyan-300 mt-0.5">
-              @DevByMaruf · Bangladesh 🇧🇩
-            </p>
-
-            <p className="text-[13px] text-slate-200 font-medium mt-3.5 leading-relaxed">
-              {isBn
-                ? 'TrustPay-এর প্রতিষ্ঠাতা ও প্রধান ফুল-স্ট্যাক ইঞ্জিনিয়ার। টেলিগ্রাম মিনি অ্যাপ, TON Web3 ব্লকচেইন অটোমেশন ও নিরাপদ ফিনটেক সিস্টেম ডেভেলপমেন্টে বিশেষজ্ঞ।'
-                : 'Founder & Lead Full-Stack Engineer behind TrustPay — specializing in high-speed Telegram Mini Apps, TON Web3 on-chain settlements, and zero-trust fintech architecture.'}
-            </p>
-
-            {/* Tech Stack Badges */}
-            <div className="flex flex-wrap items-center justify-center gap-1.5 mt-4">
-              {['TON Web3', 'React + Vite', 'Node.js', 'Telegram Mini Apps', 'Zero-Trust Security'].map((tech) => (
-                <span
-                  key={tech}
-                  className="px-2.5 py-1 rounded-full bg-white/10 border border-white/18 text-[10.5px] font-extrabold text-violet-100"
-                >
-                  {tech}
+      <div className="space-y-5 pb-12 max-w-md mx-auto">
+        {/* 1. CARD-LESS SPLIT DEVELOPER HERO (Left: Real TG Photo & Name | Right: Bio & Profile Link) */}
+        <div className="relative pt-2 pb-1">
+          <div className="flex items-start gap-4">
+            {/* Left Column: Real Telegram Profile Photo + Name underneath */}
+            <div className="flex flex-col items-center shrink-0 w-[112px]">
+              <button
+                type="button"
+                onClick={() => openExternalSafe('https://t.me/DevByMaruf')}
+                className="relative group cursor-pointer active:scale-95 transition"
+              >
+                <div className="w-[96px] h-[96px] rounded-full p-[3px] bg-gradient-to-tr from-violet-600 via-fuchsia-500 to-cyan-400 shadow-[0_12px_28px_-6px_rgba(139,92,246,0.6)]">
+                  {avatarStep < avatarSources.length ? (
+                    <img
+                      src={avatarSources[avatarStep]}
+                      alt="Maruf Dev </>"
+                      onError={() => setAvatarStep((s) => s + 1)}
+                      className="w-full h-full rounded-full object-cover bg-[#0B1020]"
+                    />
+                  ) : (
+                    <div className="w-full h-full rounded-full bg-[#0B1020] flex items-center justify-center text-white font-black text-xl">
+                      DM
+                    </div>
+                  )}
+                </div>
+                <span className="absolute bottom-0.5 right-0.5 w-7 h-7 rounded-full bg-gradient-to-tr from-sky-400 to-indigo-600 border-2 border-white dark:border-[#070B14] flex items-center justify-center shadow-md">
+                  <BadgeCheck size={15} className="text-white" />
                 </span>
-              ))}
+              </button>
+              <h2 className={`text-[14.5px] font-black tracking-tight mt-2.5 text-center leading-tight ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
+                Maruf Dev &lt;/&gt;
+              </h2>
+              <button
+                type="button"
+                onClick={() => openExternalSafe('https://t.me/DevByMaruf')}
+                className="text-[11px] font-extrabold text-violet-500 dark:text-cyan-300 mt-0.5 cursor-pointer hover:underline"
+              >
+                @DevByMaruf
+              </button>
             </div>
 
-            <button
-              type="button"
-              onClick={() => openExternalSafe('https://t.me/DevByMaruf')}
-              className="mt-5 w-full h-12 rounded-2xl bg-white text-[#4C1D95] font-black text-[13.5px] flex items-center justify-center gap-2 active:scale-[0.98] transition cursor-pointer shadow-lg"
-            >
-              <Send size={15} />
-              <span>{isBn ? 'ডেভেলপারের সাথে যোগাযোগ (@DevByMaruf)' : 'Message @DevByMaruf on Telegram'}</span>
-              <ExternalLink size={13.5} />
-            </button>
+            {/* Right Column: Executive Role, Bio & Direct Telegram Profile Link */}
+            <div className="flex-1 min-w-0 pt-0.5 space-y-2.5">
+              <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[9.5px] font-black uppercase tracking-wider border ${
+                darkMode
+                  ? 'bg-violet-500/18 border-violet-400/35 text-violet-200'
+                  : 'bg-violet-50 border-violet-200 text-violet-700'
+              }`}>
+                <Terminal size={10.5} />
+                {isBn ? 'ফাউন্ডার ও লিড ডেভেলপার' : 'FOUNDER & DEVELOPER'}
+              </span>
+
+              <p className={`text-[12.5px] leading-[1.65] font-medium ${darkMode ? 'text-slate-200' : 'text-slate-700'}`}>
+                {isBn
+                  ? 'TrustPay-এর প্রতিষ্ঠাতা ও প্রধান ফুল-স্ট্যাক ইঞ্জিনিয়ার। টেলিগ্রাম মিনি অ্যাপ, TON Web3 ব্লকচেইন অটোমেশন ও জিরো-ট্রাস্ট ফিনটেক সিস্টেমে দক্ষ।'
+                  : 'Founder & Lead Full-Stack Engineer behind TrustPay — building fast Telegram Mini Apps, TON Web3 on-chain settlements & zero-trust fintech.'}
+              </p>
+
+              <button
+                type="button"
+                onClick={() => openExternalSafe('https://t.me/DevByMaruf')}
+                style={{
+                  background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)',
+                  boxShadow: '0 10px 22px -8px rgba(139, 92, 246, 0.55)'
+                }}
+                className="w-full h-10 px-3 rounded-full text-white font-black text-[11.5px] flex items-center justify-center gap-1.5 active:scale-95 transition cursor-pointer"
+              >
+                <Send size={13} />
+                <span className="truncate">{isBn ? 'টেলিগ্রাম প্রোফাইল দেখুন' : 'Open Telegram Profile'}</span>
+                <ExternalLink size={11.5} className="shrink-0" />
+              </button>
+            </div>
+          </div>
+
+          {/* Sleek Decorative Accent Bar Below Profile */}
+          <div className="mt-5 flex items-center gap-3">
+            <div
+              className="h-[2px] flex-1 rounded-full"
+              style={{ background: 'linear-gradient(90deg, #6D28D9 0%, #D946EF 60%, transparent 100%)' }}
+            />
+            <span className="text-[10px] font-black uppercase tracking-[0.2em] text-violet-500 dark:text-violet-300">
+              DEVBYMARUF · BD 🇧🇩
+            </span>
+            <div
+              className="h-[2px] flex-1 rounded-full"
+              style={{ background: 'linear-gradient(270deg, #6D28D9 0%, #D946EF 60%, transparent 100%)' }}
+            />
           </div>
         </div>
 
-        {/* Live Engineering Metrics Strip */}
-        <div className="grid grid-cols-3 gap-2.5">
+        {/* 2. Tech Stack & Engineering Metrics */}
+        <div data-tp-fold="1" className="grid grid-cols-3 gap-2.5">
           {[
-            { icon: Zap, label: isBn ? 'অন-চেইন' : 'On-Chain', val: '100%', color: 'text-amber-400' },
-            { icon: Cpu, label: isBn ? 'আপটাইম' : 'Uptime', val: '24/7', color: 'text-emerald-400' },
-            { icon: Layers, label: isBn ? 'হাইডেন ফি' : 'Hidden Fee', val: '0%', color: 'text-fuchsia-400' },
+            { icon: Zap, label: isBn ? 'অন-চেইন' : 'On-Chain', val: '100%', color: 'text-amber-500' },
+            { icon: Cpu, label: isBn ? 'আপটাইম' : 'Uptime', val: '24/7', color: 'text-emerald-500' },
+            { icon: Layers, label: isBn ? 'হাইডেন ফি' : 'Hidden Fee', val: '0%', color: 'text-fuchsia-500' },
           ].map((m) => {
             const MIcon = m.icon;
             return (
@@ -366,7 +394,7 @@ export function TrustLegalPage({ section, darkMode = false, lang = 'en' }) {
                   darkMode ? 'bg-[#0D1322] border-white/[0.08]' : 'bg-white border-violet-100 shadow-xs'
                 }`}
               >
-                <MIcon size={18} className={`mx-auto mb-1.5 ${m.color}`} />
+                <MIcon size={20} className={`mx-auto mb-1.5 ${m.color}`} />
                 <p className={`text-[18px] font-black leading-none ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>{m.val}</p>
                 <p className="text-[10.5px] font-bold text-slate-400 mt-1">{m.label}</p>
               </div>
@@ -374,20 +402,54 @@ export function TrustLegalPage({ section, darkMode = false, lang = 'en' }) {
           })}
         </div>
 
-        {/* Founder Vision & Story */}
-        <div className={sectionCard}>
-          <h3 className={`${headingTxt} flex items-center gap-2`}>
-            <Sparkles size={16} className="text-violet-500 shrink-0" />
-            {isBn ? 'TrustPay তৈরির লক্ষ্য ও ভিশন' : 'The Mission Behind TrustPay'}
-          </h3>
+        {/* 3. Rich Editorial Sections Below Profile */}
+        <div data-tp-fold="1" className={sectionCard}>
+          <div className="flex items-center gap-3">
+            <div className="w-12 h-12 rounded-2xl bg-violet-500/15 border border-violet-400/30 text-violet-500 dark:text-violet-300 flex items-center justify-center shrink-0">
+              <Sparkles size={23} />
+            </div>
+            <div>
+              <h3 className={headingTxt}>{isBn ? 'TrustPay তৈরির গল্প ও ভিশন' : 'The Story & Vision of TrustPay'}</h3>
+              <p className="text-[11px] font-bold text-slate-400">{isBn ? 'বিশ্বাস, গতি ও স্বচ্ছতার নতুন মানদণ্ড' : 'Redefining Speed & Trust in Web3'}</p>
+            </div>
+          </div>
           <p className={bodyTxt}>
             {isBn
-              ? 'বাংলাদেশের হাজারো ইউজার যেন কোনো দালাল বা স্ক্যামের ভয় ছাড়াই সরাসরি নিজেদের টেলিগ্রাম থেকে ১ ক্লিকে GRAM/TON ও USDT ক্রয়-বিক্রয় এবং bKash/Nagad-এ তাৎক্ষণিক পেমেন্ট পেতে পারে — এই স্বপ্ন থেকেই DevByMaruf তৈরি করেছেন TrustPay।'
-              : 'TrustPay was engineered by DevByMaruf with one clear mission: give every user a scam-free, lightning-fast, 100% verifiable gateway to swap GRAM/TON & USDT with instant bKash/Nagad payouts directly inside Telegram.'}
+              ? 'বাংলাদেশের হাজারো টেলিগ্রাম ইউজার প্রায়ই ভুয়া বাই-সেল গ্রুপ ও দালালদের কাছে প্রতারিত হন। সেই সমস্যার স্থায়ী সমাধান দিতেই DevByMaruf (মারুফ হাসান) সম্পূর্ণ নিজস্ব প্রযুক্তিতে গড়ে তুলেছেন TrustPay — যেখানে প্রতিটি GRAM/TON ও USDT লেনদেন সরাসরি অন-চেইন ব্লকচেইনে সম্পন্ন হয় এবং প্রতিটি সফল পে-আউট Tonviewer এক্সপ্লোরার ও @TrustPay_payout চ্যানেলে ১০০% পাবলিকভাবে যাচাইযোগ্য।'
+              : 'Thousands of Telegram users face delays or scams in informal P2P groups. To eliminate that risk permanently, Maruf Hasan (DevByMaruf) engineered TrustPay from the ground up — an automated, real-time TON/GRAM & USDT exchange with instant bKash and Nagad payouts, where every on-chain settlement is publicly auditable on Tonviewer and @TrustPay_payout.'}
           </p>
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5">
+        <div data-tp-fold="1" className={sectionCard}>
+          <div className="flex items-center gap-3">
+            <div className="w-12 h-12 rounded-2xl bg-cyan-500/15 border border-cyan-400/30 text-cyan-500 dark:text-cyan-300 flex items-center justify-center shrink-0">
+              <Code2 size={23} />
+            </div>
+            <div>
+              <h3 className={headingTxt}>{isBn ? 'আধুনিক প্রযুক্তি ও সিকিউরিটি আর্কিটেকচার' : 'Engineering & Security Stack'}</h3>
+              <p className="text-[11px] font-bold text-slate-400">TON Blockchain · Node.js · React · Supabase</p>
+            </div>
+          </div>
+          <p className={bodyTxt}>
+            {isBn
+              ? 'TrustPay-এর ব্যাকএন্ডে ব্যবহৃত হয়েছে অ্যাটমিক ব্যালেন্স লকিং, জিরো-ট্রাস্ট অ্যাডমিন অডিট, HMAC-SHA256 এনক্রিপ্টেড ২-স্টেপ পিন ভল্ট, ভেরিফায়েড রিকভারি ইমেইল এবং রিয়েল-টাইম অন-চেইন ট্রেজারি ওয়াচার। প্রতিটি আপডেট সরাসরি ডেভেলপার নিজে মনিটর ও অপ্টিমাইজ করেন যাতে ইউজাররা ২৪/৭ ল্যাগ-ফ্রি অভিজ্ঞতা পান।'
+              : 'Under the hood, TrustPay runs atomic balance protection, HMAC-SHA256 encrypted 2-Step PIN vaults, verified recovery email links, real-time TON blockchain watchers, and automated treasury refuel notifications. Every line of code is actively maintained and audited directly by DevByMaruf.'}
+          </p>
+          <div className="flex flex-wrap gap-1.5 pt-1">
+            {['TON Web3', 'React 19', 'Node.js', 'Telegram SDK', 'HMAC-SHA256', 'Zero-Trust Audit'].map((tag) => (
+              <span
+                key={tag}
+                className={`px-2.5 py-1 rounded-full text-[10.5px] font-extrabold border ${
+                  darkMode ? 'bg-white/[0.05] border-white/10 text-violet-200' : 'bg-violet-50 border-violet-200 text-violet-700'
+                }`}
+              >
+                {tag}
+              </span>
+            ))}
+          </div>
+        </div>
+
+        <div data-tp-fold="1" className="grid grid-cols-2 gap-2.5">
           <button
             type="button"
             onClick={() => openExternalSafe('https://t.me/TrustPay_official')}
@@ -413,98 +475,181 @@ export function TrustLegalPage({ section, darkMode = false, lang = 'en' }) {
     );
   }
 
-  /* -------------------- PRIVACY / TERMS / SECURITY PAGES -------------------- */
+  /* -------------------- COMPREHENSIVE 3,000+ CHAR POLICY PAGES (LARGE ICON CARDS) -------------------- */
   const heroConfig = {
     privacy: {
       icon: Lock,
-      badge: isBn ? 'ডেটা সুরক্ষা নীতিমালা • ২০২৬' : 'PRIVACY & DATA PROTECTION · 2026',
+      badge: isBn ? 'অফিশিয়াল প্রাইভেসি পলিসি • ভার্সন ৩.০ (২০২৬)' : 'OFFICIAL PRIVACY POLICY · VERSION 3.0 (2026)',
       title: isBn ? 'প্রাইভেসি পলিসি' : 'Privacy Policy',
       desc: isBn
-        ? 'আপনার প্রতিটি লেনদেন ও ব্যক্তিগত তথ্য সর্বোচ্চ এনক্রিপশনের মাধ্যমে সুরক্ষিত রাখা হয়।'
-        : 'Every account detail and transaction is protected with zero-trust encryption.',
+        ? 'TrustPay-এ আপনার ব্যক্তিগত তথ্য, ওয়ালেট অ্যাড্রেস এবং প্রতিটি লেনদেনের গোপনীয়তা আমাদের সর্বোচ্চ অগ্রাধিকার।'
+        : 'How TrustPay collects, encrypts, protects, and respects your personal data, wallet addresses, and transaction records.',
       items: [
         {
-          num: '01',
-          title: isBn ? 'আমরা কোন তথ্য সংগ্রহ করি' : 'Information We Collect',
+          icon: Database,
+          accent: 'bg-violet-500/15 border-violet-400/30 text-violet-500 dark:text-violet-300',
+          title: isBn ? '১. আমরা কোন তথ্য সংগ্রহ করি এবং কেন' : '1. Information We Collect & Purpose',
           body: isBn
-            ? 'আমরা শুধুমাত্র আপনার টেলিগ্রাম ইউজার আইডি, নাম, ইউজারনেম, সংযুক্ত পাবলিক TON ওয়ালেট অ্যাড্রেস এবং আপনি স্বেচ্ছায় যে বিকাশ/নগদ নাম্বার বা রিকভারি ইমেইল যুক্ত করেন তা সংরক্ষণ করি। আমরা কখনোই আপনার ওয়ালেটের প্রাইভেট কী বা ২৪ শব্দের সিড ফ্রেজ চাই না।'
-            : 'We only store your Telegram User ID, display name, username, public TON wallet address, and any payout number or recovery email you voluntarily link. We NEVER ask for or store your private key or 24-word seed phrase.',
+            ? 'আপনি যখন TrustPay টেলিগ্রাম মিনি অ্যাপ (@TrustPay_app) ব্যবহার করেন, তখন কেবলমাত্র অ্যাকাউন্ট পরিচালনা ও নিরাপদ লেনদেন নিশ্চিত করতে প্রয়োজনীয় ন্যূনতম তথ্য সংগ্রহ করা হয়। এর মধ্যে রয়েছে: (ক) আপনার টেলিগ্রাম ইউজার আইডি, প্রদর্শিত নাম, ইউজারনেম ও প্রোফাইল ছবি; (খ) আপনার সংযুক্ত পাবলিক TON ওয়ালেট অ্যাড্রেস (যা ব্লকচেইনে ক্রিপ্টো গ্রহণ ও পাঠানোর জন্য অপরিহার্য); (গ) আপনি স্বেচ্ছায় যে বিকাশ/নগদ নাম্বার বা রিকভারি ইমেইল যুক্ত করেন তা; এবং (ঘ) আপনার ক্রয়, বিক্রয়, ডিপোজিট, উইথড্র ও P2P ট্রান্সফারের অডিট রেকর্ড। আমরা কখনোই আপনার ওয়ালেটের প্রাইভেট কী, ২৪ শব্দের রিকভারি সিড ফ্রেজ বা ব্যাংক অ্যাকাউন্টের পাসওয়ার্ড চাই না এবং সংরক্ষণও করি না।'
+            : 'When you use the TrustPay Telegram Mini App (@TrustPay_app), we collect only the minimum information strictly necessary to operate your account and process real-time settlements securely. This includes: (a) your Telegram User ID, display name, username, and public avatar; (b) your connected public TON wallet address used solely for on-chain GRAM/TON and USDT settlement; (c) any bKash/Nagad payout number or recovery email you voluntarily save; and (d) immutable transaction ledger records for Buy, Sell, Add Money, Withdraw, and P2P Transfer orders. TrustPay NEVER requests, accesses, or stores your wallet private keys, 24-word seed phrases, or mobile banking PINs.',
         },
         {
-          num: '02',
-          title: isBn ? 'এনক্রিপশন ও মাস্কড প্রাইভেসি' : 'Encryption & Masked Privacy',
+          icon: KeyRound,
+          accent: 'bg-emerald-500/15 border-emerald-400/30 text-emerald-500 dark:text-emerald-300',
+          title: isBn ? '২. ২-স্টেপ সিকিউরিটি পিন ও রিকভারি ইমেইল সুরক্ষা' : '2. 2-Step PIN Vault & Recovery Email Protection',
           body: isBn
-            ? 'আপনার ২-স্টেপ সিকিউরিটি পিন ক্রিপ্টোগ্রাফিক হ্যাশ (HMAC-SHA256) দিয়ে এনক্রিপ্ট করা থাকে। পাবলিক পে-আউট ও লিডারবোর্ডে আপনার ইউজার আইডি সর্বদা মাস্কড (যেমন 845***75) অবস্থায় দেখানো হয়।'
-            : 'Your 2-Step Security PIN is cryptographically hashed (HMAC-SHA256). On public payout feeds and leaderboards, your Telegram ID is always masked (e.g. 845***75) to safeguard your identity.',
+            ? 'আপনার অ্যাকাউন্টের বাড়তি নিরাপত্তার জন্য TrustPay-এ ৪ বা ৬ ডিজিটের ২-স্টেপ সিকিউরিটি পিন এবং ভেরিফায়েড রিকভারি ইমেইল সিস্টেম রয়েছে। আপনার সেট করা পিন কখনোই প্লেইন-টেক্সটে সংরক্ষণ করা হয় না; এটি ইন্ডাস্ট্রি-স্ট্যান্ডার্ড ক্রিপ্টোগ্রাফিক HMAC-SHA256 হ্যাশ ফাংশনের মাধ্যমে এনক্রিপ্ট করে রাখা হয়। ফলে সার্ভার অ্যাডমিনও আপনার আসল পিন দেখতে পারেন না। রিকভারি ইমেইল কেবলমাত্র আপনার পিন ভুলে গেলে নিরাপদ এককালীন (১৫ মিনিট মেয়াদী) ভেরিফিকেশন লিংক পাঠানোর কাজেই ব্যবহৃত হয় — কোনো স্প্যাম বা মার্কেটিং মেইল পাঠানো হয় না।'
+            : 'To protect high-value actions such as Withdrawals and P2P Transfers, TrustPay provides a 4-digit or 6-digit 2-Step Security PIN paired with a verified recovery email. Your PIN is never stored in plain text — it is salted and hashed using cryptographic HMAC-SHA256 so that even system administrators cannot read your PIN. Your verified recovery email is used strictly for time-limited (15-minute expiry) single-use verification and PIN reset links, and is never used for spam or third-party marketing.',
         },
         {
-          num: '03',
-          title: isBn ? 'ঐচ্ছিক অ্যাড ও রিওয়ার্ড (AdsGram)' : 'Optional Rewarded Ads (AdsGram)',
+          icon: EyeOff,
+          accent: 'bg-sky-500/15 border-sky-400/30 text-sky-500 dark:text-sky-300',
+          title: isBn ? '৩. পাবলিক পে-আউট ও লিডারবোর্ডে আইডি মাস্কিং' : '3. Privacy Masking on Public Payouts & Leaderboards',
           body: isBn
-            ? 'Tasks পেজের ভিডিও অ্যাড সম্পূর্ণ ঐচ্ছিক। ইউজার নিজে ক্লিক করে দেখলেই কেবল রিওয়ার্ড বোনাস যোগ হয়। ওয়ালেটের মূল বাই/সেল বা উইথড্রর জন্য অ্যাড দেখা বাধ্যতামূলক নয়।'
-            : 'Rewarded video ads on the Tasks screen are 100% optional and user-initiated. Watching ads is never required to use wallet Buy, Sell, Transfer, or Withdraw features.',
+            ? 'স্বচ্ছতা ও ইউজারদের আস্থা বজায় রাখতে TrustPay সফল অন-চেইন পে-আউটগুলো আমাদের পাবলিক চ্যানেল (@TrustPay_payout) ও অ্যাপের লাইভ পে-আউট ফিডে প্রকাশ করে। তবে ইউজারের ব্যক্তিগত গোপনীয়তা রক্ষার্থে প্রতিটি পাবলিক রেকর্ডে আপনার টেলিগ্রাম ইউজার আইডি ও ওয়ালেট অ্যাড্রেস স্বয়ংক্রিয়ভাবে মাস্কড (যেমন: 845***75 এবং UQBWn...HuAk) করে দেখানো হয়। আপনার ফোন নাম্বার, বিকাশ/নগদ নাম্বার বা রিকভারি ইমেইল কখনোই কোনো পাবলিক পেজ বা চ্যানেলে প্রকাশ করা হয় না।'
+            : 'To maintain 100% public transparency and verify real settlements, TrustPay publishes completed on-chain payouts to @TrustPay_payout and our in-app Live Payout feed. To protect user privacy, Telegram User IDs and wallet addresses are automatically masked (e.g., 845***75 and UQBWn...HuAk) on public feeds and leaderboards. Your mobile number, bKash/Nagad number, and recovery email are strictly private and are never displayed publicly.',
         },
         {
-          num: '04',
-          title: isBn ? 'তথ্য মুছে ফেলার অধিকার' : 'Data Deletion & Rights',
+          icon: Sparkles,
+          accent: 'bg-fuchsia-500/15 border-fuchsia-400/30 text-fuchsia-500 dark:text-fuchsia-300',
+          title: isBn ? '৪. ঐচ্ছিক স্পনসর ভিডিও অ্যাড (AdsGram) ও প্রাইভেসি' : '4. Optional Rewarded Ads (AdsGram) Disclosure',
           body: isBn
-            ? 'আমরা কখনোই আপনার তথ্য কোনো তৃতীয় পক্ষের কাছে বিক্রি করি না। ডেটা বা অ্যাকাউন্ট সংক্রান্ত যেকোনো অনুরোধের জন্য অ্যাপের Support বা @DevByMaruf-এ যোগাযোগ করতে পারবেন।'
-            : 'We never sell your personal information. You may request account support or data deletion anytime via our in-app Support Center or @DevByMaruf.',
+            ? 'TrustPay-এর Tasks সেকশনে থাকা দৈনিক স্পনসর ভিডিও রিওয়ার্ড (AdsGram দ্বারা পরিচালিত) সম্পূর্ণ ঐচ্ছিক। কোনো ইউজার নিজে "অ্যাড দেখুন" বাটনে ক্লিক করে ভিডিওটি সম্পূর্ণ দেখলে তবেই নির্ধারিত রিওয়ার্ড বোনাস তার ব্যালেন্সে যোগ হয়। ওয়ালেটের মূল সেবা (ক্রিপ্টো ক্রয়, বিক্রয়, ডিপোজিট, উইথড্র বা P2P ট্রান্সফার) ব্যবহারের জন্য কখনোই অ্যাড দেখা বাধ্যতামূলক নয়। অ্যাড নেটওয়ার্ক শুধুমাত্র প্রাসঙ্গিক বিজ্ঞাপন প্রদর্শনের জন্য স্ট্যান্ডার্ড টেলিগ্রাম প্ল্যাটফর্ম সিগন্যাল ব্যবহার করে; আমরা আপনার ব্যক্তিগত আর্থিক তথ্য কোনো বিজ্ঞাপনদাতার সাথে শেয়ার করি না।'
+            : 'Daily rewarded video placements in the Tasks tab (powered by AdsGram) are 100% voluntary and user-initiated. Rewards are credited only when a user explicitly chooses to tap "Watch Ad" and completes the view. Watching ads is never mandatory to access Buy, Sell, Deposit, Withdraw, or P2P Transfer features. TrustPay never shares your private financial records, payout numbers, or email address with advertising partners.',
+        },
+        {
+          icon: Server,
+          accent: 'bg-amber-500/15 border-amber-400/30 text-amber-500 dark:text-amber-300',
+          title: isBn ? '৫. ডেটা সংরক্ষণ, ডিভাইস নিরাপত্তা ও অ্যান্টি-ফ্রড' : '5. Data Storage, Infrastructure & Anti-Fraud Telemetry',
+          body: isBn
+            ? 'আপনার সকল অ্যাকাউন্ট ডেটা HTTPS/TLS এনক্রিপ্টেড কানেকশনের মাধ্যমে এন্টারপ্রাইজ-গ্রেড ক্লাউড ডেটাবেসে (Supabase) সংরক্ষিত থাকে। হ্যাকিং, মাল্টি-অ্যাকাউন্ট অ্যাবিউজ, ফেক TrxID সাবমিশন এবং বট অ্যাটাক প্রতিরোধে আমাদের সার্ভার অজ্ঞাতনামা ডিভাইস ফিঙ্গারপ্রিন্ট হ্যাশ ও রেট-লিমিটিং ব্যবহার করে। এই নিরাপত্তা লগ শুধুমাত্র ইউজারদের তহবিল সুরক্ষা ও প্রতারণা শনাক্তকরণের কাজে ব্যবহৃত হয়।'
+            : 'All account data is transmitted over strict HTTPS/TLS encryption and stored in enterprise cloud infrastructure (Supabase) with role-isolated access controls. To prevent account takeovers, forged TrxIDs, and automated bot farming, our backend uses hashed device telemetry and strict rate-limiting strictly for fraud prevention and fund safety.',
+        },
+        {
+          icon: ShieldCheck,
+          accent: 'bg-indigo-500/15 border-indigo-400/30 text-indigo-500 dark:text-indigo-300',
+          title: isBn ? '৬. তৃতীয় পক্ষের সাথে তথ্য শেয়ার না করার অঙ্গীকার' : '6. Zero Data Selling & Third-Party Policy',
+          body: isBn
+            ? 'TrustPay দৃঢ়ভাবে অঙ্গীকারবদ্ধ যে আমরা কখনোই আপনার ব্যক্তিগত তথ্য, কন্টাক্ট বা লেনদেনের ইতিহাস কোনো তৃতীয় পক্ষের কাছে বিক্রি, ভাড়া বা বাণিজ্যিকভাবে হস্তান্তর করি না। শুধুমাত্র ব্লকচেইন ট্রানজেকশন ব্রডকাস্ট (TON নেটওয়ার্ক) এবং আপনার অনুরোধকৃত ইমেইল ভেরিফিকেশন ডেলিভারির জন্য প্রয়োজনীয় টেকনিক্যাল সার্ভিস প্রোভাইডারের সাথে ন্যূনতম পেলোড আদান-প্রদান হয়।'
+            : 'TrustPay strictly commits never to sell, rent, or trade your personal information or financial history to any third party. Technical payloads are exchanged exclusively with infrastructure required to execute your requested actions — such as broadcasting signed TON blockchain transactions and delivering your requested 2-Step verification emails.',
+        },
+        {
+          icon: Users,
+          accent: 'bg-rose-500/15 border-rose-400/30 text-rose-500 dark:text-rose-300',
+          title: isBn ? '৭. ইউজারের অধিকার, তথ্য সংশোধন ও ডিলিশন অনুরোধ' : '7. Your Rights, Data Correction & Deletion',
+          body: isBn
+            ? 'প্রত্যেক ইউজারের অধিকার রয়েছে তার সংরক্ষিত তথ্য যাচাই, আপডেট বা মুছে ফেলার আবেদন করার। আপনি যেকোনো সময় আপনার Profile থেকে রিকভারি ইমেইল বা বিকাশ/নগদ ওয়ালেট আপডেট করতে পারেন। সম্পূর্ণ অ্যাকাউন্ট ক্লোজার বা ডেটা ডিলিশনের জন্য অ্যাপের Customer Support টিকেট সিস্টেম অথবা সরাসরি ফাউন্ডার @DevByMaruf-এর সাথে যোগাযোগ করলে ৭২ ঘণ্টার মধ্যে যাচাইপূর্বক ব্যবস্থা নেওয়া হবে।'
+            : 'You have full rights to inspect, update, or request deletion of your stored profile details. You may update your recovery email or payout wallet directly inside Profile at any time. For full account closure or data deletion requests, submit a ticket via our 24/7 Support Center or message Founder @DevByMaruf directly for resolution within 72 hours.',
         },
       ],
     },
+
     terms: {
       icon: FileText,
-      badge: isBn ? 'ব্যবহারের শর্তাবলি ও রিফান্ড • ২০২৬' : 'TERMS OF SERVICE & REFUND · 2026',
+      badge: isBn ? 'অফিশিয়াল টার্মস অব সার্ভিস ও রিফান্ড পলিসি • ২০২৬' : 'TERMS OF SERVICE & REFUND POLICY · 2026',
       title: isBn ? 'টার্মস অব সার্ভিস ও রিফান্ড' : 'Terms & Refund Policy',
       desc: isBn
-        ? 'স্বচ্ছ, নিরাপদ এবং দ্রুত অন-চেইন এক্সচেঞ্জ নিশ্চিত করতে আমাদের নিয়মাবলি।'
-        : 'Clear rules designed to keep every swap and payout safe, fast, and fair.',
+        ? 'TrustPay-এর প্রতিটি রিয়েল-টাইম অন-চেইন এক্সচেঞ্জ, ক্যাশআউট, রিফান্ড এবং মাসিক গিভঅ্যাওয়ে পরিচালনার পূর্ণাঙ্গ নীতিমালা।'
+        : 'Comprehensive terms governing real-time crypto swaps, fiat cashouts, automatic refunds, and monthly giveaways on TrustPay.',
       items: [
         {
-          num: '01',
-          title: isBn ? 'রিয়েল-টাইম অন-চেইন এক্সচেঞ্জ' : 'Real-Time On-Chain Settlements',
+          icon: Scale,
+          accent: 'bg-violet-500/15 border-violet-400/30 text-violet-500 dark:text-violet-300',
+          title: isBn ? '১. সেবা গ্রহণ ও যোগ্যতার শর্তাবলি' : '1. Acceptance of Terms & User Eligibility',
           body: isBn
-            ? 'সকল GRAM/TON ও USDT ক্রয়-বিক্রয় লাইভ মার্কেট রেটে সম্পন্ন হয়। ব্লকচেইন ট্রানজেকশন একবার কনফার্ম হলে তা অপরিবর্তনীয় — তাই সর্বদা সঠিক ওয়ালেট অ্যাড্রেস যাচাই করে নিন।'
-            : 'All GRAM/TON and USDT swaps settle at live displayed rates. Blockchain transfers are irreversible once confirmed on-chain; always verify your destination wallet address.',
+            ? 'TrustPay (@TrustPay_app) ব্যবহার করার মাধ্যমে আপনি এই টার্মস অব সার্ভিসের সকল শর্তে সম্মত হচ্ছেন। প্রতিটি ইউজার কেবলমাত্র একটি বৈধ ব্যক্তিগত টেলিগ্রাম অ্যাকাউন্ট থেকে TrustPay ব্যবহার করতে পারবেন। আপনার টেলিগ্রাম অ্যাকাউন্ট, সংযুক্ত TON ওয়ালেট এবং ২-স্টেপ সিকিউরিটি পিনের গোপনীয়তা রক্ষার দায়িত্ব সম্পূর্ণ আপনার নিজের।'
+            : 'By accessing or executing transactions on TrustPay (@TrustPay_app), you agree to be bound by these Terms of Service. Users must operate a genuine personal Telegram account and are solely responsible for safeguarding their Telegram access, connected TON wallet, and 2-Step Security PIN.',
         },
         {
-          num: '02',
-          title: isBn ? 'ট্রেজারি রিফুয়েল ও অটো রিফান্ড' : 'Treasury Refuel & Auto-Refund',
+          icon: Wallet,
+          accent: 'bg-emerald-500/15 border-emerald-400/30 text-emerald-500 dark:text-emerald-300',
+          title: isBn ? '২. রিয়েল-টাইম GRAM/TON ও USDT ক্রয়-বিক্রয় নীতি' : '2. Real-Time GRAM/TON & USDT Swap Rules',
           body: isBn
-            ? 'অ্যাডমিন ওয়ালেটে রিজার্ভ কম থাকলে বাই লেনদেন স্বয়ংক্রিয়ভাবে সুরক্ষিত থাকে (কোনো টাকা কাটে না) এবং রিফুয়েল হলেই বট নোটিফিকেশন দেয়। কোনো ব্যর্থ অর্ডারের টাকা সাথে সাথে ব্যালেন্সে রিফান্ড হয়।'
-            : 'When admin liquidity is refueling, your BDT balance is never deducted and the bot notifies you immediately on refill. Any failed transaction is automatically refunded to your wallet.',
+            ? 'TrustPay-এ প্রদর্শিত সকল ক্রয় ও বিক্রয় রেট (BDT প্রতি GRAM বা USDT) তাৎক্ষণিক মার্কেট লিকুইডিটি অনুযায়ী নির্ধারিত হয় এবং অর্ডার কনফার্ম করার আগেই স্ক্রিনে স্পষ্টভাবে দেখানো হয়। ক্রিপ্টো কেনার সময় আমাদের সার্ভার স্বয়ংক্রিয়ভাবে অন-চেইন ট্রানজেকশন মেমোসহ ("Trust Pay - OrderNo") আপনার সংযুক্ত ওয়ালেটে কয়েন পাঠায়। ব্লকচেইন ট্রানজেকশন একবার কনফার্ম হয়ে গেলে তা অপরিবর্তনীয় — তাই অর্ডার করার আগে সর্বদা আপনার ওয়ালেট অ্যাড্রেস যাচাই করে নিন।'
+            : 'All displayed Buy and Sell rates (BDT per GRAM or USDT) reflect live treasury liquidity and are shown transparently prior to confirmation. When purchasing crypto, TrustPay broadcasts the on-chain transfer directly to your connected TON wallet with an automated memo ("Trust Pay - OrderNo"). Because blockchain transactions are irreversible once confirmed, always double-check your destination wallet before confirming.',
         },
         {
-          num: '03',
-          title: isBn ? 'ফেয়ার ইউজ ও অ্যান্টি-ফ্রড নীতি' : 'Fair Use & Anti-Fraud',
+          icon: Clock,
+          accent: 'bg-amber-500/15 border-amber-400/30 text-amber-500 dark:text-amber-300',
+          title: isBn ? '৩. ১-ঘণ্টার ট্রেজারি রিফুয়েল সুরক্ষা ও অটো আনলক' : '3. 1-Hour Treasury Refuel Protection & Instant Unlock',
           body: isBn
-            ? 'ভুয়া TrxID সাবমিট, মাল্টি-অ্যাকাউন্ট অ্যাবিউজ বা অটোমেটেড বট দিয়ে রিওয়ার্ড নেওয়ার চেষ্টা করলে অ্যাকাউন্ট স্থায়ীভাবে স্থগিত করা হতে পারে।'
-            : 'Submitting forged TrxIDs, multi-account farming, or automated ad/task abuse violates our policy and may result in permanent suspension.',
+            ? 'যদি কোনো মুহূর্তে আপনার অনুরোধকৃত ক্রিপ্টো পরিমাণ আমাদের হট-ট্রেজারি ওয়ালেটের বর্তমান রিজার্ভের চেয়ে বেশি হয়, তবে TrustPay স্বয়ংক্রিয়ভাবে লেনদেনটি ব্লক করে দেয় যাতে আপনার এক টাকাও নষ্ট না হয়। এক্ষেত্রে আপনার অ্যাকাউন্টে ১ ঘণ্টার রিফুয়েল লক দেখানো হয় এবং অ্যাডমিন ওয়ালেটে রিফুয়েল করার সাথে সাথেই (১ ঘণ্টার আগেই) বট আপনাকে রিয়েল-টাইম মেসেজ পাঠিয়ে বাই বাটন আনলক করে দেয়।'
+            : 'If your requested crypto purchase temporarily exceeds available hot-wallet liquidity, TrustPay blocks the debit automatically so your BDT balance is 100% protected. A temporary 1-hour refuel cooldown applies to that asset, and our automated watcher notifies you via Telegram Bot the instant admin liquidity is refueled — unlocking Buy immediately.',
+        },
+        {
+          icon: RefreshCw,
+          accent: 'bg-sky-500/15 border-sky-400/30 text-sky-500 dark:text-sky-300',
+          title: isBn ? '৪. ডিপোজিট, উইথড্র ও স্বয়ংক্রিয় রিফান্ড পলিসি' : '4. Deposits, Fiat Cashouts & Automatic Refund Policy',
+          body: isBn
+            ? 'বিকাশ ও নগদের মাধ্যমে অ্যাড মানি করার সময় সঠিক TrxID ও সঠিক টাকার পরিমাণ প্রদান করতে হবে। ভুল বা ইতিমধ্যে ব্যবহৃত TrxID দিলে ডিপোজিট বাতিল হবে। উইথড্র রিকোয়েস্ট সাধারণত কয়েক মিনিটের মধ্যে সম্পন্ন হয়; কোনো টেকনিক্যাল কারণে বা ভুল নাম্বারের কারণে উইথড্র বা অন-চেইন বাই ব্যর্থ হলে সম্পূর্ণ টাকা স্বয়ংক্রিয়ভাবে আপনার TrustPay মেইন ব্যালেন্সে রিফান্ড করে দেওয়া হয়। কোনো অবস্থাতেই সফলভাবে সম্পন্ন হওয়া ব্লকচেইন ট্রান্সফার রিভার্স বা রিফান্ড করা সম্ভব নয়।'
+            : 'Add Money deposits via bKash or Nagad require an accurate, unused TrxID matching the sent amount. Fiat withdrawals are processed rapidly to your verified wallet; if any withdrawal or on-chain dispatch fails due to network congestion or invalid details, 100% of the deducted amount is automatically refunded to your TrustPay balance. Successfully confirmed on-chain transfers cannot be reversed.',
+        },
+        {
+          icon: Trophy,
+          accent: 'bg-fuchsia-500/15 border-fuchsia-400/30 text-fuchsia-500 dark:text-fuchsia-300',
+          title: isBn ? '৫. রেফারেল লিডারবোর্ড ও মাসিক ৳১১,০০০ গিভঅ্যাওয়ে নিয়ম' : '5. Monthly ৳11,000 Referral Leaderboard Terms',
+          body: isBn
+            ? 'প্রতি মাসে সর্বোচ্চ রেফার করা টপ ২০ জন ইউজার মোট ৳১১,০০০ প্রাইজ পুল জিতে নেবেন (১ম: ৳৫,০০০, ২য়: ৳৩,০০০, ৩য়: ৳২,০০০ এবং ৪র্থ–২০তম: ৳১,০০০ সমানভাবে ভাগ)। রেফারেল কাউন্টে অংশ নিতে কোনো আলাদা কেওয়াইসি বা ভেরিফিকেশন লাগে না — তবে ফেক বট অ্যাকাউন্ট বা স্ক্রিপ্ট দিয়ে কৃত্রিম রেফারেল তৈরি করলে ওই অ্যাকাউন্ট লিডারবোর্ড থেকে অযোগ্য ঘোষিত হবে।'
+            : 'Each month, the Top 20 referrers share a ৳11,000 prize pool (1st: ৳5,000, 2nd: ৳3,000, 3rd: ৳2,000, and 4th–20th splitting ৳1,000 equally). No separate verification is required to rank; however, automated bot farms or fraudulent self-referral schemes are automatically disqualified to protect genuine community members.',
+        },
+        {
+          icon: AlertTriangle,
+          accent: 'bg-rose-500/15 border-rose-400/30 text-rose-500 dark:text-rose-300',
+          title: isBn ? '৬. প্রতারণা প্রতিরোধ ও অ্যাকাউন্ট সীমাবদ্ধতা' : '6. Anti-Fraud Enforcement & Dispute Resolution',
+          body: isBn
+            ? 'ভুয়া পেমেন্ট স্ক্রিনশট, জাল TrxID, চার্জব্যাক প্রতারণা, সিস্টেম বাগ এক্সপ্লয়েট বা একাধিক ফেক অ্যাকাউন্টের মাধ্যমে বোনাস অ্যাবিউজ প্রমাণিত হলে TrustPay পূর্ব নোটিশ ছাড়াই সংশ্লিষ্ট অ্যাকাউন্ট সাময়িক বা স্থায়ীভাবে রেস্ট্রিক্ট করার অধিকার সংরক্ষণ করে। কোনো লেনদেন নিয়ে প্রশ্ন থাকলে অর্ডার আইডি ও স্ক্রিনশটসহ Customer Support-এ টিকেট জমা দিলে ২৪ ঘণ্টার মধ্যে সমাধান দেওয়া হয়।'
+            : 'Submitting forged payment proofs, exploiting system bugs, or abusing referral/ad rewards through fake multi-accounts will result in immediate account restriction. For any transaction dispute, submit your Order ID and screenshot via Customer Support for a transparent review within 24 hours.',
         },
       ],
     },
+
     security: {
       icon: ShieldCheck,
-      badge: isBn ? 'ব্লকচেইন স্বচ্ছতা • ১০০% ভেরিফায়েড' : 'ON-CHAIN TRANSPARENCY · 100% VERIFIED',
+      badge: isBn ? 'অন-চেইন সিকিউরিটি ও স্বচ্ছতা রিপোর্ট • ২০২৬' : 'ON-CHAIN SECURITY & TRANSPARENCY · 2026',
       title: isBn ? 'সিকিউরিটি ও অন-চেইন স্বচ্ছতা' : 'Security & On-Chain Proof',
       desc: isBn
-        ? 'যেকোনো সময় Tonviewer ব্লকচেইনে আমাদের লাইভ ট্রেজারি ও পে-আউট যাচাই করুন।'
-        : 'Independently verify our live TON Treasury reserves and user payouts on Tonviewer.',
+        ? 'TrustPay-এর প্রতিটি স্তরে রয়েছে ব্যাংক-গ্রেড নিরাপত্তা, পাবলিক ব্লকচেইন অডিট এবং জিরো-ট্রাস্ট ভল্ট প্রোটেকশন।'
+        : 'Bank-grade vault architecture, live public TON blockchain auditing, and multi-layered user fund protection.',
       items: [
         {
-          num: '01',
-          title: isBn ? 'পাবলিক TON ট্রেজারি ওয়ালেট' : 'Public TON Treasury Wallet',
+          icon: Globe,
+          accent: 'bg-emerald-500/15 border-emerald-400/30 text-emerald-500 dark:text-emerald-300',
+          title: isBn ? '১. শতভাগ পাবলিক TON ট্রেজারি ওয়ালেট অডিট' : '1. 100% Public TON Treasury Verification',
           body: isBn
-            ? 'TrustPay-এর অ্যাডমিন ওয়ালেট (UQDa...n4Ck) সবার জন্য উন্মুক্ত। Tonviewer-এ ক্লিক করে সরাসরি সকল আউটগোয়িং GRAM ও USDT পে-আউট দেখতে পারবেন।'
-            : 'TrustPay operates a fully transparent public TON Treasury (UQDa...n4Ck). Tap below to inspect real outgoing GRAM & USDT payouts live on Tonviewer.',
+            ? 'অনেক প্ল্যাটফর্ম তাদের তহবিল গোপন রাখলেও TrustPay-এর অফিশিয়াল ট্রেজারি ওয়ালেট (UQDaMgqOpvhdqNXHicYl_muvjEHVkDjJRn3-2iUFKhZPn4Ck) সবার জন্য সম্পূর্ণ উন্মুক্ত। যেকোনো ইউজার যেকোনো সময় Tonviewer ব্লকচেইন এক্সপ্লোরারে গিয়ে আমাদের লাইভ রিজার্ভ এবং ইউজারদের কাছে পাঠানো প্রতিটি আসল GRAM ও USDT ট্রানজেকশন সরাসরি যাচাই করতে পারেন।'
+            : 'Unlike opaque platforms, TrustPay operates a completely open public TON Treasury wallet (UQDaMgqOpvhdqNXHicYl_muvjEHVkDjJRn3-2iUFKhZPn4Ck). Any user or auditor can click through to Tonviewer at any moment to independently verify our live reserves and every outgoing GRAM and USDT user settlement.',
         },
         {
-          num: '02',
-          title: isBn ? '২-স্টেপ পিন ও ভেরিফায়েড ইমেইল ভল্ট' : '2-Step PIN & Recovery Email Vault',
+          icon: Fingerprint,
+          accent: 'bg-violet-500/15 border-violet-400/30 text-violet-500 dark:text-violet-300',
+          title: isBn ? '২. ২-স্টেপ পিন ভল্ট ও ভেরিফায়েড ইমেইল রিকভারি' : '2. 2-Step PIN Vault & Verified Email Recovery',
           body: isBn
-            ? 'আপনার উইথড্র এবং P2P ট্রান্সফার সুরক্ষিত রাখতে Profile থেকে ২-স্টেপ ভেরিফিকেশন চালু রাখুন এবং আপনার রিকভারি ইমেইল ভেরিফাই করুন।'
-            : 'Enable 2-Step Verification and link a verified recovery email inside Profile to lock withdrawals and P2P transfers.',
+            ? 'আপনার ফোন বা টেলিগ্রাম কখনো অন্য কারো হাতে চলে গেলেও যাতে কেউ আপনার টাকা উইথড্র বা ট্রান্সফার করতে না পারে, সেজন্য TrustPay-এ রয়েছে ম্যান্ডেটরি ভেরিফায়েড ইমেইল + ৪/৬ ডিজিটের ২-স্টেপ পিন সিস্টেম। ভুল পিন বারবার দিলে ব্রুট-ফোর্স লক স্বয়ংক্রিয়ভাবে সক্রিয় হয় এবং পিন রিসেট করতে সরাসরি আপনার ভেরিফায়েড ইমেইলে সিকিউরড অ্যাপ্রুভাল লিংক পাঠানো হয়।'
+            : 'Even if someone gains physical access to your device, your funds stay protected by our mandatory Verified Email + 4/6-Digit 2-Step PIN Vault. Brute-force attempts are rate-limited, and resetting a forgotten PIN requires explicit one-time link approval from your verified recovery email.',
+        },
+        {
+          icon: Lock,
+          accent: 'bg-sky-500/15 border-sky-400/30 text-sky-500 dark:text-sky-300',
+          title: isBn ? '৩. নন-কাস্টোডিয়াল ওয়ালেট কানেক্ট (TON Connect 2.0)' : '3. Non-Custodial TON Connect 2.0 Integration',
+          body: isBn
+            ? 'আমরা অফিশিয়াল TON Connect 2.0 প্রোটোকল ব্যবহার করি। এর ফলে আপনি Tonkeeper, MyTonWallet বা Telegram Wallet দিয়ে সরাসরি আপনার নিজের ডিভাইসে ট্রানজেকশন সাইন করেন — TrustPay কখনোই আপনার প্রাইভেট কী স্পর্শ করে না বা আপনার অনুমতি ছাড়া ওয়ালেট থেকে কোনো কয়েন কাটতে পারে না।'
+            : 'TrustPay integrates the official TON Connect 2.0 protocol. You sign every outbound sell transaction inside your own Tonkeeper, MyTonWallet, or Telegram Wallet app — TrustPay never touches your private keys and can never move funds without your explicit cryptographic signature.',
+        },
+        {
+          icon: Server,
+          accent: 'bg-amber-500/15 border-amber-400/30 text-amber-500 dark:text-amber-300',
+          title: isBn ? '৪. অ্যাটমিক ব্যালেন্স অডিট ও সার্কিট ব্রেকার' : '4. Atomic Balance Ledger & Circuit Breakers',
+          body: isBn
+            ? 'প্রতিটি ডিপোজিট, বাই, সেল, উইথড্র এবং P2P ট্রান্সফার আমাদের সার্ভারে অ্যাটমিক ট্রানজেকশন লকের মধ্য দিয়ে যায় যাতে ডাবল-স্পেন্ড বা ব্যালেন্স অসামঞ্জস্যতা শূন্যের কোঠায় থাকে। অস্বাভাবিক কোনো অ্যাক্টিভিটি ধরা পড়লে আমাদের সিকিউরিটি সার্কিট ব্রেকার তাৎক্ষণিক অ্যাডমিনকে অ্যালার্ট পাঠায় এবং ইউজার ফান্ড সুরক্ষিত রাখে।'
+            : 'Every deposit, swap, withdrawal, and P2P transfer runs through atomic server-side reconciliation to eliminate race conditions or double-spends. Automated circuit breakers monitor anomalies in real time to safeguard both user balances and treasury liquidity 24/7.',
+        },
+        {
+          icon: Award,
+          accent: 'bg-fuchsia-500/15 border-fuchsia-400/30 text-fuchsia-500 dark:text-fuchsia-300',
+          title: isBn ? '৫. ইউজারদের জন্য ৫টি জরুরি নিরাপত্তা পরামর্শ' : '5. Essential Security Tips for Users',
+          body: isBn
+            ? '(১) কখনোই আপনার টেলিগ্রাম লগইন কোড, ২-স্টেপ পিন বা ওয়ালেটের ২৪ শব্দের সিড ফ্রেজ কারো সাথে শেয়ার করবেন না — TrustPay অ্যাডমিন কখনোই এগুলো চায় না। (২) সর্বদা শুধুমাত্র আমাদের অফিশিয়াল বট @TrustPay_app ব্যবহার করুন। (৩) লেনদেনের আগে প্রাপকের TrustPay ID ও ওয়ালেট অ্যাড্রেস ভালোভাবে মিলিয়ে নিন। (৪) Profile থেকে আজই ২-স্টেপ ভেরিফিকেশন চালু করুন।'
+            : '(1) Never share your Telegram login code, 2-Step PIN, or 24-word seed phrase with anyone — TrustPay staff will never ask for them. (2) Always verify you are using the official @TrustPay_app bot. (3) Double-check recipient TrustPay IDs and TON addresses before confirming. (4) Enable 2-Step Verification inside Profile today.',
         },
       ],
     },
@@ -514,52 +659,57 @@ export function TrustLegalPage({ section, darkMode = false, lang = 'en' }) {
   const HeroIcon = cfg.icon;
 
   return (
-    <div className="space-y-4 pb-10 max-w-md mx-auto">
-      {/* Premium Hero Banner */}
-      <div
-        className="relative overflow-hidden rounded-[28px] p-5 text-white shadow-[0_16px_36px_-14px_rgba(109,40,217,0.55)] border border-violet-300/20"
-        style={{ background: 'linear-gradient(135deg, #2E1065 0%, #5B21B6 55%, #A21CAF 100%)' }}
-      >
-        <div className="flex items-start gap-3.5">
-          <div className="w-12 h-12 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
-            <HeroIcon size={24} className="text-white" />
-          </div>
-          <div className="min-w-0">
-            <span className="inline-block px-2.5 py-0.5 rounded-full bg-white/15 text-[9.5px] font-black uppercase tracking-wider text-violet-100">
-              {cfg.badge}
-            </span>
-            <h2 className="text-[20px] font-black tracking-tight mt-1 leading-tight">{cfg.title}</h2>
-            <p className="text-[12.5px] text-violet-100/90 font-medium mt-1 leading-relaxed">
-              {cfg.desc}
-            </p>
-          </div>
+    <div className="space-y-4 pb-12 max-w-md mx-auto">
+      {/* Clean Editorial Header (Card-less feel with Large Glowing Icon) */}
+      <div className="pt-1 pb-2 flex items-start gap-3.5">
+        <div
+          style={{ background: 'linear-gradient(135deg, #6D28D9 0%, #8B5CF6 55%, #D946EF 100%)' }}
+          className="w-14 h-14 rounded-[20px] text-white flex items-center justify-center shrink-0 shadow-[0_12px_26px_-6px_rgba(139,92,246,0.6)]"
+        >
+          <HeroIcon size={28} strokeWidth={2.2} />
+        </div>
+        <div className="min-w-0">
+          <span className={`inline-block px-2.5 py-0.5 rounded-full text-[9.5px] font-black uppercase tracking-wider border ${
+            darkMode ? 'bg-violet-500/18 border-violet-400/30 text-violet-200' : 'bg-violet-50 border-violet-200 text-violet-700'
+          }`}>
+            {cfg.badge}
+          </span>
+          <h2 className={`text-[21px] font-black tracking-tight mt-1 leading-tight ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
+            {cfg.title}
+          </h2>
+          <p className={`text-[12.5px] font-medium mt-1 leading-relaxed ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
+            {cfg.desc}
+          </p>
         </div>
       </div>
 
-      {/* Numbered Clean Cards */}
-      <div className="space-y-3">
-        {cfg.items.map((item) => (
-          <div key={item.num} className={sectionCard}>
-            <div className="flex items-center gap-2.5">
-              <span
-                className="w-7 h-7 rounded-xl text-white text-[11px] font-black flex items-center justify-center shrink-0 shadow-xs"
-                style={{ background: 'linear-gradient(135deg, #6D28D9 0%, #D946EF 100%)' }}
-              >
-                {item.num}
-              </span>
-              <h3 className={headingTxt}>{item.title}</h3>
+      {/* Large-Icon Comprehensive Policy Cards (Each Unfolds Smoothly on Scroll!) */}
+      <div className="space-y-3.5">
+        {cfg.items.map((item) => {
+          const ItemIcon = item.icon;
+          return (
+            <div key={item.title} data-tp-fold="1" className={sectionCard}>
+              <div className="flex items-center gap-3.5">
+                <div className={`w-12 h-12 rounded-2xl border flex items-center justify-center shrink-0 ${item.accent}`}>
+                  <ItemIcon size={23} strokeWidth={2.2} />
+                </div>
+                <h3 className={headingTxt}>{item.title}</h3>
+              </div>
+              <p className={bodyTxt}>{item.body}</p>
             </div>
-            <p className={`${bodyTxt} pl-0.5`}>{item.body}</p>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       {section === 'security' && (
         <button
           type="button"
           onClick={() => openExternalSafe('https://tonviewer.com/UQDaMgqOpvhdqNXHicYl_muvjEHVkDjJRn3-2iUFKhZPn4Ck')}
-          style={{ background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)' }}
-          className="w-full h-12 rounded-full text-white font-black text-[13px] flex items-center justify-center gap-2 active:scale-[0.98] transition cursor-pointer shadow-lg"
+          style={{
+            background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)',
+            boxShadow: '0 12px 26px -8px rgba(139, 92, 246, 0.55)'
+          }}
+          className="w-full h-12 rounded-full text-white font-black text-[13px] flex items-center justify-center gap-2 active:scale-[0.98] transition cursor-pointer"
         >
           <ShieldCheck size={16} />
           <span>Verify Treasury on Tonviewer (UQDa...n4Ck)</span>

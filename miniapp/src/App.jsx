@@ -6789,6 +6789,60 @@ export default function App() {
     }
   }, [activeTab]);
 
+  // Global Telegram-Style 3D Barrel / Fold-Out Scroll Animation (GPU 60 FPS across all TrustPay pages)
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof IntersectionObserver === 'undefined') return;
+    const selector = '[data-tp-fold], .tp-task-sheet, .rounded-\\[28px\\], .rounded-\\[26px\\], .rounded-\\[24px\\], .rounded-\\[30px\\]';
+    const observed = new WeakSet();
+
+    const io = new IntersectionObserver(
+      (entries) => {
+        const vh = window.innerHeight || 800;
+        for (const entry of entries) {
+          const el = entry.target;
+          if (entry.isIntersecting) {
+            el.classList.add('tp-fold-in');
+            el.classList.remove('tp-fold-below');
+          } else if (entry.boundingClientRect.top > vh * 0.55) {
+            el.classList.remove('tp-fold-in');
+            el.classList.add('tp-fold-below');
+          } else {
+            el.classList.add('tp-fold-in');
+            el.classList.remove('tp-fold-below');
+          }
+        }
+      },
+      { root: null, rootMargin: '0px 0px -56px 0px', threshold: 0.04 }
+    );
+
+    const bindAll = () => {
+      try {
+        const nodes = document.querySelectorAll(selector);
+        const vh = window.innerHeight || 800;
+        nodes.forEach((el) => {
+          if (observed.has(el) || el.closest('nav') || el.closest('[role="dialog"]')) return;
+          observed.add(el);
+          el.classList.add('tp-fold-item');
+          const rect = el.getBoundingClientRect();
+          if (rect.top > vh - 40) {
+            el.classList.add('tp-fold-below');
+          } else {
+            el.classList.add('tp-fold-in');
+          }
+          io.observe(el);
+        });
+      } catch (_) {}
+    };
+
+    const t1 = setTimeout(bindAll, 80);
+    const t2 = setTimeout(bindAll, 420);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+      io.disconnect();
+    };
+  }, [activeTab]);
+
   const [buyInitialAsset, setBuyInitialAsset] = useState('GRAM');
   const [sellInitialAsset, setSellInitialAsset] = useState('GRAM');
   const [cryptoModalState, setCryptoModalState] = useState({ isOpen: false, mode: 'buy' });
