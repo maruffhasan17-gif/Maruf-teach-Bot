@@ -890,7 +890,13 @@ html.dark .tp-spin-card-idle {
   animation: tpPageSubEnter 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Telegram-Style Circular Expanding Wave Dark <-> Light Mode Transition */
+/* Telegram-Style Zero-Lag Bottom-Right Circular Wave Dark <-> Light Mode Transition */
+html.tp-theme-switching *,
+html.tp-theme-switching *::before,
+html.tp-theme-switching *::after {
+  transition: none !important;
+}
+
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation: none;
@@ -902,19 +908,20 @@ html.dark .tp-spin-card-idle {
 }
 ::view-transition-new(root) {
   z-index: 999999;
+  will-change: clip-path;
 }
 
 @keyframes tpThemeWaveFallback {
   0% {
-    opacity: 0.72;
-    transform: translate(-50%, -50%) scale(0);
+    opacity: 0.78;
+    transform: translate3d(-50%, -50%, 0) scale3d(0.02, 0.02, 1);
   }
-  65% {
-    opacity: 0.42;
+  60% {
+    opacity: 0.45;
   }
   100% {
     opacity: 0;
-    transform: translate(-50%, -50%) scale(1);
+    transform: translate3d(-50%, -50%, 0) scale3d(1, 1, 1);
   }
 }
 .tp-theme-wave-fallback {
@@ -923,7 +930,7 @@ html.dark .tp-spin-card-idle {
   z-index: 999999;
   border-radius: 9999px;
   will-change: transform, opacity;
-  animation: tpThemeWaveFallback 0.56s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: tpThemeWaveFallback 0.48s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 

@@ -6539,32 +6539,25 @@ export default function App() {
     }
   };
 
-  const handleToggleDarkMode = (e) => {
+  const handleToggleDarkMode = () => {
     const nextDark = !darkMode;
     if (window.Telegram?.WebApp?.HapticFeedback) {
-      window.Telegram.WebApp.HapticFeedback.impactOccurred('medium');
+      window.Telegram.WebApp.HapticFeedback.impactOccurred('light');
     }
 
-    // Calculate exact origin coordinates from clicked Sun/Moon button for Telegram-style circular wave reveal
-    let x = typeof window !== 'undefined' ? window.innerWidth - 92 : 280;
-    let y = 38;
-    try {
-      if (e && typeof e.clientX === 'number' && e.clientX > 0) {
-        x = e.clientX;
-        y = e.clientY;
-      } else if (e?.currentTarget?.getBoundingClientRect) {
-        const r = e.currentTarget.getBoundingClientRect();
-        x = r.left + r.width / 2;
-        y = r.top + r.height / 2;
-      }
-    } catch (_) {}
+    // Always sweep smoothly from the bottom-right corner across the whole screen (Zero-Lag GPU)
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 400;
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 820;
+    const x = vw;
+    const y = vh;
+    const endRadius = Math.hypot(vw, vh) + 16;
 
-    const maxX = Math.max(x, window.innerWidth - x);
-    const maxY = Math.max(y, window.innerHeight - y);
-    const endRadius = Math.hypot(maxX, maxY) + 12;
+    const rootEl = typeof document !== 'undefined' ? document.documentElement : null;
 
-    if (typeof document !== 'undefined' && typeof document.startViewTransition === 'function') {
+    if (rootEl && typeof document.startViewTransition === 'function') {
       try {
+        // Freeze per-element CSS transitions during DOM flip to eliminate mobile repaint lag
+        rootEl.classList.add('tp-theme-switching');
         const transition = document.startViewTransition(() => {
           flushSync(() => {
             applyThemeMode(nextDark, true);
@@ -6579,30 +6572,43 @@ export default function App() {
               ]
             },
             {
-              duration: 540,
-              easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+              duration: 480,
+              easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
               pseudoElement: '::view-transition-new(root)'
             }
           );
         }).catch(() => {});
+        transition.finished.finally(() => {
+          rootEl.classList.remove('tp-theme-switching');
+        });
         return;
-      } catch (_) {}
+      } catch (_) {
+        rootEl.classList.remove('tp-theme-switching');
+      }
     }
 
-    // Smooth GPU radial wave fallback for older WebViews without View Transitions API
-    try {
-      const wave = document.createElement('div');
-      wave.className = 'tp-theme-wave-fallback';
-      wave.style.left = `${x}px`;
-      wave.style.top = `${y}px`;
-      wave.style.width = `${endRadius * 2}px`;
-      wave.style.height = `${endRadius * 2}px`;
-      wave.style.background = nextDark
-        ? 'radial-gradient(circle, rgba(15,23,42,0.95) 0%, rgba(109,40,217,0.45) 65%, transparent 100%)'
-        : 'radial-gradient(circle, rgba(255,255,255,0.95) 0%, rgba(196,181,253,0.45) 65%, transparent 100%)';
-      document.body.appendChild(wave);
-      setTimeout(() => wave.remove(), 600);
-    } catch (_) {}
+    // Zero-lag GPU radial wave fallback from bottom-right corner
+    if (rootEl) {
+      rootEl.classList.add('tp-theme-switching');
+      try {
+        const wave = document.createElement('div');
+        wave.className = 'tp-theme-wave-fallback';
+        wave.style.left = `${x}px`;
+        wave.style.top = `${y}px`;
+        wave.style.width = `${endRadius * 2}px`;
+        wave.style.height = `${endRadius * 2}px`;
+        wave.style.background = nextDark
+          ? 'radial-gradient(circle, rgba(7,11,20,0.96) 0%, rgba(109,40,217,0.4) 68%, transparent 100%)'
+          : 'radial-gradient(circle, rgba(248,250,252,0.96) 0%, rgba(196,181,253,0.4) 68%, transparent 100%)';
+        document.body.appendChild(wave);
+        setTimeout(() => wave.remove(), 520);
+      } catch (_) {}
+      applyThemeMode(nextDark, true);
+      requestAnimationFrame(() => {
+        setTimeout(() => rootEl.classList.remove('tp-theme-switching'), 60);
+      });
+      return;
+    }
 
     applyThemeMode(nextDark, true);
   };
