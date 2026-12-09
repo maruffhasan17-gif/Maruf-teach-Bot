@@ -6785,7 +6785,7 @@ export default function App() {
     }
   }, [activeTab]);
 
-  // Global 60 FPS Row-by-Row 3D Fold-Under-Nav-Bar Scroll Animation (Every individual row/step unfolds smoothly from beneath the nav bar)
+  // Global 60 FPS Row-by-Row 3D Fold-Under-Nav-Bar Scroll Animation (Zero-Glitch Exact Layout Math + Dark/Light Mode Safe)
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const hasBottomNav = ['home', 'tasks', 'add-money', 'profile'].includes(activeTab);
@@ -6793,22 +6793,26 @@ export default function App() {
     let rafId = 0;
     let rescanTimer = 0;
 
-    const getUntransformedDocTop = (el) => {
-      let y = 0;
-      let cur = el;
-      while (cur) {
-        y += cur.offsetTop || 0;
-        cur = cur.offsetParent;
+    const resetAllEntries = () => {
+      for (let i = 0; i < entries.length; i++) {
+        const el = entries[i].el;
+        el.style.transform = '';
+        el.style.opacity = '';
+        el.style.transformOrigin = '';
+        el.classList.remove('tp-roller-item');
       }
-      return y;
+      entries = [];
     };
 
     const collectItems = () => {
+      // 1. Always clear any previous inline transforms/opacity first so NO card can ever stay stuck invisible
+      resetAllEntries();
+
       const vh = window.innerHeight || 800;
+      const scrollY = window.scrollY || window.pageYOffset || 0;
       const found = [];
       const seen = new Set();
 
-      // Target individual rows, menu items, policy text blocks, list rows & compact cards — NEVER giant wrapper boxes
       const rowSelector = [
         '.divide-y > *',
         '[data-tp-fold] > *',
@@ -6833,12 +6837,10 @@ export default function App() {
         ) {
           return;
         }
-        const h = el.offsetHeight || 0;
-        // Only individual rows / steps / compact items (20px to 260px tall)
+        const rect = el.getBoundingClientRect();
+        const h = rect.height || 0;
         if (h < 20 || h > Math.min(260, vh * 0.38)) return;
-        // Skip containers that themselves contain multiple direct list rows (so their inner rows fold individually!)
         if (el.classList.contains('divide-y') || el.querySelector(':scope > .divide-y')) return;
-        // Avoid nested double-folding
         let p = el.parentElement;
         while (p) {
           if (seen.has(p)) return;
@@ -6846,9 +6848,10 @@ export default function App() {
         }
         seen.add(el);
         el.classList.add('tp-roller-item');
+        // Exact pixel-accurate untransformed document Y (measured while transform === '')
         found.push({
           el,
-          docTop: getUntransformedDocTop(el),
+          docTop: rect.top + scrollY,
           height: h,
         });
       });
@@ -6860,7 +6863,6 @@ export default function App() {
       if (!entries.length) return;
       const scrollY = window.scrollY || window.pageYOffset || 0;
       const vh = window.innerHeight || 800;
-      // Tightly anchored right at the top edge of the floating navigation bar (or bottom blur veil on sub-pages like Transfer)
       const navTop = hasBottomNav ? vh - 82 : vh - 52;
       const foldStart = hasBottomNav ? navTop - 46 : navTop - 68;
       const foldSpan = hasBottomNav ? 78 : 96;
@@ -6880,10 +6882,13 @@ export default function App() {
           el.style.transformOrigin = '50% 0%';
           el.style.transform = `perspective(780px) translate3d(0, 0, ${tz.toFixed(1)}px) rotateX(${deg.toFixed(1)}deg) scale(${sc.toFixed(3)})`;
           el.style.opacity = op.toFixed(3);
-        } else if (el.style.transform) {
-          el.style.transform = '';
-          el.style.opacity = '';
-          el.style.transformOrigin = '';
+        } else {
+          // Always ensure visible & crisp whenever above the bottom fold line
+          if (el.style.transform || el.style.opacity) {
+            el.style.transform = '';
+            el.style.opacity = '';
+            el.style.transformOrigin = '';
+          }
         }
       }
     };
@@ -6911,7 +6916,7 @@ export default function App() {
     if (typeof MutationObserver !== 'undefined') {
       mo = new MutationObserver(() => {
         clearTimeout(rescanTimer);
-        rescanTimer = setTimeout(rescan, 150);
+        rescanTimer = setTimeout(rescan, 180);
       });
       mo.observe(document.body, { childList: true, subtree: true });
     }
@@ -6926,14 +6931,9 @@ export default function App() {
       window.removeEventListener('touchmove', scheduleFrame);
       window.removeEventListener('resize', rescan);
       if (mo) mo.disconnect();
-      entries.forEach(({ el }) => {
-        el.style.transform = '';
-        el.style.opacity = '';
-        el.style.transformOrigin = '';
-        el.classList.remove('tp-roller-item');
-      });
+      resetAllEntries();
     };
-  }, [activeTab]);
+  }, [activeTab, darkMode]);
 
   const [buyInitialAsset, setBuyInitialAsset] = useState('GRAM');
   const [sellInitialAsset, setSellInitialAsset] = useState('GRAM');
