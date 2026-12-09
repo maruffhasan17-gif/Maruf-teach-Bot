@@ -6817,6 +6817,7 @@ export default function App() {
         '.divide-y > *',
         '[data-tp-fold] > *',
         '[data-tp-fold]',
+        '.space-y-1\\.5 > *',
         '.space-y-2 > *',
         '.space-y-2\\.5 > *',
         '.space-y-3 > *',
@@ -6864,8 +6865,8 @@ export default function App() {
       const scrollY = window.scrollY || window.pageYOffset || 0;
       const vh = window.innerHeight || 800;
       const navTop = hasBottomNav ? vh - 82 : vh - 52;
-      const foldStart = hasBottomNav ? navTop - 46 : navTop - 68;
-      const foldSpan = hasBottomNav ? 78 : 96;
+      const foldStart = hasBottomNav ? navTop - 64 : navTop - 68;
+      const foldSpan = hasBottomNav ? 90 : 96;
 
       for (let i = 0; i < entries.length; i++) {
         const { el, docTop, height } = entries[i];
@@ -9117,30 +9118,31 @@ function HomePage({
               <button
                 key={c.symbol}
                 type="button"
+                data-tp-fold="1"
                 onClick={() => { playAppSound('tap'); onGoToSell && onGoToSell(c.symbol); }}
-                className={`group w-full flex items-center justify-between gap-3 p-3.5 rounded-[22px] border text-left transition-all active:scale-[0.985] cursor-pointer touch-manipulation ${
+                className={`group w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-[18px] border text-left transition-all active:scale-[0.985] cursor-pointer touch-manipulation ${
                   darkMode
                     ? 'bg-[#121A30]/90 border-violet-400/15 hover:border-violet-400/35 hover:bg-[#15203A]'
                     : 'bg-gradient-to-r from-white to-violet-50/45 border-violet-200/70 hover:border-violet-300 shadow-[0_6px_18px_-12px_rgba(109,40,217,0.18)]'
                 }`}
               >
                 <div className="flex items-center gap-2.5 flex-1 min-w-0">
-                  <div className={`w-[42px] h-[42px] rounded-2xl flex items-center justify-center shrink-0 border ${
+                  <div className={`w-[36px] h-[36px] rounded-xl flex items-center justify-center shrink-0 border ${
                     darkMode ? 'bg-white/[0.04] border-white/[0.08]' : 'bg-white border-violet-100 shadow-2xs'
                   }`}>
-                    <c.Logo size={29} />
+                    <c.Logo size={24} />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className={`text-[14px] font-black leading-tight tracking-tight ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
+                    <p className={`text-[13.5px] font-black leading-tight tracking-tight ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
                       {c.symbol}
                     </p>
-                    <div className="flex items-center gap-1.5 mt-1 flex-nowrap min-w-0">
-                      <span className={`px-1.5 py-[1.5px] rounded-md text-[8px] font-extrabold uppercase tracking-wider whitespace-nowrap shrink-0 ${
+                    <div className="flex items-center gap-1.5 mt-0.5 flex-nowrap min-w-0">
+                      <span className={`px-1.5 py-[1px] rounded-md text-[7.5px] font-extrabold uppercase tracking-wider whitespace-nowrap shrink-0 ${
                         darkMode ? 'bg-violet-500/18 text-violet-300' : 'bg-violet-100/80 text-[#6D28D9]'
                       }`}>
                         {c.symbol === 'USDT' ? 'TRC20 / TON' : 'TON'}
                       </span>
-                      <span className="text-[10.5px] font-medium text-slate-400 truncate">
+                      <span className="text-[10px] font-medium text-slate-400 truncate">
                         {c.symbol === 'USDT' ? 'Tether' : 'Gram'}
                       </span>
                     </div>
@@ -9148,15 +9150,15 @@ function HomePage({
                 </div>
 
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <div className="flex flex-col items-end gap-1 w-[94px]">
-                    <span className={`w-full inline-flex items-center justify-center px-2 py-[3px] rounded-full text-[11px] font-black tabular-nums whitespace-nowrap border ${
+                  <div className="flex flex-col items-end gap-0.5 w-[88px]">
+                    <span className={`w-full inline-flex items-center justify-center px-2 py-[1.5px] rounded-full text-[10.5px] font-black tabular-nums whitespace-nowrap border ${
                       darkMode
                         ? 'bg-emerald-500/14 border-emerald-400/30 text-emerald-300'
                         : 'bg-emerald-50 border-emerald-200/90 text-emerald-700'
                     }`}>
                       {lang === 'bn' ? 'বিক্রয়' : 'Sell'} ৳{c.sell}
                     </span>
-                    <span className={`w-full inline-flex items-center justify-center gap-1 px-2 py-[2px] rounded-full text-[10px] font-bold tabular-nums whitespace-nowrap border ${
+                    <span className={`w-full inline-flex items-center justify-center gap-1 px-2 py-[1px] rounded-full text-[9.5px] font-bold tabular-nums whitespace-nowrap border ${
                       appMarketRates?.buyEnabled
                         ? (darkMode
                             ? 'bg-violet-500/14 border-violet-400/30 text-violet-200'
@@ -9166,10 +9168,10 @@ function HomePage({
                             : 'bg-slate-50 border-slate-200/80 text-slate-500')
                     }`}>
                       <span>{lang === 'bn' ? 'ক্রয়' : 'Buy'} ৳{c.buy}</span>
-                      {!appMarketRates?.buyEnabled && <span className="text-rose-500 font-black text-[9px]">OFF</span>}
+                      {!appMarketRates?.buyEnabled && <span className="text-rose-500 font-black text-[8.5px]">OFF</span>}
                     </span>
                   </div>
-                  <ChevronRight size={15} className={`shrink-0 transition-transform group-hover:translate-x-0.5 ${darkMode ? 'text-slate-500' : 'text-violet-400'}`} />
+                  <ChevronRight size={14} className={`shrink-0 transition-transform group-hover:translate-x-0.5 ${darkMode ? 'text-slate-500' : 'text-violet-400'}`} />
                 </div>
               </button>
             ))}
@@ -9219,6 +9221,7 @@ function HomePage({
                   return (
                     <div
                       key={tx.id || i}
+                      data-tp-fold="1"
                       onClick={() => { playAppSound('tap'); onGoToHistory && onGoToHistory(); }}
                       className={`flex items-center justify-between px-2.5 py-2.5 rounded-[18px] transition cursor-pointer ${
                         darkMode ? 'hover:bg-white/[0.04]' : 'hover:bg-violet-50/45'
