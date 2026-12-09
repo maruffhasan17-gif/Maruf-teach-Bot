@@ -371,9 +371,25 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
 
   const getPortalBotToken = () => String(process.env.MERCHANT_PORTAL_BOT_TOKEN || '').trim();
   const getPortalPublicUrl = () => {
-    const base = String(process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || 'https://trustpay-bot.com').replace(/\/+$/, '');
+    const base = String(process.env.PUBLIC_URL || 'https://trustpay-bot.com').replace(/\/+$/, '');
     return `${base}/merchant-portal`;
   };
+
+  const PORTAL_WELCOME_STICKER = 'CAACAgEAAxUAAWsZsx-wr96BEAABUPHNua8u38CbSAACyQcAAuN4BAABhEkOibFTmls9BA';
+
+  async function sendPortalSticker(chatId, stickerId = PORTAL_WELCOME_STICKER) {
+    const token = getPortalBotToken();
+    if (!token || !chatId || !stickerId) return false;
+    try {
+      await axios.post(`https://api.telegram.org/bot${token}/sendSticker`, {
+        chat_id: String(chatId),
+        sticker: stickerId
+      }, { timeout: 7000 });
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
 
   async function sendPortalBotMessage(chatId, textHtml, withOpenButton = false) {
     const token = getPortalBotToken();
@@ -388,7 +404,7 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
         payload.reply_markup = {
           inline_keyboard: [[
             {
-              text: '🔐 Open Merchant Dashboard',
+              text: '🔐 Open Merchant Vault',
               web_app: { url: getPortalPublicUrl() }
             }
           ]]
@@ -405,12 +421,14 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
   // Auto-setup webhook for Secret Merchant Portal Bot (zero polling conflict!)
   const portalWebhookSecret = sha256Hex(getPortalBotToken() || 'tp-portal').slice(0, 32);
   if (getPortalBotToken()) {
-    const base = String(process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || 'https://trustpay-bot.com').replace(/\/+$/, '');
+    const base = String(process.env.PUBLIC_URL || 'https://trustpay-bot.com').replace(/\/+$/, '');
+    const webhookUrl = `${base}/api/portal/bot-webhook/${portalWebhookSecret}`;
     axios.post(`https://api.telegram.org/bot${getPortalBotToken()}/setWebhook`, {
-      url: `${base}/api/portal/bot-webhook/${portalWebhookSecret}`,
-      allowed_updates: ['message']
+      url: webhookUrl,
+      allowed_updates: ['message'],
+      drop_pending_updates: false
     }, { timeout: 8000 }).then(() => {
-      console.log('🤖 TrustPay Secret Merchant Portal Bot webhook active!');
+      console.log('🤖 TrustPay Secret Merchant Portal Bot webhook active ->', webhookUrl);
     }).catch((e) => {
       console.warn('[Merchant Portal Bot setWebhook warning]:', e.message);
     });
@@ -422,13 +440,16 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
       if (!safeEqualHex(req.params.secret, portalWebhookSecret)) return;
       const msg = req.body?.message;
       if (!msg || !msg.chat?.id) return;
+      const firstName = String(msg.from?.first_name || 'Buddy').replace(/[<>]/g, '').trim() || 'Buddy';
       const text = String(msg.text || '').trim();
-      if (text.startsWith('/start')) {
+      if (text.startsWith('/start') || text.length > 0) {
+        await sendPortalSticker(msg.chat.id);
         await sendPortalBotMessage(
           msg.chat.id,
-          `🛡️ <b>TrustPay Merchant Portal</b>\n\n` +
-          `আপনার <b>32–64 ডিজিটের Secret Access Key</b> দিয়ে লগইন করে আপনার আইসোলেটেড <b>GRAM (TON)</b> ও <b>USDT (BEP20)</b> ওয়ালেট ব্যালেন্স, অটো ডিপোজিট ও অটো উইথড্র পরিচালনা করুন।\n\n` +
-          `🔒 <i>নিরাপত্তার স্বার্থে প্রথমবার লগইনে অ্যাডমিন অ্যাপ্রুভাল প্রয়োজন হবে।</i>`,
+          `<b>Hey ${firstName}! Let's get started!</b> 🚀\n\n` +
+          `Welcome to <b>TrustPay Merchant Vault</b> — your private, Zero-Trust command center for isolated <b>GRAM (TON)</b> &amp; <b>USDT (BEP20)</b> balances, instant deposits, and on-chain withdrawals.\n\n` +
+          `🔐 Tap <b>Open Merchant Vault</b> below and enter your <b>32–64 character Secret Key</b> to request instant access.\n` +
+          `🛡️ <i>First-time devices require quick Admin confirmation for 100% vault security.</i>`,
           true
         );
       }
