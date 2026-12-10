@@ -580,13 +580,27 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
     }
   }
 
-  // Zero-Trust Security Headers on all Merchant API routes (never breaks existing CORS/SPA)
-  app.use(['/api/v1/merchant', '/api/admin/merchant-api'], (req, res, next) => {
+  // Zero-Trust Security Headers on all Merchant API & Secret Portal routes
+  app.use(['/api/v1/merchant', '/api/admin/merchant-api', '/api/portal'], (req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
     next();
   });
+
+  // Brute-force protection for Secret Portal login (max 5 failed tries / 15 min per user+IP)
+  const portalLoginFails = new Map();
+  function checkPortalBruteForce(key) {
+    const now = Date.now();
+    const list = (portalLoginFails.get(key) || []).filter(ts => now - ts < 15 * 60 * 1000);
+    portalLoginFails.set(key, list);
+    return list.length < 5;
+  }
+  function recordPortalFail(key) {
+    const list = portalLoginFails.get(key) || [];
+    list.push(Date.now());
+    portalLoginFails.set(key, list);
+  }
 
   // ==================== PUBLIC MERCHANT API v1 ROUTES ====================
 
@@ -1519,21 +1533,29 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
     }
   });
 
-  // 2. Login with 32–64 Char Secret Key (Captures Forensic Device & Geo-Location -> Pending Admin Approval!)
+  // 2. Login with 32–64 Char Secret Key (Brute-Force Protected + Forensic Device & Geo-Location -> Pending Admin Approval!)
   app.post('/api/portal/login', requirePortalTelegramUser, async (req, res) => {
     try {
+      const ip = getClientIp(req);
+      const bruteKey = `${req.portalTgUser.id}_${ip}`;
+      if (!checkPortalBruteForce(bruteKey)) {
+        return res.status(429).json({ success: false, error: 'Too many failed attempts. Locked for 15 minutes for security.' });
+      }
       const rawSecret = String(req.body?.secretKey || '').trim();
       if (rawSecret.length < 32 || rawSecret.length > 64) {
+        recordPortalFail(bruteKey);
         return res.status(400).json({ success: false, error: 'Invalid Secret Key format (must be 32–64 characters).' });
       }
       const incomingHash = sha256Hex(rawSecret);
       const snap = await db.collection(MERCHANTS_COL).where('portalSecretHash', '==', incomingHash).limit(1).get();
       if (!snap || snap.empty) {
+        recordPortalFail(bruteKey);
         return res.status(401).json({ success: false, error: 'Invalid or expired Secret Key.' });
       }
       const doc = snap.docs[0];
       const merchant = doc.data() || {};
       if (!safeEqualHex(merchant.portalSecretHash, incomingHash)) {
+        recordPortalFail(bruteKey);
         return res.status(401).json({ success: false, error: 'Invalid Secret Key.' });
       }
       if (merchant.status !== 'active') {
@@ -1554,7 +1576,6 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
         return res.json({ success: true, state: 'approved', apiId, apiName: merchant.name });
       }
 
-      const ip = getClientIp(req);
       const geo = await lookupGeoIp(ip);
       const dev = req.body?.deviceInfo || {};
       const ua = String(req.headers['user-agent'] || '').slice(0, 220);
@@ -1678,6 +1699,9 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
       return res.status(403).json({ success: false, error: 'Merchant API is paused or inactive.' });
     }
     const m = mSnap.data();
+    if (m.expiresAt && Date.now() > Number(m.expiresAt)) {
+      return res.status(401).json({ success: false, error: 'This API plan has expired. Contact TrustPay Admin.' });
+    }
     const asset = String(req.body?.asset || '').toUpperCase();
     const toAddress = String(req.body?.toAddress || '').trim();
     const amount = roundCrypto(Number(req.body?.amount || 0), 6);
@@ -1689,11 +1713,27 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
       return res.status(400).json({ success: false, error: 'Enter a valid amount.' });
     }
     if (asset === 'GRAM') {
-      try { Address.parse(toAddress); } catch (_) {
+      try {
+        const parsed = Address.parse(toAddress);
+        if (parsed.toRawString() === Address.parse(m.gramWalletAddress).toRawString()) {
+          return res.status(400).json({ success: false, error: 'Cannot withdraw to your own vault address.' });
+        }
+      } catch (_) {
         return res.status(400).json({ success: false, error: 'Invalid TON/GRAM address.' });
       }
-    } else if (!ethers.isAddress(toAddress) || toAddress.toLowerCase() === '0x0000000000000000000000000000000000000000') {
-      return res.status(400).json({ success: false, error: 'Invalid BEP20 address.' });
+      if (m.maxWithdrawGram && amount > Number(m.maxWithdrawGram)) {
+        return res.status(400).json({ success: false, error: `Max per-TX limit is ${m.maxWithdrawGram} GRAM.` });
+      }
+    } else {
+      if (!ethers.isAddress(toAddress) || toAddress.toLowerCase() === '0x0000000000000000000000000000000000000000') {
+        return res.status(400).json({ success: false, error: 'Invalid BEP20 address.' });
+      }
+      if (toAddress.toLowerCase() === String(m.usdtWalletAddress || '').toLowerCase()) {
+        return res.status(400).json({ success: false, error: 'Cannot withdraw to your own vault address.' });
+      }
+      if (m.maxWithdrawUsdt && amount > Number(m.maxWithdrawUsdt)) {
+        return res.status(400).json({ success: false, error: `Max per-TX limit is ${m.maxWithdrawUsdt} USDT.` });
+      }
     }
 
     if (withdrawLocks.has(session.apiId)) {

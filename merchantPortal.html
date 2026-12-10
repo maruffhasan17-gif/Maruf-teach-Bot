@@ -1,131 +1,342 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>TrustPay Merchant Portal</title>
+  <title>TrustPay Merchant Vault</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     :root {
+      --bg: #F6F7FB;
+      --card: rgba(255, 255, 255, 0.94);
+      --card-border: rgba(124, 58, 237, 0.13);
+      --inset: rgba(124, 58, 237, 0.05);
+      --text: #1E1B4B;
+      --muted: #64748B;
+      --shadow: 0 14px 34px -16px rgba(109, 40, 217, 0.16);
+      --pill-bg: rgba(124, 58, 237, 0.08);
+      --pill-border: rgba(124, 58, 237, 0.2);
+      --pill-text: #6D28D9;
+      --divider: rgba(124, 58, 237, 0.09);
+      --modal-bg: #FFFFFF;
+    }
+    html.dark {
       --bg: #070B14;
-      --card: rgba(16, 23, 42, 0.92);
-      --inset: rgba(7, 11, 20, 0.72);
-      --border: rgba(148, 163, 184, 0.14);
+      --card: rgba(15, 22, 41, 0.92);
+      --card-border: rgba(148, 163, 184, 0.12);
+      --inset: rgba(255, 255, 255, 0.04);
       --text: #F8FAFC;
       --muted: #94A3B8;
-      --accent: linear-gradient(110deg, #6D28D9 0%, #8B5CF6 50%, #D946EF 100%);
+      --shadow: 0 18px 40px -16px rgba(0, 0, 0, 0.72);
+      --pill-bg: rgba(139, 92, 246, 0.14);
+      --pill-border: rgba(167, 139, 250, 0.28);
+      --pill-text: #DDD6FE;
+      --divider: rgba(255, 255, 255, 0.07);
+      --modal-bg: #0D1324;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
-      background: radial-gradient(circle at 20% 0%, rgba(109, 40, 217, 0.24), transparent 45%),
-                  radial-gradient(circle at 85% 95%, rgba(217, 70, 239, 0.16), transparent 45%),
-                  var(--bg);
+      background: var(--bg);
       color: var(--text);
       min-height: 100vh;
-      padding: 16px 14px 36px;
+      padding: 14px 15px 38px;
+      overflow-x: hidden;
+      transition: background-color 0.25s ease, color 0.25s ease;
     }
-    .wrap { max-width: 440px; margin: 0 auto; }
+    .ambient-bg {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background:
+        radial-gradient(circle at 82% 8%, rgba(139, 92, 246, 0.16), transparent 44%),
+        radial-gradient(circle at 12% 85%, rgba(217, 70, 239, 0.10), transparent 46%);
+    }
+    .wrap { max-width: 440px; margin: 0 auto; position: relative; z-index: 2; }
     .hidden { display: none !important; }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 24px;
-      padding: 18px;
-      box-shadow: 0 18px 40px -16px rgba(0, 0, 0, 0.65);
-      backdrop-filter: blur(16px);
+
+    /* TrustPay Header */
+    .tp-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 18px;
     }
-    .btn-primary {
-      width: 100%;
-      height: 48px;
-      border: none;
+    .tp-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .tp-brand img { width: 38px; height: 38px; object-fit: contain; flex-shrink: 0; filter: drop-shadow(0 4px 10px rgba(109,40,217,0.35)); }
+    .tp-header-right { display: flex; align-items: center; gap: 7px; flex-shrink: 0; }
+    .icon-btn {
+      width: 34px;
+      height: 34px;
       border-radius: 999px;
-      background: var(--accent);
-      color: #fff;
-      font-size: 14px;
-      font-weight: 800;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      box-shadow: 0 12px 26px -8px rgba(139, 92, 246, 0.6);
-      transition: transform 0.12s ease, opacity 0.15s ease;
-    }
-    .btn-primary:active { transform: scale(0.97); }
-    .btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
-    .btn-ghost {
-      border: 1px solid var(--border);
-      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--card-border);
+      background: var(--card);
       color: var(--text);
-      border-radius: 16px;
-      height: 46px;
-      font-weight: 800;
-      font-size: 13px;
-      cursor: pointer;
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 8px;
+      cursor: pointer;
+      font-size: 14px;
       transition: transform 0.12s ease;
     }
-    .btn-ghost:active { transform: scale(0.97); }
-    .input {
-      width: 100%;
-      background: var(--inset);
-      border: 1px solid rgba(139, 92, 246, 0.35);
-      border-radius: 16px;
-      padding: 13px 14px;
-      color: #fff;
-      font-size: 13.5px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      outline: none;
-    }
-    .input:focus { border-color: #A78BFA; box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.2); }
-    .pill {
+    .icon-btn:active { transform: scale(0.92); }
+    .live-pill {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 4px 10px;
+      padding: 6px 11px;
       border-radius: 999px;
-      font-size: 10px;
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(16, 185, 129, 0.34);
+      color: #10B981;
+      font-size: 11px;
       font-weight: 800;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
+      cursor: pointer;
     }
-    .hero-card {
-      background: linear-gradient(135deg, #2E1065 0%, #5B21B6 50%, #A21CAF 100%);
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      border-radius: 26px;
-      padding: 20px;
+    html.dark .live-pill { color: #34D399; }
+    .dot-live { width: 7px; height: 7px; border-radius: 999px; background: #10B981; box-shadow: 0 0 8px #10B981; animation: pulse 2s infinite; }
+
+    /* TrustPay Open Editorial Hero (No bulky box!) */
+    .hero-open {
       position: relative;
-      overflow: hidden;
-      box-shadow: 0 20px 44px -16px rgba(109, 40, 217, 0.7);
+      padding: 4px 2px 16px;
     }
-    .bal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
-    .bal-box {
-      background: rgba(7, 11, 20, 0.35);
-      border: 1px solid rgba(255, 255, 255, 0.16);
+    .hero-floral {
+      position: absolute;
+      top: -12px;
+      right: -12px;
+      width: 170px;
+      height: 170px;
+      opacity: 0.12;
+      pointer-events: none;
+    }
+    .greeting-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: var(--pill-bg);
+      border: 1px solid var(--pill-border);
+      color: var(--pill-text);
+      font-size: 11px;
+      font-weight: 800;
+      margin-bottom: 12px;
+    }
+    .bal-label-row { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; font-weight: 700; }
+    .bal-big {
+      font-size: 38px;
+      font-weight: 900;
+      letter-spacing: -0.03em;
+      line-height: 1.08;
+      margin-top: 4px;
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+    }
+    .bal-sub-pills { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    .meta-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    /* TrustPay Signature Dual Pill Buttons */
+    .cta-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 11px; margin-top: 18px; }
+    .tp-cta {
+      height: 50px;
+      border: none;
+      border-radius: 999px;
+      color: #fff;
+      font-size: 13.5px;
+      font-weight: 900;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      transition: transform 0.12s ease;
+    }
+    .tp-cta:active { transform: scale(0.96); }
+    .tp-cta-dep {
+      background: linear-gradient(105deg, #059669 0%, #10B981 55%, #14B8A6 100%);
+      box-shadow: 0 14px 28px -10px rgba(16, 185, 129, 0.65);
+    }
+    .tp-cta-wd {
+      background: linear-gradient(105deg, #6D28D9 0%, #8B5CF6 50%, #D946EF 100%);
+      box-shadow: 0 14px 28px -10px rgba(139, 92, 246, 0.65);
+    }
+    .cta-circle {
+      width: 26px;
+      height: 26px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.22);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+    }
+
+    /* Luxury Frosted Glass Card */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 26px;
+      padding: 16px;
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(16px);
+      margin-top: 14px;
+    }
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      padding: 0 2px;
+    }
+    .section-title {
+      font-size: 11px;
+      font-weight: 900;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Slim Asset Row (Matches TrustPay Home USDT/GRAM rows) */
+    .asset-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
       border-radius: 18px;
-      padding: 12px;
-      backdrop-filter: blur(8px);
+      background: var(--inset);
+      border: 1px solid var(--card-border);
+      margin-bottom: 9px;
     }
-    .action-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+    .asset-row:last-child { margin-bottom: 0; }
+    .asset-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .asset-icon-box {
+      width: 38px;
+      height: 38px;
+      border-radius: 13px;
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .net-tag {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 6px;
+      background: var(--pill-bg);
+      color: var(--pill-text);
+      font-size: 8.5px;
+      font-weight: 900;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    /* Filter Tabs */
+    .filter-bar {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 999px;
+      background: var(--inset);
+      border: 1px solid var(--card-border);
+      margin-bottom: 12px;
+    }
+    .filter-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 6px 13px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .filter-btn.active {
+      background: linear-gradient(100deg, #6D28D9, #A855F7);
+      color: #fff;
+      box-shadow: 0 4px 12px -2px rgba(139, 92, 246, 0.5);
+    }
+
     .tx-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      padding: 12px;
-      border-radius: 18px;
-      background: rgba(255, 255, 255, 0.03);
-      border: 1px solid rgba(255, 255, 255, 0.06);
-      margin-bottom: 8px;
+      padding: 10px 6px;
+      border-bottom: 1px solid var(--divider);
+    }
+    .tx-row:last-child { border-bottom: none; padding-bottom: 2px; }
+
+    /* Inputs & Modals */
+    .input {
+      width: 100%;
+      background: var(--inset);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      padding: 13px 14px;
+      color: var(--text);
+      font-size: 13.5px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      outline: none;
+    }
+    .input:focus { border-color: #8B5CF6; box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.18); }
+    .btn-primary {
+      width: 100%;
+      height: 48px;
+      border: none;
+      border-radius: 999px;
+      background: linear-gradient(100deg, #6D28D9 0%, #8B5CF6 50%, #D946EF 100%);
+      color: #fff;
+      font-size: 13.5px;
+      font-weight: 900;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      box-shadow: 0 12px 26px -8px rgba(139, 92, 246, 0.55);
+    }
+    .btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-ghost {
+      border: 1px solid var(--card-border);
+      background: var(--inset);
+      color: var(--text);
+      border-radius: 14px;
+      height: 40px;
+      font-weight: 800;
+      font-size: 12px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
     }
     .modal-bg {
       position: fixed;
       inset: 0;
-      background: rgba(2, 6, 23, 0.8);
+      background: rgba(2, 6, 23, 0.72);
       backdrop-filter: blur(8px);
       display: flex;
       align-items: flex-end;
@@ -136,12 +347,13 @@
     .modal-sheet {
       width: 100%;
       max-width: 440px;
-      background: #0F172A;
-      border: 1px solid rgba(148, 163, 184, 0.2);
+      background: var(--modal-bg);
+      border: 1px solid var(--card-border);
       border-radius: 26px;
       padding: 20px;
       max-height: 88vh;
       overflow-y: auto;
+      box-shadow: 0 24px 50px rgba(0, 0, 0, 0.5);
     }
     .toast {
       position: fixed;
@@ -155,175 +367,240 @@
       font-size: 12px;
       font-weight: 800;
       z-index: 120;
-      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
       white-space: nowrap;
     }
     .toast.err { background: #E11D48; }
-    .pulse { animation: pulse 2s infinite; }
     @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+    @keyframes spin { to { transform: rotate(360deg); } }
   </style>
 </head>
 <body>
+  <div class="ambient-bg"></div>
   <div id="toast" class="toast hidden"></div>
 
   <!-- 1. BLOCKED OUTSIDE TELEGRAM -->
-  <div id="view-blocked" class="wrap hidden" style="padding-top: 70px;">
-    <div class="card" style="text-align: center; padding: 32px 22px;">
-      <div style="width: 64px; height: 64px; border-radius: 20px; margin: 0 auto 14px; background: rgba(244,63,94,0.14); border: 1px solid rgba(244,63,94,0.35); display:flex; align-items:center; justify-content:center; font-size:28px;">🔒</div>
-      <h2 style="font-size: 19px; font-weight: 900; color: #FDA4AF;">Telegram Bot Access Only</h2>
-      <p style="font-size: 12.5px; color: var(--muted); line-height: 1.6; margin-top: 10px;">
-        For Zero-Trust security, the TrustPay Merchant Portal cannot be opened from a web browser. Please launch it directly inside the official Secret Telegram Bot.
+  <div id="view-blocked" class="wrap hidden" style="padding-top: 72px;">
+    <div class="card" style="text-align: center; padding: 34px 22px;">
+      <div style="width: 64px; height: 64px; border-radius: 22px; margin: 0 auto 14px; background: rgba(244,63,94,0.14); border: 1px solid rgba(244,63,94,0.35); display:flex; align-items:center; justify-content:center; font-size:28px;">🔒</div>
+      <h2 style="font-size: 19px; font-weight: 900; color: #F43F5E;">Telegram Bot Access Only</h2>
+      <p style="font-size: 12.5px; color: var(--muted); line-height: 1.65; margin-top: 10px;">
+        For Zero-Trust security, the TrustPay Merchant Vault cannot be accessed from a web browser. Open it exclusively inside the official Secret Telegram Bot.
       </p>
     </div>
   </div>
 
   <!-- 2. LOADING -->
-  <div id="view-loading" class="wrap" style="padding-top: 100px; text-align: center;">
-    <div style="width: 46px; height: 46px; border-radius: 999px; border: 3px solid rgba(139,92,246,0.25); border-top-color: #A78BFA; margin: 0 auto 12px; animation: spin 0.8s linear infinite;"></div>
+  <div id="view-loading" class="wrap" style="padding-top: 110px; text-align: center;">
+    <div style="width: 44px; height: 44px; border-radius: 999px; border: 3px solid rgba(139,92,246,0.22); border-top-color: #8B5CF6; margin: 0 auto 12px; animation: spin 0.8s linear infinite;"></div>
     <p style="font-size: 12px; font-weight: 700; color: var(--muted);">Verifying Zero-Trust Telegram Session...</p>
-    <style>@keyframes spin { to { transform: rotate(360deg); } }</style>
   </div>
 
   <!-- 3. SECRET KEY LOGIN SCREEN -->
-  <div id="view-login" class="wrap hidden" style="padding-top: 34px;">
-    <div class="card" style="padding: 26px 20px;">
-      <div style="text-align: center; margin-bottom: 20px;">
-        <div style="width: 62px; height: 62px; border-radius: 20px; margin: 0 auto 12px; background: var(--accent); display:flex; align-items:center; justify-content:center; font-size:26px; box-shadow: 0 12px 28px -6px rgba(139,92,246,0.6);">🛡️</div>
-        <span class="pill" style="background: rgba(139,92,246,0.16); color: #C4B5FD; border: 1px solid rgba(139,92,246,0.35);">Zero-Trust Merchant Vault</span>
-        <h1 style="font-size: 21px; font-weight: 900; margin-top: 10px;">Merchant Portal Login</h1>
-        <p style="font-size: 12px; color: var(--muted); margin-top: 6px; line-height: 1.5;">
-          Enter your <b>32–64 character Secret Key</b> provided by TrustPay Admin to request secure wallet access.
+  <div id="view-login" class="wrap hidden" style="padding-top: 26px;">
+    <div class="card" style="padding: 28px 20px;">
+      <div style="text-align: center; margin-bottom: 22px;">
+        <img src="/app/trustpaylogo.png" alt="TrustPay" style="width: 58px; height: 58px; object-fit: contain; margin: 0 auto 10px; filter: drop-shadow(0 8px 18px rgba(109,40,217,0.45));" />
+        <div><span class="greeting-pill">🛡️ Zero-Trust Merchant Vault</span></div>
+        <h1 style="font-size: 21px; font-weight: 900; margin-top: 4px;">Merchant Portal Login</h1>
+        <p style="font-size: 12px; color: var(--muted); margin-top: 6px; line-height: 1.55;">
+          Enter your <b>32–64 character Secret Key</b> from TrustPay Admin to request verified device access.
         </p>
       </div>
-
       <div style="margin-bottom: 14px;">
-        <label style="display:block; font-size: 11px; font-weight: 800; color: #CBD5E1; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.05em;">Secret Access Key (32–64 Chars)</label>
+        <label style="display:block; font-size: 10.5px; font-weight: 800; color: var(--muted); margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.06em;">Secret Access Key (32–64 Chars)</label>
         <input id="secret-input" type="password" class="input" placeholder="Paste your 32–64 digit secret key..." autocomplete="off" />
       </div>
-
-      <button id="btn-login" class="btn-primary" onclick="submitLogin()">🔐 Verify &amp; Login</button>
-      <p id="login-error" style="font-size: 11.5px; color: #FB7185; font-weight: 700; text-align: center; margin-top: 10px;"></p>
+      <button id="btn-login" class="btn-primary" onclick="submitLogin()">🔐 Verify &amp; Request Access</button>
+      <p id="login-error" style="font-size: 11.5px; color: #F43F5E; font-weight: 700; text-align: center; margin-top: 10px;"></p>
     </div>
   </div>
 
   <!-- 4. PENDING ADMIN APPROVAL SCREEN -->
-  <div id="view-pending" class="wrap hidden" style="padding-top: 50px;">
+  <div id="view-pending" class="wrap hidden" style="padding-top: 48px;">
     <div class="card" style="text-align: center; padding: 30px 20px;">
-      <div class="pulse" style="width: 68px; height: 68px; border-radius: 999px; margin: 0 auto 14px; background: rgba(245,158,11,0.16); border: 2px solid rgba(245,158,11,0.5); display:flex; align-items:center; justify-content:center; font-size:28px;">⏳</div>
-      <span class="pill" style="background: rgba(245,158,11,0.16); color: #FCD34D; border: 1px solid rgba(245,158,11,0.35);">Pending Admin Approval</span>
-      <h2 id="pending-api-name" style="font-size: 20px; font-weight: 900; margin-top: 12px;">Merchant Vault</h2>
+      <div style="width: 66px; height: 66px; border-radius: 999px; margin: 0 auto 14px; background: rgba(245,158,11,0.16); border: 2px solid rgba(245,158,11,0.45); display:flex; align-items:center; justify-content:center; font-size:28px; animation: pulse 2s infinite;">⏳</div>
+      <span class="greeting-pill" style="background: rgba(245,158,11,0.15); border-color: rgba(245,158,11,0.35); color: #F59E0B;">Pending Admin Confirmation</span>
+      <h2 id="pending-api-name" style="font-size: 20px; font-weight: 900; margin-top: 6px;">Merchant Vault</h2>
       <p style="font-size: 12.5px; color: var(--muted); line-height: 1.65; margin-top: 8px;">
-        Your Secret Key is verified! For maximum security, your device &amp; location have been sent to TrustPay Admin for confirmation.
+        Your Secret Key is verified! Your device &amp; location have been sent to TrustPay Admin for approval.
         <br/><br/>
-        As soon as Admin approves, the bot will send you a message and your live dashboard will unlock automatically.
+        Once confirmed, the bot will message you and this dashboard unlocks automatically.
       </p>
       <button class="btn-ghost" style="width:100%; margin-top: 18px;" onclick="checkStatus()">🔄 Check Approval Status</button>
     </div>
   </div>
 
-  <!-- 5. APPROVED LIVE REAL-TIME MERCHANT DASHBOARD -->
+  <!-- 5. TRUSTPAY HOME-STYLE ULTRA-PREMIUM MERCHANT DASHBOARD -->
   <div id="view-dashboard" class="wrap hidden">
-    <!-- Top Header -->
-    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom: 14px;">
-      <div>
-        <span class="pill" style="background: rgba(16,185,129,0.16); color: #6EE7B7; border: 1px solid rgba(16,185,129,0.35);">● LIVE REAL-TIME</span>
-        <h1 id="dash-name" style="font-size: 18px; font-weight: 900; margin-top: 4px;">Merchant Dashboard</h1>
+    <!-- TrustPay Signature Header -->
+    <div class="tp-header">
+      <div class="tp-brand">
+        <img src="/app/trustpaylogo.png" alt="TrustPay" />
+        <div style="min-width: 0;">
+          <div id="dash-name" style="font-size: 15.5px; font-weight: 900; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Merchant Vault</div>
+          <div style="font-size: 9.5px; font-weight: 800; color: #8B5CF6; text-transform: uppercase; letter-spacing: 0.08em; margin-top: 1px;">TRUSTPAY MERCHANT</div>
+        </div>
       </div>
-      <button class="btn-ghost" style="height: 38px; padding: 0 12px; font-size: 12px;" onclick="loadDashboard(true)">🔄 Sync</button>
+      <div class="tp-header-right">
+        <button class="icon-btn" title="Toggle Theme" onclick="toggleTheme()" id="theme-btn">☀️</button>
+        <button class="live-pill" onclick="loadDashboard(true)">
+          <span class="dot-live"></span>
+          <span>Live</span>
+        </button>
+      </div>
     </div>
 
-    <!-- Top Dual Balance Hero Card (GRAM + USDT) -->
-    <div class="hero-card">
-      <div style="display:flex; align-items:center; justify-content:space-between;">
-        <span style="font-size: 11px; font-weight: 800; color: rgba(255,255,255,0.8); text-transform: uppercase; letter-spacing: 0.08em;">Isolated Vault Balances</span>
-        <span style="font-size: 10.5px; font-weight: 800; color: #FDE68A;">Zero-Trust Protected</span>
+    <!-- Open Editorial Hero Balance Stage (Exact TrustPay Home Aesthetic!) -->
+    <div class="hero-open">
+      <svg class="hero-floral" viewBox="0 0 200 200" fill="none">
+        <path d="M100 180 C100 130, 50 110, 40 60 C75 70, 95 95, 100 130 C105 95, 125 70, 160 60 C150 110, 100 130, 100 180Z" stroke="currentColor" stroke-width="2" />
+        <path d="M100 140 C85 95, 80 55, 100 20 C120 55, 115 95, 100 140Z" stroke="currentColor" stroke-width="2" />
+        <circle cx="100" cy="100" r="78" stroke="currentColor" stroke-width="1" stroke-dasharray="4 6" />
+      </svg>
+
+      <div class="greeting-pill">
+        <span class="dot-live" style="width:6px; height:6px;"></span>
+        <span id="dash-greeting">Zero-Trust Isolated Vault</span>
       </div>
 
-      <div class="bal-grid">
-        <!-- GRAM Balance -->
-        <div class="bal-box">
-          <div style="display:flex; align-items:center; gap: 7px;">
+      <div class="bal-label-row">
+        <span>USDT (BEP20) Balance</span>
+        <button class="icon-btn" style="width: 24px; height: 24px; font-size: 11px;" onclick="toggleHideBal()" id="eye-btn">👁</button>
+      </div>
+
+      <div class="bal-big">
+        <span style="color: #8B5CF6; font-size: 26px;">$</span>
+        <span id="dash-usdt-main">0.00</span>
+        <span id="dash-usdt-dec" style="font-size: 20px; color: var(--muted);">.00</span>
+      </div>
+
+      <div class="bal-sub-pills">
+        <div class="meta-pill" onclick="copyText(currentDash?.api?.apiId || '', 'Vault ID copied!')">
+          <span id="dash-api-id" style="font-family: monospace; color: #8B5CF6;">m_vault</span>
+          <span style="opacity: 0.65;">📋</span>
+        </div>
+        <div class="meta-pill">
+          <svg width="14" height="14" viewBox="0 0 56 56" fill="none"><circle cx="28" cy="28" r="28" fill="#0098EA"/><path d="M37.56 15.63H18.44C14.92 15.63 12.69 19.42 14.46 22.49L26.26 42.94C27.03 44.28 28.96 44.28 29.73 42.94L41.54 22.49C43.3 19.43 41.08 15.63 37.56 15.63Z" fill="white"/></svg>
+          <span id="dash-gram-pill">0.0000 GRAM</span>
+        </div>
+      </div>
+
+      <!-- Signature TrustPay Dual Pill CTAs -->
+      <div class="cta-grid">
+        <button class="tp-cta tp-cta-dep" onclick="openModal('modal-deposit')">
+          <span class="cta-circle">↙</span>
+          <span>Deposit</span>
+        </button>
+        <button class="tp-cta tp-cta-wd" onclick="openModal('modal-withdraw')">
+          <span class="cta-circle">↗</span>
+          <span>Withdraw</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Isolated Vault Assets Card (Matches TrustPay Live Exchange Rates!) -->
+    <div class="card">
+      <div class="section-head">
+        <span class="section-title"><span class="dot-live"></span> ISOLATED VAULT ASSETS</span>
+        <span style="font-size: 10.5px; font-weight: 800; color: #8B5CF6;">100% On-Chain</span>
+      </div>
+
+      <!-- GRAM Row -->
+      <div class="asset-row" onclick="openModal('modal-deposit')" style="cursor:pointer;">
+        <div class="asset-left">
+          <div class="asset-icon-box">
             <svg width="24" height="24" viewBox="0 0 56 56" fill="none"><circle cx="28" cy="28" r="28" fill="#0098EA"/><path d="M37.5603 15.6277H18.4386C14.9228 15.6277 12.6944 19.4202 14.4632 22.4861L26.2644 42.9409C27.0345 44.2765 28.9644 44.2765 29.7345 42.9409L41.5381 22.4861C43.3045 19.4251 41.0761 15.6277 37.5627 15.6277H37.5603ZM26.2548 36.8068L23.6847 31.8327L17.4833 20.7414C17.0742 20.0315 17.5795 19.1218 18.4362 19.1218H26.2524V36.8092L26.2548 36.8068ZM38.5108 20.739L32.3118 31.8351L29.7417 36.8068V19.1194H37.5579C38.4146 19.1194 38.9199 20.0291 38.5108 20.739Z" fill="white"/></svg>
-            <span style="font-size: 11px; font-weight: 800; color: #BAE6FD;">GRAM (TON)</span>
           </div>
-          <div id="dash-gram" style="font-size: 20px; font-weight: 900; margin-top: 8px;">0.0000</div>
-          <div id="dash-gram-chain" style="font-size: 10px; color: rgba(255,255,255,0.72); margin-top: 2px;">On-chain: 0.0000</div>
+          <div style="min-width:0;">
+            <div style="font-size: 13.5px; font-weight: 900;">GRAM</div>
+            <div style="display:flex; align-items:center; gap:5px; margin-top:2px;">
+              <span class="net-tag">TON</span>
+              <span id="row-gram-chain" style="font-size: 10px; color: var(--muted); font-weight: 600;">Chain: 0.0000</span>
+            </div>
+          </div>
         </div>
-
-        <!-- USDT Balance -->
-        <div class="bal-box">
-          <div style="display:flex; align-items:center; gap: 7px;">
-            <svg width="24" height="24" viewBox="0 0 56 56"><circle cx="28" cy="28" r="28" fill="#26A17B"/><path fill="#FFF" d="M37.2,16H18.8c-0.4,0-0.8,0.3-0.8,0.8v4.8c0,0.4,0.3,0.8,0.8,0.8h6.4v3.1c-5.7,0.3-10,1.4-10,2.8c0,1.3,4.3,2.5,10,2.8v9.9c0,0.4,0.3,0.8,0.8,0.8h3.6c0.4,0,0.8-0.3,0.8-0.8v-9.9c5.7-0.3,10-1.4,10-2.8c0-1.3-4.3-2.5-10-2.8v-3.1h6.4c0.4,0,0.8-0.3,0.8-0.8v-4.8C38,16.3,37.6,16,37.2,16z M28,29.1c-4.9,0-8.6-0.8-8.6-1.8c0-1,3.7-1.8,8.6-1.8s8.6,0.8,8.6,1.8C36.6,28.3,32.9,29.1,28,29.1z"/></svg>
-            <span style="font-size: 11px; font-weight: 800; color: #A7F3D0;">USDT (BEP20)</span>
-          </div>
-          <div id="dash-usdt" style="font-size: 20px; font-weight: 900; margin-top: 8px;">$0.0000</div>
-          <div id="dash-usdt-chain" style="font-size: 10px; color: rgba(255,255,255,0.72); margin-top: 2px;">On-chain: $0.0000</div>
+        <div style="text-align:right; flex-shrink:0;">
+          <div id="row-gram-bal" style="font-size: 14px; font-weight: 900; color: #0EA5E9;">0.0000</div>
+          <div style="font-size: 10px; color: var(--muted); font-weight: 700;">Tap to deposit ›</div>
         </div>
       </div>
 
-      <!-- 2 Primary Buttons: Deposit & Withdraw -->
-      <div class="action-grid">
-        <button class="btn-primary" style="background: linear-gradient(100deg, #059669, #10B981); box-shadow: 0 10px 22px -8px rgba(16,185,129,0.6);" onclick="openModal('modal-deposit')">⬇ Deposit</button>
-        <button class="btn-primary" style="background: linear-gradient(100deg, #7C3AED, #EC4899);" onclick="openModal('modal-withdraw')">⬆ Withdraw</button>
+      <!-- USDT Row -->
+      <div class="asset-row" onclick="openModal('modal-deposit')" style="cursor:pointer;">
+        <div class="asset-left">
+          <div class="asset-icon-box">
+            <svg width="24" height="24" viewBox="0 0 56 56"><circle cx="28" cy="28" r="28" fill="#26A17B"/><path fill="#FFF" d="M37.2,16H18.8c-0.4,0-0.8,0.3-0.8,0.8v4.8c0,0.4,0.3,0.8,0.8,0.8h6.4v3.1c-5.7,0.3-10,1.4-10,2.8c0,1.3,4.3,2.5,10,2.8v9.9c0,0.4,0.3,0.8,0.8,0.8h3.6c0.4,0,0.8-0.3,0.8-0.8v-9.9c5.7-0.3,10-1.4,10-2.8c0-1.3-4.3-2.5-10-2.8v-3.1h6.4c0.4,0,0.8-0.3,0.8-0.8v-4.8C38,16.3,37.6,16,37.2,16z M28,29.1c-4.9,0-8.6-0.8-8.6-1.8c0-1,3.7-1.8,8.6-1.8s8.6,0.8,8.6,1.8C36.6,28.3,32.9,29.1,28,29.1z"/></svg>
+          </div>
+          <div style="min-width:0;">
+            <div style="font-size: 13.5px; font-weight: 900;">USDT</div>
+            <div style="display:flex; align-items:center; gap:5px; margin-top:2px;">
+              <span class="net-tag">BEP20</span>
+              <span id="row-bnb-gas" style="font-size: 10px; color: var(--muted); font-weight: 600;">Gas: 0.000 BNB</span>
+            </div>
+          </div>
+        </div>
+        <div style="text-align:right; flex-shrink:0;">
+          <div id="row-usdt-bal" style="font-size: 14px; font-weight: 900; color: #10B981;">$0.0000</div>
+          <div id="row-usdt-chain" style="font-size: 10px; color: var(--muted); font-weight: 700;">Chain: $0.00</div>
+        </div>
       </div>
     </div>
 
-    <!-- Transaction History -->
-    <div style="margin-top: 18px;">
-      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom: 10px; padding: 0 4px;">
-        <h3 style="font-size: 14px; font-weight: 900;">Transaction History</h3>
-        <span id="dash-tx-count" style="font-size: 11px; font-weight: 700; color: var(--muted);">0 TXs</span>
+    <!-- Recent Activity Card (Exact TrustPay Filter + Clean Rows) -->
+    <div class="card">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+        <div class="filter-bar">
+          <button class="filter-btn active" id="ft-all" onclick="setTxFilter('all')">All</button>
+          <button class="filter-btn" id="ft-deposit" onclick="setTxFilter('deposit')">Deposits</button>
+          <button class="filter-btn" id="ft-withdraw" onclick="setTxFilter('withdraw')">Withdraws</button>
+        </div>
+        <span id="dash-tx-count" style="font-size: 11px; font-weight: 800; color: var(--muted); margin-bottom: 12px;">0 TXs</span>
       </div>
       <div id="dash-tx-list"></div>
     </div>
   </div>
 
-  <!-- DEPOSIT MODAL -->
+  <!-- DEPOSIT SHEET -->
   <div id="modal-deposit" class="modal-bg hidden" onclick="if(event.target===this) closeModal('modal-deposit')">
     <div class="modal-sheet">
       <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom: 14px;">
-        <h3 style="font-size: 16px; font-weight: 900;">⬇ Deposit to Isolated Vault</h3>
-        <button class="btn-ghost" style="height: 32px; width: 32px; border-radius: 10px;" onclick="closeModal('modal-deposit')">✕</button>
+        <h3 style="font-size: 16px; font-weight: 900;">↙ Deposit to Isolated Vault</h3>
+        <button class="icon-btn" onclick="closeModal('modal-deposit')">✕</button>
       </div>
-
-      <div style="background: var(--inset); border: 1px solid var(--border); border-radius: 16px; padding: 12px; margin-bottom: 10px;">
-        <div style="font-size: 11px; font-weight: 800; color: #38BDF8; margin-bottom: 6px;">GRAM (TON Network) Address</div>
-        <div id="dep-gram-addr" style="font-family: monospace; font-size: 11.5px; word-break: break-all; color: #E2E8F0;">—</div>
-        <button class="btn-ghost" style="width:100%; height: 36px; margin-top: 8px; font-size: 12px;" onclick="copyEl('dep-gram-addr', 'GRAM address copied!')">📋 Copy GRAM Address</button>
+      <div class="asset-row" style="flex-direction:column; align-items:stretch; gap:8px;">
+        <div style="font-size: 11px; font-weight: 900; color: #0EA5E9;">GRAM (TON Network) Address</div>
+        <div id="dep-gram-addr" style="font-family: monospace; font-size: 11.5px; word-break: break-all;">—</div>
+        <button class="btn-ghost" onclick="copyEl('dep-gram-addr', 'GRAM address copied!')">📋 Copy GRAM Address</button>
       </div>
-
-      <div style="background: var(--inset); border: 1px solid var(--border); border-radius: 16px; padding: 12px;">
-        <div style="font-size: 11px; font-weight: 800; color: #34D399; margin-bottom: 6px;">USDT (BSC BEP20) Address</div>
-        <div id="dep-usdt-addr" style="font-family: monospace; font-size: 11.5px; word-break: break-all; color: #E2E8F0;">—</div>
-        <p id="dep-gas-info" style="font-size: 10.5px; color: #FBBF24; margin-top: 6px;">BNB Gas Balance: 0.00000 BNB (keep ≥ 0.002 BNB for USDT withdrawals)</p>
-        <button class="btn-ghost" style="width:100%; height: 36px; margin-top: 8px; font-size: 12px;" onclick="copyEl('dep-usdt-addr', 'USDT BEP20 address copied!')">📋 Copy BEP20 Address</button>
+      <div class="asset-row" style="flex-direction:column; align-items:stretch; gap:8px;">
+        <div style="font-size: 11px; font-weight: 900; color: #10B981;">USDT (BSC BEP20) Address</div>
+        <div id="dep-usdt-addr" style="font-family: monospace; font-size: 11.5px; word-break: break-all;">—</div>
+        <p id="dep-gas-info" style="font-size: 10.5px; color: #F59E0B; font-weight: 700;">BNB Gas: 0.00000 BNB</p>
+        <button class="btn-ghost" onclick="copyEl('dep-usdt-addr', 'BEP20 address copied!')">📋 Copy BEP20 Address</button>
       </div>
     </div>
   </div>
 
-  <!-- WITHDRAW MODAL -->
+  <!-- WITHDRAW SHEET -->
   <div id="modal-withdraw" class="modal-bg hidden" onclick="if(event.target===this) closeModal('modal-withdraw')">
     <div class="modal-sheet">
       <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom: 14px;">
-        <h3 style="font-size: 16px; font-weight: 900;">⬆ Instant On-Chain Withdraw</h3>
-        <button class="btn-ghost" style="height: 32px; width: 32px; border-radius: 10px;" onclick="closeModal('modal-withdraw')">✕</button>
+        <h3 style="font-size: 16px; font-weight: 900;">↗ On-Chain Instant Withdraw</h3>
+        <button class="icon-btn" onclick="closeModal('modal-withdraw')">✕</button>
       </div>
-
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom: 12px;">
-        <button id="wd-tab-gram" class="btn-ghost" style="border-color: #0098EA; background: rgba(0,152,234,0.18);" onclick="selectWdAsset('GRAM')">GRAM (TON)</button>
+        <button id="wd-tab-gram" class="btn-ghost" style="border-color: #0098EA; background: rgba(0,152,234,0.16); color: #0EA5E9;" onclick="selectWdAsset('GRAM')">GRAM (TON)</button>
         <button id="wd-tab-usdt" class="btn-ghost" onclick="selectWdAsset('USDT')">USDT (BEP20)</button>
       </div>
-
       <div style="margin-bottom: 10px;">
-        <label style="display:block; font-size:11px; font-weight:800; color: var(--muted); margin-bottom:5px;">Destination Wallet Address</label>
+        <label style="display:block; font-size:10.5px; font-weight:800; color: var(--muted); margin-bottom:5px; text-transform:uppercase;">Destination Wallet Address</label>
         <input id="wd-addr" class="input" placeholder="UQ... (TON Address)" />
       </div>
-
       <div style="margin-bottom: 14px;">
-        <label style="display:block; font-size:11px; font-weight:800; color: var(--muted); margin-bottom:5px;">Amount</label>
+        <label style="display:block; font-size:10.5px; font-weight:800; color: var(--muted); margin-bottom:5px; text-transform:uppercase;">Amount</label>
         <input id="wd-amount" type="number" step="any" class="input" placeholder="0.00" />
       </div>
-
       <button id="btn-wd-submit" class="btn-primary" onclick="submitWithdraw()">🚀 Send On-Chain Now</button>
     </div>
   </div>
@@ -333,11 +610,46 @@
     const initData = tg && tg.initData ? tg.initData : '';
     let currentDash = null;
     let wdAsset = 'GRAM';
+    let txFilter = 'all';
+    let hideBal = false;
     let pollTimer = null;
 
-    if (tg) {
-      try { tg.ready(); tg.expand(); tg.setHeaderColor('#070B14'); tg.setBackgroundColor('#070B14'); } catch (_) {}
+    // Strict XSS HTML Escaper
+    function escapeHtml(str) {
+      return String(str == null ? '' : str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
     }
+
+    function applyTheme(dark) {
+      document.documentElement.classList.toggle('dark', dark);
+      localStorage.setItem('tp_portal_theme', dark ? 'dark' : 'light');
+      const btn = document.getElementById('theme-btn');
+      if (btn) btn.textContent = dark ? '☀️' : '🌙';
+      if (tg) {
+        try {
+          tg.setHeaderColor(dark ? '#070B14' : '#F6F7FB');
+          tg.setBackgroundColor(dark ? '#070B14' : '#F6F7FB');
+        } catch (_) {}
+      }
+    }
+
+    function toggleTheme() {
+      applyTheme(!document.documentElement.classList.contains('dark'));
+    }
+
+    function toggleHideBal() {
+      hideBal = !hideBal;
+      renderBalances();
+    }
+
+    if (tg) {
+      try { tg.ready(); tg.expand(); } catch (_) {}
+    }
+    applyTheme(localStorage.getItem('tp_portal_theme') !== 'light');
 
     function showToast(msg, isErr = false) {
       const el = document.getElementById('toast');
@@ -356,10 +668,14 @@
     function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
     function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
 
-    function copyEl(id, msg) {
-      const txt = document.getElementById(id).textContent;
-      if (navigator.clipboard) navigator.clipboard.writeText(txt);
+    function copyText(txt, msg) {
+      if (!txt) return;
+      if (navigator.clipboard) navigator.clipboard.writeText(String(txt));
       showToast(msg);
+    }
+
+    function copyEl(id, msg) {
+      copyText(document.getElementById(id).textContent, msg);
     }
 
     function selectWdAsset(a) {
@@ -368,40 +684,90 @@
       const u = document.getElementById('wd-tab-usdt');
       const inp = document.getElementById('wd-addr');
       if (a === 'GRAM') {
-        g.style.borderColor = '#0098EA'; g.style.background = 'rgba(0,152,234,0.18)';
-        u.style.borderColor = ''; u.style.background = '';
+        g.style.borderColor = '#0098EA'; g.style.background = 'rgba(0,152,234,0.16)'; g.style.color = '#0EA5E9';
+        u.style.borderColor = ''; u.style.background = ''; u.style.color = '';
         inp.placeholder = 'UQ... (TON Address)';
       } else {
-        u.style.borderColor = '#26A17B'; u.style.background = 'rgba(38,161,123,0.18)';
-        g.style.borderColor = ''; g.style.background = '';
+        u.style.borderColor = '#26A17B'; u.style.background = 'rgba(38,161,123,0.16)'; u.style.color = '#10B981';
+        g.style.borderColor = ''; g.style.background = ''; g.style.color = '';
         inp.placeholder = '0x... (BSC BEP20 Address)';
       }
+    }
+
+    function setTxFilter(f) {
+      txFilter = f;
+      ['all', 'deposit', 'withdraw'].forEach(k => {
+        document.getElementById('ft-' + k).classList.toggle('active', k === f);
+      });
+      renderTxList();
     }
 
     async function apiCall(url, method = 'GET', body = null) {
       const opts = {
         method,
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Telegram-Init-Data': initData
-        }
+        headers: { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': initData }
       };
       if (body) opts.body = JSON.stringify(body);
       const res = await fetch(url, opts);
       return res.json();
     }
 
-    async function checkStatus() {
-      if (!initData) {
-        showView('view-blocked');
+    function renderBalances() {
+      if (!currentDash || !currentDash.api) return;
+      const a = currentDash.api;
+      const usdtStr = Number(a.balanceUsdt || 0).toFixed(4);
+      const [uInt, uDec] = usdtStr.split('.');
+      document.getElementById('dash-usdt-main').textContent = hideBal ? '••••' : uInt;
+      document.getElementById('dash-usdt-dec').textContent = hideBal ? '' : '.' + uDec;
+      document.getElementById('dash-gram-pill').textContent = hideBal ? '•••• GRAM' : `${Number(a.balanceGram || 0).toFixed(4)} GRAM`;
+      document.getElementById('row-gram-bal').textContent = hideBal ? '••••' : `${Number(a.balanceGram || 0).toFixed(4)} GRAM`;
+      document.getElementById('row-gram-chain').textContent = `Chain: ${Number(a.onChainGram || 0).toFixed(4)}`;
+      document.getElementById('row-usdt-bal').textContent = hideBal ? '••••' : `$${Number(a.balanceUsdt || 0).toFixed(4)}`;
+      document.getElementById('row-usdt-chain').textContent = `Chain: $${Number(a.onChainUsdt || 0).toFixed(2)}`;
+      document.getElementById('row-bnb-gas').textContent = `Gas: ${Number(a.onChainBnbGas || 0).toFixed(4)} BNB`;
+    }
+
+    function renderTxList() {
+      const allTxs = (currentDash && currentDash.transactions) || [];
+      const txs = txFilter === 'all' ? allTxs : allTxs.filter(t => t.type === txFilter);
+      document.getElementById('dash-tx-count').textContent = `${txs.length} TXs`;
+      const listEl = document.getElementById('dash-tx-list');
+      if (!txs.length) {
+        listEl.innerHTML = '<div style="text-align:center; color:var(--muted); font-size:12px; padding:24px 8px; font-weight:600;">No transactions found yet.</div>';
         return;
       }
+      listEl.innerHTML = txs.map(tx => {
+        const isDep = tx.type === 'deposit';
+        const isGram = tx.asset === 'GRAM';
+        const icon = isGram
+          ? '<svg width="30" height="30" viewBox="0 0 56 56" fill="none"><circle cx="28" cy="28" r="28" fill="#0098EA"/><path d="M37.5603 15.6277H18.4386C14.9228 15.6277 12.6944 19.4202 14.4632 22.4861L26.2644 42.9409C27.0345 44.2765 28.9644 44.2765 29.7345 42.9409L41.5381 22.4861C43.3045 19.4251 41.0761 15.6277 37.5627 15.6277H37.5603ZM26.2548 36.8068L23.6847 31.8327L17.4833 20.7414C17.0742 20.0315 17.5795 19.1218 18.4362 19.1218H26.2524V36.8092L26.2548 36.8068ZM38.5108 20.739L32.3118 31.8351L29.7417 36.8068V19.1194H37.5579C38.4146 19.1194 38.9199 20.0291 38.5108 20.739Z" fill="white"/></svg>'
+          : '<svg width="30" height="30" viewBox="0 0 56 56"><circle cx="28" cy="28" r="28" fill="#26A17B"/><path fill="#FFF" d="M37.2,16H18.8c-0.4,0-0.8,0.3-0.8,0.8v4.8c0,0.4,0.3,0.8,0.8,0.8h6.4v3.1c-5.7,0.3-10,1.4-10,2.8c0,1.3,4.3,2.5,10,2.8v9.9c0,0.4,0.3,0.8,0.8,0.8h3.6c0.4,0,0.8-0.3,0.8-0.8v-9.9c5.7-0.3,10-1.4,10-2.8c0-1.3-4.3-2.5-10-2.8v-3.1h6.4c0.4,0,0.8-0.3,0.8-0.8v-4.8C38,16.3,37.6,16,37.2,16z M28,29.1c-4.9,0-8.6-0.8-8.6-1.8c0-1,3.7-1.8,8.6-1.8s8.6,0.8,8.6,1.8C36.6,28.3,32.9,29.1,28,29.1z"/></svg>';
+        const dt = tx.createdAt ? new Date(tx.createdAt).toLocaleString('en-GB', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' }) : '';
+        const safeHash = /^[a-zA-Z0-9x_-]{16,128}$/.test(String(tx.txHash || '')) ? String(tx.txHash) : '';
+        const txUrl = safeHash ? (isGram ? `https://tonviewer.com/transaction/${encodeURIComponent(safeHash)}` : `https://bscscan.com/tx/${encodeURIComponent(safeHash)}`) : '';
+        return `
+          <div class="tx-row">
+            <div style="display:flex; align-items:center; gap:10px; min-width:0;">
+              ${icon}
+              <div style="min-width:0;">
+                <div style="font-size:13px; font-weight:800;">${isDep ? 'Auto-Deposit' : 'Auto-Withdraw'} · ${escapeHtml(tx.asset)}</div>
+                <div style="font-size:10.5px; color:var(--muted); margin-top:2px;">${escapeHtml(dt)} · ${escapeHtml(tx.status || 'completed')}</div>
+              </div>
+            </div>
+            <div style="text-align:right; flex-shrink:0;">
+              <div style="font-size:13.5px; font-weight:900; color:${isDep ? '#10B981' : '#EC4899'};">${isDep ? '+' : '-'}${escapeHtml(tx.amount)} ${escapeHtml(tx.asset)}</div>
+              ${txUrl ? `<a href="${txUrl}" target="_blank" rel="noopener noreferrer" style="font-size:10px; color:#8B5CF6; font-weight:800; text-decoration:none;">View TX ↗</a>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function checkStatus() {
+      if (!initData) { showView('view-blocked'); return; }
       try {
         const res = await apiCall('/api/portal/status');
-        if (!res.success && res.code === 'TELEGRAM_ONLY_ACCESS') {
-          showView('view-blocked');
-          return;
-        }
+        if (!res.success && res.code === 'TELEGRAM_ONLY_ACCESS') { showView('view-blocked'); return; }
         if (res.state === 'approved') {
           clearInterval(pollTimer);
           showView('view-dashboard');
@@ -414,7 +780,7 @@
         } else {
           showView('view-login');
         }
-      } catch (e) {
+      } catch (_) {
         showView('view-login');
       }
     }
@@ -450,11 +816,11 @@
           clearInterval(pollTimer);
           pollTimer = setInterval(checkStatus, 5000);
         }
-      } catch (e) {
+      } catch (_) {
         errEl.textContent = 'Network error. Try again.';
       } finally {
         btn.disabled = false;
-        btn.textContent = '🔐 Verify & Login';
+        btn.textContent = '🔐 Verify & Request Access';
       }
     }
 
@@ -467,47 +833,14 @@
         }
         currentDash = res;
         const a = res.api;
-        document.getElementById('dash-name').textContent = a.name || 'Merchant Dashboard';
-        document.getElementById('dash-gram').textContent = Number(a.balanceGram || 0).toFixed(4);
-        document.getElementById('dash-gram-chain').textContent = `On-chain: ${Number(a.onChainGram || 0).toFixed(4)} GRAM`;
-        document.getElementById('dash-usdt').textContent = '$' + Number(a.balanceUsdt || 0).toFixed(4);
-        document.getElementById('dash-usdt-chain').textContent = `On-chain: $${Number(a.onChainUsdt || 0).toFixed(4)}`;
+        document.getElementById('dash-name').textContent = a.name || 'Merchant Vault';
+        document.getElementById('dash-api-id').textContent = a.apiId || 'm_vault';
         document.getElementById('dep-gram-addr').textContent = a.gramWalletAddress || '—';
         document.getElementById('dep-usdt-addr').textContent = a.usdtWalletAddress || '—';
         document.getElementById('dep-gas-info').textContent = `BNB Gas Balance: ${Number(a.onChainBnbGas || 0).toFixed(5)} BNB (keep ≥ 0.002 BNB for USDT payouts)`;
-
-        const txs = res.transactions || [];
-        document.getElementById('dash-tx-count').textContent = `${txs.length} TXs`;
-        const listEl = document.getElementById('dash-tx-list');
-        if (!txs.length) {
-          listEl.innerHTML = '<div class="card" style="text-align:center; color:var(--muted); font-size:12px; padding:26px;">No deposits or withdrawals yet.</div>';
-        } else {
-          listEl.innerHTML = txs.map(tx => {
-            const isDep = tx.type === 'deposit';
-            const isGram = tx.asset === 'GRAM';
-            const icon = isGram
-              ? '<svg width="28" height="28" viewBox="0 0 56 56" fill="none"><circle cx="28" cy="28" r="28" fill="#0098EA"/><path d="M37.5603 15.6277H18.4386C14.9228 15.6277 12.6944 19.4202 14.4632 22.4861L26.2644 42.9409C27.0345 44.2765 28.9644 44.2765 29.7345 42.9409L41.5381 22.4861C43.3045 19.4251 41.0761 15.6277 37.5627 15.6277H37.5603ZM26.2548 36.8068L23.6847 31.8327L17.4833 20.7414C17.0742 20.0315 17.5795 19.1218 18.4362 19.1218H26.2524V36.8092L26.2548 36.8068ZM38.5108 20.739L32.3118 31.8351L29.7417 36.8068V19.1194H37.5579C38.4146 19.1194 38.9199 20.0291 38.5108 20.739Z" fill="white"/></svg>'
-              : '<svg width="28" height="28" viewBox="0 0 56 56"><circle cx="28" cy="28" r="28" fill="#26A17B"/><path fill="#FFF" d="M37.2,16H18.8c-0.4,0-0.8,0.3-0.8,0.8v4.8c0,0.4,0.3,0.8,0.8,0.8h6.4v3.1c-5.7,0.3-10,1.4-10,2.8c0,1.3,4.3,2.5,10,2.8v9.9c0,0.4,0.3,0.8,0.8,0.8h3.6c0.4,0,0.8-0.3,0.8-0.8v-9.9c5.7-0.3,10-1.4,10-2.8c0-1.3-4.3-2.5-10-2.8v-3.1h6.4c0.4,0,0.8-0.3,0.8-0.8v-4.8C38,16.3,37.6,16,37.2,16z M28,29.1c-4.9,0-8.6-0.8-8.6-1.8c0-1,3.7-1.8,8.6-1.8s8.6,0.8,8.6,1.8C36.6,28.3,32.9,29.1,28,29.1z"/></svg>';
-            const dt = tx.createdAt ? new Date(tx.createdAt).toLocaleString('en-GB', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' }) : '';
-            const txUrl = tx.txHash ? (isGram ? `https://tonviewer.com/transaction/${tx.txHash}` : `https://bscscan.com/tx/${tx.txHash}`) : '';
-            return `
-              <div class="tx-row">
-                <div style="display:flex; align-items:center; gap:10px; min-width:0;">
-                  ${icon}
-                  <div style="min-width:0;">
-                    <div style="font-size:13px; font-weight:800;">${isDep ? 'Deposit' : 'Withdraw'} · ${tx.asset}</div>
-                    <div style="font-size:10.5px; color:var(--muted); margin-top:2px;">${dt} · ${tx.status || 'completed'}</div>
-                  </div>
-                </div>
-                <div style="text-align:right; flex-shrink:0;">
-                  <div style="font-size:13.5px; font-weight:900; color:${isDep ? '#34D399' : '#F472B6'};">${isDep ? '+' : '-'}${tx.amount} ${tx.asset}</div>
-                  ${txUrl ? `<a href="${txUrl}" target="_blank" style="font-size:10px; color:#818CF8; font-weight:800; text-decoration:none;">View TX ↗</a>` : ''}
-                </div>
-              </div>
-            `;
-          }).join('');
-        }
-        if (showMsg) showToast('Balances synced live!');
+        renderBalances();
+        renderTxList();
+        if (showMsg) showToast('Live balances synced!');
       } catch (_) {
         if (showMsg) showToast('Sync error', true);
       }
@@ -517,9 +850,7 @@
       const toAddress = document.getElementById('wd-addr').value.trim();
       const amount = Number(document.getElementById('wd-amount').value);
       const btn = document.getElementById('btn-wd-submit');
-      if (!toAddress || !amount || amount <= 0) {
-        return showToast('Enter valid address & amount', true);
-      }
+      if (!toAddress || !amount || amount <= 0) return showToast('Enter valid address & amount', true);
       btn.disabled = true;
       btn.textContent = 'Broadcasting On-Chain...';
       try {
