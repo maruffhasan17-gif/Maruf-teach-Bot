@@ -10024,24 +10024,28 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
         {/* ULTRA-SLEEK LUXURY WATCH AD FULL-PILL CTA (EXACT PROFILE PAGE VIOLET -> FUCHSIA SIGNATURE!) */}
         <div className="relative z-10 flex items-center gap-2.5 mt-4">
           {adsConfig.remainingToday <= 0 ? (
-            <div className={`flex-1 h-[52px] px-4 rounded-full flex items-center justify-between gap-2 border ${
-              darkMode
-                ? 'bg-emerald-500/12 border-emerald-400/30 text-emerald-200'
-                : 'bg-emerald-50 border-emerald-200/90 text-emerald-800'
-            }`}>
-              <div className="flex items-center gap-2 min-w-0">
-                <Clock size={16} className="text-emerald-400 shrink-0" />
-                <span className="text-[12px] font-extrabold truncate">
-                  {lang === 'bn' ? 'পরবর্তী ৫টি অ্যাড' : 'Next 5 Ads In'}
+            <div className="relative flex-1">
+              <ButtonSnowCap variant="pill" />
+              <div
+                style={{
+                  background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)',
+                  boxShadow: darkMode
+                    ? '0 14px 28px -8px rgba(139, 92, 246, 0.52), inset 0 1px 0 rgba(255,255,255,0.38)'
+                    : '0 14px 26px -8px rgba(124, 58, 237, 0.42), inset 0 1px 0 rgba(255,255,255,0.5)'
+                }}
+                className="relative overflow-hidden w-full h-[52px] px-2.5 rounded-full text-white flex items-center justify-between gap-2 select-none"
+              >
+                <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/20 to-transparent rounded-t-full" />
+                <span className="relative z-10 w-9 h-9 rounded-full bg-white/18 backdrop-blur-md border border-white/25 flex items-center justify-center shrink-0">
+                  <Clock size={16} className="text-white" />
+                </span>
+                <span className="relative z-10 text-[13px] font-black tracking-tight text-white truncate">
+                  {lang === 'bn' ? 'পরবর্তী ৫টি অ্যাড' : 'Next 5 Ads'}
+                </span>
+                <span className="relative z-10 px-3 py-1.5 rounded-full bg-white/20 backdrop-blur-md border border-white/30 font-mono text-[12.5px] font-black tracking-[0.06em] tabular-nums text-white shrink-0 shadow-inner">
+                  {formatCountdownHMS(resetSec || 8 * 3600)}
                 </span>
               </div>
-              <span className={`px-3 py-1 rounded-full font-mono text-[13.5px] font-black tracking-[0.08em] tabular-nums shrink-0 border ${
-                darkMode
-                  ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.25)]'
-                  : 'bg-white border-emerald-300 text-emerald-700 shadow-xs'
-              }`}>
-                {formatCountdownHMS(resetSec || 8 * 3600)}
-              </span>
             </div>
           ) : (
             <div className="relative flex-1">
