@@ -12517,7 +12517,7 @@ async function getOrInitSpinEventConfig(forceFresh = false) {
             totalGlobalAdsWatched: 0,
             milestoneTarget: SPIN_MILESTONE_TARGET,
             monetagZoneId: '',
-            adsgramBlockId: process.env.ADSGRAM_BLOCK_ID || '64312'
+            adsgramBlockId: process.env.ADSGRAM_BLOCK_ID || '64679'
         };
         await configRef.set(initData, { merge: true });
         return initData;
@@ -12536,7 +12536,7 @@ async function getOrInitSpinEventConfig(forceFresh = false) {
         totalGlobalAdsWatched: d.totalGlobalAdsWatched || 0,
         milestoneTarget: d.milestoneTarget || SPIN_MILESTONE_TARGET,
         monetagZoneId: '',
-        adsgramBlockId: d.adsgramBlockId || process.env.ADSGRAM_BLOCK_ID || '64312',
+        adsgramBlockId: d.adsgramBlockId || process.env.ADSGRAM_BLOCK_ID || '64679',
         adsgramRewardBdt: Number.isFinite(Number(d.adsgramRewardBdt)) && Number(d.adsgramRewardBdt) >= 0 ? Number(d.adsgramRewardBdt) : 0.25,
         adsgramDailyLimit: Number.isFinite(Number(d.adsgramDailyLimit)) && Number(d.adsgramDailyLimit) > 0 ? Math.min(20, Math.floor(Number(d.adsgramDailyLimit))) : 5
     };
