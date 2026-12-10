@@ -945,6 +945,7 @@ export function SnowClaimCelebration({ event, darkMode = false, lang = 'bn' }) {
   if (!event || typeof document === 'undefined') return null;
 
   const isGreen = event?.palette === 'green';
+  const isPink = event?.palette === 'pink';
 
   return createPortal(
     <div key={event.key} className="fixed inset-0 z-[999999] pointer-events-none overflow-hidden">
