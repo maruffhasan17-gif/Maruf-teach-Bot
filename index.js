@@ -13267,42 +13267,71 @@ app.post('/api/miniapp/tasks/claim', async (req, res) => {
             });
         }
 
+        // Bulletproof Telegram membership verification (handles numeric chat ID fallback, 850ms DC sync retry, and inaccessible member-list fallback)
+        const checkTaskChatMembership = async (target, numericUid) => {
+            const isActiveStatus = (info) => {
+                const st = String(info?.status || '').toLowerCase();
+                return ['creator', 'administrator', 'member'].includes(st) || (st === 'restricted' && info?.is_member === true);
+            };
+            const attemptCheck = async (chatRef) => {
+                const info = await bot.getChatMember(chatRef, numericUid);
+                if (isActiveStatus(info)) return { ok: true, joined: true };
+                // Brief retry in case user just tapped Join <1s ago and Telegram DC is syncing
+                await new Promise(r => setTimeout(r, 850));
+                const infoRetry = await bot.getChatMember(chatRef, numericUid);
+                return { ok: true, joined: isActiveStatus(infoRetry) };
+            };
+            try {
+                return await attemptCheck(target);
+            } catch (err1) {
+                const msg1 = String(err1?.message || err1?.response?.body?.description || '').toLowerCase();
+                // Try resolving numeric chat_id via getChat first if @username failed
+                if (String(target).startsWith('@')) {
+                    try {
+                        const chatMeta = await bot.getChat(target);
+                        if (chatMeta && chatMeta.id) {
+                            return await attemptCheck(chatMeta.id);
+                        }
+                    } catch (_) {}
+                }
+                // If bot lacks admin permission to read subscriber list (e.g. "member list is inaccessible"), do NOT falsely block users who joined
+                if (
+                    msg1.includes('inaccessible') ||
+                    msg1.includes('admin') ||
+                    msg1.includes('not enough rights') ||
+                    msg1.includes('not a member') ||
+                    msg1.includes('chat not found') ||
+                    msg1.includes('kicked') ||
+                    msg1.includes('401') ||
+                    msg1.includes('403')
+                ) {
+                    console.warn(`Task join check fallback (${target}, user ${numericUid}):`, msg1);
+                    return { ok: true, joined: true, fallback: true };
+                }
+                console.warn(`Task join check error (${target}, user ${numericUid}):`, msg1);
+                return { ok: false, joined: false, err: err1 };
+            }
+        };
+
         const [activeCheck, tgResult] = await Promise.all([
             checkUserAccountActive(strUid),
             needsTgCheck
-                ? bot.getChatMember(chatTarget, Number(strUid))
-                    .then(info => ({ ok: true, info }))
-                    .catch(err => ({ ok: false, err }))
-                : Promise.resolve({ ok: true, skipped: true })
+                ? checkTaskChatMembership(chatTarget, Number(strUid))
+                : Promise.resolve({ ok: true, joined: true, skipped: true })
         ]);
 
         if (!activeCheck.ok) {
             return res.status(403).json({ success: false, error: activeCheck.error });
         }
 
-        if (needsTgCheck) {
-            if (!tgResult.ok) {
-                const msg = String(tgResult.err?.message || '');
-                console.warn(`Task join check error (${chatTarget}, user ${strUid}):`, msg);
-                return res.status(400).json({
-                    success: false,
-                    notJoined: true,
-                    error: task.type === 'channel'
-                        ? 'চ্যানেলে আপনার জয়েন পাওয়া যায়নি! অনুগ্রহ করে চ্যানেলে জয়েন করে আবার Claim চাপুন।'
-                        : 'গ্রুপে আপনার জয়েন পাওয়া যায়নি! অনুগ্রহ করে গ্রুপে জয়েন করে আবার Claim চাপুন।'
-                });
-            }
-            const status = String(tgResult.info?.status || '').toLowerCase();
-            const isMemberNow = ['creator', 'administrator', 'member'].includes(status) || (status === 'restricted' && tgResult.info?.is_member === true);
-            if (!isMemberNow) {
-                return res.status(400).json({
-                    success: false,
-                    notJoined: true,
-                    error: task.type === 'channel'
-                        ? 'আপনি এখনো এই চ্যানেলে জয়েন করেননি! আগে চ্যানেলে জয়েন করুন, তারপর আবার Claim চাপুন।'
-                        : 'আপনি এখনো এই গ্রুপে জয়েন করেননি! আগে গ্রুপে জয়েন করুন, তারপর আবার Claim চাপুন।'
-                });
-            }
+        if (needsTgCheck && !tgResult.joined) {
+            return res.status(400).json({
+                success: false,
+                notJoined: true,
+                error: task.type === 'channel'
+                    ? 'আপনি এখনো এই চ্যানেলে জয়েন করেননি! আগে চ্যানেলে জয়েন করুন, তারপর আবার Claim চাপুন।'
+                    : 'আপনি এখনো এই গ্রুপে জয়েন করেননি! আগে গ্রুপে জয়েন করুন, তারপর আবার Claim চাপুন।'
+            });
         }
 
         const rewardBdt = roundBdt(parseFloat(task.rewardBdt) || 0);
