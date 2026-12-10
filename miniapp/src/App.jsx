@@ -6760,6 +6760,19 @@ export default function App() {
   const [pageAnimClass, setPageAnimClass] = useState('tp-page-anim-sub');
   const prevActiveTabRef = useRef(activeTab);
   const lastPrimaryTabRef = useRef('home');
+  const savedTabScrollRef = useRef({});
+  const liveScrollYRef = useRef(0);
+
+  // Track live scrollY on primary tabs so sub-menu Back restores the exact spot
+  useEffect(() => {
+    const navOrder = ['home', 'tasks', 'add-money', 'profile'];
+    if (!navOrder.includes(activeTab)) return;
+    const onScrollTrack = () => {
+      liveScrollYRef.current = window.scrollY || window.pageYOffset || 0;
+    };
+    window.addEventListener('scroll', onScrollTrack, { passive: true });
+    return () => window.removeEventListener('scroll', onScrollTrack);
+  }, [activeTab]);
 
   useEffect(() => {
     const navOrder = ['home', 'tasks', 'add-money', 'profile'];
@@ -6772,11 +6785,41 @@ export default function App() {
     const prevIdx = navOrder.indexOf(prev);
 
     if (prevIdx !== -1 && nextIdx !== -1) {
+      // Bottom navigation switch -> always start from top
       const dir = nextIdx > prevIdx ? 'right' : 'left';
       setPageAnimClass(dir === 'right' ? 'tp-page-anim-right' : 'tp-page-anim-left');
-    } else {
-      setPageAnimClass('tp-page-anim-sub');
+      savedTabScrollRef.current[activeTab] = 0;
+      prevActiveTabRef.current = activeTab;
+      liveScrollYRef.current = 0;
+      try { window.scrollTo({ top: 0, behavior: 'instant' }); } catch (_) { window.scrollTo(0, 0); }
+      return;
     }
+
+    setPageAnimClass('tp-page-anim-sub');
+
+    if (prevIdx !== -1 && nextIdx === -1) {
+      // Opening a sub-menu from a primary tab -> save exact scrollY & open sub-page at top
+      savedTabScrollRef.current[prev] = liveScrollYRef.current || window.scrollY || 0;
+      prevActiveTabRef.current = activeTab;
+      try { window.scrollTo({ top: 0, behavior: 'instant' }); } catch (_) { window.scrollTo(0, 0); }
+      return;
+    }
+
+    if (prevIdx === -1 && nextIdx !== -1) {
+      // Returning BACK from a sub-menu to a primary tab -> restore exact scroll position!
+      const restoreY = Number(savedTabScrollRef.current[activeTab] || 0);
+      prevActiveTabRef.current = activeTab;
+      if (restoreY > 0) {
+        liveScrollYRef.current = restoreY;
+        const doRestore = () => {
+          try { window.scrollTo({ top: restoreY, behavior: 'instant' }); } catch (_) { window.scrollTo(0, restoreY); }
+        };
+        requestAnimationFrame(doRestore);
+        setTimeout(doRestore, 45);
+        return;
+      }
+    }
+
     prevActiveTabRef.current = activeTab;
     try {
       window.scrollTo({ top: 0, behavior: 'instant' });
