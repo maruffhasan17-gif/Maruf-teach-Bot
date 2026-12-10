@@ -22,6 +22,22 @@ import { TrustPaySnowfall, TrustPaySantaHat, SnowflakeIcon, SnowfallContext, But
 
 const stickerJsonCache = new Map();
 const loadedTaskPhotoUrls = new Set();
+const getTasksCacheKey = (uid) => `trustpay_tasks_cache_v2_${uid || 'guest'}`;
+const saveTasksToLocalCache = (uid, taskList) => {
+  try {
+    if (!Array.isArray(taskList)) return;
+    localStorage.setItem(getTasksCacheKey(uid), JSON.stringify({ ts: Date.now(), tasks: taskList }));
+  } catch (_) {}
+};
+const loadTasksFromLocalCache = (uid) => {
+  try {
+    const raw = JSON.parse(localStorage.getItem(getTasksCacheKey(uid)) || 'null');
+    if (raw && Array.isArray(raw.tasks) && raw.tasks.length > 0 && (Date.now() - Number(raw.ts || 0) < 86400000)) {
+      return raw.tasks;
+    }
+  } catch (_) {}
+  return [];
+};
 const resolveTaskPhotoUrl = (rawUrl) => {
   if (!rawUrl) return '';
   if (rawUrl.startsWith('http') || rawUrl.startsWith('data:')) return rawUrl;
@@ -33,6 +49,10 @@ const resolveTaskPhotoUrl = (rawUrl) => {
 const preloadTaskChannelPhotos = (taskList = []) => {
   if (!Array.isArray(taskList)) return;
   taskList.forEach((t) => {
+    if (t?.channelPhotoDataUrl && String(t.channelPhotoDataUrl).startsWith('data:image/')) {
+      loadedTaskPhotoUrls.add(t.channelPhotoDataUrl);
+      return;
+    }
     const src = resolveTaskPhotoUrl(t?.channelPhotoUrl);
     if (!src || loadedTaskPhotoUrls.has(src)) return;
     const img = new Image();
@@ -44,45 +64,70 @@ const preloadTaskChannelPhotos = (taskList = []) => {
     }
   });
 };
-const TaskChannelAvatar = ({ src, alt }) => {
-  const [ready, setReady] = useState(() => Boolean(src && loadedTaskPhotoUrls.has(src)));
-  const [failed, setFailed] = useState(false);
+const TaskChannelAvatar = ({ dataUrl, src, alt, darkMode }) => {
+  const inlineSrc = (dataUrl && String(dataUrl).startsWith('data:image/')) ? dataUrl : '';
+  const effectiveSrc = inlineSrc || src || '';
+  const [status, setStatus] = useState(() => {
+    if (!effectiveSrc) return 'empty';
+    if (inlineSrc || loadedTaskPhotoUrls.has(effectiveSrc)) return 'loaded';
+    return 'loading';
+  });
 
   useEffect(() => {
-    setFailed(false);
-    if (!src) {
-      setReady(false);
+    if (!effectiveSrc) {
+      setStatus('empty');
       return;
     }
-    if (loadedTaskPhotoUrls.has(src)) {
-      setReady(true);
+    if (inlineSrc || loadedTaskPhotoUrls.has(effectiveSrc)) {
+      setStatus('loaded');
       return;
     }
+    setStatus('loading');
     let active = true;
     const img = new Image();
     img.decoding = 'async';
     img.onload = () => {
-      loadedTaskPhotoUrls.add(src);
-      if (active) setReady(true);
+      loadedTaskPhotoUrls.add(effectiveSrc);
+      if (active) setStatus('loaded');
     };
     img.onerror = () => {
-      if (active) setFailed(true);
+      if (active) setStatus('error');
     };
-    img.src = src;
+    img.src = effectiveSrc;
     if (img.complete && img.naturalWidth > 0) {
-      loadedTaskPhotoUrls.add(src);
-      setReady(true);
+      loadedTaskPhotoUrls.add(effectiveSrc);
+      setStatus('loaded');
     }
     return () => { active = false; };
-  }, [src]);
+  }, [effectiveSrc, inlineSrc]);
 
-  if (!src || failed || !ready) return null;
+  if (status === 'loading') {
+    return (
+      <div
+        aria-hidden="true"
+        className={`absolute inset-0 z-10 overflow-hidden ${
+          darkMode ? 'bg-slate-800/95' : 'bg-violet-100/95'
+        }`}
+      >
+        <div
+          className="w-full h-full animate-pulse"
+          style={{
+            background: darkMode
+              ? 'linear-gradient(110deg, rgba(51,65,85,0.45) 20%, rgba(139,92,246,0.38) 50%, rgba(51,65,85,0.45) 80%)'
+              : 'linear-gradient(110deg, rgba(237,233,254,0.85) 20%, rgba(255,255,255,0.95) 50%, rgba(245,208,254,0.75) 80%)'
+          }}
+        />
+      </div>
+    );
+  }
+
+  if (status !== 'loaded' || !effectiveSrc) return null;
   return (
     <img
-      src={src}
+      src={effectiveSrc}
       alt={alt}
       decoding="sync"
-      className="relative z-10 w-full h-full object-cover animate-in fade-in duration-150"
+      className="relative z-10 w-full h-full object-cover"
     />
   );
 };
@@ -8513,9 +8558,13 @@ function HomePage({
       if (res.payoutChannelUrl) setHomePayoutChannelUrl(res.payoutChannelUrl);
       if (Array.isArray(res.payouts)) setHomePayouts(res.payouts.slice(0, 3));
     }).catch(() => {});
-    // Silently warm & decode Tasks channel logos in background so Tasks tab opens with instant 0ms logos
-    fetchMiniappTasks(user?.id || '123456789').then((res) => {
-      if (res && Array.isArray(res.tasks)) preloadTaskChannelPhotos(res.tasks);
+    // Silently warm & cache Tasks + inline channel logos in background so Tasks tab opens with instant 0ms logos
+    const warmUid = user?.id || '123456789';
+    fetchMiniappTasks(warmUid).then((res) => {
+      if (res && Array.isArray(res.tasks)) {
+        preloadTaskChannelPhotos(res.tasks);
+        saveTasksToLocalCache(warmUid, res.tasks);
+      }
     }).catch(() => {});
     return () => { mounted = false; };
   }, []);
@@ -9412,8 +9461,8 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
     return `${h}:${m}:${r}`;
   };
 
-  const [tasks, setTasks] = useState([]);
-  const [loadingTasks, setLoadingTasks] = useState(true);
+  const [tasks, setTasks] = useState(() => loadTasksFromLocalCache(uid));
+  const [loadingTasks, setLoadingTasks] = useState(() => loadTasksFromLocalCache(uid).length === 0);
   const [activeCategory, setActiveCategory] = useState('all');
   const [clickedTasks, setClickedTasks] = useState(() => {
     try {
@@ -9465,6 +9514,7 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
       }
       if (taskRes && Array.isArray(taskRes.tasks)) {
         preloadTaskChannelPhotos(taskRes.tasks);
+        saveTasksToLocalCache(uid, taskRes.tasks);
         setTasks(taskRes.tasks);
       }
     } catch (_) {
@@ -9564,14 +9614,18 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
         setTimeout(() => {
           setSnowClaimEvent(prev => (prev && prev.key === evtKey ? null : prev));
         }, 3650);
-        setTasks(prev => prev.map(t => t.id === task.id ? { ...t, completed: true, completedCount: (t.completedCount || 0) + 1 } : t));
+        setTasks(prev => {
+          const next = prev.map(t => t.id === task.id ? { ...t, completed: true, completedCount: (t.completedCount || 0) + 1 } : t);
+          saveTasksToLocalCache(uid, next);
+          return next;
+        });
         setTaskFeedback(prev => ({
           ...prev,
           [task.id]: {
             type: 'success',
             text: lang === 'bn'
-              ? `অভিনন্দন! +৳${res.rewardBdt} আপনার ওয়ালেটে যোগ হয়েছে।`
-              : `Awesome! +৳${res.rewardBdt} added to your wallet.`
+              ? `+৳${res.rewardBdt} ওয়ালেটে যোগ হয়েছে!`
+              : `+৳${res.rewardBdt} added to wallet!`
           }
         }));
         if (typeof onBalanceChanged === 'function') onBalanceChanged();
@@ -9580,14 +9634,25 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
     } catch (err) {
       playAppSound('error');
       if (err?.alreadyClaimed) {
-        setTasks(prev => prev.map(t => t.id === task.id ? { ...t, completed: true } : t));
+        setTasks(prev => {
+          const next = prev.map(t => t.id === task.id ? { ...t, completed: true } : t);
+          saveTasksToLocalCache(uid, next);
+          return next;
+        });
       }
+      const localizedText = err?.notJoined
+        ? (task.type === 'group'
+            ? (lang === 'bn' ? 'আগে গ্রুপে জয়েন করুন।' : 'Join group first to claim.')
+            : (lang === 'bn' ? 'আগে চ্যানেলে জয়েন করুন।' : 'Join channel first to claim.'))
+        : err?.alreadyClaimed
+          ? (lang === 'bn' ? 'ইতিমধ্যেই ক্লেইম করা হয়েছে।' : 'Already claimed!')
+          : (lang === 'bn' ? 'ক্লেইম করা যায়নি, আবার চেষ্টা করুন।' : 'Could not claim. Try again.');
       setTaskFeedback(prev => ({
         ...prev,
         [task.id]: {
           type: err?.notJoined ? 'warning' : 'error',
           notJoined: Boolean(err?.notJoined),
-          text: err?.message || (lang === 'bn' ? 'ক্লেইম করা যায়নি, আবার চেষ্টা করুন।' : 'Could not claim right now.')
+          text: localizedText
         }
       }));
     } finally {
@@ -10242,13 +10307,38 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
           })}
         </div>
 
-        {/* Task List / Sleek Precision Glassmorphic Orbital Empty State (HomePage Violet + Fuchsia) */}
+        {/* Task List / Sleek Shimmer Skeleton Loading / Precision Glassmorphic Empty State */}
         {loadingTasks && tasks.length === 0 ? (
-          <div className="py-8 flex flex-col items-center justify-center gap-2">
-            <Loader2 size={22} className="animate-spin text-violet-600" />
-            <span className={`text-[12px] font-semibold ${darkMode ? 'text-slate-300' : 'text-slate-500'}`}>
-              {lang === 'bn' ? 'টাস্ক লোড হচ্ছে...' : 'Loading missions...'}
-            </span>
+          <div className="space-y-2.5 pt-1" aria-busy="true">
+            {[0, 1, 2].map((sk) => (
+              <div
+                key={sk}
+                className={`relative p-3 rounded-[22px] border overflow-hidden ${
+                  darkMode
+                    ? 'bg-[#121A30]/85 border-violet-400/15'
+                    : 'bg-white border-violet-100/90 shadow-[0_8px_20px_-14px_rgba(109,40,217,0.14)]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2.5 animate-pulse">
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <div className={`w-11 h-11 rounded-[16px] shrink-0 ${
+                      darkMode ? 'bg-slate-700/75' : 'bg-violet-100/90'
+                    }`} />
+                    <div className="flex-1 min-w-0 space-y-2">
+                      <div className="flex items-center gap-1.5">
+                        <div className={`h-4 w-16 rounded-full ${darkMode ? 'bg-slate-700/70' : 'bg-violet-100/85'}`} />
+                        <div className={`h-4 w-10 rounded-full ${darkMode ? 'bg-emerald-900/50' : 'bg-emerald-100/80'}`} />
+                      </div>
+                      <div className={`h-3.5 w-28 rounded-full ${darkMode ? 'bg-slate-700/80' : 'bg-slate-200/90'}`} />
+                      <div className={`h-2.5 w-36 rounded-full ${darkMode ? 'bg-slate-800/80' : 'bg-slate-100'}`} />
+                    </div>
+                  </div>
+                  <div className={`h-[34px] w-[78px] rounded-full shrink-0 ${
+                    darkMode ? 'bg-violet-500/25' : 'bg-violet-200/75'
+                  }`} />
+                </div>
+              </div>
+            ))}
           </div>
         ) : sortedTasks.length === 0 ? (
           <div className="py-5 px-2 text-center">
@@ -10357,8 +10447,10 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
                         }}
                       >
                         <TaskChannelAvatar
+                          dataUrl={task.channelPhotoDataUrl}
                           src={resolveTaskPhotoUrl(task.channelPhotoUrl)}
                           alt={task.title}
+                          darkMode={darkMode}
                         />
                         <span className="absolute inset-0 flex items-center justify-center">
                           {task.completed ? <CheckCircle2 size={18} strokeWidth={2.4} /> : <TypeIcon size={17} strokeWidth={2.3} />}

@@ -13089,6 +13089,7 @@ async function loadAllPromoTasks(forceFresh = false) {
 
 // Cached Telegram Channel / Group Avatar Proxy for MiniApp Tasks
 const channelPhotoCache = new Map();
+const channelPhotoInflight = new Map();
 function detectImageMimeType(buf, headerCt = '') {
     const cleanCt = String(headerCt || '').split(';')[0].trim().toLowerCase();
     if (cleanCt.startsWith('image/')) return cleanCt;
@@ -13101,6 +13102,13 @@ function detectImageMimeType(buf, headerCt = '') {
     return 'image/jpeg';
 }
 
+function makeChannelPhotoEntry(buf, contentType) {
+    const dataUrl = (buf && buf.length > 100 && buf.length <= 45000)
+        ? `data:${contentType};base64,${buf.toString('base64')}`
+        : '';
+    return { buf, contentType, dataUrl, ts: Date.now() };
+}
+
 async function fetchAndCacheChannelPhoto(rawRef) {
     const clean = String(rawRef || '').trim();
     if (!clean || !/^@?[A-Za-z0-9_]{3,64}$|^-100\d{5,20}$/.test(clean)) return null;
@@ -13111,44 +13119,67 @@ async function fetchAndCacheChannelPhoto(rawRef) {
         return cached.buf ? cached : null;
     }
 
-    try {
-        const chatInfo = await bot.getChat(chatTarget);
-        // Prefer small_file_id (160x160, ~6-10KB) so task logos load instantaneously without progressive painting
-        const fileId = chatInfo?.photo?.small_file_id || chatInfo?.photo?.big_file_id;
-        if (fileId) {
-            const fileLink = await bot.getFileLink(fileId);
-            const imgRes = await axios.get(fileLink, { responseType: 'arraybuffer', timeout: 8000 });
-            const buf = Buffer.from(imgRes.data);
-            if (buf.length > 100) {
-                const contentType = detectImageMimeType(buf, imgRes.headers['content-type']);
-                const entry = { buf, contentType, ts: Date.now() };
-                channelPhotoCache.set(cacheKey, entry);
-                return entry;
-            }
-        }
-    } catch (_) {}
-
-    // Fallback to public t.me userpic for public channel usernames
-    if (!chatTarget.startsWith('-100')) {
-        const handle = chatTarget.replace(/^@/, '');
-        try {
-            const picRes = await axios.get(`https://t.me/i/userpic/160/${encodeURIComponent(handle)}.jpg`, {
-                responseType: 'arraybuffer',
-                timeout: 6000
-            });
-            const buf = Buffer.from(picRes.data);
-            if (buf.length > 200) {
-                const contentType = detectImageMimeType(buf, picRes.headers['content-type']);
-                const entry = { buf, contentType, ts: Date.now() };
-                channelPhotoCache.set(cacheKey, entry);
-                return entry;
-            }
-        } catch (_) {}
+    if (channelPhotoInflight.has(cacheKey)) {
+        return channelPhotoInflight.get(cacheKey);
     }
 
-    channelPhotoCache.set(cacheKey, { buf: null, ts: Date.now() - 86400000 + 300000 }); // retry after 5 min on failure
-    return null;
+    const workPromise = (async () => {
+        try {
+            const chatInfo = await bot.getChat(chatTarget);
+            // Prefer small_file_id (160x160, ~6-12KB) so task logos inline cleanly & render in 0ms
+            const fileId = chatInfo?.photo?.small_file_id || chatInfo?.photo?.big_file_id;
+            if (fileId) {
+                const fileLink = await bot.getFileLink(fileId);
+                const imgRes = await axios.get(fileLink, { responseType: 'arraybuffer', timeout: 8000 });
+                const buf = Buffer.from(imgRes.data);
+                if (buf.length > 100) {
+                    const contentType = detectImageMimeType(buf, imgRes.headers['content-type']);
+                    const entry = makeChannelPhotoEntry(buf, contentType);
+                    channelPhotoCache.set(cacheKey, entry);
+                    return entry;
+                }
+            }
+        } catch (_) {}
+
+        // Fallback to public t.me userpic for public channel usernames
+        if (!chatTarget.startsWith('-100')) {
+            const handle = chatTarget.replace(/^@/, '');
+            try {
+                const picRes = await axios.get(`https://t.me/i/userpic/160/${encodeURIComponent(handle)}.jpg`, {
+                    responseType: 'arraybuffer',
+                    timeout: 6000
+                });
+                const buf = Buffer.from(picRes.data);
+                if (buf.length > 200) {
+                    const contentType = detectImageMimeType(buf, picRes.headers['content-type']);
+                    const entry = makeChannelPhotoEntry(buf, contentType);
+                    channelPhotoCache.set(cacheKey, entry);
+                    return entry;
+                }
+            } catch (_) {}
+        }
+
+        channelPhotoCache.set(cacheKey, { buf: null, dataUrl: '', ts: Date.now() - 86400000 + 300000 }); // retry after 5 min on failure
+        return null;
+    })().finally(() => {
+        channelPhotoInflight.delete(cacheKey);
+    });
+
+    channelPhotoInflight.set(cacheKey, workPromise);
+    return workPromise;
 }
+
+// Pre-warm all active task channel logos in RAM shortly after server startup for 0ms first load
+setTimeout(async () => {
+    try {
+        const tasks = await loadAllPromoTasks(true);
+        const refs = tasks
+            .filter(t => t.active && (t.type === 'channel' || t.type === 'group'))
+            .map(t => extractTelegramChatId(t.url, t.chatId))
+            .filter(Boolean);
+        await Promise.all(refs.map(r => fetchAndCacheChannelPhoto(r).catch(() => null)));
+    } catch (_) {}
+}, 4500);
 
 app.get('/api/miniapp/channel-photo/:chatRef', async (req, res) => {
     try {
@@ -13169,7 +13200,7 @@ app.get('/api/miniapp/channel-photo/:chatRef', async (req, res) => {
     }
 });
 
-// MiniApp: Fetch active tasks + user completion status
+// MiniApp: Fetch active tasks + user completion status (with inline 0ms channel logos!)
 app.get('/api/miniapp/tasks/:userId', async (req, res) => {
     try {
         const strUid = String(req.params.userId || '').trim();
@@ -13192,11 +13223,20 @@ app.get('/api/miniapp/tasks/:userId', async (req, res) => {
         }
 
         const completedSet = new Set(completedIds);
-        const enriched = activeTasks.map(task => {
+        const enriched = await Promise.all(activeTasks.map(async (task, idx) => {
             const chatTarget = (task.type === 'channel' || task.type === 'group') ? extractTelegramChatId(task.url, task.chatId) : '';
             const cleanRef = chatTarget ? chatTarget.replace(/^@/, '') : '';
-            if (cleanRef) {
-                fetchAndCacheChannelPhoto(cleanRef).catch(() => {});
+            let channelPhotoDataUrl = '';
+            if (cleanRef && idx < 15) {
+                try {
+                    const photoEntry = await Promise.race([
+                        fetchAndCacheChannelPhoto(cleanRef),
+                        new Promise(r => setTimeout(() => r(null), 2200))
+                    ]);
+                    if (photoEntry && photoEntry.dataUrl) {
+                        channelPhotoDataUrl = photoEntry.dataUrl;
+                    }
+                } catch (_) {}
             }
             return {
                 id: task.id,
@@ -13206,12 +13246,13 @@ app.get('/api/miniapp/tasks/:userId', async (req, res) => {
                 url: task.url,
                 chatId: task.chatId,
                 channelPhotoUrl: cleanRef ? `/api/miniapp/channel-photo/${encodeURIComponent(cleanRef)}` : '',
+                channelPhotoDataUrl,
                 rewardBdt: task.rewardBdt,
                 completedCount: task.completedCount,
                 requiresJoinCheck: task.type === 'channel' || task.type === 'group',
                 completed: completedSet.has(task.id)
             };
-        });
+        }));
 
         res.json({
             success: true,
