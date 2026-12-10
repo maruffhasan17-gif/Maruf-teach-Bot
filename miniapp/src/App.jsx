@@ -9318,14 +9318,6 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
   const [adFeedback, setAdFeedback] = useState(null);
   const [cooldownSec, setCooldownSec] = useState(0);
   const [resetSec, setResetSec] = useState(0);
-  const [pinkSnowBurstKey, setPinkSnowBurstKey] = useState(0);
-
-  // Auto-clear soft pink snow burst after 2.4s
-  useEffect(() => {
-    if (!pinkSnowBurstKey) return;
-    const t = setTimeout(() => setPinkSnowBurstKey(0), 2400);
-    return () => clearTimeout(t);
-  }, [pinkSnowBurstKey]);
 
   // Live 8-hour cycle countdown ticker (auto-unlocks when 00:00:00!)
   useEffect(() => {
@@ -9591,8 +9583,19 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
           };
         });
         setCooldownSec(5);
-        // Trigger pure-CSS soft fuchsia-pink snow burst after 240ms (zero WebView canvas glitch!)
-        setTimeout(() => setPinkSnowBurstKey(Date.now()), 240);
+        // Trigger the exact same Task SnowClaimCelebration in soft Fuchsia-Pink after 320ms WebView settle!
+        const adEvtKey = Date.now();
+        setTimeout(() => {
+          setSnowClaimEvent({
+            key: adEvtKey,
+            palette: 'pink',
+            rewardBdt: claimRes.rewardBdt || adsConfig.rewardBdt,
+            title: lang === 'bn' ? 'অ্যাড রিওয়ার্ড ক্রেডিট হয়েছে!' : 'Ad Reward Credited!'
+          });
+          setTimeout(() => {
+            setSnowClaimEvent(prev => (prev && prev.key === adEvtKey ? null : prev));
+          }, 3650);
+        }, 320);
         setAdFeedback({
           type: 'success',
           text: lang === 'bn'
@@ -9760,54 +9763,6 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
     <div className="space-y-4 pb-1 tp-task-in max-w-md mx-auto">
       {taskHubStyles}
       <SnowClaimCelebration event={snowClaimEvent} darkMode={darkMode} lang={lang} />
-      {/* PURE-CSS SOFT FUCHSIA-PINK SNOW BURST CELEBRATION (ZERO CANVAS GLITCH!) */}
-      {pinkSnowBurstKey > 0 && (
-        <div key={pinkSnowBurstKey} aria-hidden="true" className="fixed inset-0 pointer-events-none z-[95] overflow-hidden">
-          {[
-            { left: '12%', top: '62%', size: 16, dx: '-26px', dy: '-240px', rot: '180deg', delay: '0ms', dur: '1.85s', color: '#F472B6' },
-            { left: '22%', top: '66%', size: 22, dx: '22px', dy: '-290px', rot: '-160deg', delay: '60ms', dur: '2.0s', color: '#E879F9' },
-            { left: '31%', top: '58%', size: 14, dx: '-18px', dy: '-220px', rot: '140deg', delay: '110ms', dur: '1.75s', color: '#EC4899' },
-            { left: '42%', top: '64%', size: 24, dx: '30px', dy: '-310px', rot: '200deg', delay: '40ms', dur: '2.1s', color: '#D946EF' },
-            { left: '50%', top: '60%', size: 18, dx: '-12px', dy: '-270px', rot: '-190deg', delay: '90ms', dur: '1.9s', color: '#F472B6' },
-            { left: '58%', top: '65%', size: 22, dx: '28px', dy: '-295px', rot: '175deg', delay: '20ms', dur: '2.05s', color: '#EC4899' },
-            { left: '68%', top: '59%', size: 15, dx: '-24px', dy: '-235px', rot: '-150deg', delay: '130ms', dur: '1.8s', color: '#E879F9' },
-            { left: '78%', top: '64%', size: 20, dx: '18px', dy: '-280px', rot: '165deg', delay: '70ms', dur: '1.95s', color: '#F472B6' },
-            { left: '86%', top: '61%', size: 16, dx: '-20px', dy: '-245px', rot: '-170deg', delay: '150ms', dur: '1.85s', color: '#D946EF' },
-            { left: '18%', top: '52%', size: 13, dx: '16px', dy: '-195px', rot: '120deg', delay: '180ms', dur: '1.65s', color: '#F9A8D4' },
-            { left: '36%', top: '50%', size: 17, dx: '-22px', dy: '-215px', rot: '-145deg', delay: '210ms', dur: '1.75s', color: '#F0ABFC' },
-            { left: '54%', top: '53%', size: 19, dx: '24px', dy: '-240px', rot: '155deg', delay: '160ms', dur: '1.85s', color: '#F472B6' },
-            { left: '72%', top: '51%', size: 14, dx: '-16px', dy: '-205px', rot: '-135deg', delay: '230ms', dur: '1.7s', color: '#F9A8D4' },
-            { left: '84%', top: '54%', size: 17, dx: '14px', dy: '-225px', rot: '150deg', delay: '190ms', dur: '1.8s', color: '#E879F9' },
-          ].map((fl, i) => (
-            <svg
-              key={i}
-              width={fl.size}
-              height={fl.size}
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke={fl.color}
-              strokeWidth="2.1"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="tp-pink-snow-flake"
-              style={{
-                left: fl.left,
-                top: fl.top,
-                '--tp-dx': fl.dx,
-                '--tp-dy': fl.dy,
-                '--tp-rot': fl.rot,
-                '--tp-delay': fl.delay,
-                '--tp-dur': fl.dur,
-              }}
-            >
-              <line x1="12" y1="2" x2="12" y2="22" />
-              <line x1="2" y1="12" x2="22" y2="12" />
-              <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
-              <line x1="19.07" y1="4.93" x2="4.93" y2="19.07" />
-            </svg>
-          ))}
-        </div>
-      )}
 
       {/* =========================================================================
           1. CARD-LESS REWARDS STAGE — EXACT HOMEPAGE PALETTE (ROYAL VIOLET-INDIGO + FUCHSIA-PURPLE)

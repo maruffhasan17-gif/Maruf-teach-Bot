@@ -766,6 +766,7 @@ export function SnowClaimCelebration({ event, darkMode = false, lang = 'bn' }) {
     };
 
     const isGreen = event?.palette === 'green';
+    const isPink = event?.palette === 'pink';
 
     const sprites = isGreen ? [
       makeCrystalSprite('110, 231, 183', '52, 211, 153', true),   // Light Emerald crystal (#6EE7B7 / #34D399)
@@ -774,6 +775,13 @@ export function SnowClaimCelebration({ event, darkMode = false, lang = 'bn' }) {
       makeCrystalSprite('167, 243, 208', '110, 231, 183', false), // Light Emerald glowing snow orb
       makeCrystalSprite('209, 250, 229', '52, 211, 153', false),  // Soft Mint glowing snow orb
       makeCrystalSprite('236, 253, 245', '110, 231, 183', true)   // Pure Frost-White Mint crystal
+    ] : isPink ? [
+      makeCrystalSprite('244, 114, 182', '236, 72, 153', true),   // Soft Rose-Pink crystal (#F472B6 / #EC4899)
+      makeCrystalSprite('240, 171, 252', '217, 70, 239', true),   // Soft Fuchsia-Orchid crystal (#F0ABFC / #D946EF)
+      makeCrystalSprite('249, 168, 212', '244, 114, 182', true),  // Pastel Pink crystal (#F9A8D4 / #F472B6)
+      makeCrystalSprite('251, 207, 232', '244, 114, 182', false), // Soft Pink glowing snow orb
+      makeCrystalSprite('245, 208, 254', '232, 121, 249', false), // Soft Fuchsia glowing snow orb
+      makeCrystalSprite('253, 242, 248', '244, 114, 182', true)   // Pure Frost-White Pink crystal
     ] : [
       makeCrystalSprite('196, 181, 253', '167, 139, 250', true),  // Light Royal Violet crystal (#C4B5FD / #A78BFA)
       makeCrystalSprite('240, 171, 252', '232, 121, 249', true),  // Light Fuchsia-Orchid crystal (#F0ABFC / #E879F9)
@@ -854,10 +862,10 @@ export function SnowClaimCelebration({ event, darkMode = false, lang = 'bn' }) {
         : Math.max(0, 1 - (elapsed - 0.09) / 0.58);
 
       if (gustEnv > 0.01) {
-        const leftRgb1 = isGreen ? '52, 211, 153' : '167, 139, 250';
-        const leftRgb2 = isGreen ? '110, 231, 183' : '196, 181, 253';
-        const rightRgb1 = isGreen ? '16, 185, 129' : '232, 121, 249';
-        const rightRgb2 = isGreen ? '167, 243, 208' : '240, 171, 252';
+        const leftRgb1 = isGreen ? '52, 211, 153' : isPink ? '244, 114, 182' : '167, 139, 250';
+        const leftRgb2 = isGreen ? '110, 231, 183' : isPink ? '249, 168, 212' : '196, 181, 253';
+        const rightRgb1 = isGreen ? '16, 185, 129' : isPink ? '217, 70, 239' : '232, 121, 249';
+        const rightRgb2 = isGreen ? '167, 243, 208' : isPink ? '240, 171, 252' : '240, 171, 252';
 
         const gLeft = ctx.createRadialGradient(0, height * 0.62, 6, 0, height * 0.62, width * 0.58);
         gLeft.addColorStop(0, `rgba(${leftRgb1}, ${(darkMode ? 0.34 : 0.24) * gustEnv})`);
