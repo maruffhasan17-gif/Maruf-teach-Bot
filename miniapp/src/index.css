@@ -942,5 +942,31 @@ html.tp-theme-switching *::after {
   transition-property: background-color, border-color, color, box-shadow !important;
 }
 
+/* Pure-CSS Soft Fuchsia-Pink Snow Celebration (Zero Canvas, Zero Android WebView White Glitch!) */
+@keyframes tpPinkSnowBurst {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 24px, 0) scale(0.35) rotate(0deg);
+  }
+  18% {
+    opacity: 0.95;
+  }
+  72% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--tp-dx, 18px), var(--tp-dy, -220px), 0) scale(1.1) rotate(var(--tp-rot, 160deg));
+  }
+}
+.tp-pink-snow-flake {
+  position: fixed;
+  pointer-events: none;
+  z-index: 95;
+  will-change: transform, opacity;
+  animation: tpPinkSnowBurst var(--tp-dur, 1.9s) cubic-bezier(0.22, 1, 0.36, 1) var(--tp-delay, 0ms) forwards;
+  filter: drop-shadow(0 0 8px rgba(236, 72, 153, 0.55));
+}
+
 
 

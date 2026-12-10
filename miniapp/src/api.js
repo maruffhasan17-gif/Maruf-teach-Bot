@@ -660,11 +660,18 @@ export const fetchPublicPayouts = async () => {
 };
 
 export const claimAdsgramReward = async (userId) => {
-    try {
-        const res = await axios.post(`${API_URL}/api/miniapp/adsgram-reward`, { userId });
-        return res.data;
-    } catch (e) {
-        throw new Error(e.response?.data?.error || e.message || 'Reward claim failed');
+    for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+            const res = await axios.post(`${API_URL}/api/miniapp/adsgram-reward`, { userId }, { timeout: 22000 });
+            return res.data;
+        } catch (e) {
+            const isNetworkOrTimeout = !e.response && attempt === 0;
+            if (isNetworkOrTimeout) {
+                await new Promise(r => setTimeout(r, 1200));
+                continue;
+            }
+            throw new Error(e.response?.data?.error || e.message || 'Reward claim failed');
+        }
     }
 };
 
