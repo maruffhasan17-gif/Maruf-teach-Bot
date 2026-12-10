@@ -971,9 +971,13 @@ export function SnowClaimCelebration({ event, darkMode = false, lang = 'bn' }) {
             ? (darkMode
                 ? 'bg-[#081F1A]/94 border-emerald-400/45 text-white shadow-[0_14px_34px_-8px_rgba(16,185,129,0.52)]'
                 : 'bg-white/96 border-emerald-200 text-slate-900 shadow-[0_14px_34px_-10px_rgba(16,185,129,0.34)]')
-            : (darkMode
-                ? 'bg-[#120F26]/92 border-violet-400/40 text-white shadow-[0_14px_34px_-8px_rgba(167,139,250,0.50)]'
-                : 'bg-white/95 border-violet-200/95 text-slate-900 shadow-[0_14px_34px_-10px_rgba(139,92,246,0.32)]')
+            : isPink
+              ? (darkMode
+                  ? 'bg-[#220B1A]/94 border-pink-400/45 text-white shadow-[0_14px_34px_-8px_rgba(236,72,153,0.52)]'
+                  : 'bg-white/96 border-pink-200/95 text-slate-900 shadow-[0_14px_34px_-10px_rgba(236,72,153,0.34)]')
+              : (darkMode
+                  ? 'bg-[#120F26]/92 border-violet-400/40 text-white shadow-[0_14px_34px_-8px_rgba(167,139,250,0.50)]'
+                  : 'bg-white/95 border-violet-200/95 text-slate-900 shadow-[0_14px_34px_-10px_rgba(139,92,246,0.32)]')
         }`}
         style={{ backdropFilter: 'blur(16px)', WebkitBackdropFilter: 'blur(16px)' }}
       >
@@ -982,7 +986,9 @@ export function SnowClaimCelebration({ event, darkMode = false, lang = 'bn' }) {
           style={{
             background: isGreen
               ? 'linear-gradient(135deg, #10B981 0%, #34D399 55%, #14B8A6 100%)'
-              : 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)'
+              : isPink
+                ? 'linear-gradient(135deg, #EC4899 0%, #F472B6 55%, #E879F9 100%)'
+                : 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)'
           }}
         >
           <SnowflakeIcon size={13} />
@@ -994,7 +1000,9 @@ export function SnowClaimCelebration({ event, darkMode = false, lang = 'bn' }) {
               <span className={`text-[11px] font-bold ${
                 isGreen
                   ? (darkMode ? 'text-emerald-300' : 'text-emerald-600')
-                  : (darkMode ? 'text-fuchsia-300' : 'text-violet-600')
+                  : isPink
+                    ? (darkMode ? 'text-pink-300' : 'text-pink-600')
+                    : (darkMode ? 'text-fuchsia-300' : 'text-violet-600')
               }`}>
                 · {event.subText}
               </span>
@@ -1005,7 +1013,11 @@ export function SnowClaimCelebration({ event, darkMode = false, lang = 'bn' }) {
             <span className="text-[12px] font-black tracking-tight">
               +৳{Number(event.rewardBdt || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}
             </span>
-            <span className={`text-[11px] font-bold ${darkMode ? 'text-fuchsia-300' : 'text-violet-600'}`}>
+            <span className={`text-[11px] font-bold ${
+              isPink
+                ? (darkMode ? 'text-pink-300' : 'text-pink-600')
+                : (darkMode ? 'text-fuchsia-300' : 'text-violet-600')
+            }`}>
               · {event.title || (lang === 'bn' ? 'ক্লেইম সম্পন্ন!' : 'Claimed!')}
             </span>
           </>

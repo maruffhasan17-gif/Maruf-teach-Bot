@@ -7,7 +7,7 @@ import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'rec
 import { fetchUserData, syncUserProfile, submitFreeTonTask, saveFiatWallet, withdrawFiat, submitSellOrder, buildTransaction, submitBuyOrder, submitAddMoney, submitBuyCrypto, checkTreasuryAvailability, notifyAdminRefuel, submitSupportMessage, fetchMarketRates, fetchReferralData, prepareReferralShare, fetchUserDepositAddress, checkEvmDeposit, checkTonDeposit, fetchUserHistory, getUserAvatarUrl, acknowledgeWithdrawNotice, acknowledgeReceivedTransfer, setupTwoStepPin, requestTwoStepForgotEmail, checkTwoStepResetStatus, requestRecoveryEmailLink, checkRecoveryEmailLinkStatus, searchUsers, lookupRecipientUser, submitTransferMoney, fetchAdsConfig, fetchPublicPayouts, claimAdsgramReward, fetchMiniappTasks, claimMiniappTask } from './api';
 import lottie from 'lottie-web/build/player/lottie_light';
 import confetti from 'canvas-confetti';
-import brandLogo from './assets/trustpaylogo.png';
+import brandLogo from './assets/trustpaylogo.webp?inline';
 import { ReferralLeaderboardPage, TrustLegalPage } from './components/TrustLegalAndLeaderboard';
 import splashBrandIcon from './assets/trustpay-splash-icon.jpg';
 import lotusLineArt from './assets/lotus-line-art.webp';
@@ -21,6 +21,71 @@ import marufFrameImg from './assets/frame-maruf.png';
 import { TrustPaySnowfall, TrustPaySantaHat, SnowflakeIcon, SnowfallContext, ButtonSnowCap, TaskFrostCap, SnowClaimCelebration, TrustPaySnowNavBar } from './components/TrustPayWinter';
 
 const stickerJsonCache = new Map();
+const loadedTaskPhotoUrls = new Set();
+const resolveTaskPhotoUrl = (rawUrl) => {
+  if (!rawUrl) return '';
+  if (rawUrl.startsWith('http') || rawUrl.startsWith('data:')) return rawUrl;
+  const base = (window.location.hostname === 'localhost' || window.location.hostname.includes('192.168'))
+    ? 'http://localhost:3000'
+    : 'https://trustpay-bot.com';
+  return `${base}${rawUrl}`;
+};
+const preloadTaskChannelPhotos = (taskList = []) => {
+  if (!Array.isArray(taskList)) return;
+  taskList.forEach((t) => {
+    const src = resolveTaskPhotoUrl(t?.channelPhotoUrl);
+    if (!src || loadedTaskPhotoUrls.has(src)) return;
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => { loadedTaskPhotoUrls.add(src); };
+    img.src = src;
+    if (typeof img.decode === 'function') {
+      img.decode().then(() => { loadedTaskPhotoUrls.add(src); }).catch(() => {});
+    }
+  });
+};
+const TaskChannelAvatar = ({ src, alt }) => {
+  const [ready, setReady] = useState(() => Boolean(src && loadedTaskPhotoUrls.has(src)));
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+    if (!src) {
+      setReady(false);
+      return;
+    }
+    if (loadedTaskPhotoUrls.has(src)) {
+      setReady(true);
+      return;
+    }
+    let active = true;
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => {
+      loadedTaskPhotoUrls.add(src);
+      if (active) setReady(true);
+    };
+    img.onerror = () => {
+      if (active) setFailed(true);
+    };
+    img.src = src;
+    if (img.complete && img.naturalWidth > 0) {
+      loadedTaskPhotoUrls.add(src);
+      setReady(true);
+    }
+    return () => { active = false; };
+  }, [src]);
+
+  if (!src || failed || !ready) return null;
+  return (
+    <img
+      src={src}
+      alt={alt}
+      decoding="sync"
+      className="relative z-10 w-full h-full object-cover animate-in fade-in duration-150"
+    />
+  );
+};
 const roundBdt = (v) => Math.round(((Number(v) || 0) + Number.EPSILON) * 100) / 100;
 
 // ============================================================================
@@ -8448,6 +8513,10 @@ function HomePage({
       if (res.payoutChannelUrl) setHomePayoutChannelUrl(res.payoutChannelUrl);
       if (Array.isArray(res.payouts)) setHomePayouts(res.payouts.slice(0, 3));
     }).catch(() => {});
+    // Silently warm & decode Tasks channel logos in background so Tasks tab opens with instant 0ms logos
+    fetchMiniappTasks(user?.id || '123456789').then((res) => {
+      if (res && Array.isArray(res.tasks)) preloadTaskChannelPhotos(res.tasks);
+    }).catch(() => {});
     return () => { mounted = false; };
   }, []);
 
@@ -9395,6 +9464,7 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
         }
       }
       if (taskRes && Array.isArray(taskRes.tasks)) {
+        preloadTaskChannelPhotos(taskRes.tasks);
         setTasks(taskRes.tasks);
       }
     } catch (_) {
@@ -9583,19 +9653,19 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
           };
         });
         setCooldownSec(5);
-        // Trigger the exact same Task SnowClaimCelebration in soft Fuchsia-Pink after 320ms WebView settle!
+        // Trigger the exact same Task SnowClaimCelebration in soft Pink right after WebView settles!
         const adEvtKey = Date.now();
         setTimeout(() => {
           setSnowClaimEvent({
             key: adEvtKey,
             palette: 'pink',
             rewardBdt: claimRes.rewardBdt || adsConfig.rewardBdt,
-            title: lang === 'bn' ? 'অ্যাড রিওয়ার্ড ক্রেডিট হয়েছে!' : 'Ad Reward Credited!'
+            title: lang === 'bn' ? 'অ্যাড রিওয়ার্ড' : 'Ad Reward'
           });
           setTimeout(() => {
             setSnowClaimEvent(prev => (prev && prev.key === adEvtKey ? null : prev));
           }, 3650);
-        }, 320);
+        }, 180);
         setAdFeedback({
           type: 'success',
           text: lang === 'bn'
@@ -10286,19 +10356,10 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
                             : 'linear-gradient(115deg, #6D28D9 0%, #8B5CF6 50%, #D946EF 100%)'
                         }}
                       >
-                        {task.channelPhotoUrl ? (
-                          <img
-                            src={
-                              task.channelPhotoUrl.startsWith('http')
-                                ? task.channelPhotoUrl
-                                : `${(window.location.hostname === 'localhost' || window.location.hostname.includes('192.168')) ? 'http://localhost:3000' : 'https://trustpay-bot.com'}${task.channelPhotoUrl}`
-                            }
-                            alt={task.title}
-                            loading="lazy"
-                            onError={(e) => { e.currentTarget.style.display = 'none'; }}
-                            className="relative z-10 w-full h-full object-cover"
-                          />
-                        ) : null}
+                        <TaskChannelAvatar
+                          src={resolveTaskPhotoUrl(task.channelPhotoUrl)}
+                          alt={task.title}
+                        />
                         <span className="absolute inset-0 flex items-center justify-center">
                           {task.completed ? <CheckCircle2 size={18} strokeWidth={2.4} /> : <TypeIcon size={17} strokeWidth={2.3} />}
                         </span>
