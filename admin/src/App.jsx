@@ -5324,6 +5324,53 @@ function BotSettings() {
       .catch(() => {});
   }, []);
 
+  const [adsgramCfg, setAdsgramCfg] = useState({
+    adsgramBlockId: '',
+    adsgramRewardBdt: '0.25',
+    adsgramDailyLimit: '5'
+  });
+  const [savingAdsgram, setSavingAdsgram] = useState(false);
+
+  useEffect(() => {
+    fetch(`${API_BASE}/api/admin/tasks`)
+      .then(r => r.json())
+      .then(d => {
+        if (d?.success && d.adsgram) {
+          setAdsgramCfg({
+            adsgramBlockId: String(d.adsgram.adsgramBlockId || ''),
+            adsgramRewardBdt: String(d.adsgram.adsgramRewardBdt ?? '0.25'),
+            adsgramDailyLimit: String(d.adsgram.adsgramDailyLimit ?? '5')
+          });
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleSaveAdsgram = async () => {
+    setSavingAdsgram(true);
+    try {
+      const res = await fetch(`${API_BASE}/api/admin/adsgram-config`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          adsgramBlockId: String(adsgramCfg.adsgramBlockId || '').trim(),
+          adsgramRewardBdt: parseFloat(adsgramCfg.adsgramRewardBdt),
+          adsgramDailyLimit: parseInt(adsgramCfg.adsgramDailyLimit, 10)
+        })
+      });
+      const json = await res.json();
+      if (json?.success) {
+        setToast({ show: true, type: 'success', message: `✅ AdsGram Block ID (${json.adsgram?.adsgramBlockId || 'OFF'}) সাথে সাথে লাইভ আপডেট হয়েছে!` });
+      } else {
+        setToast({ show: true, type: 'error', message: json?.error || 'Failed to update AdsGram Block ID' });
+      }
+    } catch (err) {
+      setToast({ show: true, type: 'error', message: 'Error: ' + err.message });
+    } finally {
+      setSavingAdsgram(false);
+    }
+  };
+
   const handleCopy = (val, field) => {
     navigator.clipboard.writeText(val);
     setCopiedField(field);
@@ -5487,6 +5534,76 @@ function BotSettings() {
                 </button>
               </div>
             </div>
+          </div>
+        </div>
+
+        {/* Card: AdsGram Block ID Instant Live Control */}
+        <div className={`p-6 rounded-3xl border space-y-4 ${
+          isDark ? 'bg-[#0f0c22] border-indigo-500/30 shadow-xl' : 'bg-white border-indigo-200 shadow-md'
+        }`}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-indigo-500 font-black text-xs uppercase tracking-wider">
+              <Zap size={16} />
+              <span>AdsGram Reward Block ID (Instant Live Update — No Restart!)</span>
+            </div>
+            <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black border ${
+              adsgramCfg.adsgramBlockId
+                ? 'bg-emerald-500/15 text-emerald-500 border-emerald-500/30'
+                : 'bg-slate-500/15 text-slate-400 border-slate-500/30'
+            }`}>
+              {adsgramCfg.adsgramBlockId ? `LIVE: ${adsgramCfg.adsgramBlockId}` : 'DISABLED'}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="space-y-1">
+              <label className="block text-[11px] font-bold uppercase text-slate-400">AdsGram Block ID</label>
+              <input
+                type="text"
+                value={adsgramCfg.adsgramBlockId}
+                onChange={e => setAdsgramCfg({ ...adsgramCfg, adsgramBlockId: e.target.value })}
+                placeholder="e.g. 64679"
+                className={`w-full p-3 rounded-xl font-mono font-bold text-sm border outline-none ${
+                  isDark ? 'bg-slate-950 border-indigo-900/50 text-white focus:border-indigo-500' : 'bg-slate-50 border-slate-300 text-slate-900'
+                }`}
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="block text-[11px] font-bold uppercase text-slate-400">Reward Per Ad (৳ BDT)</label>
+              <input
+                type="number"
+                step="0.05"
+                value={adsgramCfg.adsgramRewardBdt}
+                onChange={e => setAdsgramCfg({ ...adsgramCfg, adsgramRewardBdt: e.target.value })}
+                className={`w-full p-3 rounded-xl font-mono font-bold text-sm border outline-none ${
+                  isDark ? 'bg-slate-950 border-indigo-900/50 text-white focus:border-indigo-500' : 'bg-slate-50 border-slate-300 text-slate-900'
+                }`}
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="block text-[11px] font-bold uppercase text-slate-400">Daily Ad Limit / User</label>
+              <input
+                type="number"
+                min="1"
+                max="20"
+                value={adsgramCfg.adsgramDailyLimit}
+                onChange={e => setAdsgramCfg({ ...adsgramCfg, adsgramDailyLimit: e.target.value })}
+                className={`w-full p-3 rounded-xl font-mono font-bold text-sm border outline-none ${
+                  isDark ? 'bg-slate-950 border-indigo-900/50 text-white focus:border-indigo-500' : 'bg-slate-50 border-slate-300 text-slate-900'
+                }`}
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end">
+            <button
+              type="button"
+              disabled={savingAdsgram}
+              onClick={handleSaveAdsgram}
+              className="px-5 py-2.5 rounded-xl text-xs font-black text-white bg-gradient-to-r from-indigo-600 via-purple-600 to-fuchsia-600 shadow-lg cursor-pointer active:scale-95 transition"
+            >
+              {savingAdsgram ? 'Saving...' : 'Save AdsGram Block ID Live'}
+            </button>
           </div>
         </div>
 
