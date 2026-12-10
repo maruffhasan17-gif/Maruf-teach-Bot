@@ -12553,7 +12553,7 @@ app.post('/api/miniapp/spin-watch-ad', (req, res) => res.status(400).json({ erro
 // ==================== ADSGRAM MONETIZATION & LIVE PAYMENT PROOFS API ====================
 const ADSGRAM_REWARD_BDT = 0.25; // Realistic sustainable reward per completed rewarded ad
 const ADSGRAM_DAILY_LIMIT = 5;   // Max 5 rewarded views per user/day
-const ADSGRAM_COOLDOWN_MS = 45 * 1000; // 45s cooldown between views
+const ADSGRAM_COOLDOWN_MS = 5 * 1000; // 5s cooldown between views
 let publicPayoutsCache = { ts: 0, items: [] };
 
 function maskPublicUserId(uid) {

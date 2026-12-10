@@ -9539,7 +9539,6 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
           if (window.Telegram?.WebApp?.HapticFeedback) {
             window.Telegram.WebApp.HapticFeedback.notificationOccurred('success');
           }
-          confetti({ particleCount: 40, spread: 55, origin: { y: 0.45 } });
         } catch (_) {}
         setAdsConfig(prev => {
           const nextDone = Number(claimRes.todayCount ?? (prev.todayCount + 1));
@@ -9549,7 +9548,7 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
             remainingToday: Math.max(0, prev.dailyLimit - nextDone)
           };
         });
-        setCooldownSec(45);
+        setCooldownSec(5);
         setAdFeedback({
           type: 'success',
           text: lang === 'bn'
@@ -9567,8 +9566,17 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
           ? String(msg)
           : (lang === 'bn' ? 'অ্যাড সম্পূর্ণ দেখা হয়নি অথবা এই মুহূর্তে কোনো অ্যাড নেই।' : 'Ad was closed early or no ad is available right now.')
       });
-    } finally {
+            } finally {
       setWatchingAd(false);
+      // Clean GPU repaint after Android WebView closes full-screen video overlay (prevents white-flash glitch)
+      try {
+        const bg = darkMode ? '#070B14' : '#F8FAFC';
+        document.documentElement.style.backgroundColor = bg;
+        document.body.style.backgroundColor = bg;
+        if (window.Telegram?.WebApp?.setBackgroundColor) {
+          window.Telegram.WebApp.setBackgroundColor(bg);
+        }
+      } catch (_) {}
     }
   };
 
@@ -9833,15 +9841,12 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
               style={{ background: 'linear-gradient(135deg, #6D28D9 0%, #8B5CF6 52%, #D946EF 100%)' }}
             >
               {watchingAd ? (
-                <Loader2 size={20} className="animate-spin text-white" />
+                <Loader2 size={22} className="animate-spin text-white" />
               ) : adsConfig.remainingToday <= 0 ? (
-                <Check size={22} strokeWidth={2.8} className="text-white" />
+                <Check size={24} strokeWidth={2.8} className="text-white" />
               ) : (
-                <PlayCircle size={22} strokeWidth={2.2} className="text-white" />
+                <PlayCircle size={26} strokeWidth={2.2} className="text-white" />
               )}
-              <span className="text-[8.5px] font-black font-mono tracking-wider text-white/90 mt-0.5 leading-none">
-                {watchedClamped}/{totalSlots}
-              </span>
             </div>
           </button>
         </div>
