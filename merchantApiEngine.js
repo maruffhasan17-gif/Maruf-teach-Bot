@@ -271,23 +271,52 @@ async function fetchLiveWalletBalances(gramWalletAddress, usdtWalletAddress) {
 
 async function sendGramFromIsolatedWallet(gramSecretEnc, toAddress, amountGram, comment = 'TrustPay API Payout') {
   const parsedTo = Address.parse(String(toAddress || '').trim());
+  const parsedToRaw = parsedTo.toRawString().toLowerCase();
   const mnemonics = JSON.parse(decryptSecret(gramSecretEnc));
   const kp = await mnemonicToPrivateKey(mnemonics);
   const wallet = WalletContractV4.create({ workchain: 0, publicKey: kp.publicKey });
   const walletAddr = wallet.address.toString({ bounceable: false, urlSafe: true });
 
-  // Fetch current seqno
+  // 1. Fetch real on-chain balance, status & seqno BEFORE broadcasting
+  let onChainNano = 0;
+  let accStatus = 'uninit';
   let seqno = 0;
   try {
-    const infoRes = await axios.get(`https://tonapi.io/v2/wallet/${encodeURIComponent(walletAddr)}/seqno`, { timeout: 5500 });
-    seqno = Number(infoRes.data?.seqno || 0);
+    const accRes = await axios.get(`https://tonapi.io/v2/accounts/${encodeURIComponent(walletAddr)}`, { timeout: 6000 });
+    onChainNano = Number(accRes.data?.balance || 0);
+    accStatus = String(accRes.data?.status || 'uninit').toLowerCase();
   } catch (_) {
     try {
-      const info2 = await axios.get(`https://toncenter.com/api/v2/getWalletInformation?address=${encodeURIComponent(walletAddr)}`, { timeout: 5500 });
+      const info2 = await axios.get(`https://toncenter.com/api/v2/getWalletInformation?address=${encodeURIComponent(walletAddr)}`, { timeout: 6000 });
+      onChainNano = Number(info2.data?.result?.balance || 0);
+      accStatus = String(info2.data?.result?.account_state || 'uninit').toLowerCase();
       seqno = Number(info2.data?.result?.seqno || 0);
+    } catch (_) {}
+  }
+
+  if (accStatus === 'active') {
+    try {
+      const seqRes = await axios.get(`https://tonapi.io/v2/wallet/${encodeURIComponent(walletAddr)}/seqno`, { timeout: 5500 });
+      seqno = Number(seqRes.data?.seqno || 0);
     } catch (_) {
-      seqno = 0;
+      try {
+        const info2 = await axios.get(`https://toncenter.com/api/v2/getWalletInformation?address=${encodeURIComponent(walletAddr)}`, { timeout: 5500 });
+        seqno = Number(info2.data?.result?.seqno || 0);
+      } catch (_) {}
     }
+  } else {
+    seqno = 0;
+  }
+
+  // First-time wallet deployment (uninit / seqno=0) needs ~0.015 TON gas; active wallet needs ~0.008 TON gas
+  const requiredGas = accStatus !== 'active' || seqno === 0 ? 0.015 : 0.008;
+  const onChainGram = onChainNano / 1e9;
+  if (onChainGram < Number(amountGram) + requiredGas) {
+    const err = new Error(
+      `Insufficient TON network gas. Vault has ${onChainGram.toFixed(4)} GRAM, need ${(Number(amountGram) + requiredGas).toFixed(4)} GRAM (includes ${requiredGas} GRAM network gas).`
+    );
+    err.code = 'INSUFFICIENT_GAS';
+    throw err;
   }
 
   const nanoAmount = toNano(Number(amountGram).toFixed(6));
@@ -308,26 +337,68 @@ async function sendGramFromIsolatedWallet(gramSecretEnc, toAddress, amountGram, 
 
   const ext = external({
     to: wallet.address,
-    init: seqno === 0 ? wallet.init : undefined,
+    init: (accStatus !== 'active' || seqno === 0) ? wallet.init : undefined,
     body: transfer
   });
-  const boc = beginCell().store(storeMessage(ext)).endCell().toBoc().toString('base64');
+  const extCell = beginCell().store(storeMessage(ext)).endCell();
+  const boc = extCell.toBoc().toString('base64');
 
-  let txHash = '';
+  // 2. Broadcast signed BOC to TON mainnet
   try {
     await axios.post('https://tonapi.io/v2/blockchain/message', { boc }, { timeout: 9000 });
-    txHash = crypto.createHash('sha256').update(Buffer.from(boc, 'base64')).digest('hex');
   } catch (err1) {
     try {
       const res2 = await axios.post('https://toncenter.com/api/v2/sendBoc', { boc }, { timeout: 9000 });
       if (!res2.data?.ok) throw new Error(res2.data?.error || 'TonCenter sendBoc failed');
-      txHash = crypto.createHash('sha256').update(Buffer.from(boc, 'base64')).digest('hex');
     } catch (err2) {
-      throw new Error(err2.message || err1.message || 'TON broadcast failed');
+      throw new Error(err2.message || err1.message || 'TON network broadcast failed');
     }
   }
 
-  return { txHash, explorerUrl: `https://tonviewer.com/${walletAddr}` };
+  // 3. Wait & confirm real on-chain execution (seqno increment + real Tonviewer event_id!)
+  const startTimeSec = Math.floor(Date.now() / 1000) - 25;
+  let confirmedTxHash = '';
+  for (let attempt = 0; attempt < 9; attempt++) {
+    await new Promise(r => setTimeout(r, 2200));
+    try {
+      const evRes = await axios.get(`https://tonapi.io/v2/accounts/${encodeURIComponent(walletAddr)}/events?limit=5`, { timeout: 6000 });
+      const events = Array.isArray(evRes.data?.events) ? evRes.data.events : [];
+      for (const ev of events) {
+        if (Number(ev.timestamp || 0) < startTimeSec) continue;
+        for (const act of (ev.actions || [])) {
+          if (act.type !== 'TonTransfer') continue;
+          const recRaw = String(act.TonTransfer?.recipient?.address || '').toLowerCase();
+          if (recRaw === parsedToRaw && act.status === 'ok') {
+            confirmedTxHash = String(ev.event_id || '').trim();
+            break;
+          }
+        }
+        if (confirmedTxHash) break;
+      }
+      if (confirmedTxHash) break;
+    } catch (_) {}
+  }
+
+  if (!confirmedTxHash) {
+    // Double-check if seqno actually incremented even if events API lagged
+    let newSeqno = seqno;
+    try {
+      const seqRes = await axios.get(`https://tonapi.io/v2/wallet/${encodeURIComponent(walletAddr)}/seqno`, { timeout: 5000 });
+      newSeqno = Number(seqRes.data?.seqno || 0);
+    } catch (_) {}
+    if (newSeqno <= seqno) {
+      const err = new Error('TON transaction was not confirmed on-chain (dropped by validator or low gas). Balance refunded.');
+      err.code = 'TX_NOT_CONFIRMED';
+      throw err;
+    }
+    // Seqno incremented — use real TON external message hash (valid on Tonviewer!)
+    confirmedTxHash = extCell.hash().toString('hex');
+  }
+
+  return {
+    txHash: confirmedTxHash,
+    explorerUrl: `https://tonviewer.com/transaction/${confirmedTxHash}`
+  };
 }
 
 async function sendUsdtBep20FromIsolatedWallet(usdtSecretEnc, toAddress, amountUsdt) {
