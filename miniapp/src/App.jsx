@@ -9317,6 +9317,31 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
   const [watchingAd, setWatchingAd] = useState(false);
   const [adFeedback, setAdFeedback] = useState(null);
   const [cooldownSec, setCooldownSec] = useState(0);
+  const [resetSec, setResetSec] = useState(0);
+
+  // Live 8-hour cycle countdown ticker (auto-unlocks when 00:00:00!)
+  useEffect(() => {
+    if (resetSec <= 0) return;
+    const iv = setInterval(() => {
+      setResetSec((s) => {
+        if (s <= 1) {
+          clearInterval(iv);
+          setAdsConfig((prev) => ({ ...prev, todayCount: 0, remainingToday: prev.dailyLimit }));
+          return 0;
+        }
+        return s - 1;
+      });
+    }, 1000);
+    return () => clearInterval(iv);
+  }, [resetSec > 0]);
+
+  const formatCountdownHMS = (sec) => {
+    const s = Math.max(0, Math.floor(Number(sec || 0)));
+    const h = String(Math.floor(s / 3600)).padStart(2, '0');
+    const m = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
+    const r = String(s % 60).padStart(2, '0');
+    return `${h}:${m}:${r}`;
+  };
 
   const [tasks, setTasks] = useState([]);
   const [loadingTasks, setLoadingTasks] = useState(true);
@@ -9362,6 +9387,11 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
         });
         if (Number(cfgRes.cooldownRemainingSec || 0) > 0) {
           setCooldownSec(Number(cfgRes.cooldownRemainingSec));
+        }
+        if (Number(cfgRes.resetRemainingSec || 0) > 0) {
+          setResetSec(Number(cfgRes.resetRemainingSec));
+        } else if (Math.max(0, limit - done) > 0) {
+          setResetSec(0);
         }
       }
       if (taskRes && Array.isArray(taskRes.tasks)) {
@@ -9542,10 +9572,14 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
         } catch (_) {}
         setAdsConfig(prev => {
           const nextDone = Number(claimRes.todayCount ?? (prev.todayCount + 1));
+          const rem = Math.max(0, prev.dailyLimit - nextDone);
+          if (rem <= 0) {
+            setResetSec(Number(claimRes.resetRemainingSec || (8 * 3600)));
+          }
           return {
             ...prev,
             todayCount: nextDone,
-            remainingToday: Math.max(0, prev.dailyLimit - nextDone)
+            remainingToday: rem
           };
         });
         setCooldownSec(5);
@@ -9932,13 +9966,24 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
         {/* ULTRA-SLEEK LUXURY WATCH AD FULL-PILL CTA (EXACT PROFILE PAGE VIOLET -> FUCHSIA SIGNATURE!) */}
         <div className="relative z-10 flex items-center gap-2.5 mt-4">
           {adsConfig.remainingToday <= 0 ? (
-            <div className={`flex-1 h-[52px] rounded-full flex items-center justify-center gap-2 text-[12.5px] font-extrabold border ${
+            <div className={`flex-1 h-[52px] px-4 rounded-full flex items-center justify-between gap-2 border ${
               darkMode
-                ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
-                : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                ? 'bg-emerald-500/12 border-emerald-400/30 text-emerald-200'
+                : 'bg-emerald-50 border-emerald-200/90 text-emerald-800'
             }`}>
-              <CheckCircle2 size={16} />
-              <span>{lang === 'bn' ? `আজকের ${totalSlots}টি অ্যাড সম্পন্ন হয়েছে ✓` : `All ${totalSlots} Daily Rewards Claimed ✓`}</span>
+              <div className="flex items-center gap-2 min-w-0">
+                <Clock size={16} className="text-emerald-400 shrink-0" />
+                <span className="text-[12px] font-extrabold truncate">
+                  {lang === 'bn' ? 'পরবর্তী ৫টি অ্যাড' : 'Next 5 Ads In'}
+                </span>
+              </div>
+              <span className={`px-3 py-1 rounded-full font-mono text-[13.5px] font-black tracking-[0.08em] tabular-nums shrink-0 border ${
+                darkMode
+                  ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.25)]'
+                  : 'bg-white border-emerald-300 text-emerald-700 shadow-xs'
+              }`}>
+                {formatCountdownHMS(resetSec || 8 * 3600)}
+              </span>
             </div>
           ) : (
             <div className="relative flex-1">

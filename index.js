@@ -12552,8 +12552,9 @@ app.post('/api/miniapp/spin-watch-ad', (req, res) => res.status(400).json({ erro
 
 // ==================== ADSGRAM MONETIZATION & LIVE PAYMENT PROOFS API ====================
 const ADSGRAM_REWARD_BDT = 0.25; // Realistic sustainable reward per completed rewarded ad
-const ADSGRAM_DAILY_LIMIT = 5;   // Max 5 rewarded views per user/day
+const ADSGRAM_DAILY_LIMIT = 5;   // Max 5 rewarded views per 8-hour cycle
 const ADSGRAM_COOLDOWN_MS = 5 * 1000; // 5s cooldown between views
+const ADSGRAM_CYCLE_MS = 8 * 60 * 60 * 1000; // 8-hour reset cycle (5 ads every 8 hours)
 let publicPayoutsCache = { ts: 0, items: [] };
 
 function maskPublicUserId(uid) {
@@ -12582,9 +12583,10 @@ app.get('/api/miniapp/ads-config', async (req, res) => {
         const blockId = String(cfg?.adsgramBlockId || '').trim();
         const rewardBdt = Number.isFinite(Number(cfg?.adsgramRewardBdt)) && Number(cfg?.adsgramRewardBdt) > 0 ? Number(cfg.adsgramRewardBdt) : ADSGRAM_REWARD_BDT;
         const dailyLimit = Number.isFinite(Number(cfg?.adsgramDailyLimit)) && Number(cfg?.adsgramDailyLimit) > 0 ? Math.floor(Number(cfg.adsgramDailyLimit)) : ADSGRAM_DAILY_LIMIT;
-        const todayStr = new Date().toISOString().slice(0, 10);
+        const now = Date.now();
         let todayCount = 0;
         let cooldownRemainingSec = 0;
+        let resetRemainingSec = 0;
 
         const rawUid = String(req.query.userId || '').trim();
         if (rawUid && rawUid !== '123456789' && /^\d+$/.test(rawUid)) {
@@ -12594,11 +12596,18 @@ app.get('/api/miniapp/ads-config', async (req, res) => {
                 uData = uDoc?.data() || null;
             }
             if (uData) {
-                todayCount = uData.adsgramDailyDate === todayStr ? Number(uData.adsgramDailyCount || 0) : 0;
                 const lastTs = Number(uData.lastAdsgramRewardAt || 0);
-                const elapsed = Date.now() - lastTs;
-                if (lastTs > 0 && elapsed < ADSGRAM_COOLDOWN_MS) {
-                    cooldownRemainingSec = Math.ceil((ADSGRAM_COOLDOWN_MS - elapsed) / 1000);
+                const cycleElapsed = lastTs > 0 ? (now - lastTs) : ADSGRAM_CYCLE_MS + 1;
+                if (lastTs > 0 && cycleElapsed < ADSGRAM_CYCLE_MS) {
+                    todayCount = Number(uData.adsgramDailyCount || 0);
+                    if (todayCount >= dailyLimit) {
+                        resetRemainingSec = Math.max(0, Math.ceil((ADSGRAM_CYCLE_MS - cycleElapsed) / 1000));
+                    }
+                } else {
+                    todayCount = 0;
+                }
+                if (lastTs > 0 && cycleElapsed < ADSGRAM_COOLDOWN_MS) {
+                    cooldownRemainingSec = Math.ceil((ADSGRAM_COOLDOWN_MS - cycleElapsed) / 1000);
                 }
             }
         }
@@ -12613,7 +12622,8 @@ app.get('/api/miniapp/ads-config', async (req, res) => {
             dailyLimit,
             todayCount,
             remainingToday: Math.max(0, dailyLimit - todayCount),
-            cooldownRemainingSec
+            cooldownRemainingSec,
+            resetRemainingSec
         });
     } catch (e) {
         console.warn('ads-config error:', e.message);
@@ -12955,14 +12965,19 @@ app.post('/api/miniapp/adsgram-reward', async (req, res) => {
         const txResult = await db.runTransaction(async (transaction) => {
             const doc = await transaction.get(userRef);
             const uData = doc.exists ? (doc.data() || {}) : {};
-            const todayCount = uData.adsgramDailyDate === todayStr ? Number(uData.adsgramDailyCount || 0) : 0;
             const lastTs = Number(uData.lastAdsgramRewardAt || 0);
+            const cycleElapsed = lastTs > 0 ? (now - lastTs) : ADSGRAM_CYCLE_MS + 1;
+            const todayCount = (lastTs > 0 && cycleElapsed < ADSGRAM_CYCLE_MS)
+                ? Number(uData.adsgramDailyCount || 0)
+                : 0;
 
             if (todayCount >= dailyLimit) {
-                return { ok: false, error: `আজকের সর্বোচ্চ ${dailyLimit}টি রিওয়ার্ড অ্যাড দেখা শেষ হয়েছে। আগামীকাল আবার চেষ্টা করুন!` };
+                const waitH = Math.floor((ADSGRAM_CYCLE_MS - cycleElapsed) / 3600000);
+                const waitM = Math.ceil(((ADSGRAM_CYCLE_MS - cycleElapsed) % 3600000) / 60000);
+                return { ok: false, error: `এই ৮ ঘণ্টার সর্বোচ্চ ${dailyLimit}টি অ্যাড দেখা শেষ! ${waitH}ঘ ${waitM}মি পর আবার দেখতে পারবেন।` };
             }
-            if (lastTs > 0 && (now - lastTs) < ADSGRAM_COOLDOWN_MS) {
-                const waitSec = Math.ceil((ADSGRAM_COOLDOWN_MS - (now - lastTs)) / 1000);
+            if (lastTs > 0 && cycleElapsed < ADSGRAM_COOLDOWN_MS) {
+                const waitSec = Math.ceil((ADSGRAM_COOLDOWN_MS - cycleElapsed) / 1000);
                 return { ok: false, error: `অনুগ্রহ করে ${waitSec} সেকেন্ড পর আবার চেষ্টা করুন।` };
             }
 
@@ -12984,7 +12999,8 @@ app.post('/api/miniapp/adsgram-reward', async (req, res) => {
                 ok: true,
                 newBalance: newBal,
                 todayCount: newCount,
-                remainingToday: Math.max(0, dailyLimit - newCount)
+                remainingToday: Math.max(0, dailyLimit - newCount),
+                resetRemainingSec: newCount >= dailyLimit ? Math.ceil(ADSGRAM_CYCLE_MS / 1000) : 0
             };
         });
 
