@@ -1194,36 +1194,44 @@ function createUsdtBep20Engine({
         }
         if (safeTip <= lastScannedBlock) return [];
 
-        // Cap scan window to 180 blocks per tick so public BSC RPC stays lightning fast
-        const fromBlock = Math.max(lastScannedBlock + 1, safeTip - 1800);
-        const toBlock = Math.min(safeTip, fromBlock + 179);
+        // Cap scan window cleanly & ALWAYS filter topic[2] by our own watched addresses!
+        // (Unfiltered BSC USDT getLogs returns 30,000+ global logs -> OOM on 512MB containers;
+        //  topic[2] array filtering returns ONLY TrustPay transfers: <2 KB RAM!)
+        const fromBlock = Math.max(lastScannedBlock + 1, safeTip - 4000);
+        const toBlock = Math.min(safeTip, fromBlock + 1999);
 
-        const logs = await provider.getLogs({
-          address: BSC_USDT_CONTRACT,
-          topics: [ERC20_TRANSFER_TOPIC],
-          fromBlock,
-          toBlock
-        });
-
+        const allWatched = Array.from(watchedAddressToUser.keys());
         const found = [];
-        for (const lg of logs) {
-          if (!lg || !lg.topics || lg.topics.length < 3) continue;
-          const toAddr = ('0x' + String(lg.topics[2]).slice(-40)).toLowerCase();
-          const matchedUserId = watchedAddressToUser.get(toAddr);
-          if (!matchedUserId) continue;
-
-          const fromAddr = ('0x' + String(lg.topics[1]).slice(-40)).toLowerCase();
-          if (ignoredFrom.has(fromAddr) || fromAddr === toAddr) continue;
-
-          let valUnits = 0n;
-          try { valUnits = BigInt(lg.data); } catch (_) { continue; }
-          const usdtAmt = parseFloat(ethers.formatUnits(valUnits, BSC_USDT_DECIMALS));
-          if (!Number.isFinite(usdtAmt) || usdtAmt < cfg.minDepositUsdt) continue;
-
-          found.push({
-            userId: matchedUserId,
-            txHash: String(lg.transactionHash || '').toLowerCase()
+        const BATCH_SIZE = 100;
+        for (let i = 0; i < allWatched.length; i += BATCH_SIZE) {
+          const slice = allWatched.slice(i, i + BATCH_SIZE);
+          const paddedTopics = slice.map(a => ethers.zeroPadValue(a, 32));
+          const logs = await provider.getLogs({
+            address: BSC_USDT_CONTRACT,
+            topics: [ERC20_TRANSFER_TOPIC, null, paddedTopics],
+            fromBlock,
+            toBlock
           });
+
+          for (const lg of logs) {
+            if (!lg || !lg.topics || lg.topics.length < 3) continue;
+            const toAddr = ('0x' + String(lg.topics[2]).slice(-40)).toLowerCase();
+            const matchedUserId = watchedAddressToUser.get(toAddr);
+            if (!matchedUserId) continue;
+
+            const fromAddr = ('0x' + String(lg.topics[1]).slice(-40)).toLowerCase();
+            if (ignoredFrom.has(fromAddr) || fromAddr === toAddr) continue;
+
+            let valUnits = 0n;
+            try { valUnits = BigInt(lg.data); } catch (_) { continue; }
+            const usdtAmt = parseFloat(ethers.formatUnits(valUnits, BSC_USDT_DECIMALS));
+            if (!Number.isFinite(usdtAmt) || usdtAmt < cfg.minDepositUsdt) continue;
+
+            found.push({
+              userId: matchedUserId,
+              txHash: String(lg.transactionHash || '').toLowerCase()
+            });
+          }
         }
 
         lastScannedBlock = toBlock;
