@@ -10,6 +10,7 @@ import confetti from 'canvas-confetti';
 import brandLogo from './assets/trustpaylogo.webp?inline';
 import { ReferralLeaderboardPage, TrustLegalPage } from './components/TrustLegalAndLeaderboard';
 import GramOnChainSellPage from './components/GramOnChainSellPage';
+import UsdtBep20SellPage from './components/UsdtBep20SellPage';
 import splashBrandIcon from './assets/trustpay-splash-icon.jpg';
 import lotusLineArt from './assets/lotus-line-art.webp';
 import roseBranchArt from './assets/rose-branch-art.webp';
@@ -6942,7 +6943,7 @@ export default function App() {
   // Global 60 FPS Row-by-Row 3D Fold-Under-Nav-Bar Scroll Animation (Zero-Glitch Exact Layout Math + Dark/Light Mode Safe)
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    if (['withdraw', 'buy', 'sell', 'sell-onchain', 'two-step', 'support'].includes(activeTab)) return;
+    if (['withdraw', 'buy', 'sell', 'sell-onchain', 'sell-usdt-bep20', 'two-step', 'support'].includes(activeTab)) return;
     const hasBottomNav = ['home', 'tasks', 'add-money', 'profile'].includes(activeTab);
     let entries = [];
     let rafId = 0;
@@ -7666,7 +7667,7 @@ export default function App() {
         
         <div className={`relative z-10 p-4 max-w-md mx-auto`}>
           {/* Header - Home shows Trust Pay logo; inner pages show sleek Back + Page Name */}
-          {activeTab !== 'buy' && activeTab !== 'sell' && activeTab !== 'sell-onchain' && activeTab !== 'withdraw' && activeTab !== 'notifications' && activeTab !== 'claim' && activeTab !== 'history' && activeTab !== 'transfer' && activeTab !== 'two-step' && (
+          {activeTab !== 'buy' && activeTab !== 'sell' && activeTab !== 'sell-onchain' && activeTab !== 'sell-usdt-bep20' && activeTab !== 'withdraw' && activeTab !== 'notifications' && activeTab !== 'claim' && activeTab !== 'history' && activeTab !== 'transfer' && activeTab !== 'two-step' && (
             <div id="main-app-header" className={`flex justify-between items-center mb-4 pt-2 transition-all duration-300`}>
                {activeTab === 'home' ? (
                  <div className="flex items-center gap-3">
@@ -7950,6 +7951,26 @@ export default function App() {
                   />
               )
           )}
+          {activeTab === 'sell-usdt-bep20' && (
+              restrictionInfo?.isRestricted ? (
+                  <RestrictedNoticeScreen 
+                      onBack={() => setActiveTab('home')}
+                      featureName={lang === 'bn' ? 'USDT (BEP-20) সেল' : 'USDT (BEP-20) Sell'}
+                      reason={restrictionInfo.reason}
+                      restrictedUntil={restrictionInfo.restrictedUntil}
+                      lang={lang}
+                  />
+              ) : (
+                  <UsdtBep20SellPage
+                      user={user}
+                      lang={lang}
+                      darkMode={darkMode}
+                      sellRates={appMarketRates.sellRates}
+                      onBack={() => { setActiveTab('home'); window.__reloadHomeHistory?.(); }}
+                      reloadData={() => { loadData(user?.id || 123456789); window.__reloadHomeHistory?.(); }}
+                  />
+              )
+          )}
           {activeTab === 'sell-onchain' && (
               restrictionInfo?.isRestricted ? (
                   <RestrictedNoticeScreen 
@@ -8108,7 +8129,7 @@ export default function App() {
         </div>
 
         {/* SOFT PROGRESSIVE BLUR VEIL STRICTLY BEHIND/UNDER NAVIGATION BAR (Disabled on Withdraw/Buy/Sell/2-Step/Support CTA pages) */}
-        {!isModalOpen && !isKeyboardVisible && !['withdraw', 'buy', 'sell', 'sell-onchain', 'two-step', 'support'].includes(activeTab) && (
+        {!isModalOpen && !isKeyboardVisible && !['withdraw', 'buy', 'sell', 'sell-onchain', 'sell-usdt-bep20', 'two-step', 'support'].includes(activeTab) && (
           <div
             aria-hidden="true"
             className="fixed bottom-0 left-0 right-0 pointer-events-none z-30"
@@ -8180,6 +8201,8 @@ export default function App() {
               setActiveTab('buy');
             } else if (asset === 'GRAM_ONCHAIN') {
               setActiveTab('sell-onchain');
+            } else if (asset === 'USDT_BEP20') {
+              setActiveTab('sell-usdt-bep20');
             } else {
               setSellInitialAsset(asset);
               setActiveTab('sell');
@@ -8462,11 +8485,11 @@ function CryptoAssetSelectModal({
               </div>
             </div>
 
-            {/* Option 2: Connect Wallet (Existing 1-Tap TonConnect Flow) */}
+            {/* Option 2: On-Chain USDT (BEP-20 Personal Address + Auto-Sweep) */}
             <div
               onClick={() => {
                 playAppSound('tap');
-                onSelectAsset('GRAM', mode);
+                onSelectAsset('USDT_BEP20', mode);
               }}
               className={`relative overflow-hidden p-3.5 rounded-[22px] border flex items-center justify-between gap-2.5 cursor-pointer transition-all active:scale-[0.98] ${
                 darkMode
@@ -8475,21 +8498,66 @@ function CryptoAssetSelectModal({
               } group`}
             >
               <div className="relative z-10 flex items-center gap-3 min-w-0">
+                <div className={`w-11 h-11 rounded-2xl border p-2 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform ${
+                  darkMode ? 'bg-white/[0.05] border-white/[0.09]' : 'bg-white border-emerald-100 shadow-2xs'
+                }`}>
+                  <img src={`${import.meta.env.BASE_URL}usdt.svg`} alt="USDT BEP20" className="w-full h-full object-contain" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className={`font-black text-[15.5px] leading-tight ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
+                      USDT
+                    </span>
+                    <span className={`px-1.5 py-[1px] rounded-md text-[8.5px] font-extrabold uppercase whitespace-nowrap ${
+                      darkMode ? 'bg-amber-500/20 text-amber-300' : 'bg-amber-100 text-amber-800'
+                    }`}>BEP-20</span>
+                  </div>
+                  <span className={`inline-block text-[11.5px] font-extrabold mt-0.5 tabular-nums ${darkMode ? 'text-emerald-400' : 'text-emerald-600'}`}>
+                    1 USDT ≈ ৳{usdtRate} BDT
+                  </span>
+                  <span className={`text-[10px] font-medium block mt-0.5 truncate ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                    {lang === 'bn' ? 'নিজস্ব BEP-20 অ্যাড্রেস • ফি $0.05 • অটো ক্রেডিট' : 'Personal BEP-20 Address • $0.05 fee • Instant'}
+                  </span>
+                </div>
+              </div>
+              <div className="relative z-10 flex items-center gap-2 shrink-0">
+                <span className={`text-[12px] font-black ${darkMode ? 'text-emerald-400' : 'text-emerald-600'}`}>
+                  {lang === 'bn' ? 'বিক্রি' : 'Sell'}
+                </span>
+                <div className="w-8 h-8 rounded-full text-white flex items-center justify-center bg-gradient-to-br from-emerald-500 to-teal-600 shadow-[0_6px_14px_-4px_rgba(16,185,129,0.55)] group-hover:scale-105 transition-all">
+                  <ArrowRight size={14.5} strokeWidth={2.8} />
+                </div>
+              </div>
+            </div>
+
+            {/* Option 3: Connect Wallet (Existing 1-Tap TonConnect Flow) */}
+            <div
+              onClick={() => {
+                playAppSound('tap');
+                onSelectAsset('GRAM', mode);
+              }}
+              className={`relative overflow-hidden p-3.5 rounded-[22px] border flex items-center justify-between gap-2.5 cursor-pointer transition-all active:scale-[0.98] ${
+                darkMode
+                  ? 'bg-[#121A30]/95 border-sky-400/25 hover:border-sky-400/50 shadow-[0_10px_24px_-12px_rgba(0,0,0,0.65)]'
+                  : 'bg-gradient-to-r from-white to-sky-50/60 border-sky-200/85 hover:border-sky-300 shadow-[0_10px_24px_-14px_rgba(14,165,233,0.18)]'
+              } group`}
+            >
+              <div className="relative z-10 flex items-center gap-3 min-w-0">
                 <div className={`w-11 h-11 rounded-2xl border flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform ${
-                  darkMode ? 'bg-emerald-500/15 border-emerald-400/25 text-emerald-300' : 'bg-emerald-50 border-emerald-200/80 text-emerald-600 shadow-2xs'
+                  darkMode ? 'bg-sky-500/15 border-sky-400/25 text-sky-300' : 'bg-sky-50 border-sky-200/80 text-sky-600 shadow-2xs'
                 }`}>
                   <Wallet size={21} strokeWidth={2.3} />
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <span className={`font-black text-[15.5px] leading-tight ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
-                      {lang === 'bn' ? 'Connect Wallet' : 'Connect Wallet'}
+                      Connect Wallet
                     </span>
                     <span className={`px-1.5 py-[1px] rounded-md text-[8.5px] font-extrabold uppercase whitespace-nowrap ${
-                      darkMode ? 'bg-emerald-500/20 text-emerald-300' : 'bg-emerald-100 text-emerald-700'
-                    }`}>AUTO</span>
+                      darkMode ? 'bg-sky-500/20 text-sky-300' : 'bg-sky-100 text-sky-700'
+                    }`}>TON CONNECT</span>
                   </div>
-                  <span className={`inline-block text-[11.5px] font-extrabold mt-0.5 tabular-nums ${darkMode ? 'text-emerald-400' : 'text-emerald-600'}`}>
+                  <span className={`inline-block text-[11.5px] font-extrabold mt-0.5 tabular-nums ${darkMode ? 'text-sky-300' : 'text-sky-600'}`}>
                     GRAM & USDT • 1-Tap Sell
                   </span>
                   <span className={`text-[10px] font-medium block mt-0.5 truncate ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
@@ -8498,10 +8566,10 @@ function CryptoAssetSelectModal({
                 </div>
               </div>
               <div className="relative z-10 flex items-center gap-2 shrink-0">
-                <span className={`text-[12px] font-black ${darkMode ? 'text-emerald-400' : 'text-emerald-600'}`}>
+                <span className={`text-[12px] font-black ${darkMode ? 'text-sky-300' : 'text-sky-600'}`}>
                   {lang === 'bn' ? 'সেল' : 'Open'}
                 </span>
-                <div className="w-8 h-8 rounded-full text-white flex items-center justify-center bg-gradient-to-br from-emerald-500 to-teal-600 shadow-[0_6px_14px_-4px_rgba(16,185,129,0.55)] group-hover:scale-105 transition-all">
+                <div className="w-8 h-8 rounded-full text-white flex items-center justify-center bg-gradient-to-br from-sky-500 to-indigo-600 shadow-[0_6px_14px_-4px_rgba(14,165,233,0.5)] group-hover:scale-105 transition-all">
                   <ArrowRight size={14.5} strokeWidth={2.8} />
                 </div>
               </div>

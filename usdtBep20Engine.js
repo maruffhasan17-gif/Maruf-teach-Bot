@@ -1,0 +1,1170 @@
+/**
+ * ============================================================================
+ * TRUSTPAY HARD ZERO-TRUST USDT (BEP-20) PER-USER DEPOSIT & AUTO-SWEEP ENGINE
+ * ============================================================================
+ * Security & Architecture Invariants:
+ *  1. Per-User CSPRNG EVM Deposit Wallets encrypted at rest with AES-256-GCM
+ *     (ZERO hardcoded fallback secrets; private keys NEVER exposed to clients).
+ *  2. Cold/Hot Separation: Master Receiving Address is PUBLIC-ONLY on server.
+ *  3. Immutable TX-Hash + LogIndex Atomic Ledger (`claimed_usdt_bep20_txs`):
+ *     Prevents double-credit forever — even after wallets are swept to 0 USDT.
+ *  4. Official BSC USDT Contract-Only Verification + Receipt Status === 1 +
+ *     Minimum Block Confirmations (>= 6) + Self-Transfer Loop Guard.
+ *  5. Configurable Network Fee ($0.05 USDT default) deducted BEFORE BDT credit,
+ *     more than covering ~$0.02 BNB Auto-Sweep gas cost.
+ *  6. Serialized Nonce-Safe Admin Gas Sponsor + Per-Address Sweep Mutex +
+ *     Hourly BNB Gas Circuit Breaker + Max Gas Price Gwei Cap + Dust Protection.
+ *  7. Persistent Sweep Queue (`usdt_sweep_queue`) + Background Recovery Worker
+ *     so Render restarts or transient RPC errors NEVER leave USDT stuck.
+ * ============================================================================
+ */
+
+const crypto = require('crypto');
+const { ethers } = require('ethers');
+
+const BSC_CHAIN_ID = 56;
+const BSC_USDT_CONTRACT = '0x55d398326f99059fF775485246999027B3197955';
+const BSC_USDT_CONTRACT_LOWER = BSC_USDT_CONTRACT.toLowerCase();
+const BSC_USDT_DECIMALS = 18;
+const ERC20_TRANSFER_TOPIC = ethers.id('Transfer(address,address,uint256)');
+
+const BSC_RPC_POOL = [
+  'https://bsc.publicnode.com',
+  'https://bsc-dataseed.binance.org/',
+  'https://bsc-dataseed1.defibit.io/',
+  'https://bsc-dataseed2.defibit.io/',
+  'https://bsc-dataseed1.ninicoin.io/'
+];
+
+const ERC20_ABI = [
+  'function balanceOf(address owner) view returns (uint256)',
+  'function transfer(address to, uint256 value) returns (bool)'
+];
+
+const DEFAULT_VAULT_CONFIG = {
+  masterReceivingAddress: '',
+  networkFeeUsdt: 0.05,
+  minDepositUsdt: 1.0,
+  minSweepUsdt: 1.0,
+  confirmationsRequired: 6,
+  autoSweepEnabled: true,
+  maxGasPriceGwei: 10,
+  hourlyGasBudgetBnb: 0.05
+};
+
+const MAX_SINGLE_GAS_TOPUP_BNB = 0.00065; // Hard safety cap per sweep (~$0.40 max even at extreme spikes)
+const LOW_GAS_ALERT_THRESHOLD_BNB = 0.003;
+
+function createUsdtBep20Engine({
+  db,
+  FieldValue,
+  roundBdt,
+  getSellUsdtRate,
+  waitForUserFinancialLock,
+  releaseUserFinancialLock,
+  allUsersMasterData,
+  saveUserMasterData,
+  checkAndRewardReferral,
+  notifyDataGroup,
+  notifyAdminAlert,
+  notifyUserTelegram,
+  invalidateUserHistoryCache,
+  invalidateOrdersCache,
+  resetStatsCache
+}) {
+  // In-memory concurrency & circuit-breaker guards
+  const inFlightSweeps = new Set();
+  let gasSponsorTail = Promise.resolve(); // Serializes Admin Gas Wallet TXs to guarantee zero EVM nonce collisions
+  let hourlyGasTracker = { windowStart: Date.now(), spentBnb: 0 };
+  let lastLowGasAlertAt = 0;
+  let configCache = { ts: 0, data: null };
+  let rpcCursor = 0;
+
+  // ---------------- CRYPTOGRAPHY (AES-256-GCM, ZERO HARDCODED SECRETS) ----------------
+  function getVaultEncryptionKey() {
+    const rawSeed =
+      process.env.TP_USDT_VAULT_MASTER_KEY ||
+      process.env.TP_API_MASTER_KEY ||
+      process.env.BOT_EVM_PRIVATE_KEY ||
+      process.env.EVM_PRIVATE_KEY ||
+      '';
+    const trimmed = String(rawSeed).trim();
+    if (!trimmed || trimmed.length < 16) {
+      throw new Error('SECURITY_FATAL: Missing EVM vault encryption seed in environment variables.');
+    }
+    return crypto.createHash('sha256').update(`trustpay_usdt_bep20_vault_aes256_v2:${trimmed}`).digest();
+  }
+
+  function encryptPrivateKey(plainKey) {
+    const key = getVaultEncryptionKey();
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+    const enc = Buffer.concat([cipher.update(String(plainKey), 'utf8'), cipher.final()]);
+    const tag = cipher.getAuthTag();
+    return `v2:${iv.toString('hex')}:${tag.toString('hex')}:${enc.toString('hex')}`;
+  }
+
+  function decryptPrivateKey(payload) {
+    const parts = String(payload || '').split(':');
+    if (parts.length !== 4 || parts[0] !== 'v2') {
+      throw new Error('SECURITY_FATAL: Corrupted encrypted USDT wallet key format.');
+    }
+    const key = getVaultEncryptionKey();
+    const iv = Buffer.from(parts[1], 'hex');
+    const tag = Buffer.from(parts[2], 'hex');
+    const enc = Buffer.from(parts[3], 'hex');
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+    decipher.setAuthTag(tag);
+    return Buffer.concat([decipher.update(enc), decipher.final()]).toString('utf8');
+  }
+
+  // ---------------- MULTI-RPC FAILOVER PROVIDER ----------------
+  function getBscProvider(idx = null) {
+    const i = idx !== null ? (idx % BSC_RPC_POOL.length) : (rpcCursor % BSC_RPC_POOL.length);
+    const url = BSC_RPC_POOL[i];
+    return new ethers.JsonRpcProvider(url, BSC_CHAIN_ID, { staticNetwork: true });
+  }
+
+  async function withBscRpc(taskFn, maxAttempts = BSC_RPC_POOL.length) {
+    let lastErr = null;
+    for (let i = 0; i < Math.min(maxAttempts, BSC_RPC_POOL.length); i++) {
+      const idx = (rpcCursor + i) % BSC_RPC_POOL.length;
+      const provider = getBscProvider(idx);
+      try {
+        const result = await Promise.race([
+          taskFn(provider, BSC_RPC_POOL[idx]),
+          new Promise((_, rej) => setTimeout(() => rej(new Error('BSC RPC timeout')), 12000))
+        ]);
+        rpcCursor = idx;
+        return result;
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+    throw lastErr || new Error('All BSC RPC endpoints failed');
+  }
+
+  function getGasSponsorPrivateKey() {
+    const pk = String(
+      process.env.GAS_SPONSOR_EVM_PRIVATE_KEY ||
+      process.env.BOT_EVM_PRIVATE_KEY ||
+      process.env.EVM_PRIVATE_KEY ||
+      ''
+    ).trim();
+    return pk || '';
+  }
+
+  function getGasSponsorAddress() {
+    const pk = getGasSponsorPrivateKey();
+    if (!pk) return '';
+    try {
+      return new ethers.Wallet(pk).address;
+    } catch (_) {
+      return '';
+    }
+  }
+
+  // ---------------- VAULT CONFIGURATION ----------------
+  function sanitizeConfig(raw = {}) {
+    const envMaster = String(
+      process.env.MASTER_USDT_RECEIVING_ADDRESS ||
+      process.env.BOT_EVM_ADDRESS ||
+      getGasSponsorAddress() ||
+      ''
+    ).trim();
+
+    let masterAddr = String(raw.masterReceivingAddress || envMaster || '').trim();
+    if (masterAddr && ethers.isAddress(masterAddr) && masterAddr !== ethers.ZeroAddress) {
+      masterAddr = ethers.getAddress(masterAddr);
+    } else if (envMaster && ethers.isAddress(envMaster) && envMaster !== ethers.ZeroAddress) {
+      masterAddr = ethers.getAddress(envMaster);
+    } else {
+      masterAddr = '';
+    }
+
+    const clamp = (val, min, max, def) => {
+      const n = Number(val);
+      if (!Number.isFinite(n)) return def;
+      return Math.min(max, Math.max(min, n));
+    };
+
+    return {
+      masterReceivingAddress: masterAddr,
+      networkFeeUsdt: Number(clamp(raw.networkFeeUsdt, 0, 2.0, DEFAULT_VAULT_CONFIG.networkFeeUsdt).toFixed(4)),
+      minDepositUsdt: Number(clamp(raw.minDepositUsdt, 0.5, 100, DEFAULT_VAULT_CONFIG.minDepositUsdt).toFixed(4)),
+      minSweepUsdt: Number(clamp(raw.minSweepUsdt, 0.5, 500, DEFAULT_VAULT_CONFIG.minSweepUsdt).toFixed(4)),
+      confirmationsRequired: Math.round(clamp(raw.confirmationsRequired, 3, 30, DEFAULT_VAULT_CONFIG.confirmationsRequired)),
+      autoSweepEnabled: raw.autoSweepEnabled !== false,
+      maxGasPriceGwei: Number(clamp(raw.maxGasPriceGwei, 2, 25, DEFAULT_VAULT_CONFIG.maxGasPriceGwei).toFixed(2)),
+      hourlyGasBudgetBnb: Number(clamp(raw.hourlyGasBudgetBnb, 0.005, 0.5, DEFAULT_VAULT_CONFIG.hourlyGasBudgetBnb).toFixed(4))
+    };
+  }
+
+  async function getSweepConfig(forceFresh = false) {
+    const now = Date.now();
+    if (!forceFresh && configCache.data && (now - configCache.ts < 30000)) {
+      return configCache.data;
+    }
+    const doc = await db.collection('config').doc('usdt_bep20_vault').get().catch(() => null);
+    const data = sanitizeConfig(doc && doc.exists ? (doc.data() || {}) : {});
+    configCache = { ts: now, data };
+    return data;
+  }
+
+  async function updateSweepConfig(updates = {}) {
+    const current = await getSweepConfig(true);
+    const merged = { ...current, ...updates };
+
+    // Security check: Master Receiving Address must be valid and NOT a user's deposit address!
+    if (updates.masterReceivingAddress !== undefined) {
+      const cand = String(updates.masterReceivingAddress || '').trim();
+      if (!ethers.isAddress(cand) || cand === ethers.ZeroAddress) {
+        throw new Error('Invalid BEP-20 Master Receiving Address.');
+      }
+      const lower = cand.toLowerCase();
+      const userLookup = await db.collection('usdt_bep20_address_lookup').doc(lower).get().catch(() => null);
+      if (userLookup && userLookup.exists) {
+        throw new Error('Security Block: Master Receiving Address cannot be a user deposit address!');
+      }
+      merged.masterReceivingAddress = ethers.getAddress(cand);
+    }
+
+    const clean = sanitizeConfig(merged);
+    await db.collection('config').doc('usdt_bep20_vault').set({
+      ...clean,
+      updatedAt: FieldValue.serverTimestamp(),
+      updatedAtMs: Date.now()
+    }, { merge: true });
+    configCache = { ts: Date.now(), data: clean };
+    return clean;
+  }
+
+  // ---------------- PER-USER PERMANENT DEPOSIT WALLET ----------------
+  async function getOrCreateUserUsdtWallet(rawUserId) {
+    const strUserId = String(rawUserId || '').trim();
+    if (!strUserId || strUserId === '123456789' || !/^\d+$/.test(strUserId)) {
+      throw new Error('Valid Telegram User ID required');
+    }
+
+    const walletRef = db.collection('user_usdt_bep20_wallets').doc(strUserId);
+    const existing = await walletRef.get().catch(() => null);
+    if (existing && existing.exists && existing.data()?.address && existing.data()?.encryptedPrivateKey) {
+      const d = existing.data();
+      return {
+        userId: strUserId,
+        address: ethers.getAddress(d.address),
+        createdAtMs: Number(d.createdAtMs || 0),
+        totalDepositedUsdt: Number(d.totalDepositedUsdt || 0),
+        totalSweptUsdt: Number(d.totalSweptUsdt || 0),
+        lastSweepAtMs: Number(d.lastSweepAtMs || 0)
+      };
+    }
+
+    // Generate cryptographically random wallet and store atomically (zero race-condition duplicates!)
+    const fresh = ethers.Wallet.createRandom();
+    const checksumAddress = ethers.getAddress(fresh.address);
+    const addrLower = checksumAddress.toLowerCase();
+    const encKey = encryptPrivateKey(fresh.privateKey);
+    const lookupRef = db.collection('usdt_bep20_address_lookup').doc(addrLower);
+
+    let finalAddress = checksumAddress;
+    await db.runTransaction(async (t) => {
+      const snap = await t.get(walletRef);
+      if (snap.exists && snap.data()?.address && snap.data()?.encryptedPrivateKey) {
+        finalAddress = ethers.getAddress(snap.data().address);
+        return;
+      }
+      const nowMs = Date.now();
+      t.set(walletRef, {
+        userId: strUserId,
+        address: checksumAddress,
+        addressLower: addrLower,
+        encryptedPrivateKey: encKey,
+        network: 'BEP20',
+        version: 2,
+        totalDepositedUsdt: 0,
+        totalSweptUsdt: 0,
+        createdAtMs: nowMs,
+        createdAt: FieldValue.serverTimestamp()
+      });
+      t.set(lookupRef, {
+        address: checksumAddress,
+        addressLower: addrLower,
+        userId: strUserId,
+        createdAtMs: nowMs,
+        createdAt: FieldValue.serverTimestamp()
+      });
+    });
+
+    return {
+      userId: strUserId,
+      address: finalAddress,
+      createdAtMs: Date.now(),
+      totalDepositedUsdt: 0,
+      totalSweptUsdt: 0,
+      lastSweepAtMs: 0
+    };
+  }
+
+  // Security helper: block circular self-deposit attacks in Buy Crypto
+  async function isTrustPayDepositAddress(rawAddress) {
+    try {
+      if (!rawAddress || !ethers.isAddress(rawAddress)) return false;
+      const lower = ethers.getAddress(rawAddress).toLowerCase();
+      const cfg = await getSweepConfig();
+      if (cfg.masterReceivingAddress && cfg.masterReceivingAddress.toLowerCase() === lower) return true;
+      const gasAddr = getGasSponsorAddress();
+      if (gasAddr && gasAddr.toLowerCase() === lower) return true;
+      const doc = await db.collection('usdt_bep20_address_lookup').doc(lower).get().catch(() => null);
+      return Boolean(doc && doc.exists);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // ---------------- ON-CHAIN LOG SCANNER (MULTI-CHUNK + OPTIONAL TX HASH) ----------------
+  function parseTransferLog(log, expectedToLower, ignoredFromSet) {
+    if (!log || !log.topics || log.topics.length < 3) return null;
+    if (String(log.address || '').toLowerCase() !== BSC_USDT_CONTRACT_LOWER) return null;
+    if (String(log.topics[0] || '').toLowerCase() !== ERC20_TRANSFER_TOPIC.toLowerCase()) return null;
+
+    const fromAddr = ('0x' + String(log.topics[1]).slice(-40)).toLowerCase();
+    const toAddr = ('0x' + String(log.topics[2]).slice(-40)).toLowerCase();
+    if (toAddr !== expectedToLower) return null;
+    if (ignoredFromSet.has(fromAddr)) return null;
+
+    let valueUnits = 0n;
+    try {
+      valueUnits = BigInt(log.data);
+    } catch (_) {
+      return null;
+    }
+    if (valueUnits <= 0n) return null;
+
+    const usdtAmount = parseFloat(ethers.formatUnits(valueUnits, BSC_USDT_DECIMALS));
+    if (!Number.isFinite(usdtAmount) || usdtAmount <= 0) return null;
+
+    return {
+      txHash: String(log.transactionHash || '').toLowerCase(),
+      logIndex: Number(log.index ?? log.logIndex ?? 0),
+      blockNumber: Number(log.blockNumber || 0),
+      from: ethers.getAddress(fromAddr),
+      to: ethers.getAddress(toAddr),
+      valueUnits,
+      usdtAmount: Number(usdtAmount.toFixed(6))
+    };
+  }
+
+  async function scanIncomingUsdtTransfers({ userAddress, explicitTxHash = '', minDepositUsdt = 1.0, confirmationsRequired = 6 }) {
+    const userLower = userAddress.toLowerCase();
+    const toTopic = ethers.zeroPadValue(userLower, 32);
+    const cfg = await getSweepConfig();
+    const ignoredFrom = new Set();
+    if (cfg.masterReceivingAddress) ignoredFrom.add(cfg.masterReceivingAddress.toLowerCase());
+    const gasAddr = getGasSponsorAddress();
+    if (gasAddr) ignoredFrom.add(gasAddr.toLowerCase());
+    ignoredFrom.add(userLower);
+
+    return await withBscRpc(async (provider) => {
+      const latestBlock = await provider.getBlockNumber();
+      const verifiedTransfers = [];
+      const pendingConfirmationTransfers = [];
+
+      // Path A: Direct TX Hash lookup (works regardless of how old the tx is!)
+      const cleanTx = String(explicitTxHash || '').trim();
+      if (cleanTx) {
+        if (!/^0x[a-fA-F0-9]{64}$/.test(cleanTx)) {
+          throw new Error('Invalid BEP-20 Transaction Hash format (must start with 0x and be 66 characters).');
+        }
+        const receipt = await provider.getTransactionReceipt(cleanTx);
+        if (!receipt) {
+          return { latestBlock, verifiedTransfers, pendingConfirmationTransfers, onChainUsdtBal: 0, txNotFound: true };
+        }
+        if (Number(receipt.status) !== 1) {
+          throw new Error('This blockchain transaction failed on-chain (status = 0).');
+        }
+        const confs = Math.max(0, latestBlock - Number(receipt.blockNumber || latestBlock));
+        for (const lg of (receipt.logs || [])) {
+          const parsed = parseTransferLog(lg, userLower, ignoredFrom);
+          if (!parsed || parsed.usdtAmount < minDepositUsdt) continue;
+          if (confs >= confirmationsRequired) {
+            verifiedTransfers.push({ ...parsed, confirmations: confs });
+          } else {
+            pendingConfirmationTransfers.push({ ...parsed, confirmations: confs, required: confirmationsRequired });
+          }
+        }
+        return { latestBlock, verifiedTransfers, pendingConfirmationTransfers, onChainUsdtBal: 0 };
+      }
+
+      // Path B: Automatic chunked eth_getLogs scan (last ~20,000 blocks in 5,000-block chunks)
+      // Plus automatic balanceOf safety check to widen scan up to 80,000 blocks if funds are sitting on-chain!
+      const usdtContract = new ethers.Contract(BSC_USDT_CONTRACT, ERC20_ABI, provider);
+      const [balUnits] = await Promise.all([
+        usdtContract.balanceOf(userAddress).catch(() => 0n)
+      ]);
+      const onChainUsdtBal = parseFloat(ethers.formatUnits(balUnits, BSC_USDT_DECIMALS));
+
+      const collectLogsInRange = async (fromBlk, toBlk) => {
+        const chunkSize = 4800;
+        const found = [];
+        for (let end = toBlk; end >= fromBlk; end -= chunkSize) {
+          const start = Math.max(fromBlk, end - chunkSize + 1);
+          try {
+            const logs = await provider.getLogs({
+              address: BSC_USDT_CONTRACT,
+              topics: [ERC20_TRANSFER_TOPIC, null, toTopic],
+              fromBlock: start,
+              toBlock: end
+            });
+            for (const lg of logs) {
+              const parsed = parseTransferLog(lg, userLower, ignoredFrom);
+              if (parsed && parsed.usdtAmount >= minDepositUsdt) {
+                found.push(parsed);
+              }
+            }
+          } catch (_) {
+            // If a chunk fails on this node, continue remaining chunks
+          }
+        }
+        return found;
+      };
+
+      const recentFrom = Math.max(1, latestBlock - 19200); // ~4 hours on 0.75s BSC blocks
+      let candidateLogs = await collectLogsInRange(recentFrom, latestBlock);
+
+      // Zero-Loss Safety Net: If on-chain wallet HAS USDT >= minDepositUsdt but nothing in recent 4h, widen scan!
+      if (candidateLogs.length === 0 && onChainUsdtBal >= minDepositUsdt) {
+        const widerFrom = Math.max(1, recentFrom - 60000);
+        const olderLogs = await collectLogsInRange(widerFrom, recentFrom - 1);
+        candidateLogs = olderLogs;
+      }
+
+      // Deduplicate and verify receipt.status === 1 + confirmations
+      const receiptCache = new Map();
+      for (const item of candidateLogs) {
+        const confs = Math.max(0, latestBlock - item.blockNumber);
+        if (confs < confirmationsRequired) {
+          pendingConfirmationTransfers.push({ ...item, confirmations: confs, required: confirmationsRequired });
+          continue;
+        }
+        let receipt = receiptCache.get(item.txHash);
+        if (!receipt) {
+          receipt = await provider.getTransactionReceipt(item.txHash).catch(() => null);
+          if (receipt) receiptCache.set(item.txHash, receipt);
+        }
+        if (!receipt || Number(receipt.status) !== 1) continue;
+        verifiedTransfers.push({ ...item, confirmations: confs });
+      }
+
+      return { latestBlock, verifiedTransfers, pendingConfirmationTransfers, onChainUsdtBal };
+    });
+  }
+
+  // ---------------- ATOMIC ZERO-TRUST CREDIT + SWEEP ENQUEUE ----------------
+  async function verifyAndCreditUsdtDeposit({ userId, txHash = '' }) {
+    const strUserId = String(userId || '').trim();
+    if (!strUserId || strUserId === '123456789' || !/^\d+$/.test(strUserId)) {
+      return { success: false, error: 'Valid Telegram User ID required.' };
+    }
+
+    const hasLock = await waitForUserFinancialLock(strUserId, 15000, 6000);
+    if (!hasLock) {
+      return {
+        success: false,
+        lockTimeout: true,
+        error: 'Another transaction is already processing for your account. Please wait a few seconds.'
+      };
+    }
+
+    try {
+      const [cfg, userWalletInfo] = await Promise.all([
+        getSweepConfig(),
+        getOrCreateUserUsdtWallet(strUserId)
+      ]);
+
+      const scan = await scanIncomingUsdtTransfers({
+        userAddress: userWalletInfo.address,
+        explicitTxHash: txHash,
+        minDepositUsdt: cfg.minDepositUsdt,
+        confirmationsRequired: cfg.confirmationsRequired
+      });
+
+      if (scan.txNotFound) {
+        return {
+          success: false,
+          notFoundYet: true,
+          error: 'Transaction not found on BNB Smart Chain yet. Please check the TX Hash or wait 15–30 seconds.'
+        };
+      }
+
+      if (scan.verifiedTransfers.length === 0) {
+        if (scan.pendingConfirmationTransfers.length > 0) {
+          const p = scan.pendingConfirmationTransfers[0];
+          return {
+            success: false,
+            pendingConfirmations: true,
+            confirmations: p.confirmations,
+            required: p.required,
+            amount: p.usdtAmount,
+            error: `Deposit detected (${p.usdtAmount} USDT)! Waiting for blockchain confirmations (${p.confirmations}/${p.required})...`
+          };
+        }
+        return {
+          success: false,
+          notFoundYet: true,
+          onChainUsdtBal: scan.onChainUsdtBal,
+          needsTxHash: scan.onChainUsdtBal >= cfg.minDepositUsdt,
+          error: scan.onChainUsdtBal >= cfg.minDepositUsdt
+            ? 'USDT detected in your wallet from an earlier block. Please paste your BscScan TX Hash below for instant credit.'
+            : `No confirmed USDT (BEP-20) deposit >= $${cfg.minDepositUsdt} found yet. Wait 20–30s after sending and tap Check again.`
+        };
+      }
+
+      const sellUsdtRate = Number(getSellUsdtRate()) || 118;
+      const canonicalUserId = /^\d+$/.test(strUserId) ? Number(strUserId) : strUserId;
+      const userRef = db.collection('users').doc(strUserId);
+      const walletRef = db.collection('user_usdt_bep20_wallets').doc(strUserId);
+      const queueRef = db.collection('usdt_sweep_queue').doc(strUserId);
+
+      const creditedItems = [];
+      let totalGrossUsdt = 0;
+      let totalFeeUsdt = 0;
+      let totalNetUsdt = 0;
+      let totalCreditedTk = 0;
+      let finalNewBalance = null;
+      let alreadyClaimedCount = 0;
+
+      for (const tr of scan.verifiedTransfers) {
+        const txKey = `bsc_${tr.txHash}_${tr.logIndex}`;
+        const claimRef = db.collection('claimed_usdt_bep20_txs').doc(txKey);
+        const sellDocRef = db.collection('miniapp_sells').doc();
+
+        const grossUsdt = Number(tr.usdtAmount.toFixed(6));
+        const feeUsdt = Number(Math.min(cfg.networkFeeUsdt, grossUsdt * 0.25).toFixed(6));
+        const netUsdt = Number(Math.max(0, grossUsdt - feeUsdt).toFixed(6));
+        const creditedTk = roundBdt(netUsdt * sellUsdtRate);
+        if (!Number.isFinite(creditedTk) || creditedTk < 1) continue;
+
+        let txOutcome = null;
+        await db.runTransaction(async (t) => {
+          const [claimDoc, userDoc, walletDoc] = await Promise.all([
+            t.get(claimRef),
+            t.get(userRef),
+            t.get(walletRef)
+          ]);
+
+          if (claimDoc.exists) {
+            txOutcome = { alreadyClaimed: true, existing: claimDoc.data() || {} };
+            return;
+          }
+
+          const uData = userDoc.exists ? (userDoc.data() || {}) : {};
+          const wData = walletDoc.exists ? (walletDoc.data() || {}) : {};
+          const curBal = Number(uData.balance || 0);
+          const nextBal = roundBdt(curBal + creditedTk);
+          const savedOrderId = sellDocRef.id;
+
+          t.set(claimRef, {
+            txKey,
+            txHash: tr.txHash,
+            logIndex: tr.logIndex,
+            blockNumber: tr.blockNumber,
+            confirmations: tr.confirmations,
+            userId: strUserId,
+            depositAddress: userWalletInfo.address,
+            senderAddress: tr.from,
+            network: 'BEP20',
+            asset: 'USDT',
+            grossUsdt,
+            networkFeeUsdt: feeUsdt,
+            netUsdt,
+            rate: sellUsdtRate,
+            creditedTk,
+            orderId: savedOrderId,
+            sweepStatus: 'pending',
+            credited: true,
+            createdAtMs: Date.now(),
+            claimedAt: FieldValue.serverTimestamp()
+          });
+
+          t.set(userRef, {
+            balance: nextBal,
+            totalCryptoSellBdt: roundBdt((Number(uData.totalCryptoSellBdt) || 0) + creditedTk),
+            hasSellBalance: true,
+            lastSellAt: FieldValue.serverTimestamp()
+          }, { merge: true });
+
+          t.set(walletRef, {
+            totalDepositedUsdt: Number(((Number(wData.totalDepositedUsdt) || 0) + grossUsdt).toFixed(6)),
+            lastDepositAtMs: Date.now(),
+            lastDepositTxHash: tr.txHash
+          }, { merge: true });
+
+          t.set(sellDocRef, {
+            userId: canonicalUserId,
+            userName: uData.firstName || uData.first_name || allUsersMasterData[strUserId]?.firstName || 'User',
+            username: uData.username || allUsersMasterData[strUserId]?.username || '',
+            type: 'sell',
+            asset: 'USDT',
+            network: 'BEP20',
+            amount: netUsdt,
+            grossAmount: grossUsdt,
+            networkFeeUsdt: feeUsdt,
+            rate: sellUsdtRate,
+            totalBdt: creditedTk,
+            wallet: userWalletInfo.address,
+            senderWallet: tr.from,
+            txHash: tr.txHash,
+            orderId: savedOrderId,
+            status: 'completed',
+            timestamp: FieldValue.serverTimestamp(),
+            createdAt: Date.now()
+          });
+
+          t.set(queueRef, {
+            userId: strUserId,
+            address: userWalletInfo.address,
+            status: 'pending',
+            retries: 0,
+            lastError: '',
+            enqueuedAtMs: Date.now(),
+            updatedAt: FieldValue.serverTimestamp()
+          }, { merge: true });
+
+          txOutcome = {
+            credited: true,
+            orderId: savedOrderId,
+            newBalance: nextBal,
+            userSnapshot: uData
+          };
+        });
+
+        if (txOutcome?.alreadyClaimed) {
+          alreadyClaimedCount++;
+          continue;
+        }
+
+        if (txOutcome?.credited) {
+          creditedItems.push({
+            txHash: tr.txHash,
+            logIndex: tr.logIndex,
+            grossUsdt,
+            networkFeeUsdt: feeUsdt,
+            netUsdt,
+            creditedTk,
+            orderId: txOutcome.orderId
+          });
+          totalGrossUsdt = Number((totalGrossUsdt + grossUsdt).toFixed(6));
+          totalFeeUsdt = Number((totalFeeUsdt + feeUsdt).toFixed(6));
+          totalNetUsdt = Number((totalNetUsdt + netUsdt).toFixed(6));
+          totalCreditedTk = roundBdt(totalCreditedTk + creditedTk);
+          finalNewBalance = txOutcome.newBalance;
+
+          if (allUsersMasterData[strUserId]) {
+            allUsersMasterData[strUserId].balance = txOutcome.newBalance;
+            allUsersMasterData[strUserId].totalCryptoSellBdt = roundBdt((Number(allUsersMasterData[strUserId].totalCryptoSellBdt) || 0) + creditedTk);
+            allUsersMasterData[strUserId].hasSellBalance = true;
+            saveUserMasterData(strUserId, allUsersMasterData[strUserId]);
+          }
+
+          if (typeof checkAndRewardReferral === 'function') {
+            checkAndRewardReferral(canonicalUserId).catch(() => {});
+          }
+          if (typeof notifyDataGroup === 'function') {
+            const uSnap = txOutcome.userSnapshot || {};
+            notifyDataGroup({
+              type: 'sell',
+              userId: canonicalUserId,
+              name: uSnap.firstName || uSnap.first_name || allUsersMasterData[strUserId]?.firstName || 'User',
+              username: uSnap.username || allUsersMasterData[strUserId]?.username || '',
+              asset: 'USDT',
+              amount: netUsdt,
+              totalBdt: creditedTk,
+              newBalance: txOutcome.newBalance,
+              wallet: userWalletInfo.address,
+              orderId: txOutcome.orderId,
+              status: `Completed BEP-20 (Gross ${grossUsdt} - Fee $${feeUsdt})`
+            }).catch(() => {});
+          }
+        }
+      }
+
+      if (creditedItems.length === 0) {
+        // Still trigger a silent sweep check in case funds are sitting on-chain from an already-credited tx
+        if (cfg.autoSweepEnabled && scan.onChainUsdtBal >= cfg.minSweepUsdt) {
+          sweepUserUsdtWallet(strUserId).catch(() => {});
+        }
+        if (alreadyClaimedCount > 0) {
+          return {
+            success: false,
+            alreadyClaimed: true,
+            error: txHash
+              ? 'This USDT (BEP-20) transaction was already credited to your balance!'
+              : 'All recent USDT deposits to your address have already been credited.'
+          };
+        }
+        return {
+          success: false,
+          notFoundYet: true,
+          error: `No new USDT (BEP-20) deposit >= $${cfg.minDepositUsdt} found yet.`
+        };
+      }
+
+      if (typeof invalidateUserHistoryCache === 'function') invalidateUserHistoryCache(strUserId);
+      if (typeof invalidateOrdersCache === 'function') invalidateOrdersCache();
+      if (typeof resetStatsCache === 'function') resetStatsCache();
+
+      if (typeof notifyUserTelegram === 'function') {
+        notifyUserTelegram(strUserId, {
+          grossUsdt: totalGrossUsdt,
+          feeUsdt: totalFeeUsdt,
+          netUsdt: totalNetUsdt,
+          creditedTk: totalCreditedTk,
+          newBalance: finalNewBalance,
+          txHash: creditedItems[0].txHash,
+          orderId: creditedItems[0].orderId
+        }).catch(() => {});
+      }
+
+      // Immediately launch non-blocking Auto-Sweep to Master Receiving Wallet!
+      if (cfg.autoSweepEnabled) {
+        setTimeout(() => {
+          sweepUserUsdtWallet(strUserId).catch((err) => {
+            console.warn(`[USDT-SWEEP] background sweep queued retry for user ${strUserId}:`, err.message);
+          });
+        }, 1200);
+      }
+
+      return {
+        success: true,
+        verified: true,
+        creditedCount: creditedItems.length,
+        grossUsdt: totalGrossUsdt,
+        networkFeeUsdt: totalFeeUsdt,
+        netUsdt: totalNetUsdt,
+        rate: sellUsdtRate,
+        creditedTk: totalCreditedTk,
+        newBalance: finalNewBalance,
+        txHash: creditedItems[0].txHash,
+        orderId: creditedItems[0].orderId,
+        items: creditedItems
+      };
+    } finally {
+      releaseUserFinancialLock(strUserId);
+    }
+  }
+
+  // ---------------- SERIALIZED NONCE-SAFE ADMIN GAS SPONSOR ----------------
+  function enqueueGasSponsorTask(fn) {
+    const run = gasSponsorTail.then(() => fn(), () => fn());
+    gasSponsorTail = run.catch(() => {});
+    return run;
+  }
+
+  function recordAndCheckHourlyGasBudget(addBnb, budgetBnb) {
+    const now = Date.now();
+    if (now - hourlyGasTracker.windowStart >= 3600000) {
+      hourlyGasTracker = { windowStart: now, spentBnb: 0 };
+    }
+    if (hourlyGasTracker.spentBnb + addBnb > budgetBnb) {
+      return false;
+    }
+    hourlyGasTracker.spentBnb = Number((hourlyGasTracker.spentBnb + addBnb).toFixed(6));
+    return true;
+  }
+
+  // ---------------- ZERO-STUCK AUTO-SWEEP WORKER ----------------
+  async function sweepUserUsdtWallet(rawUserId, { forceManual = false } = {}) {
+    const strUserId = String(rawUserId || '').trim();
+    if (!strUserId) return { swept: false, reason: 'invalid_user' };
+    if (inFlightSweeps.has(strUserId)) {
+      return { swept: false, reason: 'already_in_flight' };
+    }
+
+    inFlightSweeps.add(strUserId);
+    const queueRef = db.collection('usdt_sweep_queue').doc(strUserId);
+    const walletRef = db.collection('user_usdt_bep20_wallets').doc(strUserId);
+
+    try {
+      const cfg = await getSweepConfig(forceManual);
+      if (!cfg.autoSweepEnabled && !forceManual) {
+        return { swept: false, reason: 'auto_sweep_disabled' };
+      }
+      if (!cfg.masterReceivingAddress || !ethers.isAddress(cfg.masterReceivingAddress)) {
+        await queueRef.set({
+          status: 'retry',
+          lastError: 'Master Receiving Address not configured',
+          updatedAt: FieldValue.serverTimestamp()
+        }, { merge: true }).catch(() => {});
+        return { swept: false, reason: 'missing_master_address' };
+      }
+
+      const walletDoc = await walletRef.get().catch(() => null);
+      if (!walletDoc || !walletDoc.exists) {
+        return { swept: false, reason: 'wallet_not_found' };
+      }
+      const wData = walletDoc.data() || {};
+      const userAddr = ethers.getAddress(wData.address);
+      const masterAddr = ethers.getAddress(cfg.masterReceivingAddress);
+
+      if (userAddr.toLowerCase() === masterAddr.toLowerCase()) {
+        return { swept: false, reason: 'same_as_master' };
+      }
+
+      // Distributed lock check (prevents overlapping sweeps across processes)
+      const nowMs = Date.now();
+      const qSnap = await queueRef.get().catch(() => null);
+      const qData = qSnap && qSnap.exists ? (qSnap.data() || {}) : {};
+      if (!forceManual && qData.sweepLockUntilMs && Number(qData.sweepLockUntilMs) > nowMs) {
+        return { swept: false, reason: 'db_locked' };
+      }
+
+      await queueRef.set({
+        userId: strUserId,
+        address: userAddr,
+        status: 'sweeping',
+        sweepLockUntilMs: nowMs + 90000,
+        updatedAt: FieldValue.serverTimestamp()
+      }, { merge: true });
+
+      const gasSponsorPk = getGasSponsorPrivateKey();
+      if (!gasSponsorPk) {
+        throw new Error('Admin Gas Sponsor private key (BOT_EVM_PRIVATE_KEY) is missing.');
+      }
+
+      // Decrypt user deposit private key ONLY inside memory for signing
+      const userPrivKey = decryptPrivateKey(wData.encryptedPrivateKey);
+
+      const outcome = await withBscRpc(async (provider) => {
+        const userSigner = new ethers.Wallet(userPrivKey, provider);
+        if (userSigner.address.toLowerCase() !== userAddr.toLowerCase()) {
+          throw new Error('SECURITY_FATAL: Decrypted key does not match stored deposit address!');
+        }
+
+        const usdtContract = new ethers.Contract(BSC_USDT_CONTRACT, ERC20_ABI, userSigner);
+        const [usdtUnits, userBnbWei, feeData] = await Promise.all([
+          usdtContract.balanceOf(userAddr),
+          provider.getBalance(userAddr),
+          provider.getFeeData()
+        ]);
+
+        const usdtBal = parseFloat(ethers.formatUnits(usdtUnits, BSC_USDT_DECIMALS));
+        const effectiveMinSweep = forceManual ? 0.1 : cfg.minSweepUsdt;
+        if (usdtUnits <= 0n || usdtBal < effectiveMinSweep) {
+          return { nothingToSweep: true, usdtBal };
+        }
+
+        // Compute safe BSC gasPrice (capped by maxGasPriceGwei circuit breaker!)
+        const rawGasPrice = feeData.gasPrice || ethers.parseUnits('1.5', 'gwei');
+        const minFloorGasPrice = ethers.parseUnits('1', 'gwei');
+        const maxCapGasPrice = ethers.parseUnits(String(cfg.maxGasPriceGwei), 'gwei');
+        const gasPrice = rawGasPrice < minFloorGasPrice ? minFloorGasPrice : rawGasPrice;
+        if (gasPrice > maxCapGasPrice) {
+          throw new Error(`BSC gas spike protection active (${ethers.formatUnits(gasPrice, 'gwei')} Gwei > ${cfg.maxGasPriceGwei} Gwei cap). Will auto-retry.`);
+        }
+
+        // Standard BSC BEP-20 USDT transfer uses ~52,000-65,000 gas; pad safely to 85,000
+        let estGasLimit = 85000n;
+        try {
+          const est = await usdtContract.transfer.estimateGas(masterAddr, usdtUnits);
+          estGasLimit = (est * 125n) / 100n;
+          if (estGasLimit < 65000n) estGasLimit = 65000n;
+          if (estGasLimit > 120000n) estGasLimit = 120000n;
+        } catch (_) {}
+
+        const requiredBnbWei = estGasLimit * gasPrice;
+        let gasTxHash = '';
+        let gasSponsoredBnb = 0;
+
+        // Only sponsor BNB gas if user deposit wallet lacks enough BNB!
+        if (userBnbWei < requiredBnbWei) {
+          const deficitWei = requiredBnbWei - userBnbWei;
+          // Add 15% buffer so slight gas fluctuation never stalls transfer
+          const topupWei = (deficitWei * 115n) / 100n;
+          const topupBnb = parseFloat(ethers.formatEther(topupWei));
+          if (topupBnb > MAX_SINGLE_GAS_TOPUP_BNB) {
+            throw new Error(`Safety cap exceeded: gas top-up ${topupBnb.toFixed(6)} BNB > max ${MAX_SINGLE_GAS_TOPUP_BNB} BNB.`);
+          }
+          if (!recordAndCheckHourlyGasBudget(topupBnb, cfg.hourlyGasBudgetBnb)) {
+            throw new Error(`Hourly gas budget (${cfg.hourlyGasBudgetBnb} BNB) reached. Auto-retrying next window.`);
+          }
+
+          // Serialize Admin Gas Wallet TXs so concurrent sweeps NEVER hit EVM nonce collision!
+          const gasRes = await enqueueGasSponsorTask(async () => {
+            const sponsorSigner = new ethers.Wallet(gasSponsorPk, provider);
+            const sponsorBnbWei = await provider.getBalance(sponsorSigner.address);
+            const sponsorBnb = parseFloat(ethers.formatEther(sponsorBnbWei));
+
+            if (sponsorBnb < LOW_GAS_ALERT_THRESHOLD_BNB && (Date.now() - lastLowGasAlertAt > 1800000)) {
+              lastLowGasAlertAt = Date.now();
+              if (typeof notifyAdminAlert === 'function') {
+                notifyAdminAlert(
+                  `⚠️ <b>LOW BNB GAS ALERT (USDT Auto-Sweep)</b>\n\n` +
+                  `Gas Wallet: <code>${sponsorSigner.address}</code>\n` +
+                  `Balance: <b>${sponsorBnb.toFixed(5)} BNB</b>\n` +
+                  `Please top up ~0.02 BNB so USDT sweeps stay instant!`
+                ).catch(() => {});
+              }
+            }
+
+            const totalSponsorNeed = topupWei + (21000n * gasPrice);
+            if (sponsorBnbWei < totalSponsorNeed) {
+              throw new Error(`LOW_ADMIN_BNB: Admin Gas Wallet has ${sponsorBnb.toFixed(5)} BNB, needs ${parseFloat(ethers.formatEther(totalSponsorNeed)).toFixed(5)} BNB.`);
+            }
+
+            const gTx = await sponsorSigner.sendTransaction({
+              to: userAddr,
+              value: topupWei,
+              gasLimit: 21000n,
+              gasPrice
+            });
+            await gTx.wait(1);
+            return { hash: gTx.hash, bnb: topupBnb };
+          });
+
+          gasTxHash = gasRes.hash;
+          gasSponsoredBnb = gasRes.bnb;
+        }
+
+        // Sign & broadcast USDT sweep from User Deposit Address -> Master Receiving Address!
+        const sweepTx = await usdtContract.transfer(masterAddr, usdtUnits, {
+          gasLimit: estGasLimit,
+          gasPrice
+        });
+        const sweepReceipt = await sweepTx.wait(1);
+        if (!sweepReceipt || Number(sweepReceipt.status) !== 1) {
+          throw new Error(`USDT sweep transaction reverted on-chain (${sweepTx.hash}).`);
+        }
+
+        return {
+          swept: true,
+          usdtAmount: Number(usdtBal.toFixed(6)),
+          sweepTxHash: sweepTx.hash,
+          gasTxHash,
+          gasSponsoredBnb: Number(gasSponsoredBnb.toFixed(6)),
+          fromAddress: userAddr,
+          toMasterAddress: masterAddr
+        };
+      }, 2); // Limit RPC failover to 2 attempts for write TXs to prevent duplicate broadcast
+
+      if (outcome.nothingToSweep) {
+        await queueRef.set({
+          status: 'completed',
+          sweepLockUntilMs: 0,
+          lastError: '',
+          completedAtMs: Date.now(),
+          updatedAt: FieldValue.serverTimestamp()
+        }, { merge: true });
+        return { swept: false, reason: 'below_threshold', usdtBal: outcome.usdtBal };
+      }
+
+      // Record immutable sweep audit log & update wallet totals
+      await Promise.all([
+        db.collection('usdt_sweep_logs').doc(outcome.sweepTxHash).set({
+          ...outcome,
+          userId: strUserId,
+          network: 'BEP20',
+          createdAtMs: Date.now(),
+          createdAt: FieldValue.serverTimestamp()
+        }),
+        walletRef.set({
+          totalSweptUsdt: Number(((Number(wData.totalSweptUsdt) || 0) + outcome.usdtAmount).toFixed(6)),
+          lastSweepAtMs: Date.now(),
+          lastSweepTxHash: outcome.sweepTxHash
+        }, { merge: true }),
+        queueRef.set({
+          status: 'completed',
+          sweepLockUntilMs: 0,
+          lastError: '',
+          lastSweepTxHash: outcome.sweepTxHash,
+          lastSweptAmount: outcome.usdtAmount,
+          completedAtMs: Date.now(),
+          updatedAt: FieldValue.serverTimestamp()
+        }, { merge: true })
+      ]);
+
+      console.log(`✅ [USDT-SWEEP] Swept ${outcome.usdtAmount} USDT from ${outcome.fromAddress} -> ${outcome.toMasterAddress} (TX: ${outcome.sweepTxHash})`);
+      return outcome;
+    } catch (err) {
+      const retries = Number((await queueRef.get().catch(() => null))?.data()?.retries || 0) + 1;
+      await queueRef.set({
+        status: retries >= 12 ? 'failed' : 'retry',
+        retries,
+        sweepLockUntilMs: 0,
+        lastError: String(err.message || err).slice(0, 260),
+        updatedAt: FieldValue.serverTimestamp()
+      }, { merge: true }).catch(() => {});
+      console.warn(`⚠️ [USDT-SWEEP] User ${strUserId} sweep attempt #${retries} failed:`, err.message);
+      return { swept: false, error: err.message };
+    } finally {
+      inFlightSweeps.delete(strUserId);
+    }
+  }
+
+  let recoveryRunning = false;
+  async function runSweepRecoveryCycle({ forceAll = false } = {}) {
+    if (recoveryRunning) return { skipped: true };
+    recoveryRunning = true;
+    const summary = { processed: 0, swept: 0, totalUsdtSwept: 0, errors: [] };
+    try {
+      const cfg = await getSweepConfig(forceAll);
+      if (!cfg.autoSweepEnabled && !forceAll) return summary;
+
+      const snap = await db.collection('usdt_sweep_queue').get().catch(() => ({ docs: [] }));
+      const pendingJobs = [];
+      for (const doc of (snap?.docs || [])) {
+        const d = doc.data() || {};
+        if (d.status === 'pending' || d.status === 'retry' || (forceAll && d.status === 'failed')) {
+          pendingJobs.push({ userId: doc.id, ...d });
+        }
+      }
+
+      for (const job of pendingJobs.slice(0, 20)) {
+        summary.processed++;
+        const r = await sweepUserUsdtWallet(job.userId, { forceManual: forceAll });
+        if (r && r.swept) {
+          summary.swept++;
+          summary.totalUsdtSwept = Number((summary.totalUsdtSwept + Number(r.usdtAmount || 0)).toFixed(6));
+        } else if (r && r.error) {
+          summary.errors.push({ userId: job.userId, error: r.error });
+        }
+      }
+      return summary;
+    } finally {
+      recoveryRunning = false;
+    }
+  }
+
+  // ---------------- ADMIN PANEL VAULT STATUS & RECENT HISTORY ----------------
+  async function getUserRecentBep20Deposits(rawUserId, limit = 8) {
+    const strUserId = String(rawUserId || '').trim();
+    if (!strUserId) return [];
+    const snap = await db.collection('claimed_usdt_bep20_txs')
+      .where('userId', '==', strUserId)
+      .get()
+      .catch(() => ({ docs: [] }));
+    return (snap?.docs || [])
+      .map(d => d.data() || {})
+      .sort((a, b) => Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0))
+      .slice(0, limit)
+      .map(d => ({
+        txHash: d.txHash || '',
+        grossUsdt: Number(d.grossUsdt || 0),
+        networkFeeUsdt: Number(d.networkFeeUsdt || 0),
+        netUsdt: Number(d.netUsdt || 0),
+        creditedTk: Number(d.creditedTk || 0),
+        orderId: d.orderId || '',
+        createdAtMs: Number(d.createdAtMs || 0)
+      }));
+  }
+
+  async function getAdminVaultOverview() {
+    const cfg = await getSweepConfig(true);
+    const gasSponsorAddress = getGasSponsorAddress();
+
+    let gasWalletBnb = 0;
+    let masterWalletUsdt = 0;
+    try {
+      await withBscRpc(async (provider) => {
+        const usdt = new ethers.Contract(BSC_USDT_CONTRACT, ERC20_ABI, provider);
+        const jobs = [];
+        jobs.push(gasSponsorAddress ? provider.getBalance(gasSponsorAddress).catch(() => 0n) : Promise.resolve(0n));
+        jobs.push(cfg.masterReceivingAddress ? usdt.balanceOf(cfg.masterReceivingAddress).catch(() => 0n) : Promise.resolve(0n));
+        const [bnbWei, usdtUnits] = await Promise.all(jobs);
+        gasWalletBnb = Number(parseFloat(ethers.formatEther(bnbWei)).toFixed(6));
+        masterWalletUsdt = Number(parseFloat(ethers.formatUnits(usdtUnits, BSC_USDT_DECIMALS)).toFixed(4));
+      }, 2);
+    } catch (_) {}
+
+    const [walletsSnap, queueSnap, logsSnap] = await Promise.all([
+      db.collection('user_usdt_bep20_wallets').get().catch(() => ({ docs: [] })),
+      db.collection('usdt_sweep_queue').get().catch(() => ({ docs: [] })),
+      db.collection('usdt_sweep_logs').get().catch(() => ({ docs: [] }))
+    ]);
+
+    let totalUserWallets = 0;
+    let totalDepositedUsdt = 0;
+    let totalSweptUsdt = 0;
+    for (const doc of (walletsSnap?.docs || [])) {
+      const d = doc.data() || {};
+      totalUserWallets++;
+      totalDepositedUsdt += Number(d.totalDepositedUsdt || 0);
+      totalSweptUsdt += Number(d.totalSweptUsdt || 0);
+    }
+
+    const pendingSweeps = [];
+    for (const doc of (queueSnap?.docs || [])) {
+      const d = doc.data() || {};
+      if (d.status && d.status !== 'completed') {
+        pendingSweeps.push({
+          userId: doc.id,
+          address: d.address || '',
+          status: d.status,
+          retries: Number(d.retries || 0),
+          lastError: d.lastError || '',
+          enqueuedAtMs: Number(d.enqueuedAtMs || 0)
+        });
+      }
+    }
+
+    const recentSweeps = (logsSnap?.docs || [])
+      .map(d => d.data() || {})
+      .sort((a, b) => Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0))
+      .slice(0, 15)
+      .map(d => ({
+        userId: d.userId || '',
+        fromAddress: d.fromAddress || '',
+        toMasterAddress: d.toMasterAddress || '',
+        usdtAmount: Number(d.usdtAmount || 0),
+        gasSponsoredBnb: Number(d.gasSponsoredBnb || 0),
+        sweepTxHash: d.sweepTxHash || '',
+        gasTxHash: d.gasTxHash || '',
+        createdAtMs: Number(d.createdAtMs || 0)
+      }));
+
+    return {
+      config: cfg,
+      gasSponsorAddress,
+      gasWalletBnb,
+      lowGasWarning: gasWalletBnb < LOW_GAS_ALERT_THRESHOLD_BNB,
+      masterWalletUsdt,
+      stats: {
+        totalUserWallets,
+        totalDepositedUsdt: Number(totalDepositedUsdt.toFixed(4)),
+        totalSweptUsdt: Number(totalSweptUsdt.toFixed(4)),
+        pendingSweepCount: pendingSweeps.length
+      },
+      pendingSweeps,
+      recentSweeps
+    };
+  }
+
+  // Start lightweight 90-second persistent sweep recovery background loop
+  let recoveryInterval = null;
+  function startBackgroundRecoveryWorker() {
+    if (recoveryInterval) return;
+    setTimeout(() => {
+      runSweepRecoveryCycle().catch(() => {});
+    }, 15000);
+    recoveryInterval = setInterval(() => {
+      runSweepRecoveryCycle().catch(() => {});
+    }, 90000);
+  }
+
+  return {
+    getSweepConfig,
+    updateSweepConfig,
+    getOrCreateUserUsdtWallet,
+    isTrustPayDepositAddress,
+    verifyAndCreditUsdtDeposit,
+    sweepUserUsdtWallet,
+    runSweepRecoveryCycle,
+    getUserRecentBep20Deposits,
+    getAdminVaultOverview,
+    startBackgroundRecoveryWorker,
+    // Expose crypto helpers for unit tests
+    _test: { encryptPrivateKey, decryptPrivateKey, sanitizeConfig }
+  };
+}
+
+module.exports = { createUsdtBep20Engine, BSC_USDT_CONTRACT, BSC_USDT_DECIMALS };

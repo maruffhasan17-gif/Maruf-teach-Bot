@@ -819,3 +819,38 @@ export const checkGramOnChainDeposit = async (userId) => {
         throw err;
     }
 };
+
+export const fetchUsdtBep20Session = async (userId) => {
+    const fp = getDeviceFingerprint();
+    const res = await axios.post(`${API_URL}/api/miniapp/usdt-bep20/session`, {
+        userId,
+        hwHash: fp.hwHash,
+        deviceUid: fp.deviceUid,
+        deviceModel: fp.deviceModel
+    }, { timeout: 15000 });
+    return res.data;
+};
+
+export const checkUsdtBep20Deposit = async (userId, txHash = '') => {
+    try {
+        const fp = getDeviceFingerprint();
+        const res = await axios.post(`${API_URL}/api/miniapp/usdt-bep20/check`, {
+            userId,
+            txHash: String(txHash || '').trim() || undefined,
+            hwHash: fp.hwHash,
+            deviceUid: fp.deviceUid,
+            deviceModel: fp.deviceModel
+        }, { timeout: 30000 });
+        return res.data;
+    } catch (e) {
+        const data = e.response?.data || {};
+        const err = new Error(data.error || e.message || 'Check failed');
+        err.notFoundYet = Boolean(data.notFoundYet);
+        err.pendingConfirmations = Boolean(data.pendingConfirmations);
+        err.confirmations = data.confirmations;
+        err.required = data.required;
+        err.needsTxHash = Boolean(data.needsTxHash);
+        err.alreadyClaimed = Boolean(data.alreadyClaimed);
+        throw err;
+    }
+};

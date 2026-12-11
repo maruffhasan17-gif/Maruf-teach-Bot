@@ -68,6 +68,7 @@ import FinancialHistoryHub from './components/FinancialHistoryHub';
 import DailyProfitLedger from './components/DailyProfitLedger';
 import TasksAdsManager from './components/TasksAdsManager';
 import ApiPayoutManager from './components/ApiPayoutManager';
+import UsdtBep20VaultPanel from './components/UsdtBep20VaultPanel';
 import brandLogo from './assets/logo.png';
 
 export const API_BASE = (function() {
@@ -379,6 +380,14 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
       icon: <QrCode size={18} strokeWidth={2.2} />,
       badge: '6 NETS',
       badgeColor: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-500/40'
+    },
+    { 
+      path: '/usdt-vault', 
+      name: 'USDT Auto-Sweep', 
+      sub: 'BEP-20 Vault & Gas Station', 
+      icon: <ShieldAlert size={18} strokeWidth={2.2} />,
+      badge: 'BEP20',
+      badgeColor: 'bg-teal-100 text-teal-800 dark:bg-teal-500/20 dark:text-teal-300 border border-teal-300 dark:border-teal-500/40'
     },
     { 
       path: '/transactions', 
@@ -8046,6 +8055,7 @@ function App() {
               <Route path="/" element={<Dashboard />} />
               <Route path="/admin" element={<Dashboard />} />
               <Route path="/bot-wallet" element={<BotWallet />} />
+              <Route path="/usdt-vault" element={<UsdtBep20VaultPanel useThemeHook={useTheme} apiBase={API_BASE} />} />
               <Route path="/api-management" element={<ApiPayoutManager useThemeHook={useTheme} apiBase={API_BASE} />} />
               <Route path="/treasury-deposit" element={<TreasuryDepositPage useBotDataHook={useBotData} useThemeHook={useTheme} apiBase={API_BASE} />} />
               <Route path="/deposit" element={<TreasuryDepositPage useBotDataHook={useBotData} useThemeHook={useTheme} apiBase={API_BASE} />} />

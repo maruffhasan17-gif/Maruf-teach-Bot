@@ -10839,6 +10839,16 @@ app.post('/api/miniapp/buy-crypto', async (req, res) => {
             }
         }
 
+        // ZERO-TRUST CIRCULAR SELF-DEPOSIT GUARD: Block buying USDT directly into any TrustPay deposit/master/gas address
+        if (selectedNetwork === 'BEP20' && global.__trustPayUsdtBep20Engine) {
+            const isInternalAddr = await global.__trustPayUsdtBep20Engine.isTrustPayDepositAddress(receiveAddress).catch(() => false);
+            if (isInternalAddr) {
+                return res.status(400).json({
+                    error: 'সিকিউরিটি ব্লক: TrustPay-এর নিজস্ব ডিপোজিট বা মাস্টার অ্যাড্রেসে Buy করা যাবে না! অনুগ্রহ করে আপনার নিজস্ব বাহ্যিক BEP-20 ওয়ালেট অ্যাড্রেস দিন।'
+                });
+            }
+        }
+
         // CRITICAL SECURITY & SLIPPAGE PROTECTION:
         // Calculate cryptoAmount with ±3% rate lock protection for instant clicks
         const serverBuyRate = asset === 'USDT'
@@ -16135,6 +16145,155 @@ try {
         db,
         requireAdminAuth,
         notifyAdminTelegram: notifyAdminCb
+    });
+
+    // Mount Hard Zero-Trust USDT (BEP-20) Per-User Deposit & Auto-Sweep Vault Engine
+    const { createUsdtBep20Engine } = require('./usdtBep20Engine');
+    const usdtBep20Engine = createUsdtBep20Engine({
+        db,
+        FieldValue,
+        roundBdt,
+        getSellUsdtRate: () => Number(cachedMarketRates?.sellRates?.USDT) || 118,
+        waitForUserFinancialLock,
+        releaseUserFinancialLock,
+        allUsersMasterData,
+        saveUserMasterData,
+        checkAndRewardReferral,
+        notifyDataGroup,
+        notifyAdminAlert: notifyAdminCb,
+        notifyUserTelegram: async (targetUid, info) => {
+            if (!bot || !targetUid) return;
+            const msg = `${PE.moneyBag} <b>USDT (BEP-20) Deposit Credited!</b>\n\n` +
+                `${PE.dollar} <b>Received:</b> ${info.grossUsdt} USDT\n` +
+                `⚙️ <b>Network Fee:</b> -$${info.feeUsdt} USDT\n` +
+                `✅ <b>Net Credited:</b> ${info.netUsdt} USDT → <b>৳${formatBdt(info.creditedTk)} BDT</b>\n` +
+                `${PE.moneyBag} <b>New Balance:</b> <b>৳${formatBdt(info.newBalance)} BDT</b>\n` +
+                `🔗 <b>TX:</b> <code>${String(info.txHash || '').slice(0, 18)}...</code>\n\n` +
+                `${PE.zap} <i>টাকাটি আপনার TrustPay ব্যালেন্সে অটো যোগ হয়েছে!</i>`;
+            return bot.sendMessage(targetUid, msg, { parse_mode: 'HTML', ...appOpenMarkup }).catch(() => {});
+        },
+        invalidateUserHistoryCache,
+        invalidateOrdersCache,
+        resetStatsCache: () => { statsCache.timestamp = 0; }
+    });
+    global.__trustPayUsdtBep20Engine = usdtBep20Engine;
+    usdtBep20Engine.startBackgroundRecoveryWorker();
+
+    // MiniApp: Get/Create User's Dedicated BEP-20 USDT Deposit Address + Live Rate & Fee Info
+    app.post('/api/miniapp/usdt-bep20/session', async (req, res) => {
+        try {
+            const { userId } = req.body || {};
+            const strUid = String(userId || '').trim();
+            if (!strUid || strUid === '123456789' || !/^\d+$/.test(strUid)) {
+                return res.status(400).json({ success: false, error: 'Valid Telegram User ID required' });
+            }
+            if (!checkRateLimit(`usdt_bep20_sess_${strUid}`, 30, 60000)) {
+                return res.status(429).json({ success: false, error: 'Too many requests. Please wait a moment.' });
+            }
+            if (!verifyRequestCallerIdentity(req, strUid)) {
+                return res.status(403).json({ success: false, error: 'Unauthorized request (Identity verification failed)' });
+            }
+            const statusCheck = await checkUserAccountActive(strUid);
+            if (!statusCheck.ok) {
+                return res.status(403).json({ success: false, error: statusCheck.error });
+            }
+
+            const [walletInfo, cfg, recentDeposits] = await Promise.all([
+                usdtBep20Engine.getOrCreateUserUsdtWallet(strUid),
+                usdtBep20Engine.getSweepConfig(),
+                usdtBep20Engine.getUserRecentBep20Deposits(strUid, 6)
+            ]);
+            const usdtSellRate = Number(cachedMarketRates?.sellRates?.USDT) || 118;
+
+            return res.json({
+                success: true,
+                address: walletInfo.address,
+                network: 'BEP20',
+                networkName: 'BNB Smart Chain (BEP-20)',
+                usdtSellRate,
+                networkFeeUsdt: cfg.networkFeeUsdt,
+                minDepositUsdt: cfg.minDepositUsdt,
+                confirmationsRequired: cfg.confirmationsRequired,
+                totalDepositedUsdt: walletInfo.totalDepositedUsdt,
+                recentDeposits
+            });
+        } catch (e) {
+            console.error('[usdt-bep20/session] error:', e.message);
+            return res.status(500).json({ success: false, error: 'Failed to prepare USDT (BEP-20) deposit address.' });
+        }
+    });
+
+    // MiniApp: Verify Incoming On-Chain BEP-20 USDT Deposit -> Deduct $0.05 Fee -> Atomic BDT Credit -> Auto-Sweep
+    app.post('/api/miniapp/usdt-bep20/check', async (req, res) => {
+        try {
+            const { userId, txHash } = req.body || {};
+            const strUid = String(userId || '').trim();
+            if (!strUid || strUid === '123456789' || !/^\d+$/.test(strUid)) {
+                return res.status(400).json({ success: false, error: 'Valid Telegram User ID required' });
+            }
+            if (!checkRateLimit(`usdt_bep20_chk_${strUid}`, 15, 60000)) {
+                return res.status(429).json({ success: false, error: 'Too many checks. Please wait 15–30 seconds.' });
+            }
+            if (!verifyRequestCallerIdentity(req, strUid)) {
+                return res.status(403).json({ success: false, error: 'Unauthorized request (Identity verification failed)' });
+            }
+            const statusCheck = await checkUserAccountActive(strUid);
+            if (!statusCheck.ok) {
+                return res.status(403).json({ success: false, error: statusCheck.error });
+            }
+
+            const result = await usdtBep20Engine.verifyAndCreditUsdtDeposit({
+                userId: strUid,
+                txHash: String(txHash || '').trim()
+            });
+            if (!result.success) {
+                return res.status(result.lockTimeout ? 429 : 400).json(result);
+            }
+            return res.json(result);
+        } catch (e) {
+            console.error('[usdt-bep20/check] error:', e.message);
+            return res.status(500).json({ success: false, error: 'Blockchain verification error. Please try again in a few seconds.' });
+        }
+    });
+
+    // Admin Panel: USDT BEP-20 Auto-Sweep Vault Overview, Config Update & Manual Sweep Controls
+    app.get('/api/admin/usdt-vault/overview', requireAdminAuth, async (req, res) => {
+        try {
+            const overview = await usdtBep20Engine.getAdminVaultOverview();
+            return res.json({ success: true, ...overview });
+        } catch (e) {
+            console.error('[admin/usdt-vault/overview] error:', e.message);
+            return res.status(500).json({ success: false, error: e.message });
+        }
+    });
+
+    app.post('/api/admin/usdt-vault/config', requireAdminAuth, async (req, res) => {
+        try {
+            const updated = await usdtBep20Engine.updateSweepConfig(req.body || {});
+            return res.json({ success: true, config: updated });
+        } catch (e) {
+            return res.status(400).json({ success: false, error: e.message });
+        }
+    });
+
+    app.post('/api/admin/usdt-vault/sweep-all', requireAdminAuth, async (req, res) => {
+        try {
+            const summary = await usdtBep20Engine.runSweepRecoveryCycle({ forceAll: true });
+            return res.json({ success: true, summary });
+        } catch (e) {
+            return res.status(500).json({ success: false, error: e.message });
+        }
+    });
+
+    app.post('/api/admin/usdt-vault/sweep-user', requireAdminAuth, async (req, res) => {
+        try {
+            const targetUserId = String(req.body?.userId || '').trim();
+            if (!targetUserId) return res.status(400).json({ success: false, error: 'userId required' });
+            const outcome = await usdtBep20Engine.sweepUserUsdtWallet(targetUserId, { forceManual: true });
+            return res.json({ success: Boolean(outcome?.swept), outcome });
+        } catch (e) {
+            return res.status(500).json({ success: false, error: e.message });
+        }
     });
 } catch (apiMountErr) {
     console.error('[TrustPay Zero-Trust API Mount Error]:', apiMountErr.message);
