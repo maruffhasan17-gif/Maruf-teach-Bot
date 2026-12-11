@@ -7714,7 +7714,7 @@ export default function App() {
                          : activeTab === 'profile'
                            ? (lang === 'bn' ? 'প্রোফাইল' : 'Profile')
                            : (activeTab === 'leaderboard' || activeTab === 'referral-leaderboard')
-                             ? (lang === 'bn' ? 'টপ ২০ লিডারবোর্ড' : 'Top 20 Leaderboard')
+                             ? (lang === 'bn' ? 'লিডারবোর্ড' : 'Leaderboard')
                              : activeTab === 'legal-about'
                                ? (lang === 'bn' ? 'ডেভেলপার ও পরিচিতি' : 'About & Developer')
                                : activeTab === 'legal-privacy'
@@ -7912,6 +7912,7 @@ export default function App() {
           <div key={activeTab} className="tp-page-anim-sub">
           {activeTab === 'referral-leaderboard' && (
               <ReferralLeaderboardPage
+                  user={user}
                   onBack={() => setActiveTab('profile')}
                   onGoToReferral={() => setActiveTab('referral')}
                   darkMode={darkMode}

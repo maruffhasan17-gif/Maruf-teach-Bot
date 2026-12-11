@@ -13163,12 +13163,51 @@ app.get('/api/miniapp/public-payouts', async (req, res) => {
     }
 });
 
-// 2B. Public Monthly Top-20 Referral Leaderboard (৳11,000 Monthly Giveaway — No verification required, pure referral count!)
-let publicLeaderboardCache = { ts: 0, items: [], totalReferrers: 0, totalReferrals: 0 };
+// 2B. Public Monthly Top-20 Referral Leaderboard (৳11,000 Monthly Giveaway — Includes all real users + personal standing!)
+let publicLeaderboardCache = { ts: 0, items: [], fullRanked: [], totalReferrers: 0, totalReferrals: 0, userMeta: new Map() };
 app.get('/api/miniapp/public-leaderboard', async (req, res) => {
     try {
         const now = Date.now();
-        if (publicLeaderboardCache.items.length > 0 && (now - publicLeaderboardCache.ts < 60000)) {
+        const reqUid = String(req.query?.userId || '').trim();
+        const isFakeDemoUid = (u) => !u || u === '123456789' || u === '12345' || !/^\d+$/.test(u);
+
+        const prizeForRank = (rank) => {
+            if (rank === 1) return 5000;
+            if (rank === 2) return 3000;
+            if (rank === 3) return 2000;
+            if (rank >= 4 && rank <= 20) return Number((1000 / 17).toFixed(2));
+            return 0;
+        };
+
+        const buildMyStanding = (uid, fullList, metaMap) => {
+            if (isFakeDemoUid(uid)) return null;
+            const found = fullList.find(r => String(r.userId) === uid);
+            if (found) {
+                return {
+                    rank: found.rank,
+                    displayName: found.displayName,
+                    username: found.username,
+                    avatarUrl: found.avatarUrl,
+                    maskedUser: found.maskedUser,
+                    referralCount: found.referralCount,
+                    prizeBdt: found.prizeBdt,
+                    inTop20: found.rank <= 20
+                };
+            }
+            const m = metaMap.get(uid) || {};
+            return {
+                rank: null,
+                displayName: (m.name && m.name.length > 0) ? m.name.slice(0, 18) : `User ${maskPublicUserId(uid)}`,
+                username: m.username || '',
+                avatarUrl: `/api/miniapp/user-avatar/${encodeURIComponent(uid)}`,
+                maskedUser: maskPublicUserId(uid),
+                referralCount: 0,
+                prizeBdt: 0,
+                inTop20: false
+            };
+        };
+
+        if (publicLeaderboardCache.items.length > 0 && (now - publicLeaderboardCache.ts < 45000)) {
             return res.json({
                 success: true,
                 prizePoolBdt: 11000,
@@ -13176,7 +13215,8 @@ app.get('/api/miniapp/public-leaderboard', async (req, res) => {
                 treasuryExplorerUrl: TREASURY_EXPLORER_URL,
                 totalReferrers: publicLeaderboardCache.totalReferrers,
                 totalReferrals: publicLeaderboardCache.totalReferrals,
-                leaderboard: publicLeaderboardCache.items
+                leaderboard: publicLeaderboardCache.items,
+                myStanding: buildMyStanding(reqUid, publicLeaderboardCache.fullRanked, publicLeaderboardCache.userMeta)
             });
         }
 
@@ -13187,7 +13227,7 @@ app.get('/api/miniapp/public-leaderboard', async (req, res) => {
         for (const doc of (usersSnap?.docs || [])) {
             const uid = String(doc.id || '').trim();
             const d = doc.data() || {};
-            if (!uid) continue;
+            if (isFakeDemoUid(uid)) continue;
             userMeta.set(uid, {
                 name: String(d.firstName || d.name || d.username || '').trim(),
                 username: String(d.username || '').replace(/^@/, '').trim(),
@@ -13195,30 +13235,21 @@ app.get('/api/miniapp/public-leaderboard', async (req, res) => {
                 storedRefs: Number(d.referralCount || d.totalReferrals || d.referrals || 0) || 0
             });
             const referrer = String(d.referredBy || d.referrerId || d.invitedBy || '').trim();
-            if (referrer && referrer !== uid && !isAdminTestAccount(referrer)) {
+            if (referrer && referrer !== uid && !isFakeDemoUid(referrer)) {
                 refCounts.set(referrer, (refCounts.get(referrer) || 0) + 1);
             }
         }
 
-        // Merge counted referrals + stored referral counters (highest value wins)
+        // Merge counted referrals + stored referral counters (highest value wins) — includes owner/admin real referrals too!
         for (const [uid, meta] of userMeta.entries()) {
-            if (isAdminTestAccount(uid)) continue;
             const counted = refCounts.get(uid) || 0;
             const best = Math.max(counted, meta.storedRefs);
             if (best > 0) refCounts.set(uid, best);
         }
 
-        const prizeForRank = (rank) => {
-            if (rank === 1) return 5000;
-            if (rank === 2) return 3000;
-            if (rank === 3) return 2000;
-            if (rank >= 4 && rank <= 20) return Number((1000 / 17).toFixed(2));
-            return 0;
-        };
-
         let totalReferrals = 0;
-        const ranked = Array.from(refCounts.entries())
-            .filter(([uid, count]) => count > 0 && !isAdminTestAccount(uid))
+        const fullRanked = Array.from(refCounts.entries())
+            .filter(([uid, count]) => count > 0 && !isFakeDemoUid(uid))
             .map(([uid, count]) => {
                 totalReferrals += count;
                 const meta = userMeta.get(uid) || {};
@@ -13236,10 +13267,10 @@ app.get('/api/miniapp/public-leaderboard', async (req, res) => {
                 };
             })
             .sort((a, b) => b.referralCount - a.referralCount)
-            .slice(0, 20)
             .map((item, idx) => {
                 const rank = idx + 1;
                 return {
+                    userId: item.userId,
                     rank,
                     displayName: item.displayName,
                     username: item.username,
@@ -13251,11 +13282,15 @@ app.get('/api/miniapp/public-leaderboard', async (req, res) => {
                 };
             });
 
+        const top20 = fullRanked.slice(0, 20).map(({ userId: _omit, ...pub }) => pub);
+
         publicLeaderboardCache = {
             ts: now,
-            items: ranked,
+            items: top20,
+            fullRanked,
             totalReferrers: refCounts.size,
-            totalReferrals
+            totalReferrals,
+            userMeta
         };
         res.json({
             success: true,
@@ -13264,7 +13299,8 @@ app.get('/api/miniapp/public-leaderboard', async (req, res) => {
             treasuryExplorerUrl: TREASURY_EXPLORER_URL,
             totalReferrers: refCounts.size,
             totalReferrals,
-            leaderboard: ranked
+            leaderboard: top20,
+            myStanding: buildMyStanding(reqUid, fullRanked, userMeta)
         });
     } catch (e) {
         console.warn('public-leaderboard error:', e.message);
@@ -13275,7 +13311,8 @@ app.get('/api/miniapp/public-leaderboard', async (req, res) => {
             treasuryExplorerUrl: TREASURY_EXPLORER_URL,
             totalReferrers: publicLeaderboardCache.totalReferrers,
             totalReferrals: publicLeaderboardCache.totalReferrals,
-            leaderboard: publicLeaderboardCache.items || []
+            leaderboard: publicLeaderboardCache.items || [],
+            myStanding: null
         });
     }
 });

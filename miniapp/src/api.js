@@ -779,15 +779,17 @@ export const verifyRecoveryEmailOtp = async (userId, email, code, verifyToken) =
     }
 };
 
-export const fetchPublicLeaderboard = async () => {
+export const fetchPublicLeaderboard = async (userId = '') => {
     try {
+        const params = { _t: Date.now() };
+        if (userId) params.userId = String(userId);
         const res = await axios.get(`${API_URL}/api/miniapp/public-leaderboard`, {
-            params: { _t: Date.now() },
+            params,
             timeout: 8000
         });
         return res.data;
     } catch (e) {
-        return { success: false, leaderboard: [], totalVerifiedPayouts: 0, totalPaidBdt: 0 };
+        return { success: false, leaderboard: [], myStanding: null, totalVerifiedPayouts: 0, totalPaidBdt: 0 };
     }
 };
 
