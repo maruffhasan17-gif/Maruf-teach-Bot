@@ -72,8 +72,10 @@ function createUsdtBep20Engine({
   invalidateOrdersCache,
   resetStatsCache
 }) {
-  // In-memory concurrency & circuit-breaker guards
+  // In-memory concurrency, address index & circuit-breaker guards
   const inFlightSweeps = new Set();
+  const watchedAddressToUser = new Map(); // lowercaseAddress -> userId (0 DB reads during global block scan!)
+  let watchedAddressesLoaded = false;
   let gasSponsorTail = Promise.resolve(); // Serializes Admin Gas Wallet TXs to guarantee zero EVM nonce collisions
   let hourlyGasTracker = { windowStart: Date.now(), spentBnb: 0 };
   let lastLowGasAlertAt = 0;
@@ -250,9 +252,11 @@ function createUsdtBep20Engine({
     const existing = await walletRef.get().catch(() => null);
     if (existing && existing.exists && existing.data()?.address && existing.data()?.encryptedPrivateKey) {
       const d = existing.data();
+      const csAddr = ethers.getAddress(d.address);
+      watchedAddressToUser.set(csAddr.toLowerCase(), strUserId);
       return {
         userId: strUserId,
-        address: ethers.getAddress(d.address),
+        address: csAddr,
         createdAtMs: Number(d.createdAtMs || 0),
         totalDepositedUsdt: Number(d.totalDepositedUsdt || 0),
         totalSweptUsdt: Number(d.totalSweptUsdt || 0),
@@ -296,6 +300,7 @@ function createUsdtBep20Engine({
       });
     });
 
+    watchedAddressToUser.set(finalAddress.toLowerCase(), strUserId);
     return {
       userId: strUserId,
       address: finalAddress,
@@ -1139,16 +1144,138 @@ function createUsdtBep20Engine({
     };
   }
 
-  // Start lightweight 90-second persistent sweep recovery background loop
+  // ---------------- AUTOMATIC ZERO-CLICK GLOBAL BSC BLOCK-LOG SCANNER ----------------
+  // Scans confirmed BSC USDT Transfer logs in 1 RPC call per cycle -> auto-credits ANY user
+  // & auto-sweeps to Master Receiving Wallet even if user NEVER clicks "Check Deposit"!
+  let scannerRunning = false;
+  let lastScannedBlock = 0;
+
+  async function hydrateWatchedAddresses() {
+    if (watchedAddressesLoaded) return;
+    watchedAddressesLoaded = true;
+    try {
+      const snap = await db.collection('usdt_bep20_address_lookup').get().catch(() => ({ docs: [] }));
+      for (const doc of (snap?.docs || [])) {
+        const d = doc.data() || {};
+        const addr = String(d.addressLower || doc.id || '').toLowerCase();
+        const uid = String(d.userId || '').trim();
+        if (addr && uid) watchedAddressToUser.set(addr, uid);
+      }
+      const cursorDoc = await db.collection('config').doc('usdt_bep20_scanner_cursor').get().catch(() => null);
+      if (cursorDoc && cursorDoc.exists && Number(cursorDoc.data()?.lastScannedBlock) > 0) {
+        lastScannedBlock = Number(cursorDoc.data().lastScannedBlock);
+      }
+      console.log(`🛡️ [USDT-BEP20-SCANNER] Watching ${watchedAddressToUser.size} personal deposit addresses (cursor block: ${lastScannedBlock || 'latest'})`);
+    } catch (e) {
+      watchedAddressesLoaded = false;
+      console.warn('[USDT-BEP20-SCANNER] Hydrate warning:', e.message);
+    }
+  }
+
+  async function runAutoDepositScanTick() {
+    if (scannerRunning) return;
+    scannerRunning = true;
+    try {
+      await hydrateWatchedAddresses();
+      if (watchedAddressToUser.size === 0) return;
+
+      const cfg = await getSweepConfig();
+      const ignoredFrom = new Set();
+      if (cfg.masterReceivingAddress) ignoredFrom.add(cfg.masterReceivingAddress.toLowerCase());
+      const gasAddr = getGasSponsorAddress();
+      if (gasAddr) ignoredFrom.add(gasAddr.toLowerCase());
+
+      const matches = await withBscRpc(async (provider) => {
+        const latestBlock = await provider.getBlockNumber();
+        const safeTip = Math.max(1, latestBlock - cfg.confirmationsRequired);
+        if (!lastScannedBlock || lastScannedBlock > safeTip) {
+          // On brand-new boot, start ~120 blocks back (~90s)
+          lastScannedBlock = Math.max(1, safeTip - 120);
+        }
+        if (safeTip <= lastScannedBlock) return [];
+
+        // Cap scan window to 180 blocks per tick so public BSC RPC stays lightning fast
+        const fromBlock = Math.max(lastScannedBlock + 1, safeTip - 1800);
+        const toBlock = Math.min(safeTip, fromBlock + 179);
+
+        const logs = await provider.getLogs({
+          address: BSC_USDT_CONTRACT,
+          topics: [ERC20_TRANSFER_TOPIC],
+          fromBlock,
+          toBlock
+        });
+
+        const found = [];
+        for (const lg of logs) {
+          if (!lg || !lg.topics || lg.topics.length < 3) continue;
+          const toAddr = ('0x' + String(lg.topics[2]).slice(-40)).toLowerCase();
+          const matchedUserId = watchedAddressToUser.get(toAddr);
+          if (!matchedUserId) continue;
+
+          const fromAddr = ('0x' + String(lg.topics[1]).slice(-40)).toLowerCase();
+          if (ignoredFrom.has(fromAddr) || fromAddr === toAddr) continue;
+
+          let valUnits = 0n;
+          try { valUnits = BigInt(lg.data); } catch (_) { continue; }
+          const usdtAmt = parseFloat(ethers.formatUnits(valUnits, BSC_USDT_DECIMALS));
+          if (!Number.isFinite(usdtAmt) || usdtAmt < cfg.minDepositUsdt) continue;
+
+          found.push({
+            userId: matchedUserId,
+            txHash: String(lg.transactionHash || '').toLowerCase()
+          });
+        }
+
+        lastScannedBlock = toBlock;
+        return found;
+      }, 2);
+
+      // Persist cursor asynchronously (best-effort)
+      if (lastScannedBlock > 0) {
+        db.collection('config').doc('usdt_bep20_scanner_cursor').set({
+          lastScannedBlock,
+          updatedAtMs: Date.now()
+        }, { merge: true }).catch(() => {});
+      }
+
+      // Deduplicate by (userId + txHash) and auto-credit + auto-sweep!
+      const seen = new Set();
+      for (const m of matches) {
+        const k = `${m.userId}:${m.txHash}`;
+        if (seen.has(k)) continue;
+        seen.add(k);
+        console.log(`⚡ [USDT-BEP20-AUTO] Detected incoming USDT for user ${m.userId} (TX: ${m.txHash}) — auto-crediting & sweeping...`);
+        await verifyAndCreditUsdtDeposit({ userId: m.userId, txHash: m.txHash }).catch((err) => {
+          console.warn(`[USDT-BEP20-AUTO] credit err for user ${m.userId}:`, err.message);
+        });
+      }
+    } catch (err) {
+      // Quietly retry on next 20s tick
+    } finally {
+      scannerRunning = false;
+    }
+  }
+
+  // Start BOTH: 20-second Automatic Deposit Scanner + 90-second Persistent Sweep Recovery Loop
   let recoveryInterval = null;
+  let depositScanInterval = null;
   function startBackgroundRecoveryWorker() {
-    if (recoveryInterval) return;
-    setTimeout(() => {
-      runSweepRecoveryCycle().catch(() => {});
-    }, 15000);
-    recoveryInterval = setInterval(() => {
-      runSweepRecoveryCycle().catch(() => {});
-    }, 90000);
+    if (!depositScanInterval) {
+      setTimeout(() => {
+        runAutoDepositScanTick().catch(() => {});
+      }, 10000);
+      depositScanInterval = setInterval(() => {
+        runAutoDepositScanTick().catch(() => {});
+      }, 20000);
+    }
+    if (!recoveryInterval) {
+      setTimeout(() => {
+        runSweepRecoveryCycle().catch(() => {});
+      }, 18000);
+      recoveryInterval = setInterval(() => {
+        runSweepRecoveryCycle().catch(() => {});
+      }, 90000);
+    }
   }
 
   return {

@@ -16,6 +16,16 @@ import { fetchUsdtBep20Session, checkUsdtBep20Deposit } from '../api';
 import { SnowClaimCelebration } from './TrustPayWinter';
 import lotusLineArt from '../assets/lotus-line-art.webp';
 
+// Official BNB Smart Chain (BEP-20) Gold Diamond Icon
+function BscNetworkLogo({ size = 13 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" className="shrink-0">
+      <circle cx="16" cy="16" r="16" fill="#F3BA2F" />
+      <path d="M12.116 14.404L16 10.52L19.886 14.406L22.146 12.146L16 6L9.856 12.144L12.116 14.404ZM6 16L8.26 13.74L10.52 16L8.26 18.26L6 16ZM12.116 17.596L16 21.48L19.886 17.594L22.146 19.853L16 26L9.856 19.856L9.853 19.853L12.116 17.596ZM21.48 16L23.74 13.74L26 16L23.74 18.26L21.48 16ZM18.292 15.998L16 13.706L14.306 15.4L14.111 15.595L13.71 15.996L13.706 16L13.71 16.004L16 18.294L18.292 16.002L18.295 16L18.292 15.998Z" fill="#FFFFFF" />
+    </svg>
+  );
+}
+
 export default function UsdtBep20SellPage({
   user,
   lang = 'bn',
@@ -72,6 +82,44 @@ export default function UsdtBep20SellPage({
   useEffect(() => {
     loadSession();
   }, [loadSession]);
+
+  // Silent live auto-detection every 15s while user stays on Deposit screen (server also auto-credits in background!)
+  useEffect(() => {
+    if (!depositAddress || loadingSession || creditResult) return;
+    let active = true;
+    const iv = setInterval(async () => {
+      if (!active || checking) return;
+      try {
+        const res = await checkUsdtBep20Deposit(uid, '');
+        if (!active) return;
+        if (res?.success && res?.verified) {
+          setCreditResult({
+            grossUsdt: Number(res.grossUsdt || 0),
+            networkFeeUsdt: Number(res.networkFeeUsdt || 0),
+            netUsdt: Number(res.netUsdt || 0),
+            creditedTk: Number(res.creditedTk || 0),
+            newBalance: Number(res.newBalance || 0),
+            txHash: res.txHash || '',
+            orderId: res.orderId || ''
+          });
+          const evtKey = Date.now();
+          setSnowEvent({
+            key: evtKey,
+            palette: 'green',
+            rewardBdt: Number(res.creditedTk || 0),
+            title: lang === 'bn' ? 'USDT ডিপোজিট সফল!' : 'USDT Credited!'
+          });
+          setTimeout(() => {
+            setSnowEvent(prev => (prev && prev.key === evtKey ? null : prev));
+          }, 3650);
+          loadSession();
+          if (typeof reloadData === 'function') reloadData();
+          if (typeof window.reloadGlobalData === 'function') window.reloadGlobalData();
+        }
+      } catch (_) {}
+    }, 15000);
+    return () => { active = false; clearInterval(iv); };
+  }, [depositAddress, loadingSession, creditResult, checking, uid, lang, loadSession, reloadData]);
 
   const handleCopyAddress = () => {
     if (!depositAddress) return;
@@ -250,17 +298,18 @@ export default function UsdtBep20SellPage({
               <span className={`text-[15px] font-black ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
                 BNB Smart Chain
               </span>
-              <span className={`px-2 py-0.5 rounded-full text-[9.5px] font-black uppercase ${
+              <span className={`inline-flex items-center gap-1 pl-1 pr-2 py-0.5 rounded-full text-[9.5px] font-black uppercase ${
                 darkMode ? 'bg-amber-500/20 text-amber-300' : 'bg-amber-100/90 text-amber-800'
               }`}>
-                BEP-20
+                <BscNetworkLogo size={13} />
+                <span>BEP-20</span>
               </span>
             </div>
             <p className={`text-[12px] font-medium mt-0.5 flex items-center gap-1.5 ${
               darkMode ? 'text-slate-400' : 'text-slate-500'
             }`}>
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              {lang === 'bn' ? 'কোনো Memo লাগবে না • অটো ব্যালেন্স' : 'No memo needed • Instant BDT credit'}
+              {lang === 'bn' ? 'পাঠালেই অটো ক্রেডিট • কোনো Memo লাগবে না' : 'Auto-credits on arrival • No memo needed'}
             </p>
           </div>
         </div>
@@ -341,8 +390,9 @@ export default function UsdtBep20SellPage({
               <span className={`text-[11.5px] font-bold ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
                 {lang === 'bn' ? 'আপনার BEP-20 ডিপোজিট অ্যাড্রেস' : 'Personal BEP-20 Address'}
               </span>
-              <span className={`text-[10.5px] font-extrabold ${darkMode ? 'text-emerald-400' : 'text-emerald-600'}`}>
-                BSC Only
+              <span className={`inline-flex items-center gap-1 text-[10.5px] font-extrabold ${darkMode ? 'text-amber-300' : 'text-amber-700'}`}>
+                <BscNetworkLogo size={12} />
+                <span>BEP-20</span>
               </span>
             </div>
 

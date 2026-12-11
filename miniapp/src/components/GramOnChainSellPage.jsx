@@ -14,6 +14,16 @@ import { fetchGramOnChainSession, checkGramOnChainDeposit } from '../api';
 import { SnowClaimCelebration } from './TrustPayWinter';
 import wisteriaCascadeArt from '../assets/wisteria-cascade-art.webp';
 
+// Official TON Blue Diamond Network Logo
+function TonNetworkLogo({ size = 13 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 56 56" fill="none" xmlns="http://www.w3.org/2000/svg" className="shrink-0">
+      <circle cx="28" cy="28" r="28" fill="#0098EA" />
+      <path d="M37.5603 15.6277H18.4386C14.9228 15.6277 12.6944 19.4202 14.4632 22.4861L26.2644 42.9409C27.0345 44.2765 28.9644 44.2765 29.7345 42.9409L41.5381 22.4861C43.3045 19.4251 41.0761 15.6277 37.5627 15.6277H37.5603ZM26.2548 36.8068L23.6847 31.8327L17.4833 20.7414C17.0742 20.0315 17.5795 19.1218 18.4362 19.1218H26.2524V36.8092L26.2548 36.8068ZM38.5108 20.739L32.3118 31.8351L29.7417 36.8068V19.1194H37.5579C38.4146 19.1194 38.9199 20.0291 38.5108 20.739Z" fill="white" />
+    </svg>
+  );
+}
+
 export default function GramOnChainSellPage({
   user,
   lang = 'bn',
@@ -224,10 +234,11 @@ export default function GramOnChainSellPage({
               <span className={`text-[15px] font-black ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
                 TON Network
               </span>
-              <span className={`px-2 py-0.5 rounded-full text-[9.5px] font-black uppercase ${
-                darkMode ? 'bg-violet-500/20 text-violet-300' : 'bg-violet-100 text-[#6D28D9]'
+              <span className={`inline-flex items-center gap-1 pl-1 pr-2 py-0.5 rounded-full text-[9.5px] font-black uppercase ${
+                darkMode ? 'bg-sky-500/20 text-sky-300' : 'bg-sky-100/90 text-sky-700'
               }`}>
-                MEMO
+                <TonNetworkLogo size={13} />
+                <span>TON • MEMO</span>
               </span>
             </div>
             <p className={`text-[12px] font-medium mt-0.5 flex items-center gap-1.5 ${
