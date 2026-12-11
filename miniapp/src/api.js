@@ -790,3 +790,32 @@ export const fetchPublicLeaderboard = async () => {
         return { success: false, leaderboard: [], totalVerifiedPayouts: 0, totalPaidBdt: 0 };
     }
 };
+
+export const fetchGramOnChainSession = async (userId) => {
+    const fp = getDeviceFingerprint();
+    const res = await axios.post(`${API_URL}/api/miniapp/gram-onchain-session`, {
+        userId,
+        hwHash: fp.hwHash,
+        deviceUid: fp.deviceUid,
+        deviceModel: fp.deviceModel
+    }, { timeout: 15000 });
+    return res.data;
+};
+
+export const checkGramOnChainDeposit = async (userId) => {
+    try {
+        const fp = getDeviceFingerprint();
+        const res = await axios.post(`${API_URL}/api/miniapp/gram-onchain-check`, {
+            userId,
+            hwHash: fp.hwHash,
+            deviceUid: fp.deviceUid,
+            deviceModel: fp.deviceModel
+        }, { timeout: 25000 });
+        return res.data;
+    } catch (e) {
+        const data = e.response?.data || {};
+        const err = new Error(data.error || e.message || 'Check failed');
+        err.notFoundYet = Boolean(data.notFoundYet);
+        throw err;
+    }
+};

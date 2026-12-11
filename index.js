@@ -8084,6 +8084,342 @@ app.post('/api/miniapp/check-ton-deposit', async (req, res) => {
     }
 });
 
+// ==================== ZERO-TRUST ON-CHAIN GRAM MEMO SELL (NO WALLET CONNECT REQUIRED) ====================
+const GRAM_MEMO_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function generateUniqueGramMemoCode() {
+    const bytes = crypto.randomBytes(8);
+    let body = '';
+    for (let i = 0; i < 8; i++) {
+        body += GRAM_MEMO_ALPHABET[bytes[i] % GRAM_MEMO_ALPHABET.length];
+    }
+    return `TP${body}`;
+}
+
+async function allocateFreshGramMemoForUser(strUserId) {
+    for (let attempt = 0; attempt < 8; attempt++) {
+        const candidate = generateUniqueGramMemoCode();
+        const lookupRef = db.collection('gram_memo_lookup').doc(candidate);
+        const existing = await lookupRef.get().catch(() => null);
+        if (!existing || !existing.exists) {
+            const nowMs = Date.now();
+            await lookupRef.set({
+                memoCode: candidate,
+                userId: strUserId,
+                status: 'active',
+                createdAtMs: nowMs,
+                createdAt: FieldValue.serverTimestamp()
+            });
+            await db.collection('user_gram_memo_sessions').doc(strUserId).set({
+                userId: strUserId,
+                activeMemoCode: candidate,
+                createdAtMs: nowMs,
+                updatedAt: FieldValue.serverTimestamp()
+            }, { merge: true });
+            return candidate;
+        }
+    }
+    throw new Error('Could not allocate unique memo code. Please retry.');
+}
+
+app.post('/api/miniapp/gram-onchain-session', async (req, res) => {
+    try {
+        const { userId } = req.body || {};
+        const strUserId = String(userId || '').trim();
+        if (!strUserId || strUserId === '123456789' || !/^\d+$/.test(strUserId)) {
+            return res.status(400).json({ success: false, error: 'Valid Telegram User ID required' });
+        }
+        if (!checkRateLimit(`gram_memo_sess_${strUserId}`, 30, 60000)) {
+            return res.status(429).json({ success: false, error: 'Too many requests. Please wait a moment.' });
+        }
+        if (!verifyRequestCallerIdentity(req, strUserId)) {
+            return res.status(403).json({ success: false, error: 'Unauthorized request (Identity verification failed)' });
+        }
+        const statusCheck = await checkUserAccountActive(strUserId);
+        if (!statusCheck.ok) {
+            return res.status(403).json({ success: false, error: statusCheck.error });
+        }
+
+        const adminWallet = process.env.BOT_TON_ADDRESS || 'UQC7hYHfrVJ_uT_esMr7vCv1bVh5ytQxYUUjRDiTUiG9s5Fb';
+        const canonicalAdmin = (() => {
+            try { return Address.parse(adminWallet).toString({ bounceable: false, urlSafe: true }); } catch (_) { return adminWallet; }
+        })();
+
+        const sessDoc = await db.collection('user_gram_memo_sessions').doc(strUserId).get().catch(() => null);
+        let memoCode = sessDoc && sessDoc.exists ? String(sessDoc.data()?.activeMemoCode || '').trim().toUpperCase() : '';
+        if (!/^TP[A-Z0-9]{8}$/.test(memoCode)) {
+            memoCode = await allocateFreshGramMemoForUser(strUserId);
+        } else {
+            // Verify the memo is not already marked used
+            const lk = await db.collection('gram_memo_lookup').doc(memoCode).get().catch(() => null);
+            if (lk && lk.exists && lk.data()?.status === 'used') {
+                memoCode = await allocateFreshGramMemoForUser(strUserId);
+            }
+        }
+
+        const gramSellRate = Number(cachedMarketRates?.sellRates?.GRAM) || 80;
+        return res.json({
+            success: true,
+            masterAddress: canonicalAdmin,
+            memoCode,
+            gramSellRate,
+            minGram: 0.05
+        });
+    } catch (e) {
+        console.error('[gram-onchain-session] error:', e.message);
+        return res.status(500).json({ success: false, error: 'Failed to prepare On-Chain GRAM deposit session.' });
+    }
+});
+
+app.post('/api/miniapp/gram-onchain-check', async (req, res) => {
+    const { userId } = req.body || {};
+    const strUserId = String(userId || '').trim();
+    if (!strUserId || strUserId === '123456789' || !/^\d+$/.test(strUserId)) {
+        return res.status(400).json({ success: false, error: 'Valid Telegram User ID required' });
+    }
+    if (!checkRateLimit(`gram_memo_chk_${strUserId}`, 20, 60000)) {
+        return res.status(429).json({ success: false, error: 'Too many checks. Please wait a few seconds.' });
+    }
+    if (!verifyRequestCallerIdentity(req, strUserId)) {
+        return res.status(403).json({ success: false, error: 'Unauthorized request (Identity verification failed)' });
+    }
+
+    const hasLock = await waitForUserFinancialLock(strUserId, 15000, 6000);
+    if (!hasLock) {
+        return res.status(429).json({ success: false, error: 'Another transaction is currently processing. Please wait a few seconds.' });
+    }
+
+    try {
+        const statusCheck = await checkUserAccountActive(strUserId);
+        if (!statusCheck.ok) {
+            return res.status(403).json({ success: false, error: statusCheck.error });
+        }
+
+        const sessDoc = await db.collection('user_gram_memo_sessions').doc(strUserId).get().catch(() => null);
+        const memoCode = sessDoc && sessDoc.exists ? String(sessDoc.data()?.activeMemoCode || '').trim().toUpperCase() : '';
+        if (!/^TP[A-Z0-9]{8}$/.test(memoCode)) {
+            return res.status(400).json({ success: false, error: 'No active Memo Code found. Please reopen On-Chain Sell.' });
+        }
+
+        const adminWallet = process.env.BOT_TON_ADDRESS || 'UQC7hYHfrVJ_uT_esMr7vCv1bVh5ytQxYUUjRDiTUiG9s5Fb';
+        const adminRaw = safeParseTonRawAddress(adminWallet);
+        if (!adminRaw) {
+            return res.status(500).json({ success: false, error: 'Master wallet address configuration error.' });
+        }
+
+        // Fetch latest incoming TonAPI events to TrustPay Master Wallet (2 quick attempts if not immediately indexed)
+        let matchedTx = null;
+        for (let attempt = 0; attempt < 2; attempt++) {
+            const events = await fetchTonEventsForSell({ adminRaw, userRaw: '' });
+            for (const ev of events) {
+                if (!ev || ev.in_progress || !ev.event_id) continue;
+                for (const act of (ev.actions || [])) {
+                    if (act.status !== 'ok' || act.type !== 'TonTransfer') continue;
+                    const tt = act.TonTransfer || {};
+                    const recipRaw = safeParseTonRawAddress(tt.recipient?.address);
+                    const senderRaw = safeParseTonRawAddress(tt.sender?.address);
+                    const tonAmt = Number(tt.amount) / 1e9;
+                    const txComment = String(tt.comment || '').trim().toUpperCase();
+                    if (recipRaw === adminRaw && txComment === memoCode && Number.isFinite(tonAmt) && tonAmt >= 0.01) {
+                        matchedTx = {
+                            eventId: String(ev.event_id),
+                            amount: Number(tonAmt.toFixed(6)),
+                            senderRaw: senderRaw || 'On-Chain',
+                            timestamp: Number(ev.timestamp || Math.floor(Date.now() / 1000))
+                        };
+                        break;
+                    }
+                }
+                if (matchedTx) break;
+            }
+            if (matchedTx) break;
+            if (attempt === 0) await new Promise(r => setTimeout(r, 1400));
+        }
+
+        if (!matchedTx) {
+            return res.status(400).json({
+                success: false,
+                notFoundYet: true,
+                error: 'No matching GRAM transfer found yet. Wait 10-20s after sending and tap Check again.'
+            });
+        }
+
+        const gramSellRate = Number(cachedMarketRates?.sellRates?.GRAM) || 80;
+        const verifiedTk = roundBdt(matchedTx.amount * gramSellRate);
+        if (!Number.isFinite(verifiedTk) || verifiedTk < 1) {
+            return res.status(400).json({ success: false, error: 'Deposit amount is too small to credit (minimum ৳1 BDT).' });
+        }
+
+        const canonicalUserId = /^\d+$/.test(strUserId) ? Number(strUserId) : strUserId;
+        const eventRef = db.collection('claimed_onchain_events').doc(matchedTx.eventId);
+        const lookupRef = db.collection('gram_memo_lookup').doc(memoCode);
+        const userRef = db.collection('users').doc(strUserId);
+        const sellDocRef = db.collection('miniapp_sells').doc();
+
+        let txOutcome = null;
+        await db.runTransaction(async (t) => {
+            const [eventDoc, lookupDoc, userDoc] = await Promise.all([
+                t.get(eventRef),
+                t.get(lookupRef),
+                t.get(userRef)
+            ]);
+
+            const currentBal = Number(userDoc.exists ? (userDoc.data()?.balance || 0) : 0);
+
+            if (eventDoc.exists) {
+                const ed = eventDoc.data() || {};
+                if (String(ed.userId) === strUserId && ed.credited === true) {
+                    txOutcome = {
+                        success: true,
+                        alreadyProcessed: true,
+                        orderId: ed.orderId || null,
+                        creditedTk: Number(ed.creditedTk || verifiedTk),
+                        gramAmount: Number(ed.amount || matchedTx.amount),
+                        newBalance: currentBal
+                    };
+                    return;
+                }
+                txOutcome = { success: false, replayBlocked: true, error: 'This blockchain transaction was already claimed.' };
+                return;
+            }
+
+            if (lookupDoc.exists && String(lookupDoc.data()?.userId || '') !== strUserId) {
+                txOutcome = { success: false, replayBlocked: true, error: 'Memo code ownership mismatch.' };
+                return;
+            }
+
+            const savedOrderId = sellDocRef.id;
+            const computedNewBal = roundBdt(currentBal + verifiedTk);
+
+            t.set(eventRef, {
+                eventId: matchedTx.eventId,
+                sellCode: memoCode,
+                userId: strUserId,
+                asset: 'GRAM',
+                network: 'TON_ONCHAIN_MEMO',
+                amount: matchedTx.amount,
+                userWallet: matchedTx.senderRaw,
+                adminRaw,
+                orderId: savedOrderId,
+                creditedTk: verifiedTk,
+                credited: true,
+                claimedAt: FieldValue.serverTimestamp()
+            });
+
+            t.set(lookupRef, {
+                memoCode,
+                userId: strUserId,
+                status: 'used',
+                eventId: matchedTx.eventId,
+                orderId: savedOrderId,
+                amount: matchedTx.amount,
+                creditedTk: verifiedTk,
+                usedAt: FieldValue.serverTimestamp()
+            }, { merge: true });
+
+            const uExisting = userDoc.exists ? (userDoc.data() || {}) : {};
+            t.set(userRef, {
+                balance: computedNewBal,
+                totalCryptoSellBdt: roundBdt((Number(uExisting.totalCryptoSellBdt) || 0) + verifiedTk),
+                hasSellBalance: true,
+                lastSellAt: FieldValue.serverTimestamp()
+            }, { merge: true });
+
+            t.set(sellDocRef, {
+                userId: canonicalUserId,
+                userName: uExisting.firstName || uExisting.first_name || allUsersMasterData[strUserId]?.firstName || 'User',
+                username: uExisting.username || allUsersMasterData[strUserId]?.username || '',
+                type: 'sell',
+                asset: 'GRAM',
+                network: 'TON_ONCHAIN_MEMO',
+                amount: matchedTx.amount,
+                rate: gramSellRate,
+                totalBdt: verifiedTk,
+                wallet: matchedTx.senderRaw,
+                sellCode: memoCode,
+                eventId: matchedTx.eventId,
+                status: 'completed',
+                timestamp: FieldValue.serverTimestamp(),
+                createdAt: Date.now()
+            });
+
+            txOutcome = {
+                success: true,
+                alreadyProcessed: false,
+                orderId: savedOrderId,
+                creditedTk: verifiedTk,
+                gramAmount: matchedTx.amount,
+                newBalance: computedNewBal,
+                userSnapshot: uExisting
+            };
+        });
+
+        if (!txOutcome || !txOutcome.success) {
+            return res.status(400).json({ success: false, error: txOutcome?.error || 'Could not credit deposit.' });
+        }
+
+        // Rotate a brand-new unique Memo Code for the user's next On-Chain deposit!
+        const nextMemoCode = await allocateFreshGramMemoForUser(strUserId).catch(() => memoCode);
+
+        if (!txOutcome.alreadyProcessed) {
+            if (allUsersMasterData[strUserId]) {
+                allUsersMasterData[strUserId].balance = txOutcome.newBalance;
+                allUsersMasterData[strUserId].totalCryptoSellBdt = roundBdt((Number(allUsersMasterData[strUserId].totalCryptoSellBdt) || 0) + txOutcome.creditedTk);
+                allUsersMasterData[strUserId].hasSellBalance = true;
+                saveUserMasterData(strUserId, allUsersMasterData[strUserId]);
+            }
+
+            checkAndRewardReferral(canonicalUserId).catch(err => console.warn('OnChain sell referral err:', err.message));
+
+            const uSnap = txOutcome.userSnapshot || {};
+            notifyDataGroup({
+                type: 'sell',
+                userId: canonicalUserId,
+                name: uSnap.firstName || uSnap.first_name || allUsersMasterData[strUserId]?.firstName || 'User',
+                username: uSnap.username || allUsersMasterData[strUserId]?.username || '',
+                asset: 'GRAM',
+                amount: txOutcome.gramAmount,
+                totalBdt: txOutcome.creditedTk,
+                newBalance: txOutcome.newBalance,
+                commentCode: memoCode,
+                wallet: matchedTx.senderRaw || 'On-Chain Memo',
+                orderId: txOutcome.orderId,
+                status: 'Completed (On-Chain Memo)'
+            }).catch(() => {});
+
+            if (bot && strUserId) {
+                const userSellMsg = `${PE.moneyBag} <b>On-Chain GRAM Sell Completed!</b>\n\n` +
+                    `${PE.gem} <b>Received:</b> ${txOutcome.gramAmount} GRAM\n` +
+                    `${PE.dollar} <b>Added to Balance:</b> ৳${formatBdt(txOutcome.creditedTk)} BDT\n` +
+                    `${PE.moneyBag} <b>New Balance:</b> <b>৳${formatBdt(txOutcome.newBalance)} BDT</b>\n` +
+                    `${PE.globe} <b>Memo Code:</b> <code>${memoCode}</code>\n\n` +
+                    `${PE.zap} <i>টাকাটি আপনার TrustPay ব্যালেন্সে অটো যোগ হয়েছে!</i>`;
+                bot.sendMessage(strUserId, userSellMsg, { parse_mode: 'HTML', ...appOpenMarkup }).catch(() => {});
+            }
+
+            invalidateUserHistoryCache(strUserId);
+            invalidateOrdersCache();
+            statsCache.timestamp = 0;
+        }
+
+        return res.json({
+            success: true,
+            verified: true,
+            alreadyProcessed: Boolean(txOutcome.alreadyProcessed),
+            gramAmount: txOutcome.gramAmount,
+            creditedTk: txOutcome.creditedTk,
+            newBalance: txOutcome.newBalance,
+            orderId: txOutcome.orderId,
+            eventId: matchedTx.eventId,
+            nextMemoCode
+        });
+    } catch (e) {
+        console.error('[gram-onchain-check] error:', e.message);
+        return res.status(500).json({ success: false, error: 'Verification failed temporarily. Please try again.' });
+    } finally {
+        releaseUserFinancialLock(strUserId);
+    }
+});
+
 let isReconcilingPendingSells = false;
 let hasHydratedPendingSells = false;
 async function reconcilePendingTonSellIntents() {
