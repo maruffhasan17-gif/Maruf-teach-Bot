@@ -5301,8 +5301,8 @@ function BotSettings() {
   const { data = {} } = useBotData();
 
   const [settings, setSettings] = useState({
-    adminBkash: '01752561935',
-    adminNagad: '9856000927953436',
+    adminBkash: '01xxxxxxxx',
+    adminNagad: '01xxxxxxxx',
     gramAmount: '0.07',
     usdtAmount: '0.05',
     dailyWithdrawLimit: 50,

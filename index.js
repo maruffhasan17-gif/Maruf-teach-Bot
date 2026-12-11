@@ -235,8 +235,8 @@ let botConfig = {
     gramAmount: '0.071',
     usdtAmount: '0.05',
     freeLink: 'https://t.me/ShardsEarnBot/app?startapp=8799135330',
-    adminBkash: '01752561935',
-    adminNagad: '9856000927953436',
+    adminBkash: '01xxxxxxxx',
+    adminNagad: '01xxxxxxxx',
     adminGroupId: '-1004355248625',
     dataGroupId: '-1004355248625',
     supportGroupId: '-1003937919229',
@@ -685,7 +685,7 @@ async function loadConfig() {
         const doc = await db.collection('settings').doc('config').get();
         if (doc.exists) botConfig = { ...botConfig, ...doc.data() };
         if (!botConfig.adminNagad || botConfig.adminNagad === '01878580320') {
-            botConfig.adminNagad = '9856000927953436';
+            botConfig.adminNagad = '01xxxxxxxx';
         }
         if (botConfig.withdrawEnabled === undefined) botConfig.withdrawEnabled = true;
         if (botConfig.bkashWithdrawEnabled === undefined) botConfig.bkashWithdrawEnabled = true;
@@ -10435,8 +10435,8 @@ To receive your payout, please send your *TON Address* now:`;
 app.get('/api/settings', (req, res) => {
     try {
         const config = botConfig || {};
-        const adminBkash = config.adminBkash || '01752561935';
-        const adminNagad = (!config.adminNagad || config.adminNagad === '01878580320') ? '9856000927953436' : config.adminNagad;
+        const adminBkash = config.adminBkash || '01xxxxxxxx';
+        const adminNagad = (!config.adminNagad || config.adminNagad === '01878580320') ? '01xxxxxxxx' : config.adminNagad;
         const withdrawEnabled = config.withdrawEnabled !== false;
         const bkashWithdrawEnabled = Boolean(config.bkashWithdrawEnabled);
         const nagadWithdrawEnabled = config.nagadWithdrawEnabled !== false;
@@ -10476,8 +10476,8 @@ app.get('/api/settings', (req, res) => {
             gramAmount: '0.07', 
             usdtAmount: '0.05', 
             freeLink: 'https://t.me/VictorsCompanybot/app?startapp=ref_DBF2368328', 
-            adminBkash: '01752561935', 
-            adminNagad: '9856000927953436',
+            adminBkash: '01xxxxxxxx', 
+            adminNagad: '01xxxxxxxx',
             withdrawEnabled: true,
             bkashWithdrawEnabled: false,
             nagadWithdrawEnabled: true

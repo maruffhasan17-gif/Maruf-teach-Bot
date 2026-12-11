@@ -11157,8 +11157,8 @@ function AddMoneyPage({
     const [pastedFeedback, setPastedFeedback] = useState(false);
     const [pasteHint, setPasteHint] = useState('');
     const [isTrxFocused, setIsTrxFocused] = useState(false);
-    const [adminBkash, setAdminBkash] = useState(() => window.__tpAdminNumbersCache?.bkash || "01752561935");
-    const [adminNagad, setAdminNagad] = useState(() => window.__tpAdminNumbersCache?.nagad || "9856000927953436");
+    const [adminBkash, setAdminBkash] = useState(() => window.__tpAdminNumbersCache?.bkash || "01xxxxxxxx");
+    const [adminNagad, setAdminNagad] = useState(() => window.__tpAdminNumbersCache?.nagad || "01xxxxxxxx");
     const [depositResult, setDepositResult] = useState(null);
     const pageRootRef = useRef(null);
     const pasteInputRef = useRef(null);
@@ -11207,8 +11207,8 @@ function AddMoneyPage({
         fetch(`${API_URL}/api/settings`)
             .then(res => res.json())
             .then(data => {
-                const nextBkash = data.adminBkash || "01752561935";
-                const nextNagad = (data.adminNagad && data.adminNagad !== '01878580320') ? data.adminNagad : "9856000927953436";
+                const nextBkash = data.adminBkash || "01xxxxxxxx";
+                const nextNagad = (data.adminNagad && data.adminNagad !== '01878580320') ? data.adminNagad : "01xxxxxxxx";
                 window.__tpAdminNumbersCache = { bkash: nextBkash, nagad: nextNagad, ts: Date.now() };
                 setAdminBkash(nextBkash);
                 setAdminNagad(nextNagad);
