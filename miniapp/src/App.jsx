@@ -8367,7 +8367,8 @@ function CryptoAssetSelectModal({
   if (!isOpen) return null;
 
   const isBuy = mode === 'buy';
-  const isDepositStep2 = !isBuy && depositStep === 'onchain-coin';
+  const isDepositStep2 = !isBuy && (depositStep === 'onchain-coin' || depositStep === 'connected-coin');
+  const isConnectedCoinStep = !isBuy && depositStep === 'connected-coin';
   const buyDisabled = !buyEnabled;
   const gramRate = isBuy ? (liveRates?.GRAM || 135) : (sellRates?.GRAM || 80);
   const usdtRate = isBuy ? (liveRates?.USDT || 137) : (sellRates?.USDT || 118);
@@ -8457,9 +8458,11 @@ function CryptoAssetSelectModal({
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                 {isBuy
                   ? (lang === 'bn' ? 'অন-চেইন ক্রিপ্টো ক্রয়' : 'Instant Crypto Buy')
-                  : isDepositStep2
-                    ? (lang === 'bn' ? 'অন-চেইন ডিপোজিট • ধাপ ২' : 'On-Chain Deposit • Step 2')
-                    : (lang === 'bn' ? 'ইনস্ট্যান্ট ক্রিপ্টো ডিপোজিট' : 'Instant Crypto Deposit')}
+                  : isConnectedCoinStep
+                    ? (lang === 'bn' ? 'কানেক্টেড ওয়ালেট • ধাপ ২' : 'Connected Wallet • Step 2')
+                    : isDepositStep2
+                      ? (lang === 'bn' ? 'অন-চেইন ডিপোজিট • ধাপ ২' : 'On-Chain Deposit • Step 2')
+                      : (lang === 'bn' ? 'ইনস্ট্যান্ট ক্রিপ্টো ডিপোজিট' : 'Instant Crypto Deposit')}
               </div>
               <h2 className={`text-[19px] font-black tracking-tight leading-tight ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
                 {isBuy
@@ -8471,11 +8474,13 @@ function CryptoAssetSelectModal({
               <p className={`text-[11.5px] font-medium mt-0.5 ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
                 {isBuy
                   ? (lang === 'bn' ? 'যে কয়েনটি কিনতে চান বেছে নিন' : 'Choose the coin you want to buy')
-                  : isDepositStep2
-                    ? (lang === 'bn' ? 'GRAM অথবা USDT বেছে নিন' : 'Choose GRAM or USDT for on-chain deposit')
-                    : isWalletConnected
-                      ? (lang === 'bn' ? 'অন-চেইন অথবা কানেক্টেড ওয়ালেট বেছে নিন' : 'Deposit via On-Chain or Connected Wallet')
-                      : (lang === 'bn' ? 'ওয়ালেট কানেক্ট ছাড়াই অন-চেইন ডিপোজিট করুন' : 'Fast direct On-Chain deposit into BDT balance')}
+                  : isConnectedCoinStep
+                    ? (lang === 'bn' ? 'কানেক্টেড ওয়ালেট থেকে GRAM বা USDT বাছাই করুন' : 'Choose GRAM or USDT via your connected wallet')
+                    : isDepositStep2
+                      ? (lang === 'bn' ? 'GRAM অথবা USDT বেছে নিন' : 'Choose GRAM or USDT for on-chain deposit')
+                      : isWalletConnected
+                        ? (lang === 'bn' ? 'অন-চেইন অথবা কানেক্টেড ওয়ালেট বেছে নিন' : 'Deposit via On-Chain or Connected Wallet')
+                        : (lang === 'bn' ? 'ওয়ালেট কানেক্ট ছাড়াই অন-চেইন ডিপোজিট করুন' : 'Fast direct On-Chain deposit into BDT balance')}
               </p>
             </div>
           </div>
@@ -8546,12 +8551,13 @@ function CryptoAssetSelectModal({
                 </div>
               </div>
 
-              {/* Option 2: Connect Wallet (Shown ONLY when user's TON wallet is already connected!) */}
+              {/* Option 2: Connect Wallet (Shown ONLY when user's TON wallet is already connected -> Step 2 GRAM / USDT!) */}
               {isWalletConnected && (
                 <div
                   onClick={() => {
                     playAppSound('tap');
-                    onSelectAsset('GRAM', mode);
+                    setStepDir('next');
+                    setDepositStep('connected-coin');
                   }}
                   className={`relative overflow-hidden p-4 rounded-[22px] border flex items-center justify-between gap-2.5 cursor-pointer transition-all active:scale-[0.98] ${
                     darkMode
@@ -8584,7 +8590,7 @@ function CryptoAssetSelectModal({
                   </div>
                   <div className="relative z-10 flex items-center gap-2 shrink-0">
                     <span className={`text-[12px] font-black ${darkMode ? 'text-emerald-400' : 'text-emerald-600'}`}>
-                      {lang === 'bn' ? 'খুলুন' : 'Open'}
+                      {lang === 'bn' ? 'পরবর্তী' : 'Next'}
                     </span>
                     <div className="w-8 h-8 rounded-full text-white flex items-center justify-center bg-gradient-to-br from-emerald-500 to-teal-600 shadow-[0_6px_14px_-4px_rgba(16,185,129,0.55)] group-hover:scale-105 transition-all">
                       <ArrowRight size={14.5} strokeWidth={2.8} />
@@ -8592,6 +8598,101 @@ function CryptoAssetSelectModal({
                   </div>
                 </div>
               )}
+            </div>
+          ) : depositStep === 'connected-coin' ? (
+            <div key="deposit-step-connected-coin" className="relative z-10 space-y-2.5 mb-4 tp-sheet-next">
+              {/* Connected Wallet Step 2 — Card 1: GRAM (TON) */}
+              <div
+                onClick={() => {
+                  playAppSound('tap');
+                  onSelectAsset('GRAM', mode);
+                }}
+                className={`relative overflow-hidden p-3.5 rounded-[22px] border flex items-center justify-between gap-2.5 cursor-pointer transition-all active:scale-[0.98] ${
+                  darkMode
+                    ? 'bg-[#121A30]/95 border-violet-400/25 hover:border-violet-400/55 shadow-[0_10px_24px_-12px_rgba(0,0,0,0.65)]'
+                    : 'bg-gradient-to-r from-white to-violet-50/60 border-violet-200/85 hover:border-violet-300 shadow-[0_10px_24px_-14px_rgba(109,40,217,0.2)]'
+                } group`}
+              >
+                <div className="relative z-10 flex items-center gap-3 min-w-0">
+                  <div className={`w-11 h-11 rounded-2xl border p-2 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform ${
+                    darkMode ? 'bg-white/[0.05] border-white/[0.09]' : 'bg-white border-violet-100 shadow-2xs'
+                  }`}>
+                    <img src={`${import.meta.env.BASE_URL}gram.svg`} alt="GRAM" className="w-full h-full object-contain" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className={`font-black text-[15.5px] leading-tight ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
+                        GRAM
+                      </span>
+                      <span className={`px-1.5 py-[1px] rounded-md text-[8.5px] font-extrabold uppercase whitespace-nowrap ${
+                        darkMode ? 'bg-violet-500/20 text-violet-300' : 'bg-violet-100 text-[#6D28D9]'
+                      }`}>TON</span>
+                    </div>
+                    <span className={`inline-block text-[11.5px] font-extrabold mt-0.5 tabular-nums ${darkMode ? 'text-violet-300' : 'text-[#6D28D9]'}`}>
+                      1 GRAM ≈ ৳{gramRate} BDT
+                    </span>
+                    <span className={`text-[10px] font-medium block mt-0.5 truncate ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                      {lang === 'bn' ? 'কানেক্টেড ওয়ালেট • ১-ট্যাপ ইনস্ট্যান্ট ডিপোজিট' : 'Connected wallet • 1-Tap Instant Deposit'}
+                    </span>
+                  </div>
+                </div>
+                <div className="relative z-10 flex items-center gap-2 shrink-0">
+                  <span className={`text-[12px] font-black ${darkMode ? 'text-violet-300' : 'text-[#6D28D9]'}`}>
+                    {lang === 'bn' ? 'ডিপোজিট' : 'Deposit'}
+                  </span>
+                  <div
+                    style={{ background: 'linear-gradient(135deg, #6D28D9 0%, #8B5CF6 52%, #D946EF 100%)' }}
+                    className="w-8 h-8 rounded-full text-white flex items-center justify-center shadow-[0_6px_14px_-4px_rgba(139,92,246,0.55)] group-hover:scale-105 transition-all"
+                  >
+                    <ArrowRight size={14.5} strokeWidth={2.8} />
+                  </div>
+                </div>
+              </div>
+
+              {/* Connected Wallet Step 2 — Card 2: USDT (TON) */}
+              <div
+                onClick={() => {
+                  playAppSound('tap');
+                  onSelectAsset('USDT', mode);
+                }}
+                className={`relative overflow-hidden p-3.5 rounded-[22px] border flex items-center justify-between gap-2.5 cursor-pointer transition-all active:scale-[0.98] ${
+                  darkMode
+                    ? 'bg-[#121A30]/95 border-emerald-400/25 hover:border-emerald-400/55 shadow-[0_10px_24px_-12px_rgba(0,0,0,0.65)]'
+                    : 'bg-gradient-to-r from-white to-emerald-50/60 border-emerald-200/85 hover:border-emerald-300 shadow-[0_10px_24px_-14px_rgba(16,185,129,0.2)]'
+                } group`}
+              >
+                <div className="relative z-10 flex items-center gap-3 min-w-0">
+                  <div className={`w-11 h-11 rounded-2xl border p-2 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform ${
+                    darkMode ? 'bg-white/[0.05] border-white/[0.09]' : 'bg-white border-emerald-100 shadow-2xs'
+                  }`}>
+                    <img src={`${import.meta.env.BASE_URL}usdt.svg`} alt="USDT" className="w-full h-full object-contain" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className={`font-black text-[15.5px] leading-tight ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
+                        USDT
+                      </span>
+                      <span className={`px-1.5 py-[1px] rounded-md text-[8.5px] font-extrabold uppercase whitespace-nowrap ${
+                        darkMode ? 'bg-emerald-500/20 text-emerald-300' : 'bg-emerald-100 text-emerald-700'
+                      }`}>TON</span>
+                    </div>
+                    <span className={`inline-block text-[11.5px] font-extrabold mt-0.5 tabular-nums ${darkMode ? 'text-emerald-400' : 'text-emerald-600'}`}>
+                      1 USDT ≈ ৳{usdtRate} BDT
+                    </span>
+                    <span className={`text-[10px] font-medium block mt-0.5 truncate ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                      {lang === 'bn' ? 'কানেক্টেড ওয়ালেট • ১-ট্যাপ ইনস্ট্যান্ট ডিপোজিট' : 'Connected wallet • 1-Tap Instant Deposit'}
+                    </span>
+                  </div>
+                </div>
+                <div className="relative z-10 flex items-center gap-2 shrink-0">
+                  <span className={`text-[12px] font-black ${darkMode ? 'text-emerald-400' : 'text-emerald-600'}`}>
+                    {lang === 'bn' ? 'ডিপোজিট' : 'Deposit'}
+                  </span>
+                  <div className="w-8 h-8 rounded-full text-white flex items-center justify-center bg-gradient-to-br from-emerald-500 to-teal-600 shadow-[0_6px_14px_-4px_rgba(16,185,129,0.55)] group-hover:scale-105 transition-all">
+                    <ArrowRight size={14.5} strokeWidth={2.8} />
+                  </div>
+                </div>
+              </div>
             </div>
           ) : (
             <div key="deposit-step-coin" className="relative z-10 space-y-2.5 mb-4 tp-sheet-next">
