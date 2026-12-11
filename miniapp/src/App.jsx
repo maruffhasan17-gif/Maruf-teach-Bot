@@ -8780,7 +8780,67 @@ function CryptoAssetSelectModal({
           )
         ) : (
         <div className="relative z-10 space-y-2.5 mb-4">
-          {/* GRAM */}
+          {/* USDT (On Top!) */}
+          <div
+            onClick={() => {
+              if (isBuy && buyDisabled) {
+                const msg = lang === 'bn' ? 'সম্মানিত গ্রাহক, ক্রিপ্টো ক্রয় (Buy) বর্তমানে বন্ধ রয়েছে। আপনি এখন শুধু ক্রিপ্টো বিক্রয় (Sell) করতে পারবেন।' : 'Crypto Buy is currently OFF. Only Crypto Sell is available right now.';
+                if (window.Telegram?.WebApp?.showAlert) window.Telegram.WebApp.showAlert(msg);
+                else alert(msg);
+                return;
+              }
+              playAppSound('tap');
+              onSelectAsset('USDT', mode);
+            }}
+            className={`relative overflow-hidden p-3.5 rounded-[22px] border flex items-center justify-between gap-2.5 cursor-pointer transition-all active:scale-[0.98] ${
+              isBuy && buyDisabled ? 'opacity-70' : ''
+            } ${
+              darkMode
+                ? 'bg-[#121A30]/95 border-emerald-400/20 hover:border-emerald-400/45 shadow-[0_10px_24px_-12px_rgba(0,0,0,0.65)]'
+                : 'bg-gradient-to-r from-white to-emerald-50/55 border-emerald-200/80 hover:border-emerald-300 shadow-[0_10px_24px_-14px_rgba(16,185,129,0.18)]'
+            } group`}
+          >
+            <div className="relative z-10 flex items-center gap-3 min-w-0">
+              <div className={`w-11 h-11 rounded-2xl border p-2 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform ${
+                darkMode ? 'bg-white/[0.05] border-white/[0.09]' : 'bg-white border-emerald-100 shadow-2xs'
+              }`}>
+                <img src={`${import.meta.env.BASE_URL}usdt.svg`} alt="USDT" className="w-full h-full object-contain" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span className={`font-black text-[15.5px] leading-tight ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>USDT</span>
+                  <span className={`px-1.5 py-[1px] rounded-md text-[8.5px] font-extrabold uppercase whitespace-nowrap ${
+                    darkMode ? 'bg-emerald-500/20 text-emerald-300' : 'bg-emerald-100 text-emerald-700'
+                  }`}>TON</span>
+                  {isBuy && buyDisabled && (
+                    <span className="px-1.5 py-[1px] rounded-md bg-rose-500/15 border border-rose-500/35 text-rose-500 text-[8.5px] font-black uppercase">
+                      OFF
+                    </span>
+                  )}
+                </div>
+                <span className={`inline-block text-[11.5px] font-extrabold mt-0.5 tabular-nums ${darkMode ? 'text-emerald-400' : 'text-emerald-600'}`}>
+                  1 USDT ≈ ৳{usdtRate} BDT
+                </span>
+                <span className={`text-[10px] font-medium block mt-0.5 truncate ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                  {isBuy ? 'TON • Instant On-Chain Transfer' : (lang === 'bn' ? 'নূন্যতম ২ USDT • সরাসরি সেল' : 'Min 2 USDT • Instant Sell')}
+                </span>
+              </div>
+            </div>
+            <div className="relative z-10 flex items-center gap-2 shrink-0">
+              <span className={`text-[12px] font-black ${isBuy && buyDisabled ? 'text-rose-500' : (darkMode ? 'text-emerald-400' : 'text-emerald-600')}`}>
+                {isBuy ? (buyDisabled ? 'OFF' : (lang === 'bn' ? 'কিনুন' : 'Buy')) : (lang === 'bn' ? 'বিক্রি' : 'Sell')}
+              </span>
+              <div className={`w-8 h-8 rounded-full text-white flex items-center justify-center transition-all ${
+                isBuy && buyDisabled
+                  ? 'bg-slate-400 dark:bg-slate-700'
+                  : 'bg-gradient-to-br from-emerald-500 to-teal-600 shadow-[0_6px_14px_-4px_rgba(16,185,129,0.55)] group-hover:scale-105'
+              }`}>
+                <ArrowRight size={14.5} strokeWidth={2.8} />
+              </div>
+            </div>
+          </div>
+
+          {/* GRAM (Below!) */}
           <div
             onClick={() => {
               if (isBuy && buyDisabled) {
@@ -8838,66 +8898,6 @@ function CryptoAssetSelectModal({
                     : 'shadow-[0_6px_14px_-4px_rgba(139,92,246,0.55)] group-hover:scale-105'
                 }`}
               >
-                <ArrowRight size={14.5} strokeWidth={2.8} />
-              </div>
-            </div>
-          </div>
-
-          {/* USDT */}
-          <div
-            onClick={() => {
-              if (isBuy && buyDisabled) {
-                const msg = lang === 'bn' ? 'সম্মানিত গ্রাহক, ক্রিপ্টো ক্রয় (Buy) বর্তমানে বন্ধ রয়েছে। আপনি এখন শুধু ক্রিপ্টো বিক্রয় (Sell) করতে পারবেন।' : 'Crypto Buy is currently OFF. Only Crypto Sell is available right now.';
-                if (window.Telegram?.WebApp?.showAlert) window.Telegram.WebApp.showAlert(msg);
-                else alert(msg);
-                return;
-              }
-              playAppSound('tap');
-              onSelectAsset('USDT', mode);
-            }}
-            className={`relative overflow-hidden p-3.5 rounded-[22px] border flex items-center justify-between gap-2.5 cursor-pointer transition-all active:scale-[0.98] ${
-              isBuy && buyDisabled ? 'opacity-70' : ''
-            } ${
-              darkMode
-                ? 'bg-[#121A30]/95 border-emerald-400/20 hover:border-emerald-400/45 shadow-[0_10px_24px_-12px_rgba(0,0,0,0.65)]'
-                : 'bg-gradient-to-r from-white to-emerald-50/55 border-emerald-200/80 hover:border-emerald-300 shadow-[0_10px_24px_-14px_rgba(16,185,129,0.18)]'
-            } group`}
-          >
-            <div className="relative z-10 flex items-center gap-3 min-w-0">
-              <div className={`w-11 h-11 rounded-2xl border p-2 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform ${
-                darkMode ? 'bg-white/[0.05] border-white/[0.09]' : 'bg-white border-emerald-100 shadow-2xs'
-              }`}>
-                <img src={`${import.meta.env.BASE_URL}usdt.svg`} alt="USDT" className="w-full h-full object-contain" />
-              </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <span className={`font-black text-[15.5px] leading-tight ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>USDT</span>
-                  <span className={`px-1.5 py-[1px] rounded-md text-[8.5px] font-extrabold uppercase whitespace-nowrap ${
-                    darkMode ? 'bg-emerald-500/20 text-emerald-300' : 'bg-emerald-100 text-emerald-700'
-                  }`}>TON</span>
-                  {isBuy && buyDisabled && (
-                    <span className="px-1.5 py-[1px] rounded-md bg-rose-500/15 border border-rose-500/35 text-rose-500 text-[8.5px] font-black uppercase">
-                      OFF
-                    </span>
-                  )}
-                </div>
-                <span className={`inline-block text-[11.5px] font-extrabold mt-0.5 tabular-nums ${darkMode ? 'text-emerald-400' : 'text-emerald-600'}`}>
-                  1 USDT ≈ ৳{usdtRate} BDT
-                </span>
-                <span className={`text-[10px] font-medium block mt-0.5 truncate ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                  {isBuy ? 'TON • Instant On-Chain Transfer' : (lang === 'bn' ? 'নূন্যতম ২ USDT • সরাসরি সেল' : 'Min 2 USDT • Instant Sell')}
-                </span>
-              </div>
-            </div>
-            <div className="relative z-10 flex items-center gap-2 shrink-0">
-              <span className={`text-[12px] font-black ${isBuy && buyDisabled ? 'text-rose-500' : (darkMode ? 'text-emerald-400' : 'text-emerald-600')}`}>
-                {isBuy ? (buyDisabled ? 'OFF' : (lang === 'bn' ? 'কিনুন' : 'Buy')) : (lang === 'bn' ? 'বিক্রি' : 'Sell')}
-              </span>
-              <div className={`w-8 h-8 rounded-full text-white flex items-center justify-center transition-all ${
-                isBuy && buyDisabled
-                  ? 'bg-slate-400 dark:bg-slate-700'
-                  : 'bg-gradient-to-br from-emerald-500 to-teal-600 shadow-[0_6px_14px_-4px_rgba(16,185,129,0.55)] group-hover:scale-105'
-              }`}>
                 <ArrowRight size={14.5} strokeWidth={2.8} />
               </div>
             </div>

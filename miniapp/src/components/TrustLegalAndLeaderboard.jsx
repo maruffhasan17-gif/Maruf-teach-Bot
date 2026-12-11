@@ -337,6 +337,7 @@ export function ReferralLeaderboardPage({ onGoToReferral, darkMode = false, lang
 export function TrustLegalPage({ section, darkMode = false, lang = 'en' }) {
   const isBn = lang === 'bn';
   const [avatarStep, setAvatarStep] = useState(0);
+  const [avatarLoaded, setAvatarLoaded] = useState(false);
   const avatarSources = [
     'https://t.me/i/userpic/320/DevByMaruf.jpg',
     getUserAvatarUrl('8799135330'),
@@ -368,18 +369,40 @@ export function TrustLegalPage({ section, darkMode = false, lang = 'en' }) {
                 className="relative group cursor-pointer active:scale-95 transition"
               >
                 <div className="w-[96px] h-[96px] rounded-full p-[3px] bg-gradient-to-tr from-violet-600 via-fuchsia-500 to-cyan-400 shadow-[0_12px_28px_-6px_rgba(139,92,246,0.6)]">
-                  {avatarStep < avatarSources.length ? (
-                    <img
-                      src={avatarSources[avatarStep]}
-                      alt="Maruf Dev </>"
-                      onError={() => setAvatarStep((s) => s + 1)}
-                      className="w-full h-full rounded-full object-cover bg-[#0B1020]"
-                    />
-                  ) : (
-                    <div className="w-full h-full rounded-full bg-[#0B1020] flex items-center justify-center text-white font-black text-xl">
-                      DM
-                    </div>
-                  )}
+                  <div className={`relative w-full h-full rounded-full overflow-hidden ${darkMode ? 'bg-[#121A30]' : 'bg-violet-50'}`}>
+                    {avatarStep < avatarSources.length ? (
+                      <>
+                        {!avatarLoaded && (
+                          <div className="absolute inset-0 z-10 flex items-center justify-center">
+                            <div
+                              className="absolute inset-0 animate-pulse"
+                              style={{
+                                background: darkMode
+                                  ? 'linear-gradient(135deg, rgba(109,40,217,0.35) 0%, rgba(217,70,239,0.28) 50%, rgba(15,23,42,0.9) 100%)'
+                                  : 'linear-gradient(135deg, rgba(237,233,254,0.95) 0%, rgba(250,232,255,0.95) 50%, rgba(224,231,255,0.95) 100%)'
+                              }}
+                            />
+                            <div className="relative z-10 w-7 h-7 rounded-full border-2 border-violet-500/30 border-t-violet-500 animate-spin" />
+                          </div>
+                        )}
+                        <img
+                          key={avatarStep}
+                          src={avatarSources[avatarStep]}
+                          alt="Maruf Dev </>"
+                          onLoad={() => setAvatarLoaded(true)}
+                          onError={() => {
+                            setAvatarLoaded(false);
+                            setAvatarStep((s) => s + 1);
+                          }}
+                          className={`w-full h-full rounded-full object-cover transition-opacity duration-300 ${avatarLoaded ? 'opacity-100' : 'opacity-0'}`}
+                        />
+                      </>
+                    ) : (
+                      <div className="w-full h-full rounded-full bg-gradient-to-br from-violet-600 to-fuchsia-600 flex items-center justify-center text-white font-black text-xl">
+                        DM
+                      </div>
+                    )}
+                  </div>
                 </div>
                 <span className="absolute bottom-0.5 right-0.5 w-7 h-7 rounded-full bg-gradient-to-tr from-sky-400 to-indigo-600 border-2 border-white dark:border-[#070B14] flex items-center justify-center shadow-md">
                   <BadgeCheck size={15} className="text-white" />
