@@ -184,12 +184,12 @@ export default function GramOnChainSellPage({
             <h1 className={`text-[17px] font-black tracking-tight leading-tight truncate ${
               darkMode ? 'text-white' : 'text-[#1E1B4B]'
             }`}>
-              {lang === 'bn' ? 'অন-চেইন GRAM সেল' : 'On-Chain GRAM Sell'}
+              {lang === 'bn' ? 'অন-চেইন GRAM ডিপোজিট' : 'On-Chain GRAM Deposit'}
             </h1>
             <p className={`text-[11px] font-semibold truncate ${
               darkMode ? 'text-slate-400' : 'text-slate-500'
             }`}>
-              {lang === 'bn' ? 'ওয়ালেট কানেক্ট ছাড়াই সরাসরি সেল করুন' : 'Direct deposit • No wallet connect'}
+              {lang === 'bn' ? 'ওয়ালেট কানেক্ট ছাড়াই সরাসরি ডিপোজিট করুন' : 'Direct deposit • No wallet connect'}
             </p>
           </div>
         </div>

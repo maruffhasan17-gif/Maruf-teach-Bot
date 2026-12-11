@@ -210,7 +210,7 @@ export default function UsdtBep20SellPage({
             <h1 className={`text-[17px] font-black tracking-tight leading-tight truncate ${
               darkMode ? 'text-white' : 'text-[#0F172A]'
             }`}>
-              {lang === 'bn' ? 'USDT (BEP-20) সেল' : 'USDT (BEP-20) Sell'}
+              {lang === 'bn' ? 'USDT (BEP-20) ডিপোজিট' : 'USDT (BEP-20) Deposit'}
             </h1>
             <p className={`text-[11px] font-semibold truncate ${
               darkMode ? 'text-slate-400' : 'text-slate-500'
