@@ -38,7 +38,7 @@ export default function GramOnChainSellPage({
   const [masterAddress, setMasterAddress] = useState('');
   const [memoCode, setMemoCode] = useState('');
   const [gramRate, setGramRate] = useState(Number(sellRates?.GRAM || 80));
-  const [minGram, setMinGram] = useState(0.05);
+  const [minGram, setMinGram] = useState(0.10);
 
   const [copiedField, setCopiedField] = useState('');
   const [checking, setChecking] = useState(false);
@@ -245,7 +245,7 @@ export default function GramOnChainSellPage({
               darkMode ? 'text-slate-400' : 'text-slate-500'
             }`}>
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              {lang === 'bn' ? `নূন্যতম ${minGram} GRAM • ৳০ ফি` : `Min ${minGram} GRAM • Zero Fee`}
+              {lang === 'bn' ? `নূন্যতম ${minGram.toFixed(2)} GRAM • ৳০ ফি` : `Min ${minGram.toFixed(2)} GRAM • Zero Fee`}
             </p>
           </div>
         </div>
@@ -348,12 +348,12 @@ export default function GramOnChainSellPage({
               </span>
             </div>
 
-            <div className={`p-3.5 rounded-2xl flex items-center justify-between gap-3 ${
+            <div className={`p-3 rounded-2xl flex items-center justify-between gap-3 ${
               darkMode
                 ? 'bg-gradient-to-r from-violet-950/60 to-fuchsia-950/40'
                 : 'bg-gradient-to-r from-violet-50/90 to-fuchsia-50/75'
             }`}>
-              <code className={`text-[21px] font-mono font-black tracking-[0.14em] leading-none ${
+              <code className={`text-[15.5px] font-mono font-black tracking-[0.08em] leading-none ${
                 darkMode ? 'text-white' : 'text-[#4C1D95]'
               }`}>
                 {memoCode}
@@ -361,16 +361,28 @@ export default function GramOnChainSellPage({
               <button
                 type="button"
                 onClick={() => handleCopy(memoCode, 'memo')}
-                className={`shrink-0 h-9 px-3.5 rounded-full text-[11.5px] font-black flex items-center gap-1.5 transition active:scale-92 cursor-pointer touch-manipulation ${
+                className={`shrink-0 h-8 px-3 rounded-full text-[11px] font-black flex items-center gap-1.5 transition active:scale-92 cursor-pointer touch-manipulation ${
                   copiedField === 'memo'
                     ? 'bg-emerald-500 text-white'
-                    : 'text-white shadow-[0_8px_18px_-6px_rgba(139,92,246,0.55)]'
+                    : 'text-white shadow-[0_6px_14px_-5px_rgba(139,92,246,0.55)]'
                 }`}
                 style={copiedField !== 'memo' ? { background: 'linear-gradient(110deg, #6D28D9 0%, #8B5CF6 50%, #D946EF 100%)' } : undefined}
               >
-                {copiedField === 'memo' ? <Check size={13} strokeWidth={3} /> : <Copy size={12.5} />}
+                {copiedField === 'memo' ? <Check size={12.5} strokeWidth={3} /> : <Copy size={12} />}
                 <span>{copiedField === 'memo' ? (lang === 'bn' ? 'কপি হয়েছে' : 'Copied') : (lang === 'bn' ? 'কপি' : 'Copy')}</span>
               </button>
+            </div>
+
+            {/* Dashed Hairline Divider + Part 3: Minimum Deposit 0.10 GRAM */}
+            <div className={`my-3.5 border-t border-dashed ${darkMode ? 'border-white/10' : 'border-slate-200'}`} />
+
+            <div className="flex items-center justify-between">
+              <span className={`text-[11.5px] font-bold ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                {lang === 'bn' ? '৩. নূন্যতম ডিপোজিট' : '3. Minimum Deposit'}
+              </span>
+              <span className={`text-[13px] font-black font-mono ${darkMode ? 'text-violet-300' : 'text-[#6D28D9]'}`}>
+                {minGram.toFixed(2)} GRAM
+              </span>
             </div>
           </>
         )}

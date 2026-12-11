@@ -44,7 +44,7 @@ export default function UsdtBep20SellPage({
   const [confirmationsReq, setConfirmationsReq] = useState(6);
   const [recentDeposits, setRecentDeposits] = useState([]);
 
-  const [calcInput, setCalcInput] = useState('10');
+  const [calcInput, setCalcInput] = useState('1');
   const [copiedAddr, setCopiedAddr] = useState(false);
   const [showTxHashInput, setShowTxHashInput] = useState(false);
   const [txHashInput, setTxHashInput] = useState('');
@@ -433,24 +433,24 @@ export default function UsdtBep20SellPage({
                 <span className={`text-[10.5px] font-semibold block ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
                   {lang === 'bn' ? 'নূন্যতম' : 'Minimum'}
                 </span>
-                <span className={`text-[13.5px] font-black font-mono mt-0.5 block ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
-                  ${minDeposit}
+                <span className={`text-[13px] font-black font-mono mt-0.5 block ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
+                  {minDeposit} USD
                 </span>
               </div>
               <div className={`border-x ${darkMode ? 'border-white/10' : 'border-slate-200/80'}`}>
                 <span className={`text-[10.5px] font-semibold block ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
                   {lang === 'bn' ? 'নেটওয়ার্ক ফি' : 'Network Fee'}
                 </span>
-                <span className={`text-[13.5px] font-black font-mono mt-0.5 block ${darkMode ? 'text-fuchsia-300' : 'text-[#6D28D9]'}`}>
+                <span className={`text-[13px] font-black font-mono mt-0.5 block ${darkMode ? 'text-fuchsia-300' : 'text-[#6D28D9]'}`}>
                   ${networkFee}
                 </span>
               </div>
               <div>
                 <span className={`text-[10.5px] font-semibold block ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                  {lang === 'bn' ? 'কনফার্ম' : 'Confirm'}
+                  {lang === 'bn' ? 'সময়' : 'Speed'}
                 </span>
-                <span className={`text-[13.5px] font-black font-mono mt-0.5 block ${darkMode ? 'text-emerald-400' : 'text-emerald-600'}`}>
-                  ~20 sec
+                <span className={`text-[13px] font-black font-mono mt-0.5 block ${darkMode ? 'text-emerald-400' : 'text-emerald-600'}`}>
+                  20 sec
                 </span>
               </div>
             </div>

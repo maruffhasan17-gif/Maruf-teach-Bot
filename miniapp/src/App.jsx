@@ -8514,14 +8514,14 @@ function CryptoAssetSelectModal({
                     : 'bg-gradient-to-r from-white to-violet-50/65 border-violet-200/90 hover:border-violet-300 shadow-[0_8px_20px_-14px_rgba(109,40,217,0.2)]'
                 } group`}
               >
-                <div className="relative z-10 flex items-center gap-3 min-w-0">
+                <div className="relative z-10 flex items-center gap-3 min-w-0 flex-1">
                   <div
                     className="w-10 h-10 rounded-[14px] text-white flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform shadow-[0_6px_14px_-5px_rgba(124,58,237,0.55)]"
                     style={{ background: 'linear-gradient(135deg, #6D28D9 0%, #8B5CF6 52%, #D946EF 100%)' }}
                   >
                     <Globe size={19} strokeWidth={2.3} />
                   </div>
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
                       <span className={`font-black text-[15px] leading-tight ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
                         On-Chain
@@ -8530,20 +8530,17 @@ function CryptoAssetSelectModal({
                         darkMode ? 'bg-violet-500/20 text-violet-300' : 'bg-violet-100 text-[#6D28D9]'
                       }`}>GRAM • USDT</span>
                     </div>
-                    <span className={`text-[11px] font-medium block mt-0.5 truncate ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                      {lang === 'bn' ? 'যেকোনো ওয়ালেট বা এক্সচেঞ্জ থেকে অটো ডিপোজিট' : 'Auto deposit from any wallet or exchange'}
+                    <span className={`text-[11px] font-medium block mt-0.5 ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                      {lang === 'bn' ? 'যেকোনো ওয়ালেট থেকে অটো ডিপোজিট' : 'Direct deposit from any wallet'}
                     </span>
                   </div>
                 </div>
-                <div className="relative z-10 flex items-center gap-1.5 shrink-0">
-                  <span className={`text-[11.5px] font-black ${darkMode ? 'text-violet-300' : 'text-[#6D28D9]'}`}>
-                    {lang === 'bn' ? 'পরবর্তী' : 'Next'}
-                  </span>
+                <div className="relative z-10 flex items-center shrink-0">
                   <div
                     style={{ background: 'linear-gradient(135deg, #6D28D9 0%, #8B5CF6 52%, #D946EF 100%)' }}
-                    className="w-7 h-7 rounded-full text-white flex items-center justify-center shadow-[0_5px_12px_-4px_rgba(139,92,246,0.55)] group-hover:scale-105 transition-all"
+                    className="w-8 h-8 rounded-full text-white flex items-center justify-center shadow-[0_5px_12px_-4px_rgba(139,92,246,0.55)] group-hover:scale-105 transition-all"
                   >
-                    <ArrowRight size={13.5} strokeWidth={2.8} />
+                    <ArrowRight size={14.5} strokeWidth={2.8} />
                   </div>
                 </div>
               </div>
@@ -8562,13 +8559,13 @@ function CryptoAssetSelectModal({
                       : 'bg-gradient-to-r from-white to-emerald-50/65 border-emerald-200/90 hover:border-emerald-300 shadow-[0_8px_20px_-14px_rgba(16,185,129,0.2)]'
                   } group`}
                 >
-                  <div className="relative z-10 flex items-center gap-3 min-w-0">
+                  <div className="relative z-10 flex items-center gap-3 min-w-0 flex-1">
                     <div className={`w-10 h-10 rounded-[14px] border flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform ${
                       darkMode ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300' : 'bg-emerald-50 border-emerald-200/80 text-emerald-600 shadow-2xs'
                     }`}>
                       <Wallet size={19} strokeWidth={2.3} />
                     </div>
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
                         <span className={`font-black text-[15px] leading-tight ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
                           Connect Wallet
@@ -8577,17 +8574,14 @@ function CryptoAssetSelectModal({
                           darkMode ? 'bg-emerald-500/20 text-emerald-300' : 'bg-emerald-100 text-emerald-700'
                         }`}>CONNECTED</span>
                       </div>
-                      <span className={`text-[11px] font-medium block mt-0.5 truncate ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                        {lang === 'bn' ? 'কানেক্টেড ওয়ালেট থেকে ১-ট্যাপ ডিপোজিট' : '1-Tap deposit via connected TON wallet'}
+                      <span className={`text-[11px] font-medium block mt-0.5 ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                        {lang === 'bn' ? 'কানেক্টেড ওয়ালেট থেকে ১-ট্যাপ ডিপোজিট' : '1-Tap deposit via TON wallet'}
                       </span>
                     </div>
                   </div>
-                  <div className="relative z-10 flex items-center gap-1.5 shrink-0">
-                    <span className={`text-[11.5px] font-black ${darkMode ? 'text-emerald-400' : 'text-emerald-600'}`}>
-                      {lang === 'bn' ? 'পরবর্তী' : 'Next'}
-                    </span>
-                    <div className="w-7 h-7 rounded-full text-white flex items-center justify-center bg-gradient-to-br from-emerald-500 to-teal-600 shadow-[0_5px_12px_-4px_rgba(16,185,129,0.55)] group-hover:scale-105 transition-all">
-                      <ArrowRight size={13.5} strokeWidth={2.8} />
+                  <div className="relative z-10 flex items-center shrink-0">
+                    <div className="w-8 h-8 rounded-full text-white flex items-center justify-center bg-gradient-to-br from-emerald-500 to-teal-600 shadow-[0_5px_12px_-4px_rgba(16,185,129,0.55)] group-hover:scale-105 transition-all">
+                      <ArrowRight size={14.5} strokeWidth={2.8} />
                     </div>
                   </div>
                 </div>

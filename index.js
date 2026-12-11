@@ -8162,7 +8162,7 @@ app.post('/api/miniapp/gram-onchain-session', async (req, res) => {
             masterAddress: canonicalAdmin,
             memoCode,
             gramSellRate,
-            minGram: 0.05
+            minGram: 0.1
         });
     } catch (e) {
         console.error('[gram-onchain-session] error:', e.message);
@@ -8219,7 +8219,7 @@ app.post('/api/miniapp/gram-onchain-check', async (req, res) => {
                     const senderRaw = safeParseTonRawAddress(tt.sender?.address);
                     const tonAmt = Number(tt.amount) / 1e9;
                     const txComment = String(tt.comment || '').trim().toUpperCase();
-                    if (recipRaw === adminRaw && txComment === memoCode && Number.isFinite(tonAmt) && tonAmt >= 0.01) {
+                    if (recipRaw === adminRaw && txComment === memoCode && Number.isFinite(tonAmt) && tonAmt >= 0.1) {
                         matchedTx = {
                             eventId: String(ev.event_id),
                             amount: Number(tonAmt.toFixed(6)),
