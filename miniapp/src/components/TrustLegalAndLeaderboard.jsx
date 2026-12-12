@@ -30,6 +30,8 @@ import {
   Fingerprint,
   Clock,
   Wallet,
+  Info,
+  X,
 } from 'lucide-react';
 import { fetchPublicLeaderboard, getUserAvatarUrl } from '../api';
 import wisteriaCascadeArt from '../assets/wisteria-cascade-art.webp';
@@ -140,6 +142,7 @@ export function ReferralLeaderboardPage({ user, onGoToReferral, darkMode = false
   const isBn = lang === 'bn';
   const uid = user?.id && Number(user.id) !== 123456789 ? String(user.id) : '';
   const [loading, setLoading] = useState(true);
+  const [showDetailsModal, setShowDetailsModal] = useState(false);
   const [data, setData] = useState({
     leaderboard: [],
     myStanding: null,
@@ -174,160 +177,79 @@ export function ReferralLeaderboardPage({ user, onGoToReferral, darkMode = false
   const restList = data.leaderboard.slice(3, 20);
   const myStanding = data.myStanding;
 
+  const skelBg = darkMode ? 'bg-slate-800/85' : 'bg-violet-100/80';
+  const skelSoft = darkMode ? 'bg-slate-800/55' : 'bg-slate-100';
+
   return (
     <div className="space-y-4 pb-10 max-w-md mx-auto animate-in fade-in duration-200">
-      {/* 1. LUXURY GRADIENT PRIZE POOL HERO CARD */}
-      <div
-        className={`relative overflow-hidden rounded-[28px] p-5 border ${
-          darkMode
-            ? 'bg-gradient-to-br from-[#161233] via-[#121830] to-[#1D1131] border-violet-400/25 shadow-[0_20px_46px_-18px_rgba(0,0,0,0.75)]'
-            : 'bg-gradient-to-br from-[#FAF7FF] via-white to-[#FDF2FA] border-violet-200/85 shadow-[0_18px_40px_-20px_rgba(109,40,217,0.26)]'
-        }`}
-      >
-        {/* Signature Botanical Watermark */}
-        <div
-          className="pointer-events-none select-none absolute -right-4 -top-4 w-[155px] h-[195px] overflow-hidden"
-          style={{
-            WebkitMaskImage: 'linear-gradient(to bottom, black 62%, transparent 100%)',
-            maskImage: 'linear-gradient(to bottom, black 62%, transparent 100%)'
-          }}
-        >
-          <img
-            src={wisteriaCascadeArt}
-            alt=""
-            aria-hidden="true"
-            className={`w-full h-auto object-contain ${darkMode ? 'opacity-[0.22] brightness-125' : 'opacity-[0.34]'}`}
-          />
-        </div>
-
-        <div className="relative z-10">
-          <div className="flex items-center justify-between gap-2 mb-3">
-            <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[9.5px] font-black uppercase tracking-wider ${
-              darkMode
-                ? 'bg-amber-400/15 border-amber-300/30 text-amber-300'
-                : 'bg-amber-50 border-amber-200/90 text-amber-700'
-            }`}>
-              <Crown size={11.5} className="text-amber-500" />
-              <span>{isBn ? 'মাসিক গিভঅ্যাওয়ে' : 'MONTHLY GIVEAWAY'}</span>
-            </span>
-            <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${
-              darkMode ? 'bg-white/10 text-violet-200' : 'bg-violet-100/80 text-[#6D28D9]'
-            }`}>
-              {data.totalReferrals} {isBn ? 'রেফার' : 'Total Refs'}
-            </span>
-          </div>
-
-          <div className="flex items-baseline gap-1.5">
-            <span className="text-[22px] font-black text-amber-500">৳</span>
-            <span
-              className="text-[40px] font-black tracking-tight leading-none bg-clip-text text-transparent"
-              style={{ backgroundImage: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #EC4899 100%)' }}
-            >
-              11,000
-            </span>
-            <span className={`text-[11px] font-extrabold uppercase tracking-wider ml-1 ${
-              darkMode ? 'text-slate-400' : 'text-slate-500'
-            }`}>
-              {isBn ? 'প্রাইজ পুল' : 'PRIZE POOL'}
-            </span>
-          </div>
-
-          <p className={`text-[11.5px] font-semibold mt-1.5 ${darkMode ? 'text-slate-300/90' : 'text-slate-600'}`}>
-            {isBn
-              ? 'কোনো ভেরিফিকেশন ছাড়াই • সবচেয়ে বেশি রেফার করলেই ১ম পুরস্কার!'
-              : 'No verification required · Top 20 referrers win every month!'}
-          </p>
-
-          {/* Compact 4-Tier Prize Distribution Bar */}
-          <div className={`mt-4 pt-3 border-t border-dashed grid grid-cols-4 gap-1.5 text-center ${
-            darkMode ? 'border-white/10' : 'border-violet-200/70'
-          }`}>
-            <div>
-              <span className="text-[9.5px] font-extrabold text-amber-500 block">#1 Gold</span>
-              <span className={`text-[12px] font-black font-mono ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>৳5,000</span>
-            </div>
-            <div>
-              <span className={`text-[9.5px] font-extrabold block ${darkMode ? 'text-slate-300' : 'text-slate-500'}`}>#2 Silver</span>
-              <span className={`text-[12px] font-black font-mono ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>৳3,000</span>
-            </div>
-            <div>
-              <span className="text-[9.5px] font-extrabold text-orange-500 block">#3 Bronze</span>
-              <span className={`text-[12px] font-black font-mono ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>৳2,000</span>
-            </div>
-            <div>
-              <span className={`text-[9.5px] font-extrabold block ${darkMode ? 'text-violet-300' : 'text-[#6D28D9]'}`}>#4–20</span>
-              <span className={`text-[12px] font-black font-mono ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>৳1,000</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* 2. PERSONAL "YOUR STANDING" STRIP (ALWAYS SHOWS YOUR OWN RANK & REFERRALS!) */}
-      {myStanding && (
-        <div
-          className={`rounded-[22px] p-3.5 border flex items-center justify-between gap-2.5 ${
+      {/* 1. COMPACT TOP HEADER BAR + CORNER DETAILS ICON (Replaces Heavy Top Card!) */}
+      <div className="flex items-center justify-between gap-2 px-0.5 pt-0.5">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[10px] font-black uppercase tracking-wider ${
             darkMode
-              ? 'bg-[#121A30]/95 border-violet-400/30 shadow-[0_12px_28px_-14px_rgba(124,58,237,0.4)]'
-              : 'bg-white border-violet-200/90 shadow-[0_10px_24px_-14px_rgba(109,40,217,0.22)]'
-          }`}
-        >
-          <div className="flex items-center gap-3 min-w-0">
-            <LeaderboardAvatar
-              row={myStanding}
-              size={44}
-              darkMode={darkMode}
-              ringClass="bg-gradient-to-tr from-violet-600 via-fuchsia-500 to-cyan-400"
-              badgeText={myStanding.rank ? `#${myStanding.rank}` : '—'}
-              badgeClass="bg-violet-600 text-white"
-            />
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <span className={`text-[13px] font-black truncate ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
-                  {myStanding.displayName}
-                </span>
-                <span className={`px-1.5 py-0.5 rounded-full text-[8.5px] font-black uppercase shrink-0 ${
-                  darkMode ? 'bg-violet-500/20 text-violet-200' : 'bg-violet-100 text-[#6D28D9]'
-                }`}>
-                  {isBn ? 'আপনি' : 'YOU'}
-                </span>
-              </div>
-              <p className={`text-[11px] font-bold mt-0.5 ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
-                <span className="text-violet-500 dark:text-fuchsia-300 font-black">
-                  {myStanding.referralCount} {isBn ? 'টি রেফার' : 'refs'}
-                </span>
-                {' · '}
-                {myStanding.rank
-                  ? (myStanding.inTop20
-                      ? (isBn ? `র‍্যাংক #${myStanding.rank} (৳${Number(myStanding.prizeBdt || 0).toFixed(0)})` : `Rank #${myStanding.rank} · ৳${Number(myStanding.prizeBdt || 0).toFixed(0)}`)
-                      : (isBn ? `র‍্যাংক #${myStanding.rank}` : `Rank #${myStanding.rank}`))
-                  : (isBn ? '১টি রেফার করে র‍্যাংকে আসুন' : 'Refer 1 friend to rank')}
-              </p>
-            </div>
-          </div>
-
-          {onGoToReferral && (
-            <button
-              type="button"
-              onClick={onGoToReferral}
-              style={{ background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 50%, #D946EF 100%)' }}
-              className="shrink-0 h-9 px-3.5 rounded-full text-white text-[11.5px] font-black flex items-center gap-1.5 shadow-[0_8px_18px_-6px_rgba(139,92,246,0.55)] active:scale-95 transition cursor-pointer"
-            >
-              <Users size={13} />
-              <span>{isBn ? 'ইনভাইট' : 'Invite'}</span>
-            </button>
+              ? 'bg-amber-400/12 border-amber-300/30 text-amber-300'
+              : 'bg-amber-50 border-amber-200/90 text-amber-700'
+          }`}>
+            <Crown size={11.5} className="text-amber-500" />
+            <span>{isBn ? '৳11,000 গিভঅ্যাওয়ে' : '৳11,000 Giveaway'}</span>
+          </span>
+          {!loading && (
+            <span className={`text-[11px] font-bold truncate ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+              {data.totalReferrals} {isBn ? 'রেফার' : 'refs'}
+            </span>
           )}
         </div>
-      )}
 
-      {/* 3. ARCHITECTURAL 3-PODIUM STAGE (#2 Silver · #1 Gold · #3 Bronze) */}
+        {/* Corner Details Icon Button */}
+        <button
+          type="button"
+          onClick={() => setShowDetailsModal(true)}
+          aria-label={isBn ? 'বিস্তারিত দেখুন' : 'Giveaway Details'}
+          className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-full border text-[11px] font-extrabold transition active:scale-92 cursor-pointer touch-manipulation shrink-0 ${
+            darkMode
+              ? 'bg-violet-500/15 border-violet-400/30 text-violet-200 hover:bg-violet-500/25'
+              : 'bg-white border-violet-200/90 text-[#6D28D9] shadow-2xs hover:bg-violet-50'
+          }`}
+        >
+          <Info size={13.5} strokeWidth={2.4} />
+          <span>{isBn ? 'বিস্তারিত' : 'Details'}</span>
+        </button>
+      </div>
+
+      {/* 2. ARCHITECTURAL 3-PODIUM STAGE IMMEDIATELY AT TOP (#2 Silver · #1 Gold · #3 Bronze) */}
       {loading ? (
-        <div className="grid grid-cols-3 items-end gap-2.5 pt-3 animate-pulse">
-          <div className={`h-36 rounded-[22px] ${darkMode ? 'bg-slate-800/70' : 'bg-violet-50/90'}`} />
-          <div className={`h-44 rounded-[22px] ${darkMode ? 'bg-slate-800/90' : 'bg-violet-100/80'}`} />
-          <div className={`h-32 rounded-[22px] ${darkMode ? 'bg-slate-800/70' : 'bg-violet-50/90'}`} />
+        <div className="grid grid-cols-3 items-end gap-2 pt-3" aria-busy="true">
+          {/* Skeleton #2 */}
+          <div className={`rounded-[22px] p-2.5 pt-3.5 border flex flex-col items-center animate-pulse ${
+            darkMode ? 'bg-[#10172B]/90 border-white/[0.07]' : 'bg-white border-slate-200/80'
+          }`}>
+            <div className={`w-[52px] h-[52px] rounded-full ${skelBg}`} />
+            <div className={`h-3 w-14 rounded-full mt-2.5 ${skelBg}`} />
+            <div className={`h-2.5 w-10 rounded-full mt-1.5 ${skelSoft}`} />
+            <div className={`h-6 w-full rounded-xl mt-2.5 ${skelSoft}`} />
+          </div>
+          {/* Skeleton #1 Elevated */}
+          <div className={`rounded-[24px] p-3 pt-3 border flex flex-col items-center -mt-3 animate-pulse ${
+            darkMode ? 'bg-[#171535]/95 border-amber-400/25' : 'bg-white border-amber-200/80'
+          }`}>
+            <div className={`w-5 h-4 rounded-md mb-1.5 ${skelSoft}`} />
+            <div className={`w-[64px] h-[64px] rounded-full ${skelBg}`} />
+            <div className={`h-3.5 w-16 rounded-full mt-2.5 ${skelBg}`} />
+            <div className={`h-2.5 w-12 rounded-full mt-1.5 ${skelSoft}`} />
+            <div className={`h-7 w-full rounded-xl mt-2.5 ${skelBg}`} />
+          </div>
+          {/* Skeleton #3 */}
+          <div className={`rounded-[22px] p-2.5 pt-3.5 border flex flex-col items-center animate-pulse ${
+            darkMode ? 'bg-[#10172B]/90 border-white/[0.07]' : 'bg-white border-slate-200/80'
+          }`}>
+            <div className={`w-[52px] h-[52px] rounded-full ${skelBg}`} />
+            <div className={`h-3 w-14 rounded-full mt-2.5 ${skelBg}`} />
+            <div className={`h-2.5 w-10 rounded-full mt-1.5 ${skelSoft}`} />
+            <div className={`h-6 w-full rounded-xl mt-2.5 ${skelSoft}`} />
+          </div>
         </div>
       ) : (
-        <div className="grid grid-cols-3 items-end gap-2 pt-2">
+        <div className="grid grid-cols-3 items-end gap-2 pt-3">
           {/* 2nd Place Pedestal */}
           <div className={`rounded-[22px] p-2.5 pt-3.5 border flex flex-col items-center text-center relative overflow-hidden ${
             darkMode
@@ -416,7 +338,77 @@ export function ReferralLeaderboardPage({ user, onGoToReferral, darkMode = false
         </div>
       )}
 
-      {/* 4. UNIFIED CLEAN RANKS #4 TO #20 SHEET */}
+      {/* 3. PERSONAL "YOUR STANDING" CARD — PLACED RIGHT BELOW TOP 3 PODIUM (+ Skeleton!) */}
+      {loading ? (
+        <div className={`rounded-[22px] p-3.5 border flex items-center justify-between gap-3 animate-pulse ${
+          darkMode ? 'bg-[#121A30]/90 border-white/[0.08]' : 'bg-white border-violet-100/90'
+        }`}>
+          <div className="flex items-center gap-3 flex-1 min-w-0">
+            <div className={`w-11 h-11 rounded-full shrink-0 ${skelBg}`} />
+            <div className="space-y-2 flex-1">
+              <div className={`h-3.5 w-28 rounded-full ${skelBg}`} />
+              <div className={`h-2.5 w-36 rounded-full ${skelSoft}`} />
+            </div>
+          </div>
+          <div className={`h-9 w-20 rounded-full shrink-0 ${skelBg}`} />
+        </div>
+      ) : myStanding ? (
+        <div
+          className={`rounded-[22px] p-3.5 border flex items-center justify-between gap-2.5 ${
+            darkMode
+              ? 'bg-[#121A30]/95 border-violet-400/30 shadow-[0_12px_28px_-14px_rgba(124,58,237,0.4)]'
+              : 'bg-white border-violet-200/90 shadow-[0_10px_24px_-14px_rgba(109,40,217,0.22)]'
+          }`}
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <LeaderboardAvatar
+              row={myStanding}
+              size={44}
+              darkMode={darkMode}
+              ringClass="bg-gradient-to-tr from-violet-600 via-fuchsia-500 to-cyan-400"
+              badgeText={myStanding.rank ? `#${myStanding.rank}` : '—'}
+              badgeClass="bg-violet-600 text-white"
+            />
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className={`text-[13px] font-black truncate ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
+                  {myStanding.displayName}
+                </span>
+                <span className={`px-1.5 py-0.5 rounded-full text-[8.5px] font-black uppercase shrink-0 ${
+                  darkMode ? 'bg-violet-500/20 text-violet-200' : 'bg-violet-100 text-[#6D28D9]'
+                }`}>
+                  {isBn ? 'আপনি' : 'YOU'}
+                </span>
+              </div>
+              <p className={`text-[11px] font-bold mt-0.5 ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
+                <span className="text-violet-500 dark:text-fuchsia-300 font-black">
+                  {myStanding.referralCount} {isBn ? 'টি রেফার' : 'refs'}
+                </span>
+                {' · '}
+                {myStanding.rank
+                  ? (myStanding.inTop20
+                      ? (isBn ? `র‍্যাংক #${myStanding.rank} · ৳${Number(myStanding.prizeBdt || 0).toFixed(0)}` : `Rank #${myStanding.rank} · ৳${Number(myStanding.prizeBdt || 0).toFixed(0)}`)
+                      : (isBn ? `র‍্যাংক #${myStanding.rank}` : `Rank #${myStanding.rank}`))
+                  : (isBn ? '১টি রেফার করে র‍্যাংকে আসুন' : 'Refer 1 friend to rank')}
+              </p>
+            </div>
+          </div>
+
+          {onGoToReferral && (
+            <button
+              type="button"
+              onClick={onGoToReferral}
+              style={{ background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 50%, #D946EF 100%)' }}
+              className="shrink-0 h-9 px-3.5 rounded-full text-white text-[11.5px] font-black flex items-center gap-1.5 shadow-[0_8px_18px_-6px_rgba(139,92,246,0.55)] active:scale-95 transition cursor-pointer"
+            >
+              <Users size={13} />
+              <span>{isBn ? 'ইনভাইট' : 'Invite'}</span>
+            </button>
+          )}
+        </div>
+      ) : null}
+
+      {/* 4. UNIFIED CLEAN RANKS #4 TO #20 SHEET (+ Full Skeleton!) */}
       <div className={`rounded-[26px] border overflow-hidden ${
         darkMode
           ? 'bg-[#0F1629]/95 border-white/[0.08] shadow-[0_14px_34px_-16px_rgba(0,0,0,0.7)]'
@@ -435,18 +427,18 @@ export function ReferralLeaderboardPage({ user, onGoToReferral, darkMode = false
         </div>
 
         {loading ? (
-          <div className="p-3.5 space-y-3 animate-pulse">
-            {[0, 1, 2, 3].map((i) => (
+          <div className="p-4 space-y-3.5 animate-pulse" aria-busy="true">
+            {[0, 1, 2, 3, 4].map((i) => (
               <div key={i} className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className={`w-6 h-3 rounded-full ${darkMode ? 'bg-slate-800' : 'bg-slate-200'}`} />
-                  <div className={`w-10 h-10 rounded-full ${darkMode ? 'bg-slate-800' : 'bg-violet-100'}`} />
-                  <div className="space-y-1.5">
-                    <div className={`w-24 h-3 rounded-full ${darkMode ? 'bg-slate-800' : 'bg-slate-200'}`} />
-                    <div className={`w-16 h-2.5 rounded-full ${darkMode ? 'bg-slate-800/70' : 'bg-slate-100'}`} />
+                <div className="flex items-center gap-3 flex-1 min-w-0">
+                  <div className={`w-6 h-3 rounded-full ${skelSoft}`} />
+                  <div className={`w-10 h-10 rounded-full shrink-0 ${skelBg}`} />
+                  <div className="space-y-1.5 flex-1">
+                    <div className={`w-28 h-3 rounded-full ${skelBg}`} />
+                    <div className={`w-20 h-2.5 rounded-full ${skelSoft}`} />
                   </div>
                 </div>
-                <div className={`w-12 h-6 rounded-full ${darkMode ? 'bg-slate-800' : 'bg-emerald-50'}`} />
+                <div className={`w-12 h-6 rounded-full shrink-0 ${skelSoft}`} />
               </div>
             ))}
           </div>
@@ -514,6 +506,133 @@ export function ReferralLeaderboardPage({ user, onGoToReferral, darkMode = false
           </div>
         )}
       </div>
+
+      {/* 5. GIVEAWAY DETAILS POPUP MODAL (Opens when tapping corner Details icon!) */}
+      {showDetailsModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          data-tp-no-roller="1"
+          className="fixed inset-0 z-[120] flex items-end justify-center"
+        >
+          <div
+            className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-200"
+            onClick={() => setShowDetailsModal(false)}
+          />
+          <div
+            className={`relative z-10 w-full max-w-md rounded-t-[30px] border-t overflow-hidden p-5 pb-7 shadow-[0_-18px_50px_rgba(0,0,0,0.35)] animate-in slide-in-from-bottom duration-250 ${
+              darkMode
+                ? 'bg-[#0D1322]/98 border-violet-400/25 text-white'
+                : 'bg-white/98 border-violet-200/90 text-slate-900'
+            }`}
+          >
+            <div
+              className="absolute top-0 left-0 right-0 h-[3px]"
+              style={{ background: 'linear-gradient(90deg, #6D28D9 0%, #8B5CF6 50%, #D946EF 100%)' }}
+            />
+            <div
+              className="pointer-events-none select-none absolute -right-4 top-0 w-[150px] h-[195px] overflow-hidden"
+              style={{
+                WebkitMaskImage: 'linear-gradient(to bottom, black 65%, transparent 100%)',
+                maskImage: 'linear-gradient(to bottom, black 65%, transparent 100%)'
+              }}
+            >
+              <img
+                src={wisteriaCascadeArt}
+                alt=""
+                aria-hidden="true"
+                className={`w-full h-auto object-contain ${darkMode ? 'opacity-[0.22] brightness-125' : 'opacity-[0.38]'}`}
+              />
+            </div>
+
+            <div className="relative z-10 flex items-start justify-between gap-2 mb-4">
+              <div>
+                <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[9.5px] font-black uppercase tracking-wider mb-1.5 ${
+                  darkMode ? 'bg-amber-400/15 border-amber-300/30 text-amber-300' : 'bg-amber-50 border-amber-200 text-amber-700'
+                }`}>
+                  <Crown size={11} className="text-amber-500" />
+                  <span>{isBn ? 'মাসিক রেফারেল গিভঅ্যাওয়ে' : 'MONTHLY REFERRAL GIVEAWAY'}</span>
+                </span>
+                <div className="flex items-baseline gap-1">
+                  <span className="text-[20px] font-black text-amber-500">৳</span>
+                  <span
+                    className="text-[36px] font-black tracking-tight leading-none bg-clip-text text-transparent"
+                    style={{ backgroundImage: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #EC4899 100%)' }}
+                  >
+                    11,000
+                  </span>
+                  <span className={`text-[11px] font-extrabold uppercase ml-1 ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                    {isBn ? 'প্রাইজ পুল' : 'PRIZE POOL'}
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowDetailsModal(false)}
+                className={`w-8 h-8 rounded-full flex items-center justify-center border transition active:scale-90 cursor-pointer shrink-0 ${
+                  darkMode ? 'bg-white/[0.06] border-white/10 text-slate-300' : 'bg-violet-50 border-violet-200 text-slate-600'
+                }`}
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            <div className="relative z-10 space-y-3">
+              <p className={`text-[12px] font-semibold leading-relaxed ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
+                {isBn
+                  ? 'প্রতি মাসে কোনো ভেরিফিকেশন ছাড়াই সর্বোচ্চ রেফারকারী শীর্ষ ২০ জন পাবেন মোট ৳11,000 টাকা পুরস্কার!'
+                  : 'No verification required — top 20 referrers automatically share ৳11,000 every month based on total referrals!'}
+              </p>
+
+              {/* Prize Breakdown */}
+              <div className={`rounded-2xl border p-3.5 grid grid-cols-2 gap-2.5 ${
+                darkMode ? 'bg-white/[0.03] border-white/[0.08]' : 'bg-slate-50/90 border-slate-200/80'
+              }`}>
+                <div className="flex items-center justify-between px-2.5 py-2 rounded-xl bg-amber-500/12 border border-amber-400/25">
+                  <span className="text-[11px] font-black text-amber-500">#1 Gold</span>
+                  <span className={`text-[12.5px] font-black font-mono ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>৳5,000</span>
+                </div>
+                <div className={`flex items-center justify-between px-2.5 py-2 rounded-xl border ${
+                  darkMode ? 'bg-slate-800/70 border-slate-600/40' : 'bg-white border-slate-200'
+                }`}>
+                  <span className="text-[11px] font-black text-slate-500">#2 Silver</span>
+                  <span className={`text-[12.5px] font-black font-mono ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>৳3,000</span>
+                </div>
+                <div className="flex items-center justify-between px-2.5 py-2 rounded-xl bg-orange-500/12 border border-orange-400/25">
+                  <span className="text-[11px] font-black text-orange-500">#3 Bronze</span>
+                  <span className={`text-[12.5px] font-black font-mono ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>৳2,000</span>
+                </div>
+                <div className="flex items-center justify-between px-2.5 py-2 rounded-xl bg-violet-500/12 border border-violet-400/25">
+                  <span className="text-[11px] font-black text-violet-500">#4 – #20</span>
+                  <span className={`text-[12.5px] font-black font-mono ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>৳1,000</span>
+                </div>
+              </div>
+
+              <div className={`flex items-center justify-between text-[11.5px] font-bold px-1 ${
+                darkMode ? 'text-slate-300' : 'text-slate-600'
+              }`}>
+                <span>{isBn ? 'মোট সক্রিয় রেফারেল' : 'Total Active Referrals'}</span>
+                <span className="font-mono font-black text-violet-500 dark:text-violet-300">{data.totalReferrals}</span>
+              </div>
+
+              {onGoToReferral && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowDetailsModal(false);
+                    onGoToReferral();
+                  }}
+                  style={{ background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)' }}
+                  className="w-full h-11 rounded-full text-white text-[13px] font-black flex items-center justify-center gap-2 shadow-[0_10px_24px_-8px_rgba(139,92,246,0.6)] active:scale-98 transition cursor-pointer"
+                >
+                  <Users size={15} />
+                  <span>{isBn ? 'বন্ধুদের ইনভাইট করুন' : 'Invite Friends Now'}</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
