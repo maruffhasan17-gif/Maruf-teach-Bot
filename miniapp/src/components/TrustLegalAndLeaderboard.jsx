@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Trophy,
   ShieldCheck,
@@ -507,22 +508,22 @@ export function ReferralLeaderboardPage({ user, onGoToReferral, darkMode = false
         )}
       </div>
 
-      {/* 5. GIVEAWAY DETAILS POPUP MODAL (Opens when tapping corner Details icon!) */}
-      {showDetailsModal && (
+      {/* 5. CENTERED FLOATING GIVEAWAY DETAILS POPUP MODAL (Opens via Portal!) */}
+      {showDetailsModal && typeof document !== 'undefined' && createPortal(
         <div
           role="dialog"
           aria-modal="true"
           data-tp-no-roller="1"
-          className="fixed inset-0 z-[120] flex items-end justify-center"
+          className="fixed inset-0 z-[99999] flex items-center justify-center p-4"
         >
           <div
-            className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-200"
+            className="fixed inset-0 bg-slate-950/65 backdrop-blur-sm animate-in fade-in duration-200"
             onClick={() => setShowDetailsModal(false)}
           />
           <div
-            className={`relative z-10 w-full max-w-md rounded-t-[30px] border-t overflow-hidden p-5 pb-7 shadow-[0_-18px_50px_rgba(0,0,0,0.35)] animate-in slide-in-from-bottom duration-250 ${
+            className={`relative z-10 w-full max-w-[356px] rounded-[30px] border overflow-hidden p-5 shadow-[0_24px_60px_-14px_rgba(0,0,0,0.45)] animate-in zoom-in-95 fade-in duration-200 ${
               darkMode
-                ? 'bg-[#0D1322]/98 border-violet-400/25 text-white'
+                ? 'bg-[#0D1322]/98 border-violet-400/30 text-white'
                 : 'bg-white/98 border-violet-200/90 text-slate-900'
             }`}
           >
@@ -631,7 +632,8 @@ export function ReferralLeaderboardPage({ user, onGoToReferral, darkMode = false
               )}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
