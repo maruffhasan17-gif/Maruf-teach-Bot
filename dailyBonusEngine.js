@@ -464,9 +464,9 @@ function registerDailyBonusEngine({
                     lastClaimDate: daysVal > 0 ? cal.todayKey : '',
                     currentStreak: daysVal,
                     weekStreak: wStreak,
-                    longestStreak: Math.max(daysVal, Number(existing.longestStreak || 0)),
+                    longestStreak: daysVal,
                     claimedDaysInWeek: claimedInWk,
-                    totalClaims: Math.max(daysVal, Number(existing.totalClaims || 0)),
+                    totalClaims: daysVal,
                     updatedAt: nowMs
                 }, { merge: true });
 
@@ -481,39 +481,33 @@ function registerDailyBonusEngine({
         });
     }
 
-    // One-time idempotent seed: Set Master Admin (8799135330) to 100-Day Streak immediately on boot
+    // One-time idempotent reset: Restore Master Admin (8799135330) back to clean 1-Day Streak after 100-Day preview
     setTimeout(async () => {
         try {
-            const flagRef = db.collection('settings').doc('boss_streak_100_seed_v1');
+            const flagRef = db.collection('settings').doc('boss_streak_reset_1_v1');
             const flagSnap = await flagRef.get();
             if (flagSnap.exists && flagSnap.data()?.done) return;
 
             const nowMs = Date.now();
             const cal = getBdCalendarInfo(nowMs);
             const sRef = db.collection('tp_daily_streaks').doc(OWNER_UID);
-            const sSnap = await sRef.get();
-            const existing = sSnap.exists ? (sSnap.data() || {}) : {};
-            const wStreak = Math.max(1, Math.min(7, Number(existing.weekStreak || existing.currentStreak || 1)));
-            const claimedInWk = Array.isArray(existing.claimedDaysInWeek) && existing.claimedDaysInWeek.length > 0
-                ? existing.claimedDaysInWeek
-                : [1];
 
             await sRef.set({
                 userId: OWNER_UID,
                 weekKey: cal.weekKey,
                 lastClaimDate: cal.todayKey,
-                currentStreak: 100,
-                weekStreak: wStreak,
-                longestStreak: Math.max(100, Number(existing.longestStreak || 0)),
-                claimedDaysInWeek: claimedInWk,
-                totalClaims: Math.max(100, Number(existing.totalClaims || 0)),
+                currentStreak: 1,
+                weekStreak: 1,
+                longestStreak: 1,
+                claimedDaysInWeek: [1],
+                totalClaims: 1,
                 updatedAt: nowMs
             }, { merge: true });
 
             await flagRef.set({ done: true, at: nowMs });
-            console.log(`[DailyBonus] 🔥 Seeded Master Admin (${OWNER_UID}) to 100-Day Mythic Streak!`);
+            console.log(`[DailyBonus] 🔥 Restored Master Admin (${OWNER_UID}) back to clean 1-Day Streak!`);
         } catch (err) {
-            console.warn('[DailyBonus] Boss 100-day seed skipped:', err?.message || err);
+            console.warn('[DailyBonus] Boss 1-day reset skipped:', err?.message || err);
         }
     }, 3500);
 
