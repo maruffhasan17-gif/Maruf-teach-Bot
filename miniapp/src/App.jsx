@@ -7755,19 +7755,23 @@ export default function App() {
                          ? (lang === 'bn' ? 'টাস্ক' : 'Tasks')
                          : activeTab === 'profile'
                            ? (lang === 'bn' ? 'প্রোফাইল' : 'Profile')
-                           : (activeTab === 'leaderboard' || activeTab === 'referral-leaderboard')
-                             ? (lang === 'bn' ? 'লিডারবোর্ড' : 'Leaderboard')
-                             : activeTab === 'legal-about'
-                               ? (lang === 'bn' ? 'ডেভেলপার ও পরিচিতি' : 'About & Developer')
-                               : activeTab === 'legal-privacy'
-                                 ? (lang === 'bn' ? 'প্রাইভেসি পলিসি' : 'Privacy Policy')
-                                 : activeTab === 'legal-terms'
-                                   ? (lang === 'bn' ? 'টার্মস ও রিফান্ড' : 'Terms & Refund')
-                                   : activeTab === 'legal-security'
-                                     ? (lang === 'bn' ? 'সিকিউরিটি ও স্বচ্ছতা' : 'Security & Proof')
-                                     : activeTab === 'support'
-                                       ? (lang === 'bn' ? 'কাস্টমার সাপোর্ট' : 'Customer Support')
-                                       : t.appName}
+                           : activeTab === 'gift'
+                             ? (lang === 'bn' ? 'গিফট' : 'Gift')
+                             : activeTab === 'referral'
+                               ? (lang === 'bn' ? 'রেফার ও আয়' : 'Refer & Earn')
+                               : (activeTab === 'leaderboard' || activeTab === 'referral-leaderboard')
+                                 ? (lang === 'bn' ? 'লিডারবোর্ড' : 'Leaderboard')
+                                 : activeTab === 'legal-about'
+                                   ? (lang === 'bn' ? 'ডেভেলপার ও পরিচিতি' : 'About & Developer')
+                                   : activeTab === 'legal-privacy'
+                                     ? (lang === 'bn' ? 'প্রাইভেসি পলিসি' : 'Privacy Policy')
+                                     : activeTab === 'legal-terms'
+                                       ? (lang === 'bn' ? 'টার্মস ও রিফান্ড' : 'Terms & Refund')
+                                       : activeTab === 'legal-security'
+                                         ? (lang === 'bn' ? 'সিকিউরিটি ও স্বচ্ছতা' : 'Security & Proof')
+                                         : activeTab === 'support'
+                                           ? (lang === 'bn' ? 'কাস্টমার সাপোর্ট' : 'Customer Support')
+                                           : t.appName}
                    </h1>
                  </div>
                )}
@@ -17226,28 +17230,7 @@ function ReferralPage({ user, lang = 'en', darkMode = false, onBack, reloadData 
   if (loading) {
     return (
       <div className="space-y-4 max-w-md mx-auto pb-2 relative" aria-busy="true">
-        {/* 1. Top Nav & Brand Pill Skeleton */}
-        <div className="flex items-center justify-between">
-          <button
-            type="button"
-            onClick={() => { playAppSound('tap'); onBack?.(); }}
-            className={`inline-flex items-center gap-1.5 pl-2.5 pr-3.5 py-2 rounded-full border font-extrabold text-[11.5px] active:scale-95 transition-all cursor-pointer touch-manipulation ${
-              darkMode
-                ? 'bg-[#121931]/85 border-violet-400/25 text-slate-200'
-                : 'bg-white/90 border-violet-200/80 text-slate-700 shadow-2xs'
-            }`}
-          >
-            <span className={`w-5 h-5 rounded-full flex items-center justify-center ${
-              darkMode ? 'bg-violet-500/20 text-violet-300' : 'bg-violet-50 text-violet-600'
-            }`}>
-              <ArrowLeft size={12} strokeWidth={2.8} />
-            </span>
-            <span>{lang === 'bn' ? 'প্রোফাইল' : 'Profile'}</span>
-          </button>
-          <div className="h-7 w-32 rounded-full tp-skel" />
-        </div>
-
-        {/* 2. Botanical Hero + Floating Emblem Skeleton */}
+        {/* 1. Botanical Hero + Floating Emblem Skeleton */}
         <div className="flex items-center justify-between gap-3 pt-1.5 pb-1 px-0.5">
           <div className="flex-1 space-y-2.5">
             <div className="h-5 w-32 rounded-full tp-skel" />
@@ -17416,36 +17399,6 @@ function ReferralPage({ user, lang = 'en', darkMode = false, onBack, reloadData 
         .tp-ref-foil { animation: tpRefFoil 5.2s ease-in-out infinite; }
         .tp-ref-in { animation: tpRefFadeUp 0.42s cubic-bezier(0.22, 1, 0.36, 1) both; }
       `}</style>
-
-      {/* Top Navigation & Brand Pill */}
-      <div className="tp-ref-in flex items-center justify-between" style={{ animationDelay: '0ms' }}>
-        <button
-          type="button"
-          onClick={() => { playAppSound('tap'); onBack?.(); }}
-          className={`inline-flex items-center gap-1.5 pl-2.5 pr-3.5 py-2 rounded-full border font-extrabold text-[11.5px] active:scale-95 transition-all cursor-pointer touch-manipulation ${
-            darkMode
-              ? 'bg-[#121931]/85 border-violet-400/25 text-slate-200 hover:border-violet-400/45 shadow-sm'
-              : 'bg-white/90 border-violet-200/80 text-slate-700 hover:border-violet-300 shadow-[0_6px_18px_-10px_rgba(109,40,217,0.22)]'
-          }`}
-          style={{ backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)' }}
-        >
-          <span className={`w-5 h-5 rounded-full flex items-center justify-center ${
-            darkMode ? 'bg-violet-500/20 text-violet-300' : 'bg-violet-50 text-violet-600'
-          }`}>
-            <ArrowLeft size={12} strokeWidth={2.8} />
-          </span>
-          <span>{lang === 'bn' ? 'প্রোফাইল' : 'Profile'}</span>
-        </button>
-
-        <div className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-[10.5px] font-black tracking-wide ${
-          darkMode
-            ? 'bg-violet-500/15 border-violet-400/30 text-violet-200'
-            : 'bg-white/90 border-violet-200/80 text-violet-700 shadow-[0_6px_18px_-10px_rgba(109,40,217,0.2)]'
-        }`}>
-          <Sparkles size={12} className="text-fuchsia-500" />
-          <span>{lang === 'bn' ? `ইনস্ট্যান্ট +৳${rewardAmt} / রেফার` : `Instant +৳${rewardAmt} / Ref`}</span>
-        </div>
-      </div>
 
       {/* 1. AIRY CARD-LESS BOTANICAL HERO + FLOATING VECTOR REWARD EMBLEM (NO BANNER IMAGE!) */}
       <section className="tp-ref-in relative pt-1.5 pb-1 px-0.5 overflow-visible" style={{ animationDelay: '50ms' }}>
