@@ -118,14 +118,352 @@ function formatHMS(totalSec) {
  *  - Day 100+ (MAX)         : MYTHIC (All Colors Mixed Rainbow Prismatic Eternal Fire!)
  *  - Missing a day resets the streak cleanly back to Day 1 Classic Orange!
  */
+/**
+ * TrustPay 14-Stage 7-Day Streak Fire Roadmap (Zero Duplicates · MAX at Day 100!)
+ * Every 7 consecutive days unlocks a brand-new iconic flame color, culminating in
+ * 6 Elite "Kora" Flames before Day 100 MAX:
+ *   Cosmic Blue (49) -> Deep Indigo (56) -> Crimson Ruby (63) ->
+ *   Frost Icy (70) -> Void Shadow (77) -> Aurora Borealis (84) -> Rainbow Spectrum MAX (100)!
+ */
+export const STREAK_FIRE_TIERS = [
+  {
+    tier: 1,
+    minDay: 1,
+    dayLabelEn: 'Day 1',
+    dayLabelBn: 'দিন ১',
+    nameEn: 'Molten Lava',
+    nameBn: 'গলিত লাভা',
+    isElite: false,
+    isMythic: false,
+    svgOuter: '#FF2A00',
+    svgMid: '#FF7A00',
+    svgCore: '#FFE43F',
+    halo: 'radial-gradient(circle, rgba(255,95,0,0.58) 0%, rgba(255,145,0,0.28) 52%, transparent 78%)',
+    overlayGlow: 'radial-gradient(circle, rgba(255,95,0,0.54) 0%, rgba(194,65,12,0.28) 44%, rgba(7,9,18,0.94) 76%)',
+    shadow: 'rgba(255,95,0,0.62)',
+    embers: ['#FFE082', '#FF9800', '#FF5722'],
+    ringColor: 'rgba(255,145,0,0.8)',
+    ctaGrad: 'linear-gradient(100deg, #EA580C 0%, #F97316 50%, #F59E0B 100%)',
+    badgeText: '#FDBA74',
+    badgeLightText: '#C2410C',
+    accentHex: '#F97316',
+    fireFilter: 'hue-rotate(0deg) saturate(1.10) brightness(1.00) drop-shadow(0 14px 22px rgba(255,95,0,0.62))'
+  },
+  {
+    tier: 7,
+    minDay: 7,
+    dayLabelEn: 'Day 7',
+    dayLabelBn: 'দিন ৭',
+    nameEn: 'Sunburst Yellow',
+    nameBn: 'উজ্জ্বল সূর্যমুখী',
+    isElite: false,
+    isMythic: false,
+    svgOuter: '#EAB308',
+    svgMid: '#FFF500',
+    svgCore: '#FEF9C3',
+    halo: 'radial-gradient(circle, rgba(250,204,21,0.58) 0%, rgba(234,179,8,0.26) 52%, transparent 78%)',
+    overlayGlow: 'radial-gradient(circle, rgba(250,204,21,0.52) 0%, rgba(161,98,7,0.28) 44%, rgba(7,9,18,0.94) 76%)',
+    shadow: 'rgba(250,204,21,0.65)',
+    embers: ['#FEF08A', '#FACC15', '#EAB308'],
+    ringColor: 'rgba(250,204,21,0.82)',
+    ctaGrad: 'linear-gradient(100deg, #CA8A04 0%, #EAB308 50%, #FACC15 100%)',
+    badgeText: '#FEF08A',
+    badgeLightText: '#A16207',
+    accentHex: '#EAB308',
+    fireFilter: 'sepia(1) hue-rotate(14deg) saturate(4.2) brightness(1.12) contrast(1.05) drop-shadow(0 14px 24px rgba(250,204,21,0.65))'
+  },
+  {
+    tier: 14,
+    minDay: 14,
+    dayLabelEn: 'Day 14',
+    dayLabelBn: 'দিন ১৪',
+    nameEn: 'Dragon Green',
+    nameBn: 'ড্রাগন সবুজ',
+    isElite: false,
+    isMythic: false,
+    svgOuter: '#059669',
+    svgMid: '#00FF66',
+    svgCore: '#A7F3D0',
+    halo: 'radial-gradient(circle, rgba(16,185,129,0.58) 0%, rgba(5,150,105,0.28) 52%, transparent 78%)',
+    overlayGlow: 'radial-gradient(circle, rgba(16,185,129,0.54) 0%, rgba(6,95,70,0.3) 44%, rgba(7,9,18,0.94) 76%)',
+    shadow: 'rgba(16,185,129,0.66)',
+    embers: ['#6EE7B7', '#10B981', '#34D399'],
+    ringColor: 'rgba(52,211,153,0.84)',
+    ctaGrad: 'linear-gradient(100deg, #059669 0%, #10B981 50%, #34D399 100%)',
+    badgeText: '#6EE7B7',
+    badgeLightText: '#047857',
+    accentHex: '#10B981',
+    fireFilter: 'hue-rotate(108deg) saturate(1.42) brightness(1.05) contrast(1.05) drop-shadow(0 14px 24px rgba(16,185,129,0.66))'
+  },
+  {
+    tier: 21,
+    minDay: 21,
+    dayLabelEn: 'Day 21',
+    dayLabelBn: 'দিন ২১',
+    nameEn: 'Spectral Cyan',
+    nameBn: 'ভূতুড়ে সায়ান',
+    isElite: false,
+    isMythic: false,
+    svgOuter: '#06B6D4',
+    svgMid: '#00F0FF',
+    svgCore: '#CFFAFE',
+    halo: 'radial-gradient(circle, rgba(0,240,255,0.58) 0%, rgba(6,182,212,0.28) 52%, transparent 78%)',
+    overlayGlow: 'radial-gradient(circle, rgba(0,240,255,0.52) 0%, rgba(14,116,144,0.3) 44%, rgba(7,9,18,0.94) 76%)',
+    shadow: 'rgba(0,240,255,0.68)',
+    embers: ['#A5F3FC', '#00F0FF', '#22D3EE'],
+    ringColor: 'rgba(34,211,238,0.85)',
+    ctaGrad: 'linear-gradient(100deg, #0891B2 0%, #06B6D4 50%, #22D3EE 100%)',
+    badgeText: '#67E8F9',
+    badgeLightText: '#0E7490',
+    accentHex: '#06B6D4',
+    fireFilter: 'hue-rotate(152deg) saturate(1.55) brightness(1.12) contrast(1.08) drop-shadow(0 14px 24px rgba(0,240,255,0.68))'
+  },
+  {
+    tier: 28,
+    minDay: 28,
+    dayLabelEn: 'Day 28',
+    dayLabelBn: 'দিন ২৮',
+    nameEn: 'Rose Quartz',
+    nameBn: 'গোলাপী স্ফটিক',
+    isElite: false,
+    isMythic: false,
+    svgOuter: '#DB2777',
+    svgMid: '#FF4D9E',
+    svgCore: '#FBCFE8',
+    halo: 'radial-gradient(circle, rgba(255,77,158,0.58) 0%, rgba(219,39,119,0.28) 52%, transparent 78%)',
+    overlayGlow: 'radial-gradient(circle, rgba(255,77,158,0.54) 0%, rgba(157,23,77,0.3) 44%, rgba(7,9,18,0.94) 76%)',
+    shadow: 'rgba(255,77,158,0.68)',
+    embers: ['#FBCFE8', '#FF4D9E', '#F472B6'],
+    ringColor: 'rgba(244,114,182,0.84)',
+    ctaGrad: 'linear-gradient(100deg, #DB2777 0%, #EC4899 50%, #F472B6 100%)',
+    badgeText: '#F9A8D4',
+    badgeLightText: '#BE185D',
+    accentHex: '#EC4899',
+    fireFilter: 'sepia(1) hue-rotate(282deg) saturate(5.2) brightness(0.92) contrast(1.18) drop-shadow(0 14px 24px rgba(255,77,158,0.68))'
+  },
+  {
+    tier: 35,
+    minDay: 35,
+    dayLabelEn: 'Day 35',
+    dayLabelBn: 'দিন ৩৫',
+    nameEn: 'Cyber Neon',
+    nameBn: 'সাইবার নিয়ন',
+    isElite: false,
+    isMythic: false,
+    svgOuter: '#9D174D',
+    svgMid: '#FF007F',
+    svgCore: '#FDA4AF',
+    halo: 'radial-gradient(circle, rgba(255,0,127,0.62) 0%, rgba(157,23,77,0.32) 52%, transparent 78%)',
+    overlayGlow: 'radial-gradient(circle, rgba(255,0,127,0.56) 0%, rgba(131,24,67,0.34) 44%, rgba(7,9,18,0.94) 76%)',
+    shadow: 'rgba(255,0,127,0.72)',
+    embers: ['#FDA4AF', '#FF007F', '#FB7185'],
+    ringColor: 'rgba(255,0,127,0.86)',
+    ctaGrad: 'linear-gradient(100deg, #9D174D 0%, #E0115F 50%, #FF007F 100%)',
+    badgeText: '#FDA4AF',
+    badgeLightText: '#9D174D',
+    accentHex: '#E0115F',
+    fireFilter: 'sepia(1) hue-rotate(294deg) saturate(6.2) brightness(0.72) contrast(1.35) drop-shadow(0 14px 24px rgba(255,0,127,0.74))'
+  },
+  {
+    tier: 42,
+    minDay: 42,
+    dayLabelEn: 'Day 42',
+    dayLabelBn: 'দিন ৪২',
+    nameEn: 'Nebula Violet',
+    nameBn: 'নেবুলা বেগুনি',
+    isElite: false,
+    isMythic: false,
+    svgOuter: '#7C3AED',
+    svgMid: '#A855F7',
+    svgCore: '#E9D5FF',
+    halo: 'radial-gradient(circle, rgba(168,85,247,0.62) 0%, rgba(124,58,237,0.30) 52%, transparent 78%)',
+    overlayGlow: 'radial-gradient(circle, rgba(168,85,247,0.56) 0%, rgba(88,28,135,0.32) 44%, rgba(7,9,18,0.94) 76%)',
+    shadow: 'rgba(168,85,247,0.72)',
+    embers: ['#E9D5FF', '#D946EF', '#A855F7'],
+    ringColor: 'rgba(192,132,252,0.85)',
+    ctaGrad: 'linear-gradient(100deg, #6D28D9 0%, #9333EA 50%, #D946EF 100%)',
+    badgeText: '#D8B4FE',
+    badgeLightText: '#6D28D9',
+    accentHex: '#9333EA',
+    fireFilter: 'sepia(1) hue-rotate(242deg) saturate(4.6) brightness(0.80) contrast(1.18) drop-shadow(0 14px 24px rgba(168,85,247,0.72))'
+  },
+  // === 6 ELITE ("KORA") PRE-MAX FLAMES ===
+  {
+    tier: 49,
+    minDay: 49,
+    dayLabelEn: 'Day 49',
+    dayLabelBn: 'দিন ৪৯',
+    nameEn: 'Cosmic Blue',
+    nameBn: 'মহাজাগতিক নীল',
+    isElite: true,
+    isMythic: false,
+    svgOuter: '#1E40AF',
+    svgMid: '#00A6FF',
+    svgCore: '#BAE6FD',
+    halo: 'radial-gradient(circle, rgba(0,166,255,0.66) 0%, rgba(30,64,175,0.34) 50%, transparent 78%)',
+    overlayGlow: 'radial-gradient(circle, rgba(0,166,255,0.58) 0%, rgba(30,64,175,0.36) 44%, rgba(6,10,22,0.95) 76%)',
+    shadow: 'rgba(0,166,255,0.80)',
+    embers: ['#BAE6FD', '#00D2FF', '#0099FF'],
+    ringColor: 'rgba(56,189,248,0.88)',
+    ctaGrad: 'linear-gradient(100deg, #1E40AF 0%, #0284C7 48%, #00D2FF 100%)',
+    badgeText: '#7DD3FC',
+    badgeLightText: '#0369A1',
+    accentHex: '#0099FF',
+    fireFilter: 'hue-rotate(190deg) saturate(1.75) brightness(1.06) contrast(1.14) drop-shadow(0 14px 26px rgba(0,166,255,0.80))'
+  },
+  {
+    tier: 56,
+    minDay: 56,
+    dayLabelEn: 'Day 56',
+    dayLabelBn: 'দিন ৫৬',
+    nameEn: 'Deep Indigo',
+    nameBn: 'ডিপ ইন্ডিগো',
+    isElite: true,
+    isMythic: false,
+    svgOuter: '#312E81',
+    svgMid: '#4F46E5',
+    svgCore: '#A5B4FC',
+    halo: 'radial-gradient(circle, rgba(79,70,229,0.68) 0%, rgba(49,46,129,0.38) 50%, transparent 78%)',
+    overlayGlow: 'radial-gradient(circle, rgba(79,70,229,0.60) 0%, rgba(49,46,129,0.40) 44%, rgba(6,7,20,0.96) 76%)',
+    shadow: 'rgba(79,70,229,0.82)',
+    embers: ['#C7D2FE', '#818CF8', '#4F46E5'],
+    ringColor: 'rgba(129,140,248,0.88)',
+    ctaGrad: 'linear-gradient(100deg, #312E81 0%, #4338CA 50%, #6366F1 100%)',
+    badgeText: '#A5B4FC',
+    badgeLightText: '#3730A3',
+    accentHex: '#4F46E5',
+    fireFilter: 'sepia(1) hue-rotate(204deg) saturate(5.5) brightness(0.56) contrast(1.40) drop-shadow(0 14px 26px rgba(79,70,229,0.84))'
+  },
+  {
+    tier: 63,
+    minDay: 63,
+    dayLabelEn: 'Day 63',
+    dayLabelBn: 'দিন ৬৩',
+    nameEn: 'Crimson Ruby',
+    nameBn: 'রক্তিম রুবি',
+    isElite: true,
+    isMythic: false,
+    svgOuter: '#991B1B',
+    svgMid: '#FF0F26',
+    svgCore: '#FF758F',
+    halo: 'radial-gradient(circle, rgba(255,15,52,0.66) 0%, rgba(153,27,27,0.38) 48%, transparent 78%)',
+    overlayGlow: 'radial-gradient(circle, rgba(225,10,46,0.60) 0%, rgba(136,19,55,0.36) 44%, rgba(7,6,14,0.95) 76%)',
+    shadow: 'rgba(225,10,46,0.84)',
+    embers: ['#FF4D6D', '#FF0A3C', '#FB7185'],
+    ringColor: 'rgba(255,45,85,0.88)',
+    ctaGrad: 'linear-gradient(100deg, #991B1B 0%, #DC2626 50%, #FF0A3C 100%)',
+    badgeText: '#FDA4AF',
+    badgeLightText: '#BE123C',
+    accentHex: '#DC2626',
+    fireFilter: 'sepia(1) hue-rotate(306deg) saturate(6.5) brightness(0.62) contrast(1.45) drop-shadow(0 14px 26px rgba(225,10,46,0.84))'
+  },
+  {
+    tier: 70,
+    minDay: 70,
+    dayLabelEn: 'Day 70',
+    dayLabelBn: 'দিন ৭০',
+    nameEn: 'Frost Icy',
+    nameBn: 'তুষার বরফ আগুন',
+    isElite: true,
+    isMythic: false,
+    svgOuter: '#38BDF8',
+    svgMid: '#A5F3FC',
+    svgCore: '#FFFFFF',
+    halo: 'radial-gradient(circle, rgba(224,242,254,0.74) 0%, rgba(56,189,248,0.36) 50%, transparent 78%)',
+    overlayGlow: 'radial-gradient(circle, rgba(165,243,252,0.54) 0%, rgba(14,116,144,0.30) 44%, rgba(6,11,22,0.96) 76%)',
+    shadow: 'rgba(125,211,252,0.82)',
+    embers: ['#FFFFFF', '#E0F2FE', '#38BDF8'],
+    ringColor: 'rgba(165,243,252,0.92)',
+    ctaGrad: 'linear-gradient(100deg, #0284C7 0%, #38BDF8 50%, #A5F3FC 100%)',
+    badgeText: '#E0F2FE',
+    badgeLightText: '#0369A1',
+    accentHex: '#38BDF8',
+    fireFilter: 'grayscale(1) sepia(0.35) hue-rotate(164deg) saturate(2.1) brightness(1.42) contrast(1.06) drop-shadow(0 8px 22px rgba(56,189,248,0.78)) drop-shadow(0 0 12px rgba(255,255,255,0.72))'
+  },
+  {
+    tier: 77,
+    minDay: 77,
+    dayLabelEn: 'Day 77',
+    dayLabelBn: 'দিন ৭৭',
+    nameEn: 'Void Shadow',
+    nameBn: 'কৃষ্ণচ্ছায়া আগুন',
+    isElite: true,
+    isMythic: false,
+    svgOuter: '#1A052B',
+    svgMid: '#3B0764',
+    svgCore: '#A855F7',
+    halo: 'radial-gradient(circle, rgba(107,33,168,0.62) 0%, rgba(59,7,100,0.44) 48%, transparent 78%)',
+    overlayGlow: 'radial-gradient(circle, rgba(107,33,168,0.54) 0%, rgba(30,10,56,0.52) 44%, rgba(3,4,10,0.98) 76%)',
+    shadow: 'rgba(139,92,246,0.80)',
+    embers: ['#C084FC', '#6B21A8', '#E9D5FF'],
+    ringColor: 'rgba(168,85,247,0.88)',
+    ctaGrad: 'linear-gradient(100deg, #1E1B4B 0%, #3B0764 50%, #6B21A8 100%)',
+    badgeText: '#D8B4FE',
+    badgeLightText: '#3B0764',
+    accentHex: '#6B21A8',
+    fireFilter: 'grayscale(1) sepia(0.65) hue-rotate(234deg) saturate(3.4) brightness(0.38) contrast(1.45) drop-shadow(0 0 16px rgba(168,85,247,0.88)) drop-shadow(0 12px 26px rgba(88,28,135,0.75))'
+  },
+  {
+    tier: 84,
+    minDay: 84,
+    dayLabelEn: 'Day 84',
+    dayLabelBn: 'দিন ৮৪',
+    nameEn: 'Aurora Borealis',
+    nameBn: 'অরোরা শিখা',
+    isElite: true,
+    isMythic: false,
+    isAurora: true,
+    animClass: 'tp-aurora-fire-hue',
+    svgOuter: '#10B981',
+    svgMid: '#06B6D4',
+    svgCore: '#EC4899',
+    halo: 'radial-gradient(circle, rgba(16,185,129,0.58) 0%, rgba(6,182,212,0.38) 40%, rgba(236,72,153,0.30) 66%, transparent 84%)',
+    overlayGlow: 'radial-gradient(circle, rgba(16,185,129,0.50) 0%, rgba(236,72,153,0.32) 44%, rgba(5,10,20,0.96) 76%)',
+    shadow: 'rgba(16,185,129,0.78)',
+    embers: ['#34D399', '#22D3EE', '#F472B6'],
+    ringColor: 'rgba(52,211,153,0.90)',
+    ctaGrad: 'linear-gradient(100deg, #10B981 0%, #06B6D4 50%, #EC4899 100%)',
+    badgeText: '#6EE7B7',
+    badgeLightText: '#0F766E',
+    accentHex: '#10B981',
+    fireFilter: undefined
+  },
+  {
+    tier: 100,
+    minDay: 100,
+    dayLabelEn: 'Day 100 · MAX',
+    dayLabelBn: 'দিন ১০০ · MAX',
+    nameEn: 'Rainbow Spectrum · MAX',
+    nameBn: 'রংধনু শিখা · MAX',
+    isElite: true,
+    isMythic: true,
+    animClass: 'tp-mythic-fire-hue',
+    svgOuter: '#FF007F',
+    svgMid: '#00FFFF',
+    svgCore: '#FFD700',
+    halo: 'radial-gradient(circle, rgba(103,232,249,0.62) 0%, rgba(192,132,252,0.42) 38%, rgba(250,204,21,0.3) 62%, rgba(244,63,94,0.2) 76%, transparent 86%)',
+    overlayGlow: 'radial-gradient(circle, rgba(168,85,247,0.5) 0%, rgba(14,165,233,0.3) 42%, rgba(7,8,20,0.95) 76%)',
+    shadow: 'rgba(192,132,252,0.76)',
+    embers: ['#67E8F9', '#FDE047', '#F472B6'],
+    ringColor: 'rgba(103,232,249,0.88)',
+    ctaGrad: 'linear-gradient(100deg, #F59E0B 0%, #10B981 26%, #06B6D4 52%, #8B5CF6 76%, #EF4444 100%)',
+    badgeText: '#67E8F9',
+    badgeLightText: '#7C3AED',
+    accentHex: '#A855F7',
+    fireFilter: undefined
+  }
+];
+
 export function getStreakFireTheme(streakCount = 0) {
   const n = Math.max(0, Math.floor(Number(streakCount) || 0));
-  const lerp = (a, b, t) => a + (b - a) * Math.max(0, Math.min(1, t));
 
   if (n <= 0) {
     return {
       tier: 0,
+      minDay: 0,
+      nextTierDay: 1,
       style: 'dormant',
+      isElite: false,
       isMythic: false,
       nameEn: 'Ready to Ignite',
       nameBn: 'জ্বলার অপেক্ষায়',
@@ -142,131 +480,64 @@ export function getStreakFireTheme(streakCount = 0) {
     };
   }
 
-  if (n >= 100) {
-    // MAX TIER: Day 100+ Mythic All-Color Mixed Prismatic Fire
-    return {
-      tier: 100,
-      style: 'mythic',
-      isMythic: true,
-      nameEn: 'Mythic · MAX',
-      nameBn: 'মিথিক ফায়ার · MAX',
-      halo: 'radial-gradient(circle, rgba(103,232,249,0.62) 0%, rgba(192,132,252,0.42) 38%, rgba(250,204,21,0.3) 62%, rgba(244,63,94,0.2) 76%, transparent 86%)',
-      overlayGlow: 'radial-gradient(circle, rgba(168,85,247,0.5) 0%, rgba(14,165,233,0.3) 42%, rgba(7,8,20,0.95) 76%)',
-      shadow: 'rgba(192,132,252,0.72)',
-      embers: ['#67E8F9', '#FDE047', '#F472B6'],
-      ringColor: 'rgba(103,232,249,0.88)',
-      ctaGrad: 'linear-gradient(100deg, #F59E0B 0%, #10B981 26%, #06B6D4 52%, #8B5CF6 76%, #EF4444 100%)',
-      badgeText: '#67E8F9',
-      badgeLightText: '#7C3AED',
-      accentHex: '#A855F7',
-      fireFilter: undefined
-    };
+  let activeIdx = 0;
+  for (let i = STREAK_FIRE_TIERS.length - 1; i >= 0; i--) {
+    if (n >= STREAK_FIRE_TIERS[i].minDay) {
+      activeIdx = i;
+      break;
+    }
   }
-
-  // Smooth daily hue interpolation along the exact 7d -> +7d -> +14d -> +20d -> 100d roadmap!
-  let hueShift = 0;
-  let sat = 1.15;
-  let bright = 1.04;
-  let sepiaAmt = 0;
-  let contrastAmt = 1;
-  let tier = 1;
-  let nameEn = 'Classic Flame';
-  let nameBn = 'ক্লাসিক ফায়ার';
-
-  if (n < 7) {
-    // Day 1 -> Day 6: Gradually transforming from Pure Orange (0°) toward Emerald Green (108°)
-    const t = (n - 1) / 6;
-    hueShift = lerp(0, 108, t);
-    sat = lerp(1.06, 1.32, t);
-    bright = lerp(1.0, 1.04, t);
-    tier = 1;
-    nameEn = n === 1 ? 'Classic Flame' : `Rising Green · ${n}/7`;
-    nameBn = n === 1 ? 'ক্লাসিক ফায়ার' : `গ্রিন ইভলুশন · ${n}/৭`;
-  } else if (n < 14) {
-    // Day 7 (Pure Green) -> Day 13: Gradually transforming toward Electric Blue (188°)
-    const t = (n - 7) / 7;
-    hueShift = lerp(108, 188, t);
-    sat = lerp(1.36, 1.44, t);
-    bright = lerp(1.04, 1.08, t);
-    tier = 7;
-    nameEn = n === 7 ? 'Green Fire' : `Green → Blue · ${n}/14`;
-    nameBn = n === 7 ? 'গ্রিন ফায়ার' : `ব্লু ইভলুশন · ${n}/১৪`;
-  } else if (n < 28) {
-    // Day 14 (Pure Blue) -> Day 27: Gradually transforming toward Royal Purple / Beguni (258°)
-    const t = (n - 14) / 14;
-    hueShift = lerp(188, 258, t);
-    sat = lerp(1.44, 1.46, t);
-    bright = lerp(1.08, 1.06, t);
-    tier = 14;
-    nameEn = n === 14 ? 'Blue Fire' : `Blue → Purple · ${n}/28`;
-    nameBn = n === 14 ? 'ব্লু ফায়ার' : `বেগুনি ইভলুশন · ${n}/২৮`;
-  } else if (n < 48) {
-    // Day 28 (Pure Purple/Beguni) -> Day 47: Smoothly morphing into Pure Ruby-Crimson Red!
-    const t = (n - 28) / 20;
-    sepiaAmt = lerp(0, 1, t);
-    hueShift = lerp(258, 306, t);
-    sat = lerp(1.46, 6.5, t);
-    bright = lerp(1.06, 0.62, t);
-    contrastAmt = lerp(1, 1.45, t);
-    tier = 28;
-    nameEn = n === 28 ? 'Purple Fire' : `Purple → Red · ${n}/48`;
-    nameBn = n === 28 ? 'বেগুনি ফায়ার' : `রেড ইভলুশন · ${n}/৪৮`;
-  } else {
-    // Day 48 (PURE RUBY-CRIMSON RED, zero orange/yellow!) -> Day 99 intensifying toward Mythic!
-    const t = (n - 48) / 52;
-    const redSat = lerp(6.5, 7.4, t);
-    const redBright = lerp(0.62, 0.58, t);
-    const redContrast = lerp(1.45, 1.54, t);
-    const redHue = lerp(306, 308, t);
-    const shadow = 'rgba(225, 10, 46, 0.78)';
-    return {
-      tier: 48,
-      style: 'evolving',
-      isMythic: false,
-      nameEn: n === 48 ? 'Crimson Red Fire' : `Crimson → Mythic · ${n}/100`,
-      nameBn: n === 48 ? 'ক্রিমসন রেড ফায়ার' : `মিথিক ইভলুশন · ${n}/১০০`,
-      halo: 'radial-gradient(circle, rgba(255,15,52,0.62) 0%, rgba(190,18,60,0.34) 48%, transparent 78%)',
-      overlayGlow: 'radial-gradient(circle, rgba(225,10,46,0.58) 0%, rgba(136,19,55,0.34) 44%, rgba(7,6,14,0.95) 76%)',
-      shadow,
-      embers: ['#FF4D6D', '#FF0A3C', '#FB7185'],
-      ringColor: 'rgba(255, 45, 85, 0.85)',
-      ctaGrad: 'linear-gradient(100deg, #9F1239 0%, #E11D48 50%, #FF0A3C 100%)',
-      badgeText: '#FDA4AF',
-      badgeLightText: '#BE123C',
-      accentHex: '#E11D48',
-      fireFilter: `sepia(1) hue-rotate(${redHue.toFixed(1)}deg) saturate(${redSat.toFixed(2)}) brightness(${redBright.toFixed(2)}) contrast(${redContrast.toFixed(2)}) drop-shadow(0 14px 26px ${shadow})`
-    };
-  }
-
-  // Natural Google Fire Lottie orange sits at ~26° on HSL wheel
-  const hslHue = Math.round((26 + hueShift) % 360);
-  const hslHue2 = Math.round((hslHue + 22) % 360);
-  const hslHue3 = Math.round((hslHue + 340) % 360);
-  const shadow = `hsla(${hslHue}, 92%, 52%, 0.56)`;
-  const sepiaPart = sepiaAmt > 0.01 ? `sepia(${sepiaAmt.toFixed(2)}) ` : '';
-  const contrastPart = contrastAmt > 1.01 ? ` contrast(${contrastAmt.toFixed(2)})` : '';
+  const active = STREAK_FIRE_TIERS[activeIdx];
+  const nextTier = STREAK_FIRE_TIERS[activeIdx + 1] || null;
 
   return {
-    tier,
-    style: 'evolving',
-    isMythic: false,
-    nameEn,
-    nameBn,
-    halo: `radial-gradient(circle, hsla(${hslHue}, 95%, 56%, 0.56) 0%, hsla(${hslHue2}, 88%, 48%, 0.28) 52%, transparent 78%)`,
-    overlayGlow: `radial-gradient(circle, hsla(${hslHue}, 92%, 52%, 0.52) 0%, hsla(${hslHue3}, 80%, 28%, 0.28) 44%, rgba(7,9,18,0.94) 76%)`,
-    shadow,
-    embers: [
-      `hsl(${hslHue}, 98%, 74%)`,
-      `hsl(${hslHue2}, 95%, 64%)`,
-      `hsl(${hslHue3}, 95%, 70%)`
-    ],
-    ringColor: `hsla(${hslHue}, 95%, 66%, 0.78)`,
-    ctaGrad: `linear-gradient(100deg, hsl(${hslHue3}, 92%, 54%) 0%, hsl(${hslHue}, 92%, 52%) 52%, hsl(${hslHue2}, 88%, 46%) 100%)`,
-    badgeText: `hsl(${hslHue}, 95%, 76%)`,
-    badgeLightText: `hsl(${hslHue}, 82%, 38%)`,
-    accentHex: `hsl(${hslHue}, 90%, 52%)`,
-    fireFilter: `${sepiaPart}hue-rotate(${hueShift.toFixed(1)}deg) saturate(${sat.toFixed(2)}) brightness(${bright.toFixed(2)})${contrastPart} drop-shadow(0 14px 22px ${shadow})`
+    ...active,
+    style: active.isMythic ? 'mythic' : 'evolving',
+    nextTierDay: nextTier ? nextTier.minDay : null,
+    nextTierNameEn: nextTier ? nextTier.nameEn : null,
+    nextTierNameBn: nextTier ? nextTier.nameBn : null
   };
+}
+
+function FireSwatchSvg({ tierItem, size = 26 }) {
+  const uid = `tpSw_${tierItem.tier}`;
+  return (
+    <svg width={size} height={size} viewBox="0 0 36 36" fill="none" className="shrink-0">
+      <defs>
+        {tierItem.isMythic ? (
+          <linearGradient id={`${uid}_o`} x1="4" y1="34" x2="32" y2="2" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#FF3B30" />
+            <stop offset="22%" stopColor="#FF9500" />
+            <stop offset="44%" stopColor="#FFCC00" />
+            <stop offset="66%" stopColor="#34C759" />
+            <stop offset="84%" stopColor="#00C7BE" />
+            <stop offset="100%" stopColor="#AF52DE" />
+          </linearGradient>
+        ) : (
+          <linearGradient id={`${uid}_o`} x1="18" y1="34" x2="18" y2="3" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor={tierItem.svgOuter} />
+            <stop offset="60%" stopColor={tierItem.svgMid} />
+            <stop offset="100%" stopColor={tierItem.svgCore} />
+          </linearGradient>
+        )}
+        <linearGradient id={`${uid}_i`} x1="18" y1="31" x2="18" y2="14" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor={tierItem.svgCore} />
+          <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.92" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M19.4 3.2C19.9 8.2 15.2 10.7 13.7 14.3C12.9 12.6 13.1 10.6 13.6 9.3C9.6 12.1 7 16.5 7 21.3C7 27.9 11.9 33 18.2 33C24.7 33 29.4 27.9 29.4 21.5C29.4 14.2 24.4 7.7 19.4 3.2Z"
+        fill={`url(#${uid}_o)`}
+        stroke={tierItem.tier === 70 ? '#CBD5E1' : tierItem.tier === 77 ? '#A855F7' : 'none'}
+        strokeWidth={tierItem.tier === 70 ? '0.8' : tierItem.tier === 77 ? '0.9' : '0'}
+      />
+      <path
+        d="M18.3 15.4C18.6 18.4 15.8 19.8 15.2 22.1C14.7 21.1 14.9 19.9 15.1 19.1C13 20.8 12.2 23.1 12.2 25.2C12.2 28.6 14.9 31.2 18.2 31.2C21.6 31.2 24.2 28.6 24.2 25.2C24.2 21.2 21.3 17.8 18.3 15.4Z"
+        fill={`url(#${uid}_i)`}
+        opacity="0.9"
+      />
+    </svg>
+  );
 }
 
 function StreakFlameEmblem({ streakCount = 0, darkMode = false, size = 'normal' }) {
@@ -334,9 +605,9 @@ function StreakFlameEmblem({ streakCount = 0, darkMode = false, size = 'normal' 
       {/* Official Google Inc. 60fps Fluid-Physics Lottie Fire */}
       <div
         ref={containerRef}
-        className={`relative z-10 ${lottieCls} ${theme.isMythic ? 'tp-mythic-fire-hue' : ''}`}
+        className={`relative z-10 ${lottieCls} ${theme.animClass || (theme.isMythic ? 'tp-mythic-fire-hue' : '')}`}
         style={{
-          filter: theme.isMythic ? undefined : theme.fireFilter,
+          filter: (theme.animClass || theme.isMythic) ? undefined : theme.fireFilter,
           willChange: 'transform, filter'
         }}
       />
@@ -381,11 +652,11 @@ export const MiniStreakFire = React.memo(function MiniStreakFire({ streakCount =
   return (
     <span
       ref={elRef}
-      className={`inline-block shrink-0 align-middle ${theme.isMythic ? 'tp-mythic-fire-hue' : ''}`}
+      className={`inline-block shrink-0 align-middle ${theme.animClass || (theme.isMythic ? 'tp-mythic-fire-hue' : '')}`}
       style={{
         width: size,
         height: size,
-        filter: theme.isMythic ? undefined : theme.fireFilter,
+        filter: (theme.animClass || theme.isMythic) ? undefined : theme.fireFilter,
         willChange: 'transform, filter'
       }}
     />
@@ -758,11 +1029,11 @@ export default function DailyBonusPage({
           1. CENTERED EVOLVING 3D STREAK FLAME STAGE (Changes Every Day!)
          ===================================================================== */}
       <section className="relative pt-1 text-center flex flex-col items-center">
-        {/* Top-Right Subtle Rules (?) Pill */}
+        {/* Top-Right Subtle Details & Fire Colors (?) Pill */}
         <button
           type="button"
           onClick={() => { playSound('tap'); setShowRulesModal(true); }}
-          aria-label="Streak Rules"
+          aria-label="Streak Details & Fire Colors"
           className={`absolute right-0 top-1 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-extrabold border cursor-pointer active:scale-95 transition ${
             darkMode
               ? 'bg-white/[0.05] border-white/[0.1] text-slate-300'
@@ -770,7 +1041,7 @@ export default function DailyBonusPage({
           }`}
         >
           <HelpCircle size={11.5} style={{ color: fireTheme.accentHex }} />
-          <span>{lang === 'bn' ? 'নিয়ম' : 'Rules'}</span>
+          <span>{lang === 'bn' ? 'বিস্তারিত' : 'Details'}</span>
         </button>
 
         {/* Evolving 3D Floating Flame Emblem (No Number Inside!) */}
@@ -1080,57 +1351,153 @@ export default function DailyBonusPage({
         </div>
       </div>
 
-      {/* RULES POPUP MODAL */}
+      {/* DETAILS & FIRE COLORS ROADMAP POPUP MODAL */}
       {showRulesModal && createPortal(
-        <div role="dialog" aria-modal="true" data-tp-no-roller="1" className="fixed inset-0 z-[120] flex items-center justify-center p-4">
-          <div className="fixed inset-0 bg-slate-950/65 backdrop-blur-xs" onClick={() => setShowRulesModal(false)} />
-          <div className={`relative z-10 w-full max-w-sm rounded-[26px] border p-5 space-y-3 animate-in zoom-in-95 duration-200 ${
-            darkMode ? 'bg-[#0E1528]/98 border-violet-400/25 text-white' : 'bg-white border-violet-200 text-[#1E1B4B]'
+        <div role="dialog" aria-modal="true" data-tp-no-roller="1" className="fixed inset-0 z-[120] flex items-center justify-center p-3.5">
+          <div className="fixed inset-0 bg-slate-950/72 backdrop-blur-xs" onClick={() => setShowRulesModal(false)} />
+          <div className={`relative z-10 w-full max-w-sm max-h-[85vh] flex flex-col rounded-[28px] border overflow-hidden animate-in zoom-in-95 duration-200 ${
+            darkMode ? 'bg-[#0D1324]/98 border-violet-400/25 text-white shadow-[0_24px_60px_rgba(0,0,0,0.75)]' : 'bg-white border-violet-200 text-[#1E1B4B] shadow-2xl'
           }`}>
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span className="w-8 h-8 rounded-xl flex items-center justify-center text-white" style={{ background: fireTheme.ctaGrad }}>
+            {/* Sticky Header */}
+            <div className={`flex items-center justify-between px-4 py-3.5 border-b shrink-0 ${
+              darkMode ? 'border-white/[0.07]' : 'border-violet-100'
+            }`}>
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-8 h-8 rounded-xl flex items-center justify-center text-white shrink-0 shadow-sm" style={{ background: fireTheme.ctaGrad }}>
                   <Flame size={16} />
                 </span>
-                <h3 className="text-[14.5px] font-black">
-                  {lang === 'bn' ? 'ডেইলি স্ট্রিক নিয়মাবলি' : 'Daily Streak Rules'}
-                </h3>
+                <div className="min-w-0">
+                  <h3 className="text-[14px] font-black leading-tight truncate">
+                    {lang === 'bn' ? 'স্ট্রিক ফায়ার কালার ও নিয়ম' : 'Streak Fire & Details'}
+                  </h3>
+                  <p className="text-[10px] font-semibold text-slate-400 truncate mt-0.5">
+                    {lang === 'bn' ? 'প্রতি ৭ দিনে নতুন কালার • ১০০ দিনে MAX' : 'New fire color every 7 days · MAX at Day 100'}
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={() => { playSound('tap'); setShowRulesModal(false); }}
-                className={`w-8 h-8 rounded-full flex items-center justify-center cursor-pointer ${darkMode ? 'bg-white/10 text-slate-300' : 'bg-slate-100 text-slate-600'}`}
+                className={`w-8 h-8 rounded-full flex items-center justify-center cursor-pointer shrink-0 ${darkMode ? 'bg-white/10 text-slate-300' : 'bg-slate-100 text-slate-600'}`}
               >
                 <X size={15} />
               </button>
             </div>
 
-            <div className="space-y-2 text-[11.5px] leading-relaxed">
-              <p className={`p-2.5 rounded-xl border ${darkMode ? 'bg-white/[0.03] border-white/[0.07] text-slate-300' : 'bg-violet-50/50 border-violet-100 text-slate-700'}`}>
-                {lang === 'bn'
-                  ? '১. প্রতিদিন লগইন করে চেক-ইন করলেই Day 1 থেকে Day 6 পর্যন্ত ক্রমান্বয়ে বোনাস, নতুন ফায়ার কালার ও ৭ম দিনে মেগা জ্যাকপট বোনাস পাবেন!'
-                  : '1. Check in daily to evolve your Fire style & earn increasing rewards from Day 1 to Day 6, plus the big Day 7 Jackpot!'}
-              </p>
-              <p className={`p-2.5 rounded-xl border ${darkMode ? 'bg-white/[0.03] border-white/[0.07] text-slate-300' : 'bg-violet-50/50 border-violet-100 text-slate-700'}`}>
-                {lang === 'bn'
-                  ? '২. টানা চেক-ইনের মাঝে কোনো একদিন মিস করলে স্ট্রিক আবার ১ম দিনে (Day 1) ফিরে যাবে।'
-                  : '2. Missing any day resets your consecutive streak back to Day 1.'}
-              </p>
-              <p className={`p-2.5 rounded-xl border ${darkMode ? 'bg-white/[0.03] border-white/[0.07] text-slate-300' : 'bg-violet-50/50 border-violet-100 text-slate-700'}`}>
-                {lang === 'bn'
-                  ? '৩. একই সপ্তাহে আগে ক্লেইম করা দিনের বোনাস দ্বিতীয়বার দেওয়া হবে না—নতুন সপ্তাহ শুরু হলে সব ৭ দিনের বোনাস আবার নতুন করে আনলক হবে।'
-                  : '3. Each day’s cash reward can only be claimed once per week—all 7 days unlock fresh every new week.'}
-              </p>
+            {/* Scrollable Body: Full 13 Fire Colors Grid + Compact Rules */}
+            <div className="flex-1 overflow-y-auto px-4 py-3.5 space-y-4">
+              {/* Fire Color Evolution Roadmap */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className={`text-[10px] font-black uppercase tracking-[0.14em] ${darkMode ? 'text-violet-300' : 'text-violet-600'}`}>
+                    {lang === 'bn' ? 'ফায়ার কালার লিস্ট (১৪ লেভেল)' : 'Fire Color Roadmap (14 Tiers)'}
+                  </span>
+                  <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
+                    darkMode ? 'bg-white/[0.06] text-slate-300' : 'bg-violet-50 text-violet-700'
+                  }`}>
+                    {streakCount}d {lang === 'bn' ? 'বর্তমান' : 'Now'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  {STREAK_FIRE_TIERS.map((tierItem) => {
+                    const isCurrent = fireTheme.tier === tierItem.tier && streakCount > 0;
+                    const isUnlocked = streakCount >= tierItem.minDay;
+                    const spanFull = tierItem.isMythic;
+                    return (
+                      <div
+                        key={tierItem.tier}
+                        className={`relative rounded-2xl p-2.5 border flex items-center gap-2.5 transition-all ${
+                          spanFull ? 'col-span-2' : ''
+                        } ${
+                          isCurrent
+                            ? (darkMode
+                                ? 'bg-white/[0.08] border-violet-400/60 shadow-[0_6px_18px_-6px_rgba(139,92,246,0.55)]'
+                                : 'bg-violet-50/90 border-violet-400 shadow-xs')
+                            : isUnlocked
+                              ? (darkMode ? 'bg-white/[0.04] border-white/[0.09]' : 'bg-slate-50/80 border-slate-200/80')
+                              : (darkMode ? 'bg-white/[0.02] border-white/[0.06] opacity-85' : 'bg-white border-slate-100')
+                        }`}
+                      >
+                        <div
+                          className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${
+                            darkMode ? 'bg-[#090E1C] border-white/[0.08]' : 'bg-white border-slate-100 shadow-2xs'
+                          }`}
+                          style={{ boxShadow: `0 4px 12px -4px ${tierItem.shadow}` }}
+                        >
+                          <FireSwatchSvg tierItem={tierItem} size={24} />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1 flex-wrap">
+                            <span
+                              className="text-[9.5px] font-black uppercase tracking-wider px-1.5 py-[1px] rounded-md"
+                              style={{
+                                background: tierItem.isMythic ? tierItem.ctaGrad : (darkMode ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.06)'),
+                                color: tierItem.isMythic ? '#FFFFFF' : (darkMode ? tierItem.badgeText : tierItem.badgeLightText)
+                              }}
+                            >
+                              {lang === 'bn' ? tierItem.dayLabelBn : tierItem.dayLabelEn}
+                            </span>
+                            {isCurrent && (
+                              <span className="text-[8.5px] font-black uppercase px-1.5 py-[1px] rounded-full bg-emerald-500/20 text-emerald-500">
+                                {lang === 'bn' ? 'চালু' : 'NOW'}
+                              </span>
+                            )}
+                            {!isCurrent && isUnlocked && (
+                              <Check size={11} className="text-emerald-500 shrink-0" strokeWidth={3} />
+                            )}
+                            {!tierItem.isMythic && tierItem.isElite && !isCurrent && !isUnlocked && (
+                              <Sparkles size={10} className="text-amber-400 shrink-0" />
+                            )}
+                          </div>
+                          <p className={`text-[11px] font-extrabold leading-tight truncate mt-1 ${
+                            darkMode ? 'text-white' : 'text-[#1E1B4B]'
+                          }`}>
+                            {lang === 'bn' ? tierItem.nameBn : tierItem.nameEn}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Compact Rules */}
+              <div className="space-y-1.5">
+                <span className={`text-[10px] font-black uppercase tracking-[0.14em] block ${darkMode ? 'text-violet-300' : 'text-violet-600'}`}>
+                  {lang === 'bn' ? 'স্ট্রিক নিয়মাবলি' : 'How It Works'}
+                </span>
+                <div className="space-y-1.5 text-[11px] leading-relaxed">
+                  <p className={`p-2.5 rounded-xl border ${darkMode ? 'bg-white/[0.03] border-white/[0.07] text-slate-300' : 'bg-violet-50/50 border-violet-100 text-slate-700'}`}>
+                    {lang === 'bn'
+                      ? '১. প্রতিদিন চেক-ইন করে Day 1 থেকে Day 6 পর্যন্ত বোনাস ও ৭ম দিনে মেগা ৳5 জ্যাকপট জিতুন!'
+                      : '1. Check in daily for increasing cash rewards (Day 1–6) and the Day 7 ৳5 Jackpot!'}
+                  </p>
+                  <p className={`p-2.5 rounded-xl border ${darkMode ? 'bg-white/[0.03] border-white/[0.07] text-slate-300' : 'bg-violet-50/50 border-violet-100 text-slate-700'}`}>
+                    {lang === 'bn'
+                      ? '২. প্রতি ৭ দিন পরপর আপনার আগুনের নতুন প্রিমিয়াম কালার আনলক হবে এবং ১০০ দিনে MAX রংধনু ফায়ার পাবেন।'
+                      : '2. Unlock a new fire color every 7 days, unlocking Elite flames before the Day 100 MAX Rainbow Fire.'}
+                  </p>
+                  <p className={`p-2.5 rounded-xl border ${darkMode ? 'bg-white/[0.03] border-white/[0.07] text-slate-300' : 'bg-violet-50/50 border-violet-100 text-slate-700'}`}>
+                    {lang === 'bn'
+                      ? '৩. কোনো একদিন মিস করলে স্ট্রিক ভেঙে আবার Day 1 (কমলা আগুন) থেকে শুরু হবে।'
+                      : '3. Missing a day resets your streak & fire color back to Day 1.'}
+                  </p>
+                </div>
+              </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => { playSound('tap'); setShowRulesModal(false); }}
-              style={{ background: brandGrad }}
-              className="w-full h-10 rounded-full text-white text-[12.5px] font-black cursor-pointer active:scale-95"
-            >
-              {lang === 'bn' ? 'বুঝেছি!' : 'Got It!'}
-            </button>
+            {/* Sticky Footer Button */}
+            <div className={`px-4 py-3 border-t shrink-0 ${darkMode ? 'border-white/[0.07]' : 'border-violet-100'}`}>
+              <button
+                type="button"
+                onClick={() => { playSound('tap'); setShowRulesModal(false); }}
+                style={{ background: brandGrad }}
+                className="w-full h-10 rounded-full text-white text-[12.5px] font-black cursor-pointer active:scale-95"
+              >
+                {lang === 'bn' ? 'বুঝেছি!' : 'Got It!'}
+              </button>
+            </div>
           </div>
         </div>,
         document.body
