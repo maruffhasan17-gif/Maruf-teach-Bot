@@ -968,5 +968,35 @@ html.tp-theme-switching *::after {
   filter: drop-shadow(0 0 8px rgba(236, 72, 153, 0.55));
 }
 
+/* Luxury Content-Matched Skeleton Shimmer (Zero Flash, Dark & Light Native) */
+@keyframes tpSkelSweep {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+.tp-skel {
+  background-image: linear-gradient(
+    90deg,
+    rgba(226, 232, 240, 0.72) 0%,
+    rgba(237, 233, 254, 0.94) 28%,
+    rgba(255, 255, 255, 0.96) 50%,
+    rgba(237, 233, 254, 0.94) 72%,
+    rgba(226, 232, 240, 0.72) 100%
+  );
+  background-size: 240% 100%;
+  animation: tpSkelSweep 1.35s ease-in-out infinite;
+}
+html.dark .tp-skel {
+  background-image: linear-gradient(
+    90deg,
+    rgba(30, 41, 59, 0.68) 0%,
+    rgba(51, 65, 85, 0.80) 32%,
+    rgba(139, 92, 246, 0.22) 50%,
+    rgba(51, 65, 85, 0.80) 68%,
+    rgba(30, 41, 59, 0.68) 100%
+  );
+  background-size: 240% 100%;
+  animation: tpSkelSweep 1.35s ease-in-out infinite;
+}
+
 
 

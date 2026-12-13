@@ -171,6 +171,80 @@ export default function GramOnChainSellPage({
     }
   };
 
+  if (loadingSession) {
+    return (
+      <div className="relative max-w-md mx-auto pb-8" aria-busy="true">
+        {/* 1. Top Bar Skeleton */}
+        <div className="flex items-center justify-between gap-2 pt-2 mb-5">
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={onBack}
+              className={`w-9 h-9 rounded-full flex items-center justify-center border transition active:scale-90 cursor-pointer shrink-0 ${
+                darkMode
+                  ? 'bg-white/[0.06] border-white/[0.1] text-slate-200'
+                  : 'bg-white border-violet-200/80 text-slate-700 shadow-2xs'
+              }`}
+            >
+              <ArrowLeft size={17} strokeWidth={2.5} />
+            </button>
+            <div className="h-5 w-32 rounded-full tp-skel" />
+          </div>
+          <div className="h-7 w-28 rounded-full tp-skel" />
+        </div>
+
+        {/* 2. Hero Coin + Network Skeleton */}
+        <div className="px-1 mb-5 flex items-center gap-3">
+          <div className="w-12 h-12 rounded-2xl tp-skel shrink-0" />
+          <div className="space-y-2 flex-1">
+            <div className="flex items-center gap-2">
+              <div className="h-4 w-28 rounded-full tp-skel" />
+              <div className="h-4 w-20 rounded-full tp-skel" />
+            </div>
+            <div className="h-3 w-44 rounded-full tp-skel" />
+          </div>
+        </div>
+
+        {/* 3. Unified Master TON Address + Memo + Minimum Card Skeleton */}
+        <div className={`rounded-[28px] border p-5 space-y-4 ${
+          darkMode
+            ? 'bg-[#0F1629]/95 border-violet-400/15'
+            : 'bg-white/95 border-violet-200/70'
+        }`}>
+          <div className="flex items-center justify-between">
+            <div className="h-3.5 w-36 rounded-full tp-skel" />
+            <div className="h-6 w-14 rounded-full tp-skel" />
+          </div>
+          <div className="h-14 w-full rounded-2xl tp-skel" />
+
+          <div className={`border-t border-dashed ${darkMode ? 'border-white/10' : 'border-slate-200'}`} />
+
+          <div className="flex items-center justify-between">
+            <div className="h-3.5 w-36 rounded-full tp-skel" />
+            <div className="h-5 w-16 rounded-full tp-skel" />
+          </div>
+          <div className="h-14 w-full rounded-2xl tp-skel" />
+
+          <div className={`border-t border-dashed ${darkMode ? 'border-white/10' : 'border-slate-200'}`} />
+
+          <div className="flex items-center justify-between">
+            <div className="h-3.5 w-32 rounded-full tp-skel" />
+            <div className="h-4 w-20 rounded-full tp-skel" />
+          </div>
+        </div>
+
+        {/* 4. CTA Pill Skeleton */}
+        <div className="mt-4 h-[52px] w-full rounded-full tp-skel" />
+
+        {/* 5. Footer Warning Skeleton */}
+        <div className="mt-4 px-1.5 space-y-2">
+          <div className="h-3 w-full rounded-full tp-skel" />
+          <div className="h-3 w-3/4 rounded-full tp-skel" />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="relative max-w-md mx-auto pb-8 animate-in fade-in duration-200">
       <SnowClaimCelebration event={snowEvent} darkMode={darkMode} lang={lang} />

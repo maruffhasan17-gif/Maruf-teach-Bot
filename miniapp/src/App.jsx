@@ -9855,6 +9855,7 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
 
   const [tasks, setTasks] = useState(() => loadTasksFromLocalCache(uid));
   const [loadingTasks, setLoadingTasks] = useState(() => loadTasksFromLocalCache(uid).length === 0);
+  const [isEarnReady, setIsEarnReady] = useState(false);
   const [activeCategory, setActiveCategory] = useState('all');
   const [clickedTasks, setClickedTasks] = useState(() => {
     try {
@@ -9912,10 +9913,16 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
     } catch (_) {
     } finally {
       setLoadingTasks(false);
+      setIsEarnReady(true);
     }
   }, [uid]);
 
   useEffect(() => {
+    if (!isActive) {
+      setIsEarnReady(false);
+      return;
+    }
+    setIsEarnReady(false);
     loadTasksAndAds(tasks.length === 0);
   }, [uid, isActive]);
 
@@ -10285,6 +10292,91 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
   const ringCircumference = 2 * Math.PI * ringRadius;
   const ringOffset = ringCircumference * (1 - (totalSlots > 0 ? watchedClamped / totalSlots : 0));
   const [earnedInt, earnedDec] = earnedTodayBdt.toFixed(2).split('.');
+
+  if (!isEarnReady) {
+    return (
+      <div className="space-y-4 pb-1 max-w-md mx-auto" aria-busy="true">
+        {taskHubStyles}
+        {/* 1. Card-less Rewards Stage Skeleton */}
+        <section className="relative pt-1 px-0.5 space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex-1 space-y-2.5">
+              <div className="flex items-center gap-1.5">
+                <div className="h-5 w-24 rounded-full tp-skel" />
+                <div className="h-5 w-16 rounded-full tp-skel" />
+              </div>
+              <div className="h-3 w-28 rounded-full tp-skel" />
+              <div className="h-10 w-40 rounded-2xl tp-skel" />
+              <div className="h-3 w-36 rounded-full tp-skel" />
+            </div>
+            <div className="w-[90px] h-[90px] rounded-full tp-skel shrink-0" />
+          </div>
+
+          {/* 5-Step Streak Trail Skeleton */}
+          <div className="px-1 pt-0.5">
+            <div className="flex items-center justify-between">
+              {[0, 1, 2, 3, 4].map((i) => (
+                <div key={i} className="flex flex-col items-center gap-1.5">
+                  <div className="w-9 h-9 rounded-full tp-skel" />
+                  <div className="h-2.5 w-8 rounded-full tp-skel" />
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Watch Ad Pill CTA + Refresh Circle Skeleton */}
+          <div className="flex items-center gap-2.5">
+            <div className="flex-1 h-[52px] rounded-full tp-skel" />
+            <div className="w-[52px] h-[52px] rounded-full tp-skel shrink-0" />
+          </div>
+          <div className="h-2.5 w-64 mx-auto rounded-full tp-skel" />
+        </section>
+
+        {/* 2. Mission Hub Sheet Skeleton */}
+        <div className="tp-task-sheet rounded-[30px] p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <div className="w-7 h-7 rounded-xl tp-skel" />
+              <div className="h-4 w-28 rounded-full tp-skel" />
+              <div className="h-5 w-12 rounded-full tp-skel" />
+            </div>
+            <div className="h-3.5 w-16 rounded-full tp-skel" />
+          </div>
+
+          {/* Category Pill Rail Skeleton */}
+          <div className="flex items-center gap-1.5 overflow-hidden py-0.5">
+            {[60, 74, 68, 56, 72].map((w, idx) => (
+              <div key={idx} style={{ width: `${w}px` }} className="h-[30px] rounded-full tp-skel shrink-0" />
+            ))}
+          </div>
+
+          {/* 3 Task Row Card Skeletons */}
+          <div className="space-y-2.5 pt-1">
+            {[0, 1, 2].map((sk) => (
+              <div
+                key={sk}
+                className={`p-3 rounded-[22px] border flex items-center justify-between gap-3 ${
+                  darkMode ? 'bg-[#121A30]/85 border-violet-400/15' : 'bg-white border-violet-100/90'
+                }`}
+              >
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <div className="w-11 h-11 rounded-2xl tp-skel shrink-0" />
+                  <div className="space-y-2 flex-1 min-w-0">
+                    <div className="h-3.5 w-32 rounded-full tp-skel" />
+                    <div className="flex items-center gap-1.5">
+                      <div className="h-4 w-14 rounded-full tp-skel" />
+                      <div className="h-4 w-16 rounded-full tp-skel" />
+                    </div>
+                  </div>
+                </div>
+                <div className="h-9 w-[72px] rounded-full tp-skel shrink-0" />
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4 pb-1 tp-task-in max-w-md mx-auto">
@@ -13514,11 +13606,18 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
     const [refuelLocked, setRefuelLocked] = useState(false);
     const [refuelLockRemainingSec, setRefuelLockRemainingSec] = useState(0);
     const [refuelUnlockedBanner, setRefuelUnlockedBanner] = useState(false);
+    const [isBuyReady, setIsBuyReady] = useState(false);
     const prevRefuelLockedRef = useRef(false);
+    const refuelLockedRef = useRef(false);
 
     const prevRefuelKeyRef = useRef(`${initialAsset === 'USDT' ? 'USDT' : 'GRAM'}:${initialAsset === 'USDT' ? 'BEP20' : 'TON'}`);
 
-    // Real-time Per-User & Per-Network Treasury Refuel Lock Checker & Auto-Unlocker (1-Hour TTL or Instant Admin Refuel!)
+    // Keep ref synced for polling interval without re-triggering page skeleton
+    useEffect(() => {
+        refuelLockedRef.current = refuelLocked;
+    }, [refuelLocked]);
+
+    // Real-time Per-User & Per-Network Treasury Refuel Lock Checker + Market Rate Boot (Zero Button Flash!)
     useEffect(() => {
         let alive = true;
         const uid = user?.id || '';
@@ -13531,37 +13630,81 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
             setRefuelLockRemainingSec(0);
             setRefuelUnlockedBanner(false);
         }
-        const checkLock = async () => {
+        setIsBuyReady(false);
+
+        const applyLockRes = (res) => {
+            if (!alive || !res) return;
+            const nextLocked = Boolean(res.refuelLocked);
+            const remSec = Number(res.lockRemainingSec || 0);
+            if (prevRefuelLockedRef.current && !nextLocked && prevRefuelKeyRef.current === currentKey) {
+                playAppSound('success');
+                setRefuelUnlockedBanner(true);
+                setErrorMessage('');
+            }
+            prevRefuelLockedRef.current = nextLocked;
+            refuelLockedRef.current = nextLocked;
+            setRefuelLocked(nextLocked);
+            setRefuelLockRemainingSec(nextLocked ? remSec : 0);
+        };
+
+        const checkLockSilent = async () => {
             try {
                 const res = await checkTreasuryAvailability(selectedAsset, 0.25, selectedNetwork, uid, lang);
-                if (!alive || !res) return;
-                const nextLocked = Boolean(res.refuelLocked);
-                const remSec = Number(res.lockRemainingSec || 0);
-                if (prevRefuelLockedRef.current && !nextLocked && prevRefuelKeyRef.current === currentKey) {
-                    playAppSound('success');
-                    setRefuelUnlockedBanner(true);
-                    setErrorMessage('');
-                }
-                prevRefuelLockedRef.current = nextLocked;
-                setRefuelLocked(nextLocked);
-                setRefuelLockRemainingSec(nextLocked ? remSec : 0);
+                applyLockRes(res);
             } catch (_) {}
         };
-        checkLock();
-        const intervalMs = refuelLocked ? 10000 : 30000;
-        const timer = setInterval(checkLock, intervalMs);
-        const onVis = () => {
-            if (document.visibilityState === 'visible') checkLock();
+
+        // Wait for BOTH live treasury status AND fresh buy rates before revealing real UI
+        (async () => {
+            try {
+                const [treasuryRes, rateData] = await Promise.all([
+                    checkTreasuryAvailability(selectedAsset, 0.25, selectedNetwork, uid, lang).catch(() => null),
+                    fetchMarketRates().catch(() => null)
+                ]);
+                if (!alive) return;
+                if (rateData) {
+                    const r = rateData.buyRates || rateData.rates;
+                    if (r) {
+                        const normRates = {
+                            GRAM: Number(r.GRAM) || 135,
+                            USDT: Number(r.USDT) || 137
+                        };
+                        setRates(normRates);
+                        try {
+                            localStorage.setItem('maruf_market_rates_v6', JSON.stringify({ rates: normRates, timestamp: Date.now() }));
+                        } catch (_) {}
+                    }
+                }
+                applyLockRes(treasuryRes);
+            } finally {
+                if (alive) setIsBuyReady(true);
+            }
+        })();
+
+        // Adaptive silent background polling (10s while locked, 30s when open)
+        let pollTimer = null;
+        const scheduleNextPoll = () => {
+            const ms = refuelLockedRef.current ? 10000 : 30000;
+            pollTimer = setTimeout(async () => {
+                if (!alive) return;
+                await checkLockSilent();
+                if (alive) scheduleNextPoll();
+            }, ms);
         };
-        window.addEventListener('focus', checkLock);
+        scheduleNextPoll();
+
+        const onVis = () => {
+            if (document.visibilityState === 'visible') checkLockSilent();
+        };
+        window.addEventListener('focus', checkLockSilent);
         document.addEventListener('visibilitychange', onVis);
         return () => {
             alive = false;
-            clearInterval(timer);
-            window.removeEventListener('focus', checkLock);
+            if (pollTimer) clearTimeout(pollTimer);
+            window.removeEventListener('focus', checkLockSilent);
             document.removeEventListener('visibilitychange', onVis);
         };
-    }, [selectedAsset, selectedNetwork, refuelLocked, user?.id, lang]);
+    }, [selectedAsset, selectedNetwork, user?.id, lang]);
 
     // Live 1-second local countdown for the 1-hour auto-unlock timer
     useEffect(() => {
@@ -13620,25 +13763,6 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
         } catch (_) {}
         return { GRAM: 135, USDT: 137 };
     });
-
-    useEffect(() => {
-        let isMounted = true;
-        fetchMarketRates().then(data => {
-            if (!isMounted || !data) return;
-            const r = data.buyRates || data.rates;
-            if (r) {
-                const normRates = {
-                    GRAM: Number(r.GRAM) || 135,
-                    USDT: Number(r.USDT) || 137
-                };
-                setRates(normRates);
-                try {
-                    localStorage.setItem('maruf_market_rates_v6', JSON.stringify({ rates: normRates, timestamp: Date.now() }));
-                } catch (_) {}
-            }
-        }).catch(() => {});
-        return () => { isMounted = false; };
-    }, []);
 
     const BUY_NETWORKS = [
         { id: 'BEP20', name: 'BNB Smart Chain (BEP20)', shortName: 'BEP-20', disabled: false },
@@ -13800,8 +13924,90 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
         await executeBuyWithOptionalPin('');
     };
 
+    if (!isBuyReady) {
+        return (
+            <div className="pb-2 relative" aria-busy="true">
+                <div className="max-w-md mx-auto p-4 sm:p-5 space-y-4">
+                    {/* 1. Header Skeleton */}
+                    <div className="flex items-center justify-between py-1">
+                        <button
+                            type="button"
+                            onClick={onBack}
+                            className={`w-9 h-9 rounded-2xl flex items-center justify-center border transition-all active:scale-90 cursor-pointer shadow-xs ${
+                                darkMode ? 'bg-slate-900 border-slate-800 text-white' : 'bg-white border-slate-200 text-slate-800'
+                            }`}
+                        >
+                            <ChevronRight size={18} className="rotate-180" strokeWidth={2.5} />
+                        </button>
+                        <div className="flex items-center gap-2">
+                            <div className="w-6 h-6 rounded-full tp-skel" />
+                            <div className="h-4 w-32 rounded-full tp-skel" />
+                        </div>
+                        <div className="w-9 h-9 rounded-2xl tp-skel" />
+                    </div>
+
+                    {/* 2. Wallet Address Field Skeleton */}
+                    <div className="space-y-1.5">
+                        <div className="flex items-center justify-between">
+                            <div className="h-3 w-40 rounded-full tp-skel" />
+                            <div className="h-3 w-12 rounded-full tp-skel" />
+                        </div>
+                        <div className="h-[46px] w-full rounded-2xl tp-skel" />
+                    </div>
+
+                    {/* 3. Network Dropdown Skeleton */}
+                    <div className="space-y-1.5">
+                        <div className="h-3 w-20 rounded-full tp-skel" />
+                        <div className="h-[46px] w-full rounded-2xl tp-skel" />
+                    </div>
+
+                    {/* 4. Amount Input + Available + 5 Preset Chips Skeleton */}
+                    <div className="space-y-2.5">
+                        <div className="h-3 w-28 rounded-full tp-skel" />
+                        <div className="h-[54px] w-full rounded-2xl tp-skel" />
+                        <div className="flex items-center justify-between pt-0.5">
+                            <div className="h-3 w-16 rounded-full tp-skel" />
+                            <div className="h-3.5 w-20 rounded-full tp-skel" />
+                        </div>
+                        <div className="grid grid-cols-5 gap-1.5">
+                            {[0, 1, 2, 3, 4].map((i) => (
+                                <div key={i} className="h-9 rounded-xl tp-skel" />
+                            ))}
+                        </div>
+                    </div>
+
+                    {/* 5. Rate / Withdrawal Fees / Status Rows Skeleton */}
+                    <div className="space-y-2.5 pt-1">
+                        {[0, 1, 2].map((i) => (
+                            <div key={i} className="flex items-center justify-between">
+                                <div className="h-3 w-24 rounded-full tp-skel" />
+                                <div className="h-3.5 w-32 rounded-full tp-skel" />
+                            </div>
+                        ))}
+                    </div>
+
+                    <div className={`h-px w-full ${darkMode ? 'bg-slate-800/80' : 'bg-slate-200/70'}`} />
+
+                    {/* 6. YOU RECEIVE Glass Card Skeleton */}
+                    <div className={`rounded-2xl border p-4 flex items-center justify-between ${
+                        darkMode ? 'bg-slate-900/70 border-slate-800' : 'bg-white/90 border-slate-200/80'
+                    }`}>
+                        <div className="space-y-2">
+                            <div className="h-3 w-20 rounded-full tp-skel" />
+                            <div className="h-7 w-28 rounded-xl tp-skel" />
+                        </div>
+                        <div className="h-7 w-28 rounded-full tp-skel" />
+                    </div>
+
+                    {/* 7. Full-Width Confirm Buy Pill Button Skeleton */}
+                    <div className="h-[54px] w-full rounded-full tp-skel" />
+                </div>
+            </div>
+        );
+    }
+
     return (
-        <div className={`pb-2 ${darkMode ? 'text-white' : 'text-slate-900'} relative`}>
+        <div className={`pb-2 ${darkMode ? 'text-white' : 'text-slate-900'} relative animate-in fade-in duration-200`}>
             {/* Top crisp flower art placed higher up */}
             <div
                 className="absolute -right-2 -top-8 w-[120px] h-[160px] overflow-hidden pointer-events-none select-none flex items-center justify-end"
@@ -14373,8 +14579,11 @@ function SellCryptoPage({
         return { GRAM: 80, USDT: 118 };
     });
 
+    const [isSellReady, setIsSellReady] = useState(false);
+
     useEffect(() => {
         let isMounted = true;
+        setIsSellReady(false);
         fetchMarketRates().then(data => {
             if (!isMounted || !data?.sellRates) return;
             const newRates = {
@@ -14385,9 +14594,11 @@ function SellCryptoPage({
             try {
                 localStorage.setItem('maruf_seller_rates_v5', JSON.stringify({ rates: newRates, timestamp: Date.now() }));
             } catch (_) {}
-        }).catch(() => {});
+        }).catch(() => {}).finally(() => {
+            if (isMounted) setIsSellReady(true);
+        });
         return () => { isMounted = false; };
-    }, []);
+    }, [asset]);
 
     const botWalletAddress = "UQC7hYHfrVJ_uT_esMr7vCv1bVh5ytQxYUUjRDiTUiG9s5Fb";
     const depositTargetAddress = selectedNetwork === 'TON' ? (userTonAddress || botWalletAddress) : (userEvmAddress || '');
@@ -14826,8 +15037,63 @@ function SellCryptoPage({
         }, 260);
     };
 
+    if (!isSellReady) {
+        return (
+            <div className="pb-2 relative" aria-busy="true">
+                <div className="max-w-md mx-auto space-y-4">
+                    {/* 1. Header Skeleton */}
+                    <div className="flex items-center justify-between pt-1">
+                        <button
+                            type="button"
+                            onClick={() => { playAppSound('tap'); onBack && onBack(); }}
+                            className={`w-10 h-10 rounded-full flex items-center justify-center border transition-all active:scale-90 cursor-pointer ${
+                                darkMode
+                                    ? 'bg-[#0D1322]/90 border-white/[0.09] text-white'
+                                    : 'bg-white/95 border-violet-200/80 text-[#1E1B4B] shadow-2xs'
+                            }`}
+                        >
+                            <ChevronRight size={18} className="rotate-180" strokeWidth={2.5} />
+                        </button>
+                        <div className="h-9 w-40 rounded-full tp-skel" />
+                        <div className="w-10 h-10 rounded-full tp-skel" />
+                    </div>
+
+                    {/* 2. Live Payout Estimate Hero Skeleton */}
+                    <div className="px-0.5 pt-1 space-y-2.5">
+                        <div className="flex items-center gap-2">
+                            <div className="h-5 w-32 rounded-full tp-skel" />
+                            <div className="h-5 w-20 rounded-full tp-skel" />
+                        </div>
+                        <div className="h-10 w-44 rounded-2xl tp-skel" />
+                        <div className="h-3 w-48 rounded-full tp-skel" />
+                    </div>
+
+                    {/* 3. Amount + Preset + Network Unified Card Skeleton */}
+                    <div className={`p-4 rounded-[28px] border space-y-3.5 ${
+                        darkMode ? 'bg-[#0D1322]/95 border-violet-400/15' : 'bg-white/95 border-violet-200/75'
+                    }`}>
+                        <div className="flex items-center justify-between">
+                            <div className="h-3 w-28 rounded-full tp-skel" />
+                            <div className="h-3 w-20 rounded-full tp-skel" />
+                        </div>
+                        <div className="h-[56px] w-full rounded-[20px] tp-skel" />
+                        <div className="grid grid-cols-5 gap-1.5">
+                            {[0, 1, 2, 3, 4].map((i) => (
+                                <div key={i} className="h-9 rounded-xl tp-skel" />
+                            ))}
+                        </div>
+                        <div className="h-[48px] w-full rounded-2xl tp-skel" />
+                    </div>
+
+                    {/* 4. Full-Width CTA Pill Skeleton */}
+                    <div className="h-[54px] w-full rounded-full tp-skel" />
+                </div>
+            </div>
+        );
+    }
+
     return (
-        <div className={`pb-2 ${darkMode ? 'text-white' : 'text-slate-900'} relative`}>
+        <div className={`pb-2 ${darkMode ? 'text-white' : 'text-slate-900'} relative animate-in fade-in duration-200`}>
             {/* Top crisp flower art placed higher up (Zero Radial Glow Stain) */}
             <div
                 className="absolute -right-2 -top-6 w-[140px] h-[180px] overflow-hidden pointer-events-none select-none flex items-center justify-end"
@@ -17225,6 +17491,94 @@ function ReferralPage({ user, lang = 'en', darkMode = false, onBack, reloadData 
   const rewardAmt = refData.rewardPerReferral || 5;
   const minVolAmt = refData.minVolumeBdt || 20;
 
+  if (loading) {
+    return (
+      <div className="space-y-4 max-w-md mx-auto pb-2 relative" aria-busy="true">
+        {/* 1. Top Nav & Brand Pill Skeleton */}
+        <div className="flex items-center justify-between">
+          <button
+            type="button"
+            onClick={() => { playAppSound('tap'); onBack?.(); }}
+            className={`inline-flex items-center gap-1.5 pl-2.5 pr-3.5 py-2 rounded-full border font-extrabold text-[11.5px] active:scale-95 transition-all cursor-pointer touch-manipulation ${
+              darkMode
+                ? 'bg-[#121931]/85 border-violet-400/25 text-slate-200'
+                : 'bg-white/90 border-violet-200/80 text-slate-700 shadow-2xs'
+            }`}
+          >
+            <span className={`w-5 h-5 rounded-full flex items-center justify-center ${
+              darkMode ? 'bg-violet-500/20 text-violet-300' : 'bg-violet-50 text-violet-600'
+            }`}>
+              <ArrowLeft size={12} strokeWidth={2.8} />
+            </span>
+            <span>{lang === 'bn' ? 'প্রোফাইল' : 'Profile'}</span>
+          </button>
+          <div className="h-7 w-32 rounded-full tp-skel" />
+        </div>
+
+        {/* 2. Botanical Hero + Floating Emblem Skeleton */}
+        <div className="flex items-center justify-between gap-3 pt-1.5 pb-1 px-0.5">
+          <div className="flex-1 space-y-2.5">
+            <div className="h-5 w-32 rounded-full tp-skel" />
+            <div className="h-8 w-44 rounded-xl tp-skel" />
+            <div className="h-3 w-52 rounded-full tp-skel" />
+            <div className="h-3 w-40 rounded-full tp-skel" />
+          </div>
+          <div className="w-[82px] h-[82px] rounded-full tp-skel shrink-0" />
+        </div>
+
+        {/* 3. Unified 3-Metric Glass Stats Strip Skeleton */}
+        <div className={`rounded-[26px] p-3 border grid grid-cols-3 gap-3 ${
+          darkMode ? 'bg-[#0F162B]/90 border-violet-400/18' : 'bg-white/92 border-violet-200/75'
+        }`}>
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="flex flex-col items-center gap-1.5 py-1">
+              <div className="w-7 h-7 rounded-full tp-skel" />
+              <div className="h-5 w-10 rounded-lg tp-skel" />
+              <div className="h-2.5 w-12 rounded-full tp-skel" />
+            </div>
+          ))}
+        </div>
+
+        {/* 4. Invite Link Vault + Share CTA Card Skeleton */}
+        <div className={`rounded-[28px] p-4 space-y-3.5 border ${
+          darkMode ? 'bg-[#0F162B]/92 border-violet-400/18' : 'bg-white/95 border-violet-200/75'
+        }`}>
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-full tp-skel shrink-0" />
+            <div className="space-y-1.5 flex-1">
+              <div className="h-3.5 w-36 rounded-full tp-skel" />
+              <div className="h-2.5 w-48 rounded-full tp-skel" />
+            </div>
+          </div>
+          <div className="h-[56px] w-full rounded-[22px] tp-skel" />
+          <div className="h-[54px] w-full rounded-full tp-skel" />
+        </div>
+
+        {/* 5. 3-Step Journey + Invited Friends Card Skeleton */}
+        <div className={`rounded-[28px] p-4 space-y-3 border ${
+          darkMode ? 'bg-[#0F162B]/90 border-violet-400/18' : 'bg-white/92 border-violet-200/75'
+        }`}>
+          <div className="flex items-center justify-between">
+            <div className="h-4 w-32 rounded-full tp-skel" />
+            <div className="h-5 w-16 rounded-full tp-skel" />
+          </div>
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="flex items-center justify-between gap-3 py-1">
+              <div className="flex items-center gap-2.5 flex-1">
+                <div className="w-9 h-9 rounded-full tp-skel shrink-0" />
+                <div className="space-y-1.5 flex-1">
+                  <div className="h-3 w-32 rounded-full tp-skel" />
+                  <div className="h-2.5 w-24 rounded-full tp-skel" />
+                </div>
+              </div>
+              <div className="h-5 w-14 rounded-full tp-skel shrink-0" />
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
   const handleCopyLink = () => {
     if (navigator.clipboard?.writeText) {
       navigator.clipboard.writeText(activeReferralLink).catch(() => {});
@@ -17943,6 +18297,26 @@ function WithdrawFiatPage({ user, balance, lang = 'en', t, darkMode = false, two
     const [withdrawPinError, setWithdrawPinError] = useState('');
     const [showFlowerModal, setShowFlowerModal] = useState(false);
     const [withdrawDetails, setWithdrawDetails] = useState(null);
+    const [isWithdrawReady, setIsWithdrawReady] = useState(false);
+
+    // Fetch fresh user balance, bKash/Nagad status, and pending payout before showing UI
+    useEffect(() => {
+        let alive = true;
+        setIsWithdrawReady(false);
+        const safetyTimer = setTimeout(() => {
+            if (alive) setIsWithdrawReady(true);
+        }, 2200);
+        Promise.resolve(reloadData ? reloadData() : null)
+            .catch(() => {})
+            .finally(() => {
+                clearTimeout(safetyTimer);
+                if (alive) setIsWithdrawReady(true);
+            });
+        return () => {
+            alive = false;
+            clearTimeout(safetyTimer);
+        };
+    }, [user?.id]);
 
     const isWithdrawGloballyEnabled = withdrawConfig?.withdrawEnabled !== false;
     const isBkashAllowed = Boolean(withdrawConfig?.bkashWithdrawEnabled);
@@ -18275,6 +18649,101 @@ function WithdrawFiatPage({ user, balance, lang = 'en', t, darkMode = false, two
     const [balInt, balDec] = Number(balance || 0).toFixed(2).split('.');
     const usdBal = (Number(balance || 0) / 125).toFixed(2);
     const parsedWithdrawAmt = parseFloat(amount) || 0;
+
+    if (!isWithdrawReady) {
+        return (
+            <div className="space-y-4 max-w-md mx-auto pb-2 relative" aria-busy="true">
+                {/* 1. Top Nav + Hero Balance Skeleton */}
+                <section className="relative pt-1 px-0.5 space-y-5">
+                    <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                            <button
+                                type="button"
+                                onClick={() => { playAppSound('tap'); onBack && onBack(); }}
+                                className={`w-10 h-10 rounded-full flex items-center justify-center border transition active:scale-90 cursor-pointer shrink-0 ${
+                                    darkMode
+                                        ? 'bg-[#0D1322]/90 border-white/[0.09] text-white'
+                                        : 'bg-white/95 border-violet-200/80 text-[#1E1B4B] shadow-2xs'
+                                }`}
+                            >
+                                <ChevronRight size={18} className="rotate-180" strokeWidth={2.5} />
+                            </button>
+                            <div className="space-y-1.5">
+                                <div className="h-4 w-32 rounded-full tp-skel" />
+                                <div className="h-3 w-36 rounded-full tp-skel" />
+                            </div>
+                        </div>
+                        <div className="h-6 w-16 rounded-full tp-skel shrink-0" />
+                    </div>
+
+                    <div className="space-y-2.5">
+                        <div className="h-3 w-28 rounded-full tp-skel" />
+                        <div className="h-10 w-44 rounded-2xl tp-skel" />
+                        <div className="flex items-center gap-2">
+                            <div className="h-[26px] w-36 rounded-full tp-skel" />
+                            <div className="h-[26px] w-24 rounded-full tp-skel" />
+                        </div>
+                    </div>
+                </section>
+
+                {/* 2. Unified Amount + Preset + Payout Breakdown Card Skeleton */}
+                <div className={`p-4 rounded-[28px] border space-y-3.5 ${
+                    darkMode ? 'bg-[#0D1322]/95 border-violet-400/18' : 'bg-white/95 border-violet-200/75'
+                }`}>
+                    <div className="flex items-center justify-between">
+                        <div className="h-3 w-28 rounded-full tp-skel" />
+                        <div className="h-3 w-12 rounded-full tp-skel" />
+                    </div>
+                    <div className="h-[56px] w-full rounded-[20px] tp-skel" />
+                    <div className="grid grid-cols-5 gap-1.5">
+                        {[0, 1, 2, 3, 4].map((i) => (
+                            <div key={i} className="h-9 rounded-xl tp-skel" />
+                        ))}
+                    </div>
+                    <div className={`rounded-[20px] p-3.5 border space-y-2.5 ${
+                        darkMode ? 'bg-[#121A30]/80 border-white/[0.06]' : 'bg-violet-50/40 border-violet-100/80'
+                    }`}>
+                        <div className="flex items-center justify-between">
+                            <div className="h-3 w-24 rounded-full tp-skel" />
+                            <div className="h-3 w-16 rounded-full tp-skel" />
+                        </div>
+                        <div className={`h-px w-full ${darkMode ? 'bg-white/[0.06]' : 'bg-violet-100'}`} />
+                        <div className="flex items-center justify-between">
+                            <div className="h-3.5 w-20 rounded-full tp-skel" />
+                            <div className="h-5 w-20 rounded-lg tp-skel" />
+                        </div>
+                    </div>
+                </div>
+
+                {/* 3. Receiving Wallet Selector (bKash / Nagad) Skeleton */}
+                <div className="space-y-2">
+                    <div className="flex items-center justify-between px-1">
+                        <div className="h-3 w-28 rounded-full tp-skel" />
+                        <div className="h-3 w-20 rounded-full tp-skel" />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2.5">
+                        {[0, 1].map((i) => (
+                            <div
+                                key={i}
+                                className={`px-3 py-3 rounded-[22px] border flex items-center gap-2.5 ${
+                                    darkMode ? 'bg-[#0D1322]/95 border-white/[0.08]' : 'bg-white/95 border-violet-100/90'
+                                }`}
+                            >
+                                <div className="w-8 h-8 rounded-xl tp-skel shrink-0" />
+                                <div className="space-y-1.5 flex-1">
+                                    <div className="h-3 w-14 rounded-full tp-skel" />
+                                    <div className="h-2.5 w-20 rounded-full tp-skel" />
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+
+                {/* 4. Withdraw CTA Pill Skeleton */}
+                <div className="h-[54px] w-full rounded-full tp-skel" />
+            </div>
+        );
+    }
 
     return (
         <div className="space-y-4 animate-in fade-in slide-in-from-right-4 duration-300 max-w-md mx-auto pb-2 relative">
