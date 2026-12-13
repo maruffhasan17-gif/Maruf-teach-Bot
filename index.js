@@ -16961,7 +16961,8 @@ try {
         checkRateLimit,
         checkUserAccountActive,
         saveUserMasterData,
-        getWebAppUrl: () => WEB_APP_URL
+        getWebAppUrl: () => WEB_APP_URL,
+        invalidateLeaderboardCache: () => { publicLeaderboardCache.ts = 0; }
     });
 
     // Mount Hard Zero-Trust USDT (BEP-20) Per-User Deposit & Auto-Sweep Vault Engine

@@ -324,6 +324,54 @@ function StreakFlameEmblem({ streakCount = 0, darkMode = false, size = 'normal' 
 }
 
 /**
+ * Compact Live 60fps Google Fire Badge for Leaderboard Striker Tab & Profile
+ * Displays the EXACT same evolving color (or Mythic Rainbow) as the user's Streak Page!
+ */
+export const MiniStreakFire = React.memo(function MiniStreakFire({ streakCount = 0, size = 18 }) {
+  const theme = getStreakFireTheme(streakCount);
+  const isLit = Number(streakCount || 0) > 0;
+  const elRef = useRef(null);
+
+  useEffect(() => {
+    const el = elRef.current;
+    if (!el) return undefined;
+    let anim = null;
+    try {
+      anim = lottie.loadAnimation({
+        container: el,
+        renderer: 'svg',
+        loop: true,
+        autoplay: true,
+        animationData: JSON.parse(JSON.stringify(googleFireLottie)),
+        rendererSettings: {
+          preserveAspectRatio: 'xMidYMid meet',
+          progressiveLoad: false
+        }
+      });
+      anim.setSpeed(isLit ? (theme.isMythic ? 1.15 : 1.0) : 0.6);
+    } catch (_) {}
+    return () => {
+      try {
+        if (anim) anim.destroy();
+      } catch (_) {}
+    };
+  }, [isLit, theme.isMythic]);
+
+  return (
+    <span
+      ref={elRef}
+      className={`inline-block shrink-0 align-middle ${theme.isMythic ? 'tp-mythic-fire-hue' : ''}`}
+      style={{
+        width: size,
+        height: size,
+        filter: theme.isMythic ? undefined : theme.fireFilter,
+        willChange: 'transform, filter'
+      }}
+    />
+  );
+});
+
+/**
  * TikTok-Style Once-Per-Day Full-Screen Streak Fire Ignition Overlay
  * Runs STRICTLY ONCE on mount (immune to 1s timer re-renders!), plays custom Fire Whoosh + Chime sound,
  * and triggers only ONE light haptic tap with zero vibration loop or glitch!

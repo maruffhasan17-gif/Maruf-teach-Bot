@@ -37,7 +37,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { fetchPublicLeaderboard, getUserAvatarUrl } from '../api';
-import { getStreakFireTheme } from './DailyBonusPage';
+import { getStreakFireTheme, MiniStreakFire } from './DailyBonusPage';
 import wisteriaCascadeArt from '../assets/wisteria-cascade-art.webp';
 
 const loadedLeaderboardAvatars = new Set();
@@ -236,10 +236,9 @@ export function ReferralLeaderboardPage({
     }
     if (boardTab === 'streak') {
       const d = Number(row?.currentStreak || 0);
-      const t = getStreakFireTheme(d);
       return (
         <span className="inline-flex items-center justify-center gap-1">
-          <Flame size={11.5} style={{ color: d > 0 ? t.accentHex : undefined }} />
+          <MiniStreakFire streakCount={d} size={18} />
           <span>{d}d</span>
         </span>
       );
@@ -449,8 +448,16 @@ export function ReferralLeaderboardPage({
               {renderPodiumStat(top1)}
             </p>
             <span
-              style={{ background: 'linear-gradient(100deg, #F59E0B 0%, #FBBF24 100%)' }}
-              className="mt-2 w-full py-1 rounded-xl text-[11.5px] font-black font-mono text-slate-950 shadow-sm"
+              style={boardTab === 'streak'
+                ? undefined
+                : { background: 'linear-gradient(100deg, #F59E0B 0%, #FBBF24 100%)' }}
+              className={`mt-2 w-full py-1 rounded-xl text-[11.5px] font-black font-mono shadow-sm flex items-center justify-center ${
+                boardTab === 'streak'
+                  ? (darkMode
+                      ? 'bg-[#0C1224]/95 border border-amber-400/45 text-white'
+                      : 'bg-[#1E1B4B] border border-amber-400/50 text-white')
+                  : 'text-slate-950'
+              }`}
             >
               {renderPodiumBadge(top1, '৳5,000')}
             </span>
@@ -554,15 +561,21 @@ export function ReferralLeaderboardPage({
                   </>
                 )}
                 {boardTab === 'streak' && (
-                  <>
-                    <span className="text-orange-500 dark:text-amber-300 font-black font-mono">
+                  <span className="inline-flex items-center gap-1 flex-wrap">
+                    <MiniStreakFire streakCount={activeMyStanding.currentStreak || 0} size={15} />
+                    <span
+                      className="font-black font-mono"
+                      style={{ color: darkMode ? getStreakFireTheme(activeMyStanding.currentStreak || 0).badgeText : getStreakFireTheme(activeMyStanding.currentStreak || 0).badgeLightText }}
+                    >
                       {activeMyStanding.currentStreak || 0}d {isBn ? 'স্ট্রিক' : 'Streak'}
                     </span>
-                    {' · '}
-                    {activeMyStanding.rank
-                      ? (isBn ? `র‍্যাংক #${activeMyStanding.rank} · সেরা ${activeMyStanding.longestStreak || 0}d` : `Rank #${activeMyStanding.rank} · Best ${activeMyStanding.longestStreak || 0}d`)
-                      : (isBn ? 'আজই চেক-ইন করে স্ট্রিক শুরু করুন' : 'Check in today to rank')}
-                  </>
+                    <span>{' · '}</span>
+                    <span>
+                      {activeMyStanding.rank
+                        ? (isBn ? `র‍্যাংক #${activeMyStanding.rank} · সেরা ${activeMyStanding.longestStreak || 0}d` : `Rank #${activeMyStanding.rank} · Best ${activeMyStanding.longestStreak || 0}d`)
+                        : (isBn ? 'আজই চেক-ইন করে স্ট্রিক শুরু করুন' : 'Check in today to rank')}
+                    </span>
+                  </span>
                 )}
               </p>
             </div>
@@ -749,11 +762,11 @@ export function ReferralLeaderboardPage({
                   {boardTab === 'streak' && (
                     <span
                       className={`px-2.5 py-1 rounded-full text-[11px] font-black font-mono shrink-0 inline-flex items-center gap-1 ${
-                        darkMode ? 'bg-white/[0.06] border border-white/[0.08]' : 'bg-orange-50 border border-orange-200/70'
+                        darkMode ? 'bg-white/[0.06] border border-white/[0.08]' : 'bg-slate-900/[0.05] border border-slate-200/80'
                       }`}
                       style={{ color: darkMode ? rowFireTheme?.badgeText : rowFireTheme?.badgeLightText }}
                     >
-                      <Flame size={11.5} style={{ color: rowFireTheme?.accentHex }} />
+                      <MiniStreakFire streakCount={row.currentStreak || 0} size={16} />
                       <span>{row.currentStreak || 0}d</span>
                     </span>
                   )}

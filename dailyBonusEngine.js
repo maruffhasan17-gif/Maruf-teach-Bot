@@ -86,7 +86,8 @@ function registerDailyBonusEngine({
     checkRateLimit,
     checkUserAccountActive,
     saveUserMasterData,
-    getWebAppUrl
+    getWebAppUrl,
+    invalidateLeaderboardCache
 }) {
     const E = {
         fire: PE.fire || '<tg-emoji emoji-id="5420315771991497307">🔥</tg-emoji>',
@@ -383,7 +384,8 @@ function registerDailyBonusEngine({
                 }
             }
 
-            return res.json({
+                if (typeof invalidateLeaderboardCache === 'function') invalidateLeaderboardCache();
+                return res.json({
                 success: true,
                 awardedDay,
                 paidBdt,
@@ -470,6 +472,7 @@ function registerDailyBonusEngine({
                     updatedAt: nowMs
                 }, { merge: true });
 
+                if (typeof invalidateLeaderboardCache === 'function') invalidateLeaderboardCache();
                 bot.sendMessage(
                     msg.chat.id,
                     `<b>${E.fire} Streak Updated!</b>\n\n<blockquote>👤 <b>User:</b> <code>${targetUid}</code>\n🔥 <b>Current Streak:</b> <code>${daysVal} Days</code></blockquote>\n\n<i>এখন Streak পেজে ঢুকে দেখুন বস!</i>`,

@@ -992,5 +992,18 @@ html.dark .tp-skel {
   animation: tpSkelSweep 1.35s ease-in-out infinite;
 }
 
+/* Global Mythic 100+ Day Prismatic Fire Rainbow Cycle (Shared by DailyBonus & Striker Leaderboard) */
+@keyframes tpMythicFireHue {
+  0%   { filter: hue-rotate(0deg) saturate(1.48) brightness(1.12) drop-shadow(0 6px 14px rgba(249,115,22,0.68)); }
+  20%  { filter: hue-rotate(108deg) saturate(1.52) brightness(1.12) drop-shadow(0 6px 14px rgba(16,185,129,0.68)); }
+  40%  { filter: hue-rotate(188deg) saturate(1.52) brightness(1.14) drop-shadow(0 6px 14px rgba(14,165,233,0.68)); }
+  60%  { filter: hue-rotate(258deg) saturate(1.54) brightness(1.14) drop-shadow(0 6px 14px rgba(168,85,247,0.68)); }
+  80%  { filter: hue-rotate(336deg) saturate(1.58) brightness(1.12) drop-shadow(0 6px 14px rgba(244,63,94,0.68)); }
+  100% { filter: hue-rotate(360deg) saturate(1.48) brightness(1.12) drop-shadow(0 6px 14px rgba(249,115,22,0.68)); }
+}
+.tp-mythic-fire-hue {
+  animation: tpMythicFireHue 5.5s linear infinite;
+}
+
 
 
