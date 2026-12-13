@@ -14278,9 +14278,49 @@ async function fetchAndCacheChannelPhoto(rawRef) {
     return workPromise;
 }
 
-// Pre-warm all active task channel logos in RAM shortly after server startup for 0ms first load
+// One-time idempotent task swap: Replace "Maruf Tech" with new "Crypto Hunter" (@CryptoHunnt) + pre-warm logos
 setTimeout(async () => {
     try {
+        const migRef = db.collection('settings').doc('replace_maruf_tech_with_crypto_hunter_v1');
+        const migSnap = await migRef.get().catch(() => null);
+        if (!migSnap || !migSnap.exists || !migSnap.data()?.done) {
+            const snap = await db.collection('promo_tasks').get().catch(() => ({ docs: [] }));
+            let inheritedOrder = 2;
+            let inheritedReward = 1;
+            let hasCryptoHunter = false;
+            for (const doc of (snap?.docs || [])) {
+                const d = doc.data() || {};
+                const titleStr = String(d.title || '');
+                const urlStr = String(d.url || '');
+                if (/cryptohunnt/i.test(urlStr) || /crypto\s*hunter/i.test(titleStr)) {
+                    hasCryptoHunter = true;
+                }
+                if (/maruf\s*tech/i.test(titleStr) || /maruf[_-]?tech/i.test(urlStr)) {
+                    if (Number(d.order)) inheritedOrder = Number(d.order);
+                    if (Number(d.rewardBdt) > 0) inheritedReward = roundBdt(Number(d.rewardBdt));
+                    await db.collection('promo_tasks').doc(doc.id).delete().catch(() => {});
+                }
+            }
+            if (!hasCryptoHunter) {
+                await db.collection('promo_tasks').doc('task_crypto_hunter').set({
+                    title: 'Crypto Hunter',
+                    description: 'Join Crypto Hunter channel for daily crypto updates',
+                    type: 'channel',
+                    url: 'https://t.me/CryptoHunnt',
+                    chatId: '@CryptoHunnt',
+                    rewardBdt: inheritedReward,
+                    active: true,
+                    completedCount: 0,
+                    order: inheritedOrder,
+                    createdAt: FieldValue.serverTimestamp(),
+                    updatedAt: Date.now()
+                }, { merge: true });
+            }
+            promoTasksCache = { ts: 0, items: [] };
+            await migRef.set({ done: true, at: Date.now() }).catch(() => {});
+            console.log('[Tasks] ✅ Replaced Maruf Tech task with Crypto Hunter (@CryptoHunnt).');
+        }
+
         const tasks = await loadAllPromoTasks(true);
         const refs = tasks
             .filter(t => t.active && (t.type === 'channel' || t.type === 'group'))
