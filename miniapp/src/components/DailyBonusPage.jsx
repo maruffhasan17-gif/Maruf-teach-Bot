@@ -556,10 +556,12 @@ export default function DailyBonusPage({
       if (res?.success) {
         setStatusData(res);
         setNextDaySec(Number(res.secondsUntilNextDay || 0));
-        setSelectedDayNum(res.canClaimToday ? res.nextDay : Math.max(1, res.currentStreak || 1));
+        setSelectedDayNum(res.canClaimToday ? res.nextDay : Math.max(1, Math.min(7, Number(res.weekStreak || res.currentStreak || 1))));
         if (!checkedIntroRef.current) {
           checkedIntroRef.current = true;
-          if (Number(res.currentStreak || 0) > 0 && res.todayKey) {
+          // Only play once-per-day ignition on entry if user ALREADY claimed today;
+          // otherwise wait until they tap Claim so the fire ignites with their NEW streak!
+          if (res.claimedToday && Number(res.currentStreak || 0) > 0 && res.todayKey) {
             triggerOncePerDayIgnition(res.todayKey, res.currentStreak);
           }
         }

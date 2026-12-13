@@ -23,6 +23,29 @@ const DEFAULT_DAILY_REWARDS = [0.10, 0.20, 0.30, 0.40, 0.50, 0.60, 5.00];
 
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
+function parseDateKeyUtcMs(dateKey) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateKey || '').trim());
+    if (!m) return null;
+    return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+}
+
+function diffDaysBetweenKeys(startKey, endKey) {
+    const a = parseDateKeyUtcMs(startKey);
+    const b = parseDateKeyUtcMs(endKey);
+    if (a === null || b === null) return null;
+    return Math.round((b - a) / DAY_MS);
+}
+
+function shiftDateKey(dateKey, deltaDays) {
+    const ms = parseDateKeyUtcMs(dateKey);
+    if (ms === null) return '';
+    const d = new Date(ms + Number(deltaDays || 0) * DAY_MS);
+    const y = d.getUTCFullYear();
+    const mo = String(d.getUTCMonth() + 1).padStart(2, '0');
+    const da = String(d.getUTCDate()).padStart(2, '0');
+    return `${y}-${mo}-${da}`;
+}
+
 function getBdCalendarInfo(nowMs = Date.now()) {
     const bdMs = nowMs + BD_OFFSET_MS;
     const d = new Date(bdMs);
@@ -134,48 +157,86 @@ function registerDailyBonusEngine({
 
     function computeUserStreakState(rawDoc, cfg, cal) {
         const doc = rawDoc || {};
-        const sameWeek = doc.weekKey === cal.weekKey;
-        const claimedDaysInWeek = sameWeek && Array.isArray(doc.claimedDaysInWeek)
-            ? Array.from(new Set(doc.claimedDaysInWeek.map((x) => Number(x)).filter((x) => x >= 1 && x <= 7)))
+        const rawClaimedDays = Array.isArray(doc.claimedDaysInWeek)
+            ? Array.from(new Set(doc.claimedDaysInWeek.map((x) => Number(x)).filter((x) => x >= 1 && x <= 7))).sort((a, b) => a - b)
             : [];
 
         const lastClaimDate = String(doc.lastClaimDate || '');
         const claimedToday = lastClaimDate === cal.todayKey;
         const isConsecutiveFromYesterday = lastClaimDate === cal.yesterdayKey;
+        const rawWeekStreak = Math.max(0, Math.min(7, Number(doc.weekStreak ?? Math.min(7, Number(doc.currentStreak || 0)))));
+
+        // Rolling per-user 7-day cycle anchor (never breaks a Day 1->Day 2 streak on Monday!)
+        let inferredCycleStart = '';
+        if (parseDateKeyUtcMs(doc.cycleStartDate) !== null) {
+            inferredCycleStart = String(doc.cycleStartDate);
+        } else if (parseDateKeyUtcMs(lastClaimDate) !== null && rawWeekStreak >= 1) {
+            inferredCycleStart = shiftDateKey(lastClaimDate, -(rawWeekStreak - 1));
+        } else if (parseDateKeyUtcMs(doc.weekKey) !== null) {
+            inferredCycleStart = String(doc.weekKey);
+        }
 
         let currentStreak = 0;
         let weekStreak = 0;
         let streakBroken = false;
         let nextDay = 1;
         let weekCompleted = false;
+        let claimedDaysInWeek = [];
+        let weekEarnedBdt = 0;
+        let cycleStartDate = cal.todayKey;
 
         if (claimedToday) {
             currentStreak = Math.max(1, Number(doc.currentStreak || 1));
-            weekStreak = sameWeek
-                ? Math.max(1, Math.min(7, Number(doc.weekStreak ?? Math.min(7, currentStreak))))
-                : 1;
-            weekCompleted = weekStreak >= 7 || claimedDaysInWeek.length >= 7;
+            weekStreak = Math.max(1, Math.min(7, rawWeekStreak || Math.min(7, currentStreak)));
+            claimedDaysInWeek = rawClaimedDays.length > 0
+                ? rawClaimedDays
+                : Array.from({ length: weekStreak }, (_, i) => i + 1);
+            weekEarnedBdt = round2(doc.weekEarnedBdt || 0);
+            cycleStartDate = inferredCycleStart || shiftDateKey(cal.todayKey, -(weekStreak - 1));
+            weekCompleted = weekStreak >= 7;
             nextDay = weekCompleted ? 7 : Math.min(7, weekStreak + 1);
         } else if (isConsecutiveFromYesterday) {
-            // Keep consecutive streak climbing seamlessly across Monday (1 -> 7 -> 30 -> 100+!)
+            // Keep consecutive streak climbing seamlessly across Monday & every week (1 -> 7 -> 8 -> 100+!)
             currentStreak = Math.max(0, Number(doc.currentStreak || 0));
-            weekStreak = sameWeek
-                ? Math.max(0, Math.min(7, Number(doc.weekStreak ?? Math.min(7, currentStreak))))
-                : 0;
-            if (weekStreak >= 7) {
-                weekCompleted = true;
-                nextDay = 7;
+            if (rawWeekStreak >= 7) {
+                // Yesterday completed Day 7 Jackpot -> start a fresh 7-day reward cycle today while keeping total streak alive!
+                weekStreak = 0;
+                nextDay = 1;
+                claimedDaysInWeek = [];
+                weekEarnedBdt = 0;
+                cycleStartDate = cal.todayKey;
+                weekCompleted = false;
             } else {
-                nextDay = weekStreak + 1;
+                // Continue active 7-day cycle cleanly (e.g., Sunday Day 1 -> Monday Day 2!)
+                weekStreak = rawWeekStreak;
+                nextDay = Math.min(7, weekStreak + 1);
+                claimedDaysInWeek = rawClaimedDays;
+                weekEarnedBdt = round2(doc.weekEarnedBdt || 0);
+                cycleStartDate = inferredCycleStart || shiftDateKey(cal.yesterdayKey, -Math.max(0, weekStreak - 1));
+                weekCompleted = false;
             }
         } else {
             // Missed at least 1 day -> consecutive streak resets back to Day 1!
-            if (Number(doc.currentStreak || 0) > 0 || claimedDaysInWeek.length > 0) {
+            if (Number(doc.currentStreak || 0) > 0 || rawClaimedDays.length > 0) {
                 streakBroken = true;
             }
             currentStreak = 0;
             weekStreak = 0;
             nextDay = 1;
+            weekCompleted = false;
+
+            // Anti-farming 7-day rolling window guard: already-rewarded slots inside the same 7-day window rebuild at ৳0
+            const daysSinceCycleStart = inferredCycleStart ? diffDaysBetweenKeys(inferredCycleStart, cal.todayKey) : null;
+            const withinSame7DayCycle = daysSinceCycleStart !== null && daysSinceCycleStart >= 0 && daysSinceCycleStart < 7;
+            if (withinSame7DayCycle) {
+                cycleStartDate = inferredCycleStart;
+                claimedDaysInWeek = rawClaimedDays;
+                weekEarnedBdt = round2(doc.weekEarnedBdt || 0);
+            } else {
+                cycleStartDate = cal.todayKey;
+                claimedDaysInWeek = [];
+                weekEarnedBdt = 0;
+            }
         }
 
         const alreadyRewardedTodaySlot = !claimedToday && !weekCompleted && claimedDaysInWeek.includes(nextDay);
@@ -209,12 +270,13 @@ function registerDailyBonusEngine({
         return {
             enabled: Boolean(cfg.enabled),
             weekKey: cal.weekKey,
+            cycleStartDate,
             todayKey: cal.todayKey,
             currentStreak,
             weekStreak,
             longestStreak: Math.max(currentStreak, Number(doc.longestStreak || 0)),
             totalEarnedBdt: round2(doc.totalEarnedBdt || 0),
-            weekEarnedBdt: sameWeek ? round2(doc.weekEarnedBdt || 0) : 0,
+            weekEarnedBdt,
             claimedToday,
             weekCompleted,
             streakBroken,
@@ -319,6 +381,7 @@ function registerDailyBonusEngine({
                 const updatedDoc = {
                     userId: strUid,
                     weekKey: cal.weekKey,
+                    cycleStartDate: preState.cycleStartDate || cal.todayKey,
                     lastClaimDate: cal.todayKey,
                     currentStreak: nextStreak,
                     weekStreak: nextWeekStreak,
@@ -463,6 +526,7 @@ function registerDailyBonusEngine({
                 await sRef.set({
                     userId: targetUid,
                     weekKey: cal.weekKey,
+                    cycleStartDate: daysVal > 0 ? (existing.cycleStartDate || shiftDateKey(cal.todayKey, -(wStreak - 1))) : cal.todayKey,
                     lastClaimDate: daysVal > 0 ? cal.todayKey : '',
                     currentStreak: daysVal,
                     weekStreak: wStreak,
