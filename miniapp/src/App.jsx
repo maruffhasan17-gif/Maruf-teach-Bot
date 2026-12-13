@@ -10859,11 +10859,6 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
                   ? <Check size={24} strokeWidth={3} />
                   : <Gift size={22} strokeWidth={2.2} />}
               </div>
-              {tasks.length > 0 && pendingCount === 0 && (
-                <span className="absolute -top-0.5 right-0.5 w-5 h-5 rounded-full bg-amber-400 text-white flex items-center justify-center shadow-sm border-2 border-white dark:border-[#0D1322]">
-                  <Sparkles size={10} strokeWidth={2.6} />
-                </span>
-              )}
             </div>
 
             <p className={`text-[14px] font-bold tracking-tight ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
