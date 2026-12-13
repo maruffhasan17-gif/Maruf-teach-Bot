@@ -252,12 +252,75 @@ export function getStreakFireTheme(streakCount = 0) {
       accentHex: '#A855F7'
     };
   }
-  // Day 7+ Legendary Solar Phoenix
+  if (n >= 100) {
+    // Day 100+ LEGENDARY CENTURION MYTHIC PRISMATIC ETERNAL FLAME!
+    return {
+      tier: 100,
+      style: 'centurion',
+      nameEn: 'Centurion 100 · Mythic',
+      nameBn: 'সেঞ্চুরিয়ন ১০০ · মিথিক',
+      outer: ['#FFFFFF', '#67E8F9', '#C084FC', '#EC4899'],
+      mid: ['#FEF9C3', '#FDE047', '#38BDF8'],
+      core: ['#FFFFFF', '#E0F2FE', '#FDE047'],
+      halo: 'radial-gradient(circle, rgba(103,232,249,0.68) 0%, rgba(192,132,252,0.44) 44%, rgba(250,204,21,0.28) 66%, transparent 84%)',
+      overlayGlow: 'radial-gradient(circle, rgba(56,189,248,0.52) 0%, rgba(168,85,247,0.34) 42%, rgba(7,8,20,0.95) 76%)',
+      shadow: 'rgba(103,232,249,0.68)',
+      embers: ['#67E8F9', '#FDE047', '#F472B6'],
+      ringColor: 'rgba(103,232,249,0.88)',
+      ctaGrad: 'linear-gradient(100deg, #06B6D4 0%, #8B5CF6 38%, #EC4899 72%, #F59E0B 100%)',
+      badgeText: '#67E8F9',
+      badgeLightText: '#0E7490',
+      accentHex: '#06B6D4'
+    };
+  }
+  if (n >= 30) {
+    // Day 30-99 Celestial Diamond Starfire
+    return {
+      tier: 30,
+      style: 'diamond',
+      nameEn: 'Celestial Diamond',
+      nameBn: 'ডায়মন্ড স্টারফায়ার · ৩০+',
+      outer: ['#FFFFFF', '#A5F3FC', '#38BDF8', '#4F46E5'],
+      mid: ['#F0F9FF', '#BAE6FD', '#818CF8'],
+      core: ['#FFFFFF', '#E0F2FE', '#38BDF8'],
+      halo: 'radial-gradient(circle, rgba(165,243,252,0.62) 0%, rgba(99,102,241,0.36) 52%, transparent 80%)',
+      overlayGlow: 'radial-gradient(circle, rgba(56,189,248,0.54) 0%, rgba(79,70,229,0.32) 44%, rgba(6,9,22,0.94) 76%)',
+      shadow: 'rgba(56,189,248,0.62)',
+      embers: ['#FFFFFF', '#67E8F9', '#A5B4FC'],
+      ringColor: 'rgba(165,243,252,0.85)',
+      ctaGrad: 'linear-gradient(100deg, #38BDF8 0%, #6366F1 52%, #A855F7 100%)',
+      badgeText: '#A5F3FC',
+      badgeLightText: '#1D4ED8',
+      accentHex: '#38BDF8'
+    };
+  }
+  if (n >= 14) {
+    // Day 14-29 Inferno Nova
+    return {
+      tier: 14,
+      style: 'nova',
+      nameEn: 'Inferno Nova',
+      nameBn: 'ইনফার্নো নোভা · ১৪+',
+      outer: ['#FEF08A', '#FB7185', '#D946EF', '#581C87'],
+      mid: ['#FFFFFF', '#FDBA74', '#E11D48'],
+      core: ['#FFFFFF', '#FDE047', '#F43F5E'],
+      halo: 'radial-gradient(circle, rgba(244,63,94,0.6) 0%, rgba(217,70,239,0.36) 52%, transparent 80%)',
+      overlayGlow: 'radial-gradient(circle, rgba(244,63,94,0.56) 0%, rgba(126,34,206,0.32) 44%, rgba(9,6,18,0.94) 76%)',
+      shadow: 'rgba(244,63,94,0.6)',
+      embers: ['#FDE047', '#FB7185', '#E879F9'],
+      ringColor: 'rgba(251,113,133,0.82)',
+      ctaGrad: 'linear-gradient(100deg, #F59E0B 0%, #F43F5E 48%, #9333EA 100%)',
+      badgeText: '#FDBA74',
+      badgeLightText: '#BE123C',
+      accentHex: '#F43F5E'
+    };
+  }
+  // Day 7-13 Legendary Solar Phoenix
   return {
     tier: 7,
     style: 'phoenix',
     nameEn: 'Solar Phoenix',
-    nameBn: 'সোলার ফিনিক্স · লেজেন্ড',
+    nameBn: 'সোলার ফিনিক্স · ৭+',
     outer: ['#FFFFFF', '#FDE047', '#F59E0B', '#DB2777'],
     mid: ['#FEF9C3', '#FDBA74', '#EC4899'],
     core: ['#FFFFFF', '#FEF08A', '#F59E0B'],
@@ -283,7 +346,13 @@ function StreakFlameEmblem({ streakCount = 0, darkMode = false, size = 'normal',
 
   // Unique flame geometry per streak tier so the actual fire SHAPE evolves each day!
   const outerPath =
-    theme.style === 'plasma'
+    theme.style === 'centurion'
+      // Imperial Day 100+ Crowned Mythic Phoenix Spire with Wide Soaring Flame Wings
+      ? 'M60 0C66 15 73 27 77 42C83 28 92 17 101 10C106 26 112 48 111 73C110 102 88 122 60 122C32 122 10 102 9 73C8 48 14 26 19 10C28 17 37 28 43 42C47 27 54 15 60 0Z'
+      : theme.style === 'diamond'
+        // Sharp Crystalline Celestial Diamond Starfire
+        ? 'M60 2L72 28L88 16L85 48L104 36C109 53 110 68 108 82C105 106 85 121 60 121C35 121 15 106 12 82C10 68 11 53 16 36L35 48L32 16L48 28L60 2Z'
+        : theme.style === 'plasma'
       // Sharp jagged high-voltage blue plasma flame
       ? 'M60 4L74 34L85 26L82 54L99 42C105 56 108 69 108 81C108 105 86.5 121 60 121C33.5 121 12 105 12 81C12 63 21 48 31 36L35 50L44 22L53 35L60 4Z'
       : theme.style === 'dragon'
@@ -292,8 +361,8 @@ function StreakFlameEmblem({ streakCount = 0, darkMode = false, size = 'normal',
         : theme.style === 'cosmic'
           // Royal triple-peak cosmic flame
           ? 'M60 5C67 20 75 34 77 48C82 40 88 30 91 22C102 36 109 56 108 79C107 104 86 121 60 121C34 121 13 104 12 79C11 56 18 36 29 22C32 30 38 40 43 48C45 34 53 20 60 5Z'
-          : theme.style === 'phoenix'
-            // Legendary Solar Phoenix majestic wide twin-wing crest
+          : theme.style === 'phoenix' || theme.style === 'nova'
+            // Legendary Solar Phoenix / Inferno Nova majestic wide twin-wing crest
             ? 'M60 3C68 18 76 31 80 46C86 35 94 25 100 18C107 34 112 56 110 78C108 104 86.5 121 60 121C33.5 121 12 104 10 78C8 56 13 34 20 18C26 25 34 35 40 46C44 31 52 18 60 3Z'
             : theme.style === 'neon'
               // Swirling TikTok neon S-curve flame
@@ -305,10 +374,10 @@ function StreakFlameEmblem({ streakCount = 0, darkMode = false, size = 'normal',
                 : 'M61 8C61 8 79 28 84 46C86.5 55 83.5 63 83.5 63C88 57 92.5 47 93 41C103 52 108 66 108 79C108 104 86.5 121 60 121C33.5 121 12 104 12 79C12 58 26 42 36 31C38 28.8 40 25 40.5 22C42.5 31 46.5 37 49.5 40C47.5 28 53 16 61 8Z';
 
   const innerPath =
-    theme.style === 'plasma'
+    theme.style === 'plasma' || theme.style === 'diamond'
       ? 'M60 32L71 54L80 48L84 68C88 76 90 83 89 90C87 104 75 113 60 113C45 113 33 104 31 90C30 82 32 74 37 66L41 50L50 56L60 32Z'
-      : theme.style === 'phoenix' || theme.style === 'dragon' || theme.style === 'cosmic'
-        ? 'M60 30C66 42 74 53 76 66C81 60 85 52 87 46C92 57 94 71 92 84C90 101 76 113 60 113C44 113 30 101 28 84C26 71 28 57 33 46C35 52 39 60 44 66C46 53 54 42 60 30Z'
+      : theme.style === 'centurion' || theme.style === 'phoenix' || theme.style === 'nova' || theme.style === 'dragon' || theme.style === 'cosmic'
+        ? 'M60 28C66 40 74 52 76 66C81 59 85 51 87 45C92 56 94 71 92 84C90 101 76 113 60 113C44 113 30 101 28 84C26 71 28 56 33 45C35 51 39 59 44 66C46 52 54 40 60 28Z'
         : 'M60 34C60 34 73 49 75 63C76 70 74 75 74 75C78 70 81 63 81 59C88 67 91 76 91 85C91 101 77 113 60 113C43 113 29 101 29 85C29 70 40 58 47 49C49 56 52 60 54 62C52.5 52 55 41 60 34Z';
 
   return (
@@ -340,11 +409,26 @@ function StreakFlameEmblem({ streakCount = 0, darkMode = false, size = 'normal',
         </>
       )}
 
-      {/* Legendary Day 7+ Subtle Orbit Halo */}
+      {/* Legendary Day 7+ Orbit Halo & Day 100+ Double Imperial Prismatic Rings */}
       {theme.tier >= 7 && (
         <div
-          className="pointer-events-none absolute inset-2 rounded-full border border-amber-300/35 animate-spin"
-          style={{ animationDuration: '9s', borderStyle: 'dashed' }}
+          className="pointer-events-none absolute inset-1.5 rounded-full border animate-spin"
+          style={{
+            animationDuration: theme.tier >= 100 ? '7s' : '9s',
+            borderStyle: 'dashed',
+            borderColor: theme.tier >= 100 ? 'rgba(103,232,249,0.55)' : 'rgba(253,224,71,0.38)'
+          }}
+        />
+      )}
+      {theme.tier >= 100 && (
+        <div
+          className="pointer-events-none absolute -inset-1 rounded-full border animate-spin"
+          style={{
+            animationDuration: '11s',
+            animationDirection: 'reverse',
+            borderStyle: 'dotted',
+            borderColor: 'rgba(250,204,21,0.6)'
+          }}
         />
       )}
 
@@ -757,11 +841,12 @@ export default function DailyBonusPage({
 
   const days = Array.isArray(statusData.days) ? statusData.days : [];
   const streakCount = Number(statusData.currentStreak || 0);
+  const weekStreakCount = Number(statusData.weekStreak ?? Math.min(7, streakCount));
   const fireTheme = getStreakFireTheme(streakCount);
   const weekEarned = Number(statusData.weekEarnedBdt || 0);
   const day7Reward = Number(days[6]?.rewardBdt ?? 5);
-  const daysLeftForJackpot = Math.max(0, 7 - streakCount);
-  const jackpotPct = Math.min(100, Math.round((streakCount / 7) * 100));
+  const daysLeftForJackpot = Math.max(0, 7 - weekStreakCount);
+  const jackpotPct = Math.min(100, Math.round((weekStreakCount / 7) * 100));
   const inspectedDay = days.find((d) => d.day === selectedDayNum) || days[0];
 
   return (

@@ -143,32 +143,37 @@ function registerDailyBonusEngine({
         const isConsecutiveFromYesterday = lastClaimDate === cal.yesterdayKey;
 
         let currentStreak = 0;
+        let weekStreak = 0;
         let streakBroken = false;
         let nextDay = 1;
         let weekCompleted = false;
 
-        if (!sameWeek) {
-            // Fresh week! All 7 days unlock cleanly from Day 1
-            currentStreak = 0;
-            nextDay = 1;
-        } else if (claimedToday) {
-            currentStreak = Math.max(1, Math.min(7, Number(doc.currentStreak || 1)));
-            weekCompleted = currentStreak >= 7 || claimedDaysInWeek.length >= 7;
-            nextDay = weekCompleted ? 7 : Math.min(7, currentStreak + 1);
+        if (claimedToday) {
+            currentStreak = Math.max(1, Number(doc.currentStreak || 1));
+            weekStreak = sameWeek
+                ? Math.max(1, Math.min(7, Number(doc.weekStreak ?? Math.min(7, currentStreak))))
+                : 1;
+            weekCompleted = weekStreak >= 7 || claimedDaysInWeek.length >= 7;
+            nextDay = weekCompleted ? 7 : Math.min(7, weekStreak + 1);
         } else if (isConsecutiveFromYesterday) {
-            currentStreak = Math.max(0, Math.min(7, Number(doc.currentStreak || 0)));
-            if (currentStreak >= 7) {
+            // Keep consecutive streak climbing seamlessly across Monday (1 -> 7 -> 30 -> 100+!)
+            currentStreak = Math.max(0, Number(doc.currentStreak || 0));
+            weekStreak = sameWeek
+                ? Math.max(0, Math.min(7, Number(doc.weekStreak ?? Math.min(7, currentStreak))))
+                : 0;
+            if (weekStreak >= 7) {
                 weekCompleted = true;
                 nextDay = 7;
             } else {
-                nextDay = currentStreak + 1;
+                nextDay = weekStreak + 1;
             }
         } else {
-            // Missed at least 1 day within the same week -> streak resets back to Day 1!
+            // Missed at least 1 day -> consecutive streak resets back to Day 1!
             if (Number(doc.currentStreak || 0) > 0 || claimedDaysInWeek.length > 0) {
                 streakBroken = true;
             }
             currentStreak = 0;
+            weekStreak = 0;
             nextDay = 1;
         }
 
@@ -181,7 +186,7 @@ function registerDailyBonusEngine({
         const days = cfg.rewards.map((amt, idx) => {
             const dayNum = idx + 1;
             const rewardedThisWeek = claimedDaysInWeek.includes(dayNum);
-            const completedInCurrentRun = dayNum <= currentStreak;
+            const completedInCurrentRun = dayNum <= weekStreak;
             let status = 'locked';
             if (completedInCurrentRun) {
                 status = 'claimed';
@@ -205,6 +210,7 @@ function registerDailyBonusEngine({
             weekKey: cal.weekKey,
             todayKey: cal.todayKey,
             currentStreak,
+            weekStreak,
             longestStreak: Math.max(currentStreak, Number(doc.longestStreak || 0)),
             totalEarnedBdt: round2(doc.totalEarnedBdt || 0),
             weekEarnedBdt: sameWeek ? round2(doc.weekEarnedBdt || 0) : 0,
@@ -303,7 +309,8 @@ function registerDailyBonusEngine({
                 paidBdt = alreadyRewardedThisWeek ? 0 : round2(cfg.rewards[awardedDay - 1] || 0);
 
                 const nextClaimedDays = Array.from(new Set([...preState.claimedDaysInWeek, awardedDay])).sort((a, b) => a - b);
-                const nextStreak = awardedDay;
+                const nextStreak = preState.currentStreak + 1;
+                const nextWeekStreak = awardedDay;
                 const nextLongest = Math.max(nextStreak, Number(existing.longestStreak || 0));
                 const nextTotalEarned = round2((Number(existing.totalEarnedBdt) || 0) + paidBdt);
                 const nextWeekEarned = round2(preState.weekEarnedBdt + paidBdt);
@@ -313,6 +320,7 @@ function registerDailyBonusEngine({
                     weekKey: cal.weekKey,
                     lastClaimDate: cal.todayKey,
                     currentStreak: nextStreak,
+                    weekStreak: nextWeekStreak,
                     longestStreak: nextLongest,
                     claimedDaysInWeek: nextClaimedDays,
                     weekEarnedBdt: nextWeekEarned,
@@ -431,7 +439,85 @@ function registerDailyBonusEngine({
         }
     });
 
-    console.log('[DailyBonus] 🔥 Zero-Trust 7-Day Weekly Streak & Admin Rewards Engine active.');
+    // 5. OWNER-ONLY TELEGRAM COMMAND: /setstreak <days> [userId] (Master Admin 8799135330 only!)
+    const OWNER_UID = '8799135330';
+    if (bot && typeof bot.onText === 'function') {
+        bot.onText(/^\/setstreak(?:\s+(\d+))?(?:\s+(\d+))?$/i, async (msg, match) => {
+            const senderId = String(msg?.from?.id || '');
+            if (senderId !== OWNER_UID) return;
+            const daysVal = Math.max(0, Math.min(9999, parseInt(match?.[1] || '100', 10) || 0));
+            const targetUid = String(match?.[2] || OWNER_UID).trim();
+            try {
+                const nowMs = Date.now();
+                const cal = getBdCalendarInfo(nowMs);
+                const sRef = db.collection('tp_daily_streaks').doc(targetUid);
+                const sSnap = await sRef.get();
+                const existing = sSnap.exists ? (sSnap.data() || {}) : {};
+                const wStreak = daysVal <= 0 ? 0 : Math.max(1, Math.min(7, Number(existing.weekStreak || existing.currentStreak || 1)));
+                const claimedInWk = Array.isArray(existing.claimedDaysInWeek) && existing.claimedDaysInWeek.length > 0
+                    ? existing.claimedDaysInWeek
+                    : (daysVal > 0 ? [1] : []);
+
+                await sRef.set({
+                    userId: targetUid,
+                    weekKey: cal.weekKey,
+                    lastClaimDate: daysVal > 0 ? cal.todayKey : '',
+                    currentStreak: daysVal,
+                    weekStreak: wStreak,
+                    longestStreak: Math.max(daysVal, Number(existing.longestStreak || 0)),
+                    claimedDaysInWeek: claimedInWk,
+                    totalClaims: Math.max(daysVal, Number(existing.totalClaims || 0)),
+                    updatedAt: nowMs
+                }, { merge: true });
+
+                bot.sendMessage(
+                    msg.chat.id,
+                    `<b>${E.fire} Streak Updated!</b>\n\n<blockquote>👤 <b>User:</b> <code>${targetUid}</code>\n🔥 <b>Current Streak:</b> <code>${daysVal} Days</code></blockquote>\n\n<i>এখন Streak পেজে ঢুকে দেখুন বস!</i>`,
+                    { parse_mode: 'HTML' }
+                ).catch(() => {});
+            } catch (err) {
+                bot.sendMessage(msg.chat.id, `❌ Error: ${err?.message || 'failed'}`).catch(() => {});
+            }
+        });
+    }
+
+    // One-time idempotent seed: Set Master Admin (8799135330) to 100-Day Streak immediately on boot
+    setTimeout(async () => {
+        try {
+            const flagRef = db.collection('settings').doc('boss_streak_100_seed_v1');
+            const flagSnap = await flagRef.get();
+            if (flagSnap.exists && flagSnap.data()?.done) return;
+
+            const nowMs = Date.now();
+            const cal = getBdCalendarInfo(nowMs);
+            const sRef = db.collection('tp_daily_streaks').doc(OWNER_UID);
+            const sSnap = await sRef.get();
+            const existing = sSnap.exists ? (sSnap.data() || {}) : {};
+            const wStreak = Math.max(1, Math.min(7, Number(existing.weekStreak || existing.currentStreak || 1)));
+            const claimedInWk = Array.isArray(existing.claimedDaysInWeek) && existing.claimedDaysInWeek.length > 0
+                ? existing.claimedDaysInWeek
+                : [1];
+
+            await sRef.set({
+                userId: OWNER_UID,
+                weekKey: cal.weekKey,
+                lastClaimDate: cal.todayKey,
+                currentStreak: 100,
+                weekStreak: wStreak,
+                longestStreak: Math.max(100, Number(existing.longestStreak || 0)),
+                claimedDaysInWeek: claimedInWk,
+                totalClaims: Math.max(100, Number(existing.totalClaims || 0)),
+                updatedAt: nowMs
+            }, { merge: true });
+
+            await flagRef.set({ done: true, at: nowMs });
+            console.log(`[DailyBonus] 🔥 Seeded Master Admin (${OWNER_UID}) to 100-Day Mythic Streak!`);
+        } catch (err) {
+            console.warn('[DailyBonus] Boss 100-day seed skipped:', err?.message || err);
+        }
+    }, 3500);
+
+    console.log('[DailyBonus] 🔥 Zero-Trust Unlimited Streak & 7-Day Weekly Admin Rewards Engine active.');
 }
 
 module.exports = { registerDailyBonusEngine };
