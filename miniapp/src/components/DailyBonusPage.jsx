@@ -34,7 +34,7 @@ function formatHMS(totalSec) {
 }
 
 // Iconic Centered Multi-Layer Animated Streak Flame Emblem (Unique to Daily Bonus!)
-function StreakFlameEmblem({ streakCount = 0, isLit = false, darkMode = false }) {
+function StreakFlameEmblem({ isLit = false, darkMode = false }) {
   return (
     <div className="relative w-[124px] h-[124px] mx-auto flex items-center justify-center select-none">
       {/* Soft Ambient Aura Halo */}
@@ -97,16 +97,6 @@ function StreakFlameEmblem({ streakCount = 0, isLit = false, darkMode = false })
         {/* Radiant Glass Core */}
         <circle cx="60" cy="85" r="24" fill="url(#tpFlameCore)" />
       </svg>
-
-      {/* Bold Centered Streak Counter Badge Anchored inside the Flame Heart */}
-      <div className="pointer-events-none absolute bottom-[18px] left-1/2 -translate-x-1/2 z-20 flex flex-col items-center">
-        <span
-          className="text-[30px] font-black font-mono leading-none tracking-tight text-white"
-          style={{ textShadow: '0 4px 14px rgba(109, 40, 217, 0.55), 0 2px 4px rgba(0,0,0,0.4)' }}
-        >
-          {streakCount}
-        </span>
-      </div>
     </div>
   );
 }
@@ -315,7 +305,7 @@ export default function DailyBonusPage({
         </button>
 
         {/* Animated 3D Floating Flame Emblem */}
-        <StreakFlameEmblem streakCount={streakCount} isLit={streakCount > 0} darkMode={darkMode} />
+        <StreakFlameEmblem isLit={streakCount > 0} darkMode={darkMode} />
 
         {/* Big Centered Title */}
         <h2 className={`text-[24px] font-black tracking-tight leading-tight mt-0.5 ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
@@ -446,7 +436,7 @@ export default function DailyBonusPage({
                 </span>
 
                 <span className={`text-[9.5px] font-black font-mono leading-none ${
-                  isAvail ? 'text-white' : (isClaimed ? 'opacity-70 line-through' : '')
+                  isAvail ? 'text-white' : (isClaimed ? (darkMode ? 'text-emerald-300' : 'text-emerald-600') : '')
                 }`}>
                   {amtShort}
                 </span>

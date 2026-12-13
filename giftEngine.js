@@ -499,23 +499,6 @@ function registerGiftEngine({
 
             const clientGift = sanitizeGiftForClient(giftDocData, strUid);
 
-            // Instant confirmation message on Telegram Bot with copyable link
-            if (bot && typeof bot.sendMessage === 'function') {
-                const msgLines = [
-                    `🎁 <b>Gift Link Created Successfully!</b>`,
-                    ``,
-                    `💰 <b>Total Pool:</b> ৳${effectivePoolBdt.toFixed(2)} (${parsedUsers} users × ৳${perUserBdt.toFixed(2)})`,
-                    taskFeeBdt > 0 ? `🧾 <b>Task Fee:</b> ৳${taskFeeBdt.toFixed(2)} (${verifiedTasks.length} task${verifiedTasks.length > 1 ? 's' : ''})` : null,
-                    cleanPassword ? `🔐 <b>Password Protected:</b> Yes` : null,
-                    `🔑 <b>Code:</b> <code>${giftCode}</code>`,
-                    ``,
-                    `🔗 <b>Shareable Link:</b>\n<code>${clientGift.miniAppLink}</code>`,
-                    ``,
-                    `💳 <b>New Balance:</b> ৳${newBalance.toFixed(2)}`
-                ].filter(Boolean).join('\n');
-                bot.sendMessage(Number(strUid), msgLines, { parse_mode: 'HTML' }).catch(() => {});
-            }
-
             return res.json({
                 success: true,
                 gift: clientGift,
