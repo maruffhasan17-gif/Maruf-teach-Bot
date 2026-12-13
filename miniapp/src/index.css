@@ -1005,15 +1005,14 @@ html.dark .tp-skel {
   animation: tpMythicFireHue 5.5s linear infinite;
 }
 
-/* Aurora Borealis (Day 84 Elite Pre-Max) Northern Lights Emerald -> Cyan -> Neon Pink Cycle */
+/* Aurora Magic (Day 77 Elite Pre-Max) Smooth Northern Lights Shimmer on Native Vector Gradient */
 @keyframes tpAuroraFireHue {
-  0%   { filter: hue-rotate(108deg) saturate(1.62) brightness(1.10) drop-shadow(0 12px 24px rgba(16,185,129,0.75)); }
-  33%  { filter: hue-rotate(158deg) saturate(1.68) brightness(1.14) drop-shadow(0 12px 24px rgba(6,182,212,0.78)); }
-  66%  { filter: hue-rotate(286deg) saturate(1.68) brightness(1.12) drop-shadow(0 12px 24px rgba(236,72,153,0.78)); }
-  100% { filter: hue-rotate(108deg) saturate(1.62) brightness(1.10) drop-shadow(0 12px 24px rgba(16,185,129,0.75)); }
+  0%   { filter: hue-rotate(-16deg) saturate(1.16) brightness(1.04) drop-shadow(0 12px 24px rgba(16,185,129,0.72)); }
+  50%  { filter: hue-rotate(24deg) saturate(1.22) brightness(1.08) drop-shadow(0 12px 24px rgba(236,72,153,0.74)); }
+  100% { filter: hue-rotate(-16deg) saturate(1.16) brightness(1.04) drop-shadow(0 12px 24px rgba(16,185,129,0.72)); }
 }
 .tp-aurora-fire-hue {
-  animation: tpAuroraFireHue 4.6s ease-in-out infinite;
+  animation: tpAuroraFireHue 3.8s ease-in-out infinite;
 }
 
 
