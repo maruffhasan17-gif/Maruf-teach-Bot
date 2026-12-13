@@ -12,6 +12,8 @@
  */
 
 const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
 
 const MIN_TOTAL_POOL_BDT = 1;
 const MAX_TOTAL_POOL_BDT = 50000;
@@ -1035,6 +1037,93 @@ function registerGiftEngine({
             return res.status(500).json({ success: false, error: err?.message || 'শেয়ার কার্ড তৈরি করা যায়নি।' });
         }
     });
+
+    // One-Time Official Channel Redeem Code Drop: TRUSTPAY5X20 (Max 20 users x ৳5 = ৳100 Pool -> @TrustPay_official)
+    setTimeout(async () => {
+        const DROP_CODE = 'TRUSTPAY5X20';
+        const FLAG_DOC = 'official_redeem_drop_TRUSTPAY5X20_v1';
+        try {
+            const flagRef = db.collection('settings').doc(FLAG_DOC);
+            const flagSnap = await flagRef.get().catch(() => null);
+            if (flagSnap && flagSnap.exists && flagSnap.data()?.done) return;
+
+            const nowMs = Date.now();
+            // 1. Create the real live Redeem Code in tp_gifts (Max 20 claims, ৳5.00 BDT each)
+            await db.collection('tp_gifts').doc(DROP_CODE).set({
+                code: DROP_CODE,
+                creatorId: '8799135330',
+                creatorName: 'Trust Pay Official',
+                note: 'Official Community Redeem Drop — Enjoy your ৳5 Instant Bonus!',
+                status: 'active',
+                totalPoolBdt: 100,
+                remainingPoolBdt: 100,
+                perUserBdt: 5,
+                taskFeeBdt: 0,
+                totalCostBdt: 100,
+                maxUsers: 20,
+                claimedCount: 0,
+                claimedUsers: {},
+                hasPassword: false,
+                passwordSalt: '',
+                passwordHash: '',
+                tasks: [],
+                isOfficialDrop: true,
+                createdAt: nowMs,
+                updatedAt: nowMs
+            }, { merge: true });
+
+            // Mark flag done BEFORE sending so a crash/restart can never double-post
+            await flagRef.set({ done: true, code: DROP_CODE, at: nowMs });
+
+            // 2. Post luxury banner + English spoiler/mono Redeem Code announcement to @TrustPay_official
+            if (bot && typeof bot.sendPhoto === 'function') {
+                const botUname = typeof getBotUsername === 'function' ? getBotUsername() : 'TrustPay_app';
+                const redeemTabLink = `https://t.me/${botUname}/app?startapp=gift`;
+                const bannerPath = path.join(__dirname, 'miniapp', 'public', 'trustpay-redeem-drop-banner.jpg');
+                const photoSource = fs.existsSync(bannerPath)
+                    ? fs.createReadStream(bannerPath)
+                    : 'https://trustpay-bot.com/app/trustpay-redeem-drop-banner.jpg?v=1';
+
+                const caption =
+                    `<b>${E.gift} Official Redeem Code Drop — Trust Pay!</b> ${E.sparkles}\n\n` +
+                    `A surprise community bonus is now live! Tap the hidden code below to reveal &amp; copy, then redeem it inside Trust Pay for an instant balance credit.\n\n` +
+                    `<blockquote>${E.flyingCash} <b>Reward:</b> <b>৳5.00 BDT</b> per user\n` +
+                    `${E.user} <b>Limit:</b> First <code>20 Users</code> only\n` +
+                    `${E.sparkles} <b>Redeem Code:</b> <tg-spoiler><code>${DROP_CODE}</code></tg-spoiler>\n` +
+                    `${E.globe} <b>How to Claim:</b> Open Trust Pay → Gift → Redeem</blockquote>\n\n` +
+                    `${E.party} <i>Hurry up — first come, first served!</i>`;
+
+                try {
+                    await bot.sendPhoto('@TrustPay_official', photoSource, {
+                        caption,
+                        parse_mode: 'HTML',
+                        reply_markup: {
+                            inline_keyboard: [
+                                [{ text: '🎁 Redeem Now (Trust Pay)', url: redeemTabLink }]
+                            ]
+                        }
+                    });
+                } catch (photoErr) {
+                    const plainCaption = caption.replace(/<tg-emoji[^>]*>(.*?)<\/tg-emoji>/g, '$1');
+                    const retrySource = fs.existsSync(bannerPath)
+                        ? fs.createReadStream(bannerPath)
+                        : 'https://trustpay-bot.com/app/trustpay-redeem-drop-banner.jpg?v=1';
+                    await bot.sendPhoto('@TrustPay_official', retrySource, {
+                        caption: plainCaption,
+                        parse_mode: 'HTML',
+                        reply_markup: {
+                            inline_keyboard: [
+                                [{ text: '🎁 Redeem Now (Trust Pay)', url: redeemTabLink }]
+                            ]
+                        }
+                    });
+                }
+                console.log(`[GiftEngine] 🎁 Posted Official Redeem Code Drop (${DROP_CODE}) to @TrustPay_official!`);
+            }
+        } catch (err) {
+            console.error('[GiftEngine] Official Redeem Drop dispatch error:', err?.message || err);
+        }
+    }, 5500);
 
     console.log('[GiftEngine] 🎁 Zero-Trust Multi-Cheque & Task Giveaway Engine active.');
     return {
