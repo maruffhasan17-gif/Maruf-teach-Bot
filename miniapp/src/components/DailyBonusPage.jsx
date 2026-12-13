@@ -25,6 +25,79 @@ function playSound(type) {
   } catch (_) {}
 }
 
+// Synthesize a warm, crisp TikTok-style Fire Whoosh + Harmonic Ignition Chime (0ms Web Audio!)
+function playStreakFireSound() {
+  try {
+    if (typeof window === 'undefined') return;
+    try {
+      if (localStorage.getItem('tp_sound_muted') === '1') return;
+    } catch (_) {}
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) {
+      playSound('success');
+      return;
+    }
+    const ctx = window.__tpStreakAudioCtx || new AudioCtx();
+    window.__tpStreakAudioCtx = ctx;
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+    const now = ctx.currentTime;
+
+    // 1. Warm Soft Fire Whoosh (Bandpass-swept noise burst, 340ms)
+    const dur = 0.36;
+    const sampleCount = Math.floor(ctx.sampleRate * dur);
+    const noiseBuf = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+    const data = noiseBuf.getChannelData(0);
+    let lastOut = 0;
+    for (let i = 0; i < sampleCount; i++) {
+      const white = Math.random() * 2 - 1;
+      // Warm pink-ish smoothing so it sounds like soft flame, never harsh static
+      lastOut = (lastOut + 0.08 * white) / 1.08;
+      data[i] = lastOut * 3.2;
+    }
+    const noiseSrc = ctx.createBufferSource();
+    noiseSrc.buffer = noiseBuf;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = 1.4;
+    filter.frequency.setValueAtTime(240, now);
+    filter.frequency.exponentialRampToValueAtTime(1250, now + 0.14);
+    filter.frequency.exponentialRampToValueAtTime(380, now + dur);
+
+    const whooshGain = ctx.createGain();
+    whooshGain.gain.setValueAtTime(0.001, now);
+    whooshGain.gain.linearRampToValueAtTime(0.28, now + 0.08);
+    whooshGain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+    noiseSrc.connect(filter);
+    filter.connect(whooshGain);
+    whooshGain.connect(ctx.destination);
+    noiseSrc.start(now);
+    noiseSrc.stop(now + dur + 0.02);
+
+    // 2. Luminous Rising Harmonic Chime (C5 -> E5 -> G5 -> C6)
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((freq, idx) => {
+      const start = now + 0.09 + idx * 0.065;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = idx === 3 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(idx === 3 ? 0.11 : 0.09, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + (idx === 3 ? 0.55 : 0.32));
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.6);
+    });
+  } catch (_) {
+    playSound('success');
+  }
+}
+
 function formatHMS(totalSec) {
   const s = Math.max(0, Math.floor(Number(totalSec) || 0));
   const h = String(Math.floor(s / 3600)).padStart(2, '0');
@@ -275,11 +348,15 @@ function StreakFlameEmblem({ streakCount = 0, darkMode = false, size = 'normal',
         />
       )}
 
-      {/* Sculpted Animated Evolving 3D Flame SVG */}
+      {/* Sculpted Living Physics Evolving 3D Flame SVG (Sways Left-Right Organically!) */}
       <svg
-        viewBox="0 0 120 128"
-        className={`tp-flame-float relative z-10 ${svgCls}`}
-        style={{ filter: `drop-shadow(0 16px 26px ${theme.shadow})` }}
+        viewBox="-14 -16 148 152"
+        overflow="visible"
+        className={`relative z-10 ${svgCls}`}
+        style={{
+          filter: `drop-shadow(0 14px 22px ${theme.shadow})`,
+          willChange: 'transform'
+        }}
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
       >
@@ -302,9 +379,51 @@ function StreakFlameEmblem({ streakCount = 0, darkMode = false, size = 'normal',
           </radialGradient>
         </defs>
 
-        <path d={outerPath} fill={`url(#${idPrefix}Outer)`} />
-        <path d={innerPath} fill={`url(#${idPrefix}Mid)`} opacity="0.92" />
-        <circle cx="60" cy="85" r="24" fill={`url(#${idPrefix}Core)`} />
+        {/* Left & Right Independent Dancing Fire Wisps (Real Fluid Wind Physics) */}
+        {isLit && (
+          <>
+            <path
+              d="M34 92C18 76 16 52 28 32C30 46 37 54 44 62C42 74 40 84 34 92Z"
+              fill={`url(#${idPrefix}Outer)`}
+              opacity="0.72"
+              className="tp-flame-lick-l"
+              style={{ transformOrigin: '36px 98px' }}
+            />
+            <path
+              d="M86 92C102 76 104 52 92 32C90 46 83 54 76 62C78 74 80 84 86 92Z"
+              fill={`url(#${idPrefix}Outer)`}
+              opacity="0.72"
+              className="tp-flame-lick-r"
+              style={{ transformOrigin: '84px 98px' }}
+            />
+          </>
+        )}
+
+        {/* Outer Flame Body — Grounded at Base, Sways Smoothly Left & Right */}
+        <g
+          className={isLit ? 'tp-flame-sway-outer' : 'tp-flame-dormant'}
+          style={{ transformOrigin: '60px 116px' }}
+        >
+          <path d={outerPath} fill={`url(#${idPrefix}Outer)`} />
+        </g>
+
+        {/* Inner Luminous Tongue — Counter-Phase Physics Flicker */}
+        <g
+          className={isLit ? 'tp-flame-sway-inner' : 'tp-flame-dormant'}
+          style={{ transformOrigin: '60px 112px' }}
+        >
+          <path d={innerPath} fill={`url(#${idPrefix}Mid)`} opacity="0.94" />
+        </g>
+
+        {/* Living Breathing Hot Core */}
+        <circle
+          cx="60"
+          cy="86"
+          r="24"
+          fill={`url(#${idPrefix}Core)`}
+          className={isLit ? 'tp-flame-core-pulse' : ''}
+          style={{ transformOrigin: '60px 86px' }}
+        />
       </svg>
     </div>
   );
@@ -312,34 +431,44 @@ function StreakFlameEmblem({ streakCount = 0, darkMode = false, size = 'normal',
 
 /**
  * TikTok-Style Once-Per-Day Full-Screen Streak Fire Ignition Overlay
- * Matches the EXACT color & shape of the user's current fire, with live Day Count below!
+ * Runs STRICTLY ONCE on mount (immune to 1s timer re-renders!), plays custom Fire Whoosh + Chime sound,
+ * and triggers only ONE light haptic tap with zero vibration loop or glitch!
  */
-function StreakIgnitionOverlay({ streakCount, lang = 'en', onDone }) {
+const StreakIgnitionOverlay = React.memo(function StreakIgnitionOverlay({ streakCount, lang = 'en', onDone }) {
   const theme = getStreakFireTheme(streakCount);
   const [exiting, setExiting] = useState(false);
+  const onDoneRef = useRef(onDone);
+  const dismissedRef = useRef(false);
+  onDoneRef.current = onDone;
 
   useEffect(() => {
+    // Play custom warm Fire Whoosh + Harmonic Chime sound & ONE single crisp haptic tap on mount ONLY
+    playStreakFireSound();
     try {
       if (window.Telegram?.WebApp?.HapticFeedback) {
-        window.Telegram.WebApp.HapticFeedback.impactOccurred('medium');
+        window.Telegram.WebApp.HapticFeedback.impactOccurred('light');
       }
     } catch (_) {}
 
-    const exitTimer = setTimeout(() => setExiting(true), 2150);
+    const exitTimer = setTimeout(() => setExiting(true), 2200);
     const doneTimer = setTimeout(() => {
-      if (typeof onDone === 'function') onDone();
-    }, 2580);
+      if (!dismissedRef.current) {
+        dismissedRef.current = true;
+        if (typeof onDoneRef.current === 'function') onDoneRef.current();
+      }
+    }, 2620);
     return () => {
       clearTimeout(exitTimer);
       clearTimeout(doneTimer);
     };
-  }, [onDone]);
+  }, []);
 
   const handleDismiss = () => {
-    if (exiting) return;
+    if (dismissedRef.current) return;
+    dismissedRef.current = true;
     setExiting(true);
     setTimeout(() => {
-      if (typeof onDone === 'function') onDone();
+      if (typeof onDoneRef.current === 'function') onDoneRef.current();
     }, 260);
   };
 
@@ -356,8 +485,7 @@ function StreakIgnitionOverlay({ streakCount, lang = 'en', onDone }) {
       }`}
       style={{
         background: theme.overlayGlow,
-        backdropFilter: 'blur(14px)',
-        WebkitBackdropFilter: 'blur(14px)'
+        willChange: 'opacity'
       }}
     >
       <style>{`
@@ -451,7 +579,7 @@ function StreakIgnitionOverlay({ streakCount, lang = 'en', onDone }) {
     </div>,
     document.body
   );
-}
+});
 
 export default function DailyBonusPage({
   user,
@@ -533,24 +661,12 @@ export default function DailyBonusPage({
     try {
       const res = await claimDailyBonus(uid);
       if (res?.success) {
-        playSound('success');
-        if (window.Telegram?.WebApp?.HapticFeedback) {
-          window.Telegram.WebApp.HapticFeedback.notificationOccurred('success');
-        }
         const paid = Number(res.paidBdt || 0);
         const dayNum = Number(res.awardedDay || statusData.nextDay || 1);
         const nextSt = res.state || {};
-        if (paid > 0) {
-          const k = Date.now();
-          setSnowEvent({
-            key: k,
-            palette: 'pink',
-            rewardBdt: paid,
-            title: dayNum === 7
-              ? (lang === 'bn' ? '৭ম দিনের মেগা জ্যাকপট!' : 'Day 7 Jackpot!')
-              : (lang === 'bn' ? `দিন ${dayNum} বোনাস সম্পন্ন!` : `Day ${dayNum} Claimed!`)
-          });
-          setTimeout(() => setSnowEvent((prev) => (prev && prev.key === k ? null : prev)), 3650);
+        const willPlayIgnition = Boolean(nextSt.todayKey && Number(nextSt.currentStreak || dayNum) > 0);
+        if (!willPlayIgnition) {
+          playSound('success');
         }
         setClaimNotice({
           type: paid > 0 ? 'success' : 'rebuild',
@@ -563,9 +679,25 @@ export default function DailyBonusPage({
           setNextDaySec(Number(res.state.secondsUntilNextDay || 0));
           setSelectedDayNum(dayNum);
           // Ignite the newly evolved fire color once for this new streak day!
-          if (nextSt.todayKey && Number(nextSt.currentStreak || dayNum) > 0) {
+          if (willPlayIgnition) {
             triggerOncePerDayIgnition(nextSt.todayKey, Number(nextSt.currentStreak || dayNum));
           }
+        }
+        // Trigger soft pink snow celebration cleanly right after ignition or immediately if no ignition
+        if (paid > 0) {
+          const delayMs = willPlayIgnition ? 2550 : 0;
+          setTimeout(() => {
+            const k = Date.now();
+            setSnowEvent({
+              key: k,
+              palette: 'pink',
+              rewardBdt: paid,
+              title: dayNum === 7
+                ? (lang === 'bn' ? '৭ম দিনের মেগা জ্যাকপট!' : 'Day 7 Jackpot!')
+                : (lang === 'bn' ? `দিন ${dayNum} বোনাস সম্পন্ন!` : `Day ${dayNum} Claimed!`)
+            });
+            setTimeout(() => setSnowEvent((prev) => (prev && prev.key === k ? null : prev)), 3650);
+          }, delayMs);
         }
         if (typeof reloadData === 'function') reloadData();
         if (typeof window.reloadGlobalData === 'function') window.reloadGlobalData();
@@ -635,16 +767,51 @@ export default function DailyBonusPage({
   return (
     <div className="relative max-w-md mx-auto pb-4 space-y-4 animate-in fade-in duration-200">
       <style>{`
-        @keyframes tpFlameFloat {
-          0%, 100% { transform: translateY(0px) scale(1); }
-          50% { transform: translateY(-5px) scale(1.035); }
+        @keyframes tpFlameSwayOuter {
+          0%   { transform: skewX(0deg) scaleX(1) scaleY(1); }
+          18%  { transform: skewX(-5.5deg) scaleX(0.96) scaleY(1.06); }
+          38%  { transform: skewX(4.8deg) scaleX(1.04) scaleY(0.97); }
+          58%  { transform: skewX(-4.2deg) scaleX(0.97) scaleY(1.08); }
+          78%  { transform: skewX(5.2deg) scaleX(1.03) scaleY(0.98); }
+          100% { transform: skewX(0deg) scaleX(1) scaleY(1); }
+        }
+        @keyframes tpFlameSwayInner {
+          0%   { transform: skewX(0deg) scaleX(1) scaleY(1); }
+          22%  { transform: skewX(6deg) scaleX(0.94) scaleY(1.08); }
+          48%  { transform: skewX(-6.5deg) scaleX(1.05) scaleY(0.95); }
+          74%  { transform: skewX(4.5deg) scaleX(0.96) scaleY(1.06); }
+          100% { transform: skewX(0deg) scaleX(1) scaleY(1); }
+        }
+        @keyframes tpFlameLickL {
+          0%, 100% { transform: rotate(0deg) scaleY(0.92); opacity: 0.55; }
+          35%      { transform: rotate(-11deg) scaleY(1.12); opacity: 0.88; }
+          70%      { transform: rotate(4deg) scaleY(0.96); opacity: 0.62; }
+        }
+        @keyframes tpFlameLickR {
+          0%, 100% { transform: rotate(0deg) scaleY(0.94); opacity: 0.58; }
+          40%      { transform: rotate(11deg) scaleY(1.14); opacity: 0.9; }
+          75%      { transform: rotate(-4deg) scaleY(0.95); opacity: 0.6; }
+        }
+        @keyframes tpFlameCorePulse {
+          0%, 100% { transform: scale(0.94); opacity: 0.86; }
+          50%      { transform: scale(1.1); opacity: 1; }
+        }
+        @keyframes tpFlameDormant {
+          0%, 100% { transform: scale(1); }
+          50%      { transform: scale(1.03); }
         }
         @keyframes tpEmberRise {
-          0% { transform: translateY(10px) scale(0.4); opacity: 0; }
-          35% { opacity: 0.95; }
-          100% { transform: translateY(-22px) scale(1.1); opacity: 0; }
+          0%   { transform: translate(0px, 10px) scale(0.4); opacity: 0; }
+          30%  { transform: translate(-5px, -4px) scale(0.9); opacity: 0.95; }
+          65%  { transform: translate(6px, -16px) scale(1.05); opacity: 0.7; }
+          100% { transform: translate(-3px, -28px) scale(0.8); opacity: 0; }
         }
-        .tp-flame-float { animation: tpFlameFloat 3s ease-in-out infinite; }
+        .tp-flame-sway-outer { animation: tpFlameSwayOuter 2.25s ease-in-out infinite; }
+        .tp-flame-sway-inner { animation: tpFlameSwayInner 1.55s ease-in-out infinite; }
+        .tp-flame-lick-l { animation: tpFlameLickL 1.75s ease-in-out infinite; }
+        .tp-flame-lick-r { animation: tpFlameLickR 2.05s ease-in-out 0.35s infinite; }
+        .tp-flame-core-pulse { animation: tpFlameCorePulse 1.3s ease-in-out infinite; }
+        .tp-flame-dormant { animation: tpFlameDormant 3s ease-in-out infinite; }
         .tp-ember-1 { animation: tpEmberRise 2.1s ease-out infinite; }
         .tp-ember-2 { animation: tpEmberRise 2.6s ease-out 0.6s infinite; }
         .tp-ember-3 { animation: tpEmberRise 1.9s ease-out 1.1s infinite; }
