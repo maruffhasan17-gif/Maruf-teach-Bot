@@ -13630,15 +13630,18 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
     }, []);
 
     const BUY_NETWORKS = [
-        { id: 'BEP20', name: 'BNB Smart Chain (BEP20)', shortName: 'BEP-20', gasFee: '~0.005 USDT', disabled: false },
-        { id: 'TON', name: 'The Open Network (TON)', shortName: 'TON', gasFee: '~0.015 TON', disabled: false },
-        { id: 'ARBITRUM', name: 'Arbitrum One (ARB)', shortName: 'Arbitrum', gasFee: '', disabled: true, badge: 'Coming Soon' }
+        { id: 'BEP20', name: 'BNB Smart Chain (BEP20)', shortName: 'BEP-20', disabled: false },
+        { id: 'TON', name: 'The Open Network (TON)', shortName: 'TON', disabled: false },
+        { id: 'ARBITRUM', name: 'Arbitrum One (ARB)', shortName: 'Arbitrum', disabled: true, badge: 'Coming Soon' }
     ];
 
     const activeNetworkObj = BUY_NETWORKS.find(n => n.id === selectedNetwork) || BUY_NETWORKS[0];
     const cryptoRate = rates[selectedAsset] || (selectedAsset === 'GRAM' ? 135 : 137);
+    const buyWithdrawFee = 0.01;
     const numBdt = roundBdt(parseFloat(bdtAmount) || 0);
-    const calculatedCrypto = numBdt > 0 ? (numBdt / cryptoRate).toFixed(4) : '';
+    const grossCryptoNum = numBdt > 0 ? (numBdt / cryptoRate) : 0;
+    const netReceiveNum = numBdt > 0 ? Math.max(0, grossCryptoNum - buyWithdrawFee) : 0;
+    const calculatedCrypto = numBdt > 0 ? netReceiveNum.toFixed(4) : '';
     const hasInsufficientBalance = numBdt > roundBdt(balance || 0);
 
     // Real-time Address Validation
@@ -13965,13 +13968,9 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
                                 </span>
                             </div>
                             <div className="flex items-center gap-2 shrink-0">
-                                {activeNetworkObj.disabled ? (
+                                {activeNetworkObj.disabled && (
                                     <span className="text-[10px] font-black px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
                                         Coming Soon
-                                    </span>
-                                ) : (
-                                    <span className="text-[10px] font-black text-purple-600 dark:text-purple-400 bg-purple-50 dark:bg-purple-950/40 px-2 py-0.5 rounded-md border border-purple-200/60 dark:border-purple-800/60">
-                                        {activeNetworkObj.gasFee}
                                     </span>
                                 )}
                                 {selectedAsset !== 'GRAM' && (
@@ -14016,10 +14015,7 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
                                                         Coming Soon
                                                     </span>
                                                 ) : (
-                                                    <>
-                                                        <span className="text-[10px] opacity-75 font-mono">{net.gasFee}</span>
-                                                        {isSel && <Check size={14} className="text-purple-600 dark:text-purple-400" />}
-                                                    </>
+                                                    isSel && <Check size={14} className="text-purple-600 dark:text-purple-400" />
                                                 )}
                                             </div>
                                         </button>
@@ -14112,7 +14108,7 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
                     </div>
                     <div className="flex justify-between">
                         <span>Withdrawal Fees</span>
-                        <span className="font-black text-emerald-600 dark:text-emerald-400">0 Network Fee</span>
+                        <span className="font-black text-amber-600 dark:text-amber-400 font-mono">{buyWithdrawFee.toFixed(2)} {selectedAsset}</span>
                     </div>
                     <div className="flex justify-between">
                         <span>Status</span>
@@ -14146,7 +14142,7 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
                         <span className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold border whitespace-nowrap ${
                             darkMode ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-700'
                         }`}>
-                            0% Fee • Instant
+                            Instant On-Chain
                         </span>
                     </div>
 
@@ -15057,10 +15053,7 @@ function SellCryptoPage({
                                                         Coming Soon
                                                     </span>
                                                 ) : (
-                                                    <>
-                                                        <span className="text-[10px] opacity-75 font-mono">{net.gasFee}</span>
-                                                        {isSel && <Check size={14} className="text-purple-600 dark:text-purple-400" />}
-                                                    </>
+                                                    isSel && <Check size={14} className="text-purple-600 dark:text-purple-400" />
                                                 )}
                                             </div>
                                         </button>

@@ -11360,9 +11360,9 @@ app.post('/api/miniapp/buy-crypto', async (req, res) => {
             }
 
             const isTonAsset = (asset === 'GRAM' || asset === 'TON');
-            const baseGasFee = (asset === 'USDT') ? 0.008 : 0.0015;
-            const gasFee = cryptoAmount > baseGasFee * 2 ? baseGasFee : parseFloat((cryptoAmount * 0.10).toFixed(6));
-            netCryptoAmount = Math.max(0.0001, parseFloat((cryptoAmount - gasFee).toFixed(6)));
+            const buyWithdrawFee = 0.01;
+            const appliedFee = cryptoAmount > buyWithdrawFee ? buyWithdrawFee : parseFloat((cryptoAmount * 0.10).toFixed(6));
+            netCryptoAmount = Math.max(0.0001, parseFloat((cryptoAmount - appliedFee).toFixed(4)));
 
             const ensureRes = await ensureAdminTreasuryForOrder(asset, netCryptoAmount, {
                 userId,
@@ -11470,10 +11470,11 @@ app.post('/api/miniapp/buy-crypto', async (req, res) => {
             }
 
             gatewayName = netCfg.name;
-            const evmFee = cryptoAmount > 0.01 ? 0.005 : parseFloat((cryptoAmount * 0.10).toFixed(6));
-            netCryptoAmount = Math.max(0.0001, parseFloat((cryptoAmount - evmFee).toFixed(6)));
+            const buyWithdrawFee = 0.01;
+            const appliedFee = cryptoAmount > buyWithdrawFee ? buyWithdrawFee : parseFloat((cryptoAmount * 0.10).toFixed(6));
+            netCryptoAmount = Math.max(0.0001, parseFloat((cryptoAmount - appliedFee).toFixed(4)));
 
-            const provider = new ethers.JsonRpcProvider(netCfg.rpc);
+            const provider = await payoutQueue.getHealthyEvmProvider(netCfg);
             const wallet = new ethers.Wallet(privKey.trim(), provider);
             const usdtContract = new ethers.Contract(
                 netCfg.usdtContract,
@@ -11586,6 +11587,8 @@ app.post('/api/miniapp/buy-crypto', async (req, res) => {
             network: selectedNetwork,
             networkName: gatewayName,
             amount: cryptoAmount,
+            withdrawFee: 0.01,
+            netAmount: netCryptoAmount,
             totalBdt: bdtAmount,
             paymentMethod: 'In-App Balance',
             trxId: orderId,
@@ -11605,7 +11608,7 @@ app.post('/api/miniapp/buy-crypto', async (req, res) => {
         });
 
         const userBuyInstantMsg = `<b>${PE.gem} ক্রিপ্টো ক্রয় ও উইথড্র সফল! (Crypto Sent!)</b>\n\n` +
-            `<blockquote>${PE.dollar} <b>Amount:</b> <code>${cryptoAmount} ${asset}</code> (৳${formatBdt(bdtAmount)} BDT)\n` +
+            `<blockquote>${PE.dollar} <b>Sent Amount:</b> <code>${netCryptoAmount} ${asset}</code> (Fee: 0.01 ${asset} · ৳${formatBdt(bdtAmount)} BDT)\n` +
             `${PE.bank} <b>Gateway:</b> <code>${gatewayName}</code>\n` +
             `${PE.wallet} <b>Address:</b> <code>${receiveAddress}</code>\n` +
             `${PE.globe} <b>Order ID:</b> <code>${orderId}</code>\n` +
