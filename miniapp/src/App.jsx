@@ -9855,7 +9855,6 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
 
   const [tasks, setTasks] = useState(() => loadTasksFromLocalCache(uid));
   const [loadingTasks, setLoadingTasks] = useState(() => loadTasksFromLocalCache(uid).length === 0);
-  const [isEarnReady, setIsEarnReady] = useState(false);
   const [activeCategory, setActiveCategory] = useState('all');
   const [clickedTasks, setClickedTasks] = useState(() => {
     try {
@@ -9913,16 +9912,10 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
     } catch (_) {
     } finally {
       setLoadingTasks(false);
-      setIsEarnReady(true);
     }
   }, [uid]);
 
   useEffect(() => {
-    if (!isActive) {
-      setIsEarnReady(false);
-      return;
-    }
-    setIsEarnReady(false);
     loadTasksAndAds(tasks.length === 0);
   }, [uid, isActive]);
 
@@ -10292,91 +10285,6 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
   const ringCircumference = 2 * Math.PI * ringRadius;
   const ringOffset = ringCircumference * (1 - (totalSlots > 0 ? watchedClamped / totalSlots : 0));
   const [earnedInt, earnedDec] = earnedTodayBdt.toFixed(2).split('.');
-
-  if (!isEarnReady) {
-    return (
-      <div className="space-y-4 pb-1 max-w-md mx-auto" aria-busy="true">
-        {taskHubStyles}
-        {/* 1. Card-less Rewards Stage Skeleton */}
-        <section className="relative pt-1 px-0.5 space-y-4">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex-1 space-y-2.5">
-              <div className="flex items-center gap-1.5">
-                <div className="h-5 w-24 rounded-full tp-skel" />
-                <div className="h-5 w-16 rounded-full tp-skel" />
-              </div>
-              <div className="h-3 w-28 rounded-full tp-skel" />
-              <div className="h-10 w-40 rounded-2xl tp-skel" />
-              <div className="h-3 w-36 rounded-full tp-skel" />
-            </div>
-            <div className="w-[90px] h-[90px] rounded-full tp-skel shrink-0" />
-          </div>
-
-          {/* 5-Step Streak Trail Skeleton */}
-          <div className="px-1 pt-0.5">
-            <div className="flex items-center justify-between">
-              {[0, 1, 2, 3, 4].map((i) => (
-                <div key={i} className="flex flex-col items-center gap-1.5">
-                  <div className="w-9 h-9 rounded-full tp-skel" />
-                  <div className="h-2.5 w-8 rounded-full tp-skel" />
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Watch Ad Pill CTA + Refresh Circle Skeleton */}
-          <div className="flex items-center gap-2.5">
-            <div className="flex-1 h-[52px] rounded-full tp-skel" />
-            <div className="w-[52px] h-[52px] rounded-full tp-skel shrink-0" />
-          </div>
-          <div className="h-2.5 w-64 mx-auto rounded-full tp-skel" />
-        </section>
-
-        {/* 2. Mission Hub Sheet Skeleton */}
-        <div className="tp-task-sheet rounded-[30px] p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-xl tp-skel" />
-              <div className="h-4 w-28 rounded-full tp-skel" />
-              <div className="h-5 w-12 rounded-full tp-skel" />
-            </div>
-            <div className="h-3.5 w-16 rounded-full tp-skel" />
-          </div>
-
-          {/* Category Pill Rail Skeleton */}
-          <div className="flex items-center gap-1.5 overflow-hidden py-0.5">
-            {[60, 74, 68, 56, 72].map((w, idx) => (
-              <div key={idx} style={{ width: `${w}px` }} className="h-[30px] rounded-full tp-skel shrink-0" />
-            ))}
-          </div>
-
-          {/* 3 Task Row Card Skeletons */}
-          <div className="space-y-2.5 pt-1">
-            {[0, 1, 2].map((sk) => (
-              <div
-                key={sk}
-                className={`p-3 rounded-[22px] border flex items-center justify-between gap-3 ${
-                  darkMode ? 'bg-[#121A30]/85 border-violet-400/15' : 'bg-white border-violet-100/90'
-                }`}
-              >
-                <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <div className="w-11 h-11 rounded-2xl tp-skel shrink-0" />
-                  <div className="space-y-2 flex-1 min-w-0">
-                    <div className="h-3.5 w-32 rounded-full tp-skel" />
-                    <div className="flex items-center gap-1.5">
-                      <div className="h-4 w-14 rounded-full tp-skel" />
-                      <div className="h-4 w-16 rounded-full tp-skel" />
-                    </div>
-                  </div>
-                </div>
-                <div className="h-9 w-[72px] rounded-full tp-skel shrink-0" />
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="space-y-4 pb-1 tp-task-in max-w-md mx-auto">
