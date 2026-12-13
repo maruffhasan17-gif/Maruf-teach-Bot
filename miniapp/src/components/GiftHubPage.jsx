@@ -1291,13 +1291,6 @@ export default function GiftHubPage({
                           <span className="truncate">
                             {lang === 'bn' ? 'আগে @TrustPay_app কে Admin বানান' : 'Make @TrustPay_app Admin first'}
                           </span>
-                          <button
-                            type="button"
-                            onClick={() => markCopied('bot_uname', '@TrustPay_app')}
-                            className="px-2 py-0.5 rounded-full bg-violet-600 text-white text-[9.5px] font-black shrink-0 cursor-pointer"
-                          >
-                            {copiedKey === 'bot_uname' ? '✓' : 'Copy'}
-                          </button>
                         </div>
 
                         <div className="space-y-2">
