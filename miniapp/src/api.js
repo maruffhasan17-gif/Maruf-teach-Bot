@@ -966,3 +966,29 @@ export const cancelGiftCheque = async (userId, code) => {
         throw new Error(data.error || e.message || 'Failed to cancel gift');
     }
 };
+
+// ==================== ZERO-TRUST DAILY BONUS & 7-DAY STREAK API ====================
+export const fetchDailyBonusStatus = async (userId) => {
+    try {
+        const res = await axios.get(`${API_URL}/api/miniapp/daily-bonus/status/${encodeURIComponent(userId)}`, {
+            params: { _t: Date.now() },
+            timeout: 12000
+        });
+        return res.data;
+    } catch (e) {
+        const data = e.response?.data || {};
+        throw new Error(data.error || e.message || 'Failed to load daily bonus status');
+    }
+};
+
+export const claimDailyBonus = async (userId) => {
+    try {
+        const res = await axios.post(`${API_URL}/api/miniapp/daily-bonus/claim`, {
+            userId
+        }, { timeout: 15000 });
+        return res.data;
+    } catch (e) {
+        const data = e.response?.data || {};
+        throw new Error(data.error || e.message || 'Failed to claim daily bonus');
+    }
+};

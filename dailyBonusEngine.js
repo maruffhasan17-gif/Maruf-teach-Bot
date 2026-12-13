@@ -1,0 +1,418 @@
+/**
+ * TrustPay Zero-Trust Daily Bonus & 7-Day Weekly Streak Engine
+ * -------------------------------------------------------------------------
+ * Rules:
+ *  - 7-Day Weekly Streak (Bangladesh Time UTC+6, Monday 00:00 BDT week boundary)
+ *  - Default Rewards (Admin-configurable live from Admin Panel):
+ *      Day 1: ৳0.10 | Day 2: ৳0.20 | Day 3: ৳0.30 | Day 4: ৳0.40
+ *      Day 5: ৳0.50 | Day 6: ৳0.60 | Day 7 (Jackpot): ৳5.00
+ *  - Consecutive check-ins climb Day 1 -> Day 7.
+ *  - Missing 1+ day resets the streak back to Day 1.
+ *  - Anti-Farming Weekly Guard: Any day already rewarded in the same week
+ *    (e.g., user claimed Days 1-3, missed Day 4, restarted at Day 1 in the same week)
+ *    will NOT pay bonus BDT again that week — check-in rebuilds the streak at ৳0
+ *    until they reach an unrewarded day or the new week begins!
+ *  - Server-side UTC+6 clock only (immune to client clock manipulation),
+ *    strict Telegram initData identity check, per-user financial mutex + serialized transactions.
+ */
+
+const BD_OFFSET_MS = 6 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const DEFAULT_DAILY_REWARDS = [0.10, 0.20, 0.30, 0.40, 0.50, 0.60, 5.00];
+
+const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+
+function getBdCalendarInfo(nowMs = Date.now()) {
+    const bdMs = nowMs + BD_OFFSET_MS;
+    const d = new Date(bdMs);
+    const y = d.getUTCFullYear();
+    const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+    const day = String(d.getUTCDate()).padStart(2, '0');
+    const todayKey = `${y}-${m}-${day}`;
+
+    // Yesterday in BDT
+    const yDate = new Date(bdMs - DAY_MS);
+    const yy = yDate.getUTCFullYear();
+    const ym = String(yDate.getUTCMonth() + 1).padStart(2, '0');
+    const yd = String(yDate.getUTCDate()).padStart(2, '0');
+    const yesterdayKey = `${yy}-${ym}-${yd}`;
+
+    // ISO-style week starting Monday 00:00 BDT
+    const dow = (d.getUTCDay() + 6) % 7; // Mon=0 .. Sun=6
+    const startOfTodayBdMs = Date.UTC(y, d.getUTCMonth(), d.getUTCDate());
+    const startOfWeekBdMs = startOfTodayBdMs - dow * DAY_MS;
+    const wkDate = new Date(startOfWeekBdMs);
+    const weekKey = `${wkDate.getUTCFullYear()}-${String(wkDate.getUTCMonth() + 1).padStart(2, '0')}-${String(wkDate.getUTCDate()).padStart(2, '0')}`;
+
+    const nextDayBdMs = startOfTodayBdMs + DAY_MS;
+    const nextWeekBdMs = startOfWeekBdMs + 7 * DAY_MS;
+
+    const secondsUntilNextDay = Math.max(1, Math.ceil((nextDayBdMs - bdMs) / 1000));
+    const secondsUntilNextWeek = Math.max(1, Math.ceil((nextWeekBdMs - bdMs) / 1000));
+
+    return {
+        todayKey,
+        yesterdayKey,
+        weekKey,
+        secondsUntilNextDay,
+        secondsUntilNextWeek
+    };
+}
+
+function normalizeRewardsArray(raw) {
+    if (!Array.isArray(raw) || raw.length !== 7) {
+        return [...DEFAULT_DAILY_REWARDS];
+    }
+    return raw.map((val, idx) => {
+        const num = round2(parseFloat(val));
+        if (!Number.isFinite(num) || num < 0 || num > 500) {
+            return DEFAULT_DAILY_REWARDS[idx];
+        }
+        return num;
+    });
+}
+
+function registerDailyBonusEngine({
+    app,
+    db,
+    bot,
+    FieldValue,
+    requireAdminAuth,
+    verifyRequestCallerIdentity,
+    acquireUserFinancialLock,
+    releaseUserFinancialLock,
+    checkRateLimit,
+    checkUserAccountActive,
+    saveUserMasterData
+}) {
+    let configCache = {
+        ts: 0,
+        data: {
+            enabled: true,
+            rewards: [...DEFAULT_DAILY_REWARDS],
+            updatedAt: 0
+        }
+    };
+
+    async function loadDailyBonusConfig(force = false) {
+        if (!force && configCache.ts > 0 && (Date.now() - configCache.ts < 30000)) {
+            return configCache.data;
+        }
+        try {
+            const snap = await db.collection('settings').doc('daily_bonus_config').get();
+            if (snap.exists) {
+                const d = snap.data() || {};
+                const normalized = {
+                    enabled: d.enabled !== false,
+                    rewards: normalizeRewardsArray(d.rewards),
+                    updatedAt: Number(d.updatedAt || 0)
+                };
+                configCache = { ts: Date.now(), data: normalized };
+                return normalized;
+            }
+        } catch (err) {
+            console.warn('[DailyBonus] Config load fallback:', err?.message || err);
+        }
+        configCache = {
+            ts: Date.now(),
+            data: { enabled: true, rewards: [...DEFAULT_DAILY_REWARDS], updatedAt: 0 }
+        };
+        return configCache.data;
+    }
+
+    function computeUserStreakState(rawDoc, cfg, cal) {
+        const doc = rawDoc || {};
+        const sameWeek = doc.weekKey === cal.weekKey;
+        const claimedDaysInWeek = sameWeek && Array.isArray(doc.claimedDaysInWeek)
+            ? Array.from(new Set(doc.claimedDaysInWeek.map((x) => Number(x)).filter((x) => x >= 1 && x <= 7)))
+            : [];
+
+        const lastClaimDate = String(doc.lastClaimDate || '');
+        const claimedToday = lastClaimDate === cal.todayKey;
+        const isConsecutiveFromYesterday = lastClaimDate === cal.yesterdayKey;
+
+        let currentStreak = 0;
+        let streakBroken = false;
+        let nextDay = 1;
+        let weekCompleted = false;
+
+        if (!sameWeek) {
+            // Fresh week! All 7 days unlock cleanly from Day 1
+            currentStreak = 0;
+            nextDay = 1;
+        } else if (claimedToday) {
+            currentStreak = Math.max(1, Math.min(7, Number(doc.currentStreak || 1)));
+            weekCompleted = currentStreak >= 7 || claimedDaysInWeek.length >= 7;
+            nextDay = weekCompleted ? 7 : Math.min(7, currentStreak + 1);
+        } else if (isConsecutiveFromYesterday) {
+            currentStreak = Math.max(0, Math.min(7, Number(doc.currentStreak || 0)));
+            if (currentStreak >= 7) {
+                weekCompleted = true;
+                nextDay = 7;
+            } else {
+                nextDay = currentStreak + 1;
+            }
+        } else {
+            // Missed at least 1 day within the same week -> streak resets back to Day 1!
+            if (Number(doc.currentStreak || 0) > 0 || claimedDaysInWeek.length > 0) {
+                streakBroken = true;
+            }
+            currentStreak = 0;
+            nextDay = 1;
+        }
+
+        const alreadyRewardedTodaySlot = !claimedToday && !weekCompleted && claimedDaysInWeek.includes(nextDay);
+        const canClaimToday = Boolean(cfg.enabled && !claimedToday && !weekCompleted);
+        const todayRewardBdt = canClaimToday
+            ? (alreadyRewardedTodaySlot ? 0 : round2(cfg.rewards[nextDay - 1] || 0))
+            : 0;
+
+        const days = cfg.rewards.map((amt, idx) => {
+            const dayNum = idx + 1;
+            const rewardedThisWeek = claimedDaysInWeek.includes(dayNum);
+            const completedInCurrentRun = dayNum <= currentStreak;
+            let status = 'locked';
+            if (completedInCurrentRun) {
+                status = 'claimed';
+            } else if (canClaimToday && dayNum === nextDay) {
+                status = rewardedThisWeek ? 'rebuild' : 'available';
+            } else if (rewardedThisWeek) {
+                status = 'claimed_earlier';
+            }
+            return {
+                day: dayNum,
+                rewardBdt: round2(amt),
+                isJackpot: dayNum === 7,
+                rewardedThisWeek,
+                completedInCurrentRun,
+                status
+            };
+        });
+
+        return {
+            enabled: Boolean(cfg.enabled),
+            weekKey: cal.weekKey,
+            todayKey: cal.todayKey,
+            currentStreak,
+            longestStreak: Math.max(currentStreak, Number(doc.longestStreak || 0)),
+            totalEarnedBdt: round2(doc.totalEarnedBdt || 0),
+            weekEarnedBdt: sameWeek ? round2(doc.weekEarnedBdt || 0) : 0,
+            claimedToday,
+            weekCompleted,
+            streakBroken,
+            canClaimToday,
+            nextDay,
+            alreadyRewardedTodaySlot,
+            todayRewardBdt,
+            claimedDaysInWeek,
+            secondsUntilNextDay: cal.secondsUntilNextDay,
+            secondsUntilNextWeek: cal.secondsUntilNextWeek,
+            rewards: cfg.rewards,
+            days
+        };
+    }
+
+    // 1. MINIAPP: GET LIVE DAILY BONUS & STREAK STATUS
+    app.get('/api/miniapp/daily-bonus/status/:userId', async (req, res) => {
+        const strUid = String(req.params.userId || '').trim();
+        if (!strUid || !/^\d+$/.test(strUid)) {
+            return res.status(400).json({ success: false, error: 'অবৈধ ইউজার আইডি।' });
+        }
+        if (!checkRateLimit(`dbonus_status_${strUid}`, 40, 60000)) {
+            return res.status(429).json({ success: false, error: 'অনেকবার রিকোয়েস্ট পাঠানো হয়েছে।' });
+        }
+        if (!verifyRequestCallerIdentity(req, strUid)) {
+            return res.status(403).json({ success: false, error: 'অননুমোদিত রিকোয়েস্ট।' });
+        }
+        try {
+            const [cfg, streakSnap] = await Promise.all([
+                loadDailyBonusConfig(false),
+                db.collection('tp_daily_streaks').doc(strUid).get()
+            ]);
+            const cal = getBdCalendarInfo(Date.now());
+            const state = computeUserStreakState(streakSnap.exists ? streakSnap.data() : {}, cfg, cal);
+            return res.json({ success: true, ...state });
+        } catch (err) {
+            return res.status(500).json({ success: false, error: 'ডেইলি বোনাস লোড করা যায়নি।' });
+        }
+    });
+
+    // 2. MINIAPP: CLAIM TODAY'S DAILY BONUS / CHECK-IN (Zero-Trust Atomic)
+    app.post('/api/miniapp/daily-bonus/claim', async (req, res) => {
+        const { userId } = req.body || {};
+        const strUid = String(userId || '').trim();
+        if (!strUid || !/^\d+$/.test(strUid)) {
+            return res.status(400).json({ success: false, error: 'অবৈধ ইউজার আইডি।' });
+        }
+        if (!checkRateLimit(`dbonus_claim_${strUid}`, 10, 60000)) {
+            return res.status(429).json({ success: false, error: 'একটু অপেক্ষা করে আবার চেষ্টা করুন।' });
+        }
+        if (!verifyRequestCallerIdentity(req, strUid)) {
+            return res.status(403).json({ success: false, error: 'অননুমোদিত রিকোয়েস্ট (Identity verification failed)।' });
+        }
+
+        const activeCheck = await checkUserAccountActive(strUid);
+        if (!activeCheck.ok) {
+            return res.status(403).json({ success: false, error: activeCheck.error });
+        }
+
+        if (!acquireUserFinancialLock(strUid, 12000)) {
+            return res.status(429).json({ success: false, error: 'আগের রিকোয়েস্ট প্রক্রিয়াধীন আছে। ২ সেকেন্ড পর চেষ্টা করুন।' });
+        }
+
+        try {
+            const cfg = await loadDailyBonusConfig(true);
+            if (!cfg.enabled) {
+                return res.status(400).json({ success: false, error: 'ডেইলি বোনাস সাময়িকভাবে বন্ধ রয়েছে।' });
+            }
+
+            const nowMs = Date.now();
+            const cal = getBdCalendarInfo(nowMs);
+
+            let awardedDay = 1;
+            let paidBdt = 0;
+            let alreadyRewardedThisWeek = false;
+            let nextState = null;
+
+            await db.runTransaction(async (tx) => {
+                const sRef = db.collection('tp_daily_streaks').doc(strUid);
+                const sSnap = await tx.get(sRef);
+                const existing = sSnap.exists ? (sSnap.data() || {}) : {};
+                const preState = computeUserStreakState(existing, cfg, cal);
+
+                if (preState.claimedToday) {
+                    throw new Error('আপনি আজকের ডেইলি বোনাস ইতিমধ্যেই ক্লেইম করে ফেলেছেন! আগামীকাল আবার আসুন।');
+                }
+                if (preState.weekCompleted) {
+                    throw new Error('এই সপ্তাহের ৭ দিনের সব বোনাস ক্লেইম সম্পন্ন! নতুন সপ্তাহে আবার শুরু হবে।');
+                }
+
+                awardedDay = preState.nextDay;
+                alreadyRewardedThisWeek = preState.alreadyRewardedTodaySlot;
+                paidBdt = alreadyRewardedThisWeek ? 0 : round2(cfg.rewards[awardedDay - 1] || 0);
+
+                const nextClaimedDays = Array.from(new Set([...preState.claimedDaysInWeek, awardedDay])).sort((a, b) => a - b);
+                const nextStreak = awardedDay;
+                const nextLongest = Math.max(nextStreak, Number(existing.longestStreak || 0));
+                const nextTotalEarned = round2((Number(existing.totalEarnedBdt) || 0) + paidBdt);
+                const nextWeekEarned = round2(preState.weekEarnedBdt + paidBdt);
+
+                const updatedDoc = {
+                    userId: strUid,
+                    weekKey: cal.weekKey,
+                    lastClaimDate: cal.todayKey,
+                    currentStreak: nextStreak,
+                    longestStreak: nextLongest,
+                    claimedDaysInWeek: nextClaimedDays,
+                    weekEarnedBdt: nextWeekEarned,
+                    totalEarnedBdt: nextTotalEarned,
+                    totalClaims: Number(existing.totalClaims || 0) + 1,
+                    lastRewardBdt: paidBdt,
+                    updatedAt: nowMs
+                };
+
+                tx.set(sRef, updatedDoc, { merge: true });
+                nextState = computeUserStreakState(updatedDoc, cfg, cal);
+            }, `streak_${strUid}`);
+
+            // Atomically credit BDT if paidBdt > 0
+            let newBalance = null;
+            if (paidBdt > 0) {
+                await db.runTransaction(async (tx) => {
+                    const uRef = db.collection('users').doc(strUid);
+                    const uSnap = await tx.get(uRef);
+                    const uData = uSnap.exists ? (uSnap.data() || {}) : {};
+                    newBalance = round2((Number(uData.balance) || 0) + paidBdt);
+                    tx.set(uRef, {
+                        balance: newBalance,
+                        updatedAt: nowMs
+                    }, { merge: true });
+
+                    const txRef = db.collection('transactions').doc(`daily_bonus_${strUid}_${cal.todayKey}`);
+                    tx.set(txRef, {
+                        userId: strUid,
+                        type: 'daily_bonus',
+                        title: awardedDay === 7 ? 'Day 7 Streak Jackpot!' : `Daily Streak Bonus (Day ${awardedDay})`,
+                        day: awardedDay,
+                        weekKey: cal.weekKey,
+                        amount: paidBdt,
+                        asset: 'BDT',
+                        status: 'completed',
+                        timestamp: nowMs,
+                        createdAt: FieldValue.serverTimestamp()
+                    });
+                }, `user_${strUid}`);
+
+                saveUserMasterData(strUid, { balance: newBalance });
+
+                // Notify user on Day 7 Jackpot win!
+                if (awardedDay === 7 && bot && typeof bot.sendMessage === 'function') {
+                    bot.sendMessage(
+                        Number(strUid),
+                        `🔥 <b>7-Day Streak Jackpot Unlocked!</b> 🎉\n\n💰 <b>Bonus Credited:</b> +৳${paidBdt.toFixed(2)} BDT\n💳 <b>New Balance:</b> ৳${newBalance.toFixed(2)} BDT\n\n✨ <i>Keep your TrustPay streak alive every week!</i>`,
+                        { parse_mode: 'HTML' }
+                    ).catch(() => {});
+                }
+            }
+
+            return res.json({
+                success: true,
+                awardedDay,
+                paidBdt,
+                alreadyRewardedThisWeek,
+                newBalance,
+                state: nextState
+            });
+        } catch (err) {
+            return res.status(400).json({
+                success: false,
+                error: err?.message || 'বোনাস ক্লেইম করা যায়নি।'
+            });
+        } finally {
+            releaseUserFinancialLock(strUid);
+        }
+    });
+
+    // 3. ADMIN PANEL: GET LIVE DAILY BONUS CONFIG
+    app.get('/api/admin/daily-bonus/config', requireAdminAuth, async (req, res) => {
+        try {
+            const cfg = await loadDailyBonusConfig(true);
+            return res.json({ success: true, config: cfg });
+        } catch (err) {
+            return res.status(500).json({ success: false, error: err?.message || 'Failed to load daily bonus config' });
+        }
+    });
+
+    // 4. ADMIN PANEL: UPDATE 7-DAY DAILY BONUS REWARDS & ENABLE TOGGLE LIVE
+    app.post('/api/admin/daily-bonus/config', requireAdminAuth, async (req, res) => {
+        try {
+            const { enabled, rewards } = req.body || {};
+            if (!Array.isArray(rewards) || rewards.length !== 7) {
+                return res.status(400).json({ success: false, error: '7টি দিনের বোনাস অ্যামাউন্ট সঠিকভাবে দিন।' });
+            }
+            const cleanRewards = [];
+            for (let i = 0; i < 7; i++) {
+                const v = round2(parseFloat(rewards[i]));
+                if (!Number.isFinite(v) || v < 0 || v > 500) {
+                    return res.status(400).json({ success: false, error: `Day ${i + 1} এর অ্যামাউন্ট ৳0 থেকে ৳500 এর মধ্যে হতে হবে।` });
+                }
+                cleanRewards.push(v);
+            }
+            const nextCfg = {
+                enabled: enabled !== false,
+                rewards: cleanRewards,
+                updatedAt: Date.now()
+            };
+            await db.collection('settings').doc('daily_bonus_config').set(nextCfg, { merge: true });
+            configCache = { ts: Date.now(), data: nextCfg };
+            return res.json({ success: true, config: nextCfg });
+        } catch (err) {
+            return res.status(500).json({ success: false, error: err?.message || 'Failed to save daily bonus config' });
+        }
+    });
+
+    console.log('[DailyBonus] 🔥 Zero-Trust 7-Day Weekly Streak & Admin Rewards Engine active.');
+}
+
+module.exports = { registerDailyBonusEngine };

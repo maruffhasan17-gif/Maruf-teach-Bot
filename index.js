@@ -10528,16 +10528,24 @@ app.post('/api/miniapp/withdraw-fiat', async (req, res) => {
             throw new Error("আপনার একটি উত্তোলন রিকোয়েস্ট ইতিমধ্যে পেন্ডিং রয়েছে। সেটি সম্পন্ন বা বাতিল না হওয়া পর্যন্ত নতুন রিকোয়েস্ট দেওয়া যাবে না।");
         }
 
-        if (!userData.fiatWallet || !userData.fiatWallet.number) {
-            throw new Error("অনুগ্রহ করে প্রথমে আপনার ওয়ালেট নাম্বার সেভ করুন।");
+        // Accept direct method & number from the streamlined Withdraw dropdown + input (fallback to saved fiatWallet if omitted)
+        const rawMethod = String(req.body.method || userData.fiatWallet?.method || '').trim();
+        const rawNumber = String(req.body.number || userData.fiatWallet?.number || '').replace(/\s+/g, '').trim();
+        const normalizedMethodLower = rawMethod.toLowerCase();
+        const resolvedMethod = normalizedMethodLower === 'bkash' ? 'bKash' : (normalizedMethodLower === 'nagad' ? 'Nagad' : '');
+        if (!resolvedMethod) {
+            throw new Error("অনুগ্রহ করে বিকাশ অথবা নগদ (bKash / Nagad) নির্বাচন করুন।");
+        }
+        if (!/^01[3-9]\d{8}$/.test(rawNumber)) {
+            throw new Error("সঠিক ১১ ডিজিটের মোবাইল নাম্বার দিন (যেমন: 017XXXXXXXX)।");
         }
 
-        const walletMethod = String(userData.fiatWallet?.method || '').trim().toLowerCase();
+        const walletMethod = resolvedMethod.toLowerCase();
         if (walletMethod === 'bkash' && !botConfig.bkashWithdrawEnabled) {
-            throw new Error(botConfig.bkashDisabledNotice || "বিকাশ লিমিট সাময়িকভাবে শেষ! বর্তমানে শুধুমাত্র নগদের মাধ্যমে উইথড্র গ্রহণ করা হচ্ছে। অনুগ্রহ করে আপনার নগদ (Nagad) ওয়ালেটে উইথড্র রিকোয়েস্ট দিন।");
+            throw new Error(botConfig.bkashDisabledNotice || "বিকাশ লিমিট সাময়িকভাবে শেষ! বর্তমানে শুধুমাত্র নগদের মাধ্যমে উইথড্র গ্রহণ করা হচ্ছে। অনুগ্রহ করে নগদ (Nagad) নির্বাচন করুন।");
         }
         if (walletMethod === 'nagad' && !botConfig.nagadWithdrawEnabled) {
-            throw new Error(botConfig.nagadDisabledNotice || "নগদ লিমিট সাময়িকভাবে শেষ! বর্তমানে শুধুমাত্র বিকাশের মাধ্যমে উইথড্র গ্রহণ করা হচ্ছে। অনুগ্রহ করে আপনার বিকাশ (bKash) ওয়ালেটে উইথড্র রিকোয়েস্ট দিন।");
+            throw new Error(botConfig.nagadDisabledNotice || "নগদ লিমিট সাময়িকভাবে শেষ! বর্তমানে শুধুমাত্র বিকাশের মাধ্যমে উইথড্র গ্রহণ করা হচ্ছে। অনুগ্রহ করে বিকাশ (bKash) নির্বাচন করুন।");
         }
 
         // Anti-Abuse Withdrawal System (Add Money vs Sell Crypto)
@@ -10611,9 +10619,9 @@ app.post('/api/miniapp/withdraw-fiat', async (req, res) => {
             status: 'pending',
             timestamp: FieldValue.serverTimestamp(),
             createdAt: Date.now(),
-            method: userData.fiatWallet.method,
-            number: userData.fiatWallet.number,
-            name: userData.fiatWallet.name || userData.first_name || 'User'
+            method: resolvedMethod,
+            number: rawNumber,
+            name: String(req.body.name || userData.fiatWallet?.name || userData.first_name || 'User').slice(0, 60)
         };
 
         // ZERO-TRUST ATOMIC TRANSACTION: Verify fresh balance >= amount & deduct atomically
@@ -16713,6 +16721,39 @@ try {
         notifyAdminTelegram: notifyAdminCb
     });
 
+    // Mount Zero-Trust xRocket Multi-Cheque / Gift Engine (MUST be registered BEFORE the 404 catch-all!)
+    const { registerGiftEngine } = require('./giftEngine');
+    registerGiftEngine({
+        app,
+        db,
+        bot,
+        FieldValue,
+        verifyRequestCallerIdentity,
+        acquireUserFinancialLock,
+        releaseUserFinancialLock,
+        checkRateLimit,
+        checkUserAccountActive,
+        saveUserMasterData,
+        getBotUsername: () => BOT_USERNAME,
+        getWebAppUrl: () => WEB_APP_URL
+    });
+
+    // Mount Zero-Trust Daily Bonus & 7-Day Weekly Streak Engine (Admin-Configurable!)
+    const { registerDailyBonusEngine } = require('./dailyBonusEngine');
+    registerDailyBonusEngine({
+        app,
+        db,
+        bot,
+        FieldValue,
+        requireAdminAuth,
+        verifyRequestCallerIdentity,
+        acquireUserFinancialLock,
+        releaseUserFinancialLock,
+        checkRateLimit,
+        checkUserAccountActive,
+        saveUserMasterData
+    });
+
     // Mount Hard Zero-Trust USDT (BEP-20) Per-User Deposit & Auto-Sweep Vault Engine
     const { createUsdtBep20Engine } = require('./usdtBep20Engine');
     const usdtBep20Engine = createUsdtBep20Engine({
@@ -17979,23 +18020,6 @@ bot.onText(/\/setwithdrawtoken(?:\s+(.+))?/, async (msg, match) => {
     } catch (e) {
         bot.sendMessage(msg.chat.id, '❌ Error saving token: ' + e.message);
     }
-});
-// ============================================================
-// ZERO-TRUST xROCKET MULTI-CHEQUE / GIFT & GIVEAWAY ENGINE
-const { registerGiftEngine } = require('./giftEngine');
-registerGiftEngine({
-    app,
-    db,
-    bot,
-    FieldValue,
-    verifyRequestCallerIdentity,
-    acquireUserFinancialLock,
-    releaseUserFinancialLock,
-    checkRateLimit,
-    checkUserAccountActive,
-    saveUserMasterData,
-    getBotUsername: () => BOT_USERNAME,
-    getWebAppUrl: () => WEB_APP_URL
 });
 // END OF WITHDRAW MANAGER BOT
 // ============================================================

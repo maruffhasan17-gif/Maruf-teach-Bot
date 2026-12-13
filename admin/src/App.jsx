@@ -5370,6 +5370,12 @@ function BotSettings() {
   });
   const [savingAdsgram, setSavingAdsgram] = useState(false);
 
+  const [dailyBonusCfg, setDailyBonusCfg] = useState({
+    enabled: true,
+    rewards: ['0.10', '0.20', '0.30', '0.40', '0.50', '0.60', '5.00']
+  });
+  const [savingDailyBonus, setSavingDailyBonus] = useState(false);
+
   useEffect(() => {
     fetch(`${API_BASE}/api/admin/tasks`)
       .then(r => r.json())
@@ -5383,7 +5389,43 @@ function BotSettings() {
         }
       })
       .catch(() => {});
+
+    fetch(`${API_BASE}/api/admin/daily-bonus/config`)
+      .then(r => r.json())
+      .then(d => {
+        if (d?.success && d.config && Array.isArray(d.config.rewards) && d.config.rewards.length === 7) {
+          setDailyBonusCfg({
+            enabled: d.config.enabled !== false,
+            rewards: d.config.rewards.map(v => String(Number(v).toFixed(2)))
+          });
+        }
+      })
+      .catch(() => {});
   }, []);
+
+  const handleSaveDailyBonus = async () => {
+    setSavingDailyBonus(true);
+    try {
+      const res = await fetch(`${API_BASE}/api/admin/daily-bonus/config`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          enabled: dailyBonusCfg.enabled,
+          rewards: dailyBonusCfg.rewards.map(v => parseFloat(v) || 0)
+        })
+      });
+      const json = await res.json();
+      if (json?.success) {
+        setToast({ show: true, type: 'success', message: '✅ Daily Bonus 7-Day Streak rewards live আপডেট হয়েছে!' });
+      } else {
+        setToast({ show: true, type: 'error', message: json?.error || 'Failed to update Daily Bonus config' });
+      }
+    } catch (err) {
+      setToast({ show: true, type: 'error', message: 'Error: ' + err.message });
+    } finally {
+      setSavingDailyBonus(false);
+    }
+  };
 
   const handleSaveAdsgram = async () => {
     setSavingAdsgram(true);
@@ -5642,6 +5684,78 @@ function BotSettings() {
               className="px-5 py-2.5 rounded-xl text-xs font-black text-white bg-gradient-to-r from-indigo-600 via-purple-600 to-fuchsia-600 shadow-lg cursor-pointer active:scale-95 transition"
             >
               {savingAdsgram ? 'Saving...' : 'Save AdsGram Block ID Live'}
+            </button>
+          </div>
+        </div>
+
+        {/* Card: Daily Bonus & 7-Day Streak Rewards Control */}
+        <div className={`p-6 rounded-3xl border space-y-4 ${
+          isDark ? 'bg-[#0f0c22] border-fuchsia-500/30 shadow-xl' : 'bg-white border-fuchsia-200 shadow-md'
+        }`}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2 text-fuchsia-400 font-black text-xs uppercase tracking-wider">
+                <Sparkles size={16} />
+                <span>Daily Bonus & 7-Day Weekly Streak Rewards</span>
+              </div>
+              <p className="text-[11px] text-slate-400 mt-1">
+                প্রতি দিনের (Day 1–Day 7) বোনাস অ্যামাউন্ট (BDT) এখান থেকে লাইভ পরিবর্তন করুন। কোনো দিন মিস করলে স্ট্রিক Day 1-এ রিসেট হয় এবং একই সপ্তাহে ডাবল বোনাস দেয় না।
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setDailyBonusCfg(prev => ({ ...prev, enabled: !prev.enabled }))}
+              className={`px-3 py-1.5 rounded-full text-[11px] font-black border cursor-pointer transition ${
+                dailyBonusCfg.enabled
+                  ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                  : 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+              }`}
+            >
+              {dailyBonusCfg.enabled ? 'Daily Bonus ON' : 'Daily Bonus OFF'}
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
+            {dailyBonusCfg.rewards.map((val, idx) => (
+              <div key={idx} className="space-y-1">
+                <label className={`block text-[10.5px] font-black uppercase ${idx === 6 ? 'text-fuchsia-400' : 'text-slate-400'}`}>
+                  {idx === 6 ? 'Day 7 (Jackpot)' : `Day ${idx + 1} (৳)`}
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  max="500"
+                  value={val}
+                  onChange={e => {
+                    const next = [...dailyBonusCfg.rewards];
+                    next[idx] = e.target.value;
+                    setDailyBonusCfg({ ...dailyBonusCfg, rewards: next });
+                  }}
+                  className={`w-full p-2.5 rounded-xl font-mono font-bold text-sm border outline-none ${
+                    idx === 6
+                      ? (isDark ? 'bg-fuchsia-950/40 border-fuchsia-500/50 text-fuchsia-200 focus:border-fuchsia-400' : 'bg-fuchsia-50 border-fuchsia-300 text-fuchsia-900')
+                      : (isDark ? 'bg-slate-950 border-purple-900/50 text-white focus:border-purple-500' : 'bg-slate-50 border-slate-300 text-slate-900')
+                  }`}
+                />
+              </div>
+            ))}
+          </div>
+
+          <div className="flex items-center justify-between pt-1">
+            <span className="text-[11px] font-bold text-slate-400">
+              Weekly Max Payout / User:{' '}
+              <b className="text-emerald-400 font-mono">
+                ৳{dailyBonusCfg.rewards.reduce((acc, v) => acc + (parseFloat(v) || 0), 0).toFixed(2)} BDT
+              </b>
+            </span>
+            <button
+              type="button"
+              disabled={savingDailyBonus}
+              onClick={handleSaveDailyBonus}
+              className="px-5 py-2.5 rounded-xl text-xs font-black text-white bg-gradient-to-r from-violet-600 via-purple-600 to-fuchsia-600 shadow-lg cursor-pointer active:scale-95 transition"
+            >
+              {savingDailyBonus ? 'Saving...' : 'Save Daily Bonus Live'}
             </button>
           </div>
         </div>

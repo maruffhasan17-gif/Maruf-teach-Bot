@@ -23,7 +23,9 @@ import {
   KeyRound,
   HelpCircle,
   X,
-  XCircle
+  XCircle,
+  Coins,
+  MessageSquare
 } from 'lucide-react';
 import {
   verifyGiftChannel,
@@ -1045,10 +1047,11 @@ export default function GiftHubPage({
               {createStep === 1 && (
                 <div className="space-y-3 animate-in fade-in duration-150">
                   <div className="grid grid-cols-2 gap-2.5">
-                    {/* Left: Total Amount */}
+                    {/* Left: Total Amount (Direct Keyboard Entry + Clear Coins Icon) */}
                     <div className="space-y-1.5">
-                      <label className={`text-[10px] font-extrabold uppercase tracking-wider block ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                        {lang === 'bn' ? 'মোট টাকা (BDT)' : 'Total BDT'}
+                      <label className={`text-[10.5px] font-extrabold uppercase tracking-wider flex items-center gap-1.5 ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
+                        <Coins size={12.5} className="text-violet-400 shrink-0" />
+                        <span>{lang === 'bn' ? 'মোট টাকা (BDT)' : 'Total BDT'}</span>
                       </label>
                       <div className="relative flex items-center">
                         <span className={`absolute left-3 text-sm font-black ${darkMode ? 'text-violet-300' : 'text-[#7C3AED]'}`}>৳</span>
@@ -1060,59 +1063,30 @@ export default function GiftHubPage({
                           value={totalAmount}
                           onChange={(e) => setTotalAmount(e.target.value)}
                           placeholder="10"
-                          className={`w-full h-10 pl-7 pr-2.5 rounded-xl border text-[14px] font-black font-mono outline-none transition ${inputSurface}`}
+                          className={`w-full h-11 pl-7 pr-3 rounded-xl border text-[15px] font-black font-mono outline-none transition ${inputSurface}`}
                         />
-                      </div>
-                      <div className="grid grid-cols-2 gap-1">
-                        {[10, 50, 100, 500].map((v) => (
-                          <button
-                            key={v}
-                            type="button"
-                            onClick={() => { playSound('tap'); setTotalAmount(String(v)); }}
-                            className={`h-6.5 rounded-lg border text-[10px] font-extrabold font-mono cursor-pointer active:scale-95 ${
-                              String(totalAmount) === String(v)
-                                ? 'bg-violet-600 border-violet-600 text-white'
-                                : (darkMode ? 'bg-white/[0.04] border-white/[0.08] text-slate-300' : 'bg-white border-violet-200/80 text-[#1E1B4B]')
-                            }`}
-                          >
-                            ৳{v}
-                          </button>
-                        ))}
                       </div>
                     </div>
 
-                    {/* Right: Max Users */}
+                    {/* Right: Max Users (Direct Keyboard Entry + Clear Users Icon) */}
                     <div className="space-y-1.5">
-                      <label className={`text-[10px] font-extrabold uppercase tracking-wider flex items-center gap-1 ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                        <Users size={11} />
+                      <label className={`text-[10.5px] font-extrabold uppercase tracking-wider flex items-center gap-1.5 ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
+                        <Users size={12.5} className="text-fuchsia-400 shrink-0" />
                         <span>{lang === 'bn' ? 'ইউজার (১–১০০০)' : 'Users (1–1000)'}</span>
                       </label>
-                      <input
-                        type="number"
-                        min="1"
-                        max="1000"
-                        step="1"
-                        inputMode="numeric"
-                        value={maxUsers}
-                        onChange={(e) => setMaxUsers(e.target.value)}
-                        placeholder="10"
-                        className={`w-full h-10 px-3 rounded-xl border text-[14px] font-black font-mono outline-none transition ${inputSurface}`}
-                      />
-                      <div className="grid grid-cols-2 gap-1">
-                        {[5, 10, 100, 1000].map((u) => (
-                          <button
-                            key={u}
-                            type="button"
-                            onClick={() => { playSound('tap'); setMaxUsers(String(u)); }}
-                            className={`h-6.5 rounded-lg border text-[10px] font-extrabold font-mono cursor-pointer active:scale-95 ${
-                              String(maxUsers) === String(u)
-                                ? 'bg-violet-600 border-violet-600 text-white'
-                                : (darkMode ? 'bg-white/[0.04] border-white/[0.08] text-slate-300' : 'bg-white border-violet-200/80 text-[#1E1B4B]')
-                            }`}
-                          >
-                            {u}
-                          </button>
-                        ))}
+                      <div className="relative flex items-center">
+                        <Users size={14} className="absolute left-3 text-slate-400 pointer-events-none" />
+                        <input
+                          type="number"
+                          min="1"
+                          max="1000"
+                          step="1"
+                          inputMode="numeric"
+                          value={maxUsers}
+                          onChange={(e) => setMaxUsers(e.target.value)}
+                          placeholder="10"
+                          className={`w-full h-11 pl-8.5 pr-3 rounded-xl border text-[15px] font-black font-mono outline-none transition ${inputSurface}`}
+                        />
                       </div>
                     </div>
                   </div>
@@ -1139,15 +1113,18 @@ export default function GiftHubPage({
                     </div>
                   </div>
 
-                  {/* Compact Optional Note */}
-                  <input
-                    type="text"
-                    maxLength={90}
-                    value={giftNote}
-                    onChange={(e) => setGiftNote(e.target.value)}
-                    placeholder={lang === 'bn' ? 'ছোট মেসেজ লিখুন (ঐচ্ছিক)' : 'Short note / greeting (optional)'}
-                    className={`w-full h-9.5 px-3 rounded-xl border text-[12px] font-semibold outline-none transition ${inputSurface}`}
-                  />
+                  {/* Compact Optional Note with Icon */}
+                  <div className="relative flex items-center">
+                    <MessageSquare size={14} className="absolute left-3 text-slate-400 pointer-events-none" />
+                    <input
+                      type="text"
+                      maxLength={90}
+                      value={giftNote}
+                      onChange={(e) => setGiftNote(e.target.value)}
+                      placeholder={lang === 'bn' ? 'ছোট মেসেজ লিখুন (ঐচ্ছিক)' : 'Short note / greeting (optional)'}
+                      className={`w-full h-10 pl-9 pr-3 rounded-xl border text-[12px] font-semibold outline-none transition ${inputSurface}`}
+                    />
+                  </div>
 
                   {createError && (
                     <div className={`px-3 py-2 rounded-xl border text-[11px] font-bold flex items-start gap-2 ${
