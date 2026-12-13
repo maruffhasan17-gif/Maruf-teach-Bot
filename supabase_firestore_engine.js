@@ -1,8 +1,8 @@
 const crypto = require('crypto');
 const { createClient } = require('@supabase/supabase-js');
 
-const DEFAULT_SUPABASE_URL = process.env.SUPABASE_URL || 'https://piieczrpdqfoswerqgtl.supabase.co';
-const DEFAULT_SUPABASE_KEY = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBpaWVjenJwZHFmb3N3ZXJxZ3RsIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5MDU4ODE2OSwiZXhwIjoyMTA2MTY0MTY5fQ.SHOi3gmKGSodPeRRv1dAe56sqf_nLX-YKe3C2oLSAKE';
+const DEFAULT_SUPABASE_URL = String(process.env.SUPABASE_URL || '').trim();
+const DEFAULT_SUPABASE_KEY = String(process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_KEY || '').trim();
 const TABLE_NAME = 'tp_firestore_docs';
 
 // Helper to attach non-enumerable .toDate() and .toMillis() onto timestamp objects { _seconds, _nanoseconds }

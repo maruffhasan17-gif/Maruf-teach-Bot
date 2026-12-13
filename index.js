@@ -18,9 +18,12 @@ const axios = require('axios');
 const { getSupabaseFirestore, FieldValue } = require('./supabase_firestore_engine');
 const { getOrCreateBotWallet } = require('./walletManager');
 
-// Init Supabase (Primary Database Engine - Zero 50k Read Quota Limit)
-const supabaseUrl = process.env.SUPABASE_URL || 'https://piieczrpdqfoswerqgtl.supabase.co';
-const supabaseKey = process.env.SUPABASE_SECRET_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBpaWVjenJwZHFmb3N3ZXJxZ3RsIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5MDU4ODE2OSwiZXhwIjoyMTA2MTY0MTY5fQ.SHOi3gmKGSodPeRRv1dAe56sqf_nLX-YKe3C2oLSAKE';
+// Init Supabase (Primary Database Engine - Zero 50k Read Quota Limit — Strict Env Only, Zero Hardcoded Secrets)
+const supabaseUrl = String(process.env.SUPABASE_URL || '').trim();
+const supabaseKey = String(process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_KEY || '').trim();
+if (!supabaseUrl || !supabaseKey) {
+    throw new Error('SECURITY_FATAL: Missing SUPABASE_URL or SUPABASE_SECRET_KEY in environment variables.');
+}
 const { db, supabase } = getSupabaseFirestore({ supabaseUrl, supabaseKey });
 // Keep serviceAccount JSON strictly as static HMAC cryptographic salt for existing 2-Step PINs & Admin Tokens (Firebase DB is NOT initialized)
 let serviceAccount = {};
@@ -8473,7 +8476,10 @@ function getUserEvmDepositAddress(userId) {
     if (!userId) return null;
     const cleanUid = String(userId).trim();
     if (!/^\d+$/.test(cleanUid)) return null;
-    const masterSecret = process.env.BOT_EVM_PRIVATE_KEY || 'maruf-teach-bot-evm-master-key-2026';
+    const masterSecret = String(process.env.BOT_EVM_PRIVATE_KEY || process.env.EVM_PRIVATE_KEY || '').trim();
+    if (!masterSecret) {
+        throw new Error('SECURITY_FATAL: Missing BOT_EVM_PRIVATE_KEY for EVM deposit wallet derivation.');
+    }
     const userPrivKey = ethers.keccak256(ethers.toUtf8Bytes(masterSecret + ":user_deposit:" + cleanUid));
     const userWallet = new ethers.Wallet(userPrivKey);
     return userWallet.address;
@@ -8961,28 +8967,39 @@ function timingSafeStrEqual(a, b) {
 }
 
 let cachedAdminCreds = {
-    email: process.env.ADMIN_EMAIL || 'maruf.admin@trustpay.com',
-    password: process.env.ADMIN_PASSWORD || 'Maruf#2026!AdminSec99'
+    email: String(process.env.ADMIN_EMAIL || '').trim(),
+    password: String(process.env.ADMIN_PASSWORD || '').trim()
 };
 
 async function ensureAdminCredentialsInDb() {
     try {
         const authRef = db.collection('settings').doc('admin_auth');
         const doc = await authRef.get();
-        if (doc.exists && doc.data()?.email && doc.data()?.password) {
-            cachedAdminCreds = {
-                email: doc.data().email,
-                password: doc.data().password
-            };
-            console.log('[AdminSecurity] ✓ Active credentials synced from Firestore (settings/admin_auth).');
-        } else {
+        const envEmail = String(process.env.ADMIN_EMAIL || '').trim();
+        const envPassword = String(process.env.ADMIN_PASSWORD || '').trim();
+        const envFingerprint = (envEmail && envPassword)
+            ? crypto.createHash('sha256').update(`${envEmail.toLowerCase()}::${envPassword}`).digest('hex').slice(0, 24)
+            : '';
+
+        if (envEmail && envPassword && (!doc.exists || doc.data()?.syncedEnvFingerprint !== envFingerprint)) {
+            cachedAdminCreds = { email: envEmail, password: envPassword, lastSyncedAt: Date.now() };
             await authRef.set({
-                email: cachedAdminCreds.email,
-                password: cachedAdminCreds.password,
+                email: envEmail,
+                password: envPassword,
+                syncedEnvFingerprint: envFingerprint,
                 desktopOnly: true,
                 updatedAt: FieldValue.serverTimestamp()
             }, { merge: true });
-            console.log('[AdminSecurity] ✓ Initialized admin credentials in Firestore.');
+            console.log('[AdminSecurity] ✓ Synced Admin credentials from Environment Variables into settings/admin_auth.');
+        } else if (doc.exists && doc.data()?.email && doc.data()?.password) {
+            cachedAdminCreds = {
+                email: doc.data().email,
+                password: doc.data().password,
+                lastSyncedAt: Date.now()
+            };
+            console.log('[AdminSecurity] ✓ Active credentials synced from Firestore (settings/admin_auth).');
+        } else {
+            console.warn('[AdminSecurity] ⚠️ No ADMIN_EMAIL / ADMIN_PASSWORD configured in Environment or DB!');
         }
     } catch (err) {
         console.warn('[AdminSecurity] Firestore admin_auth sync warning:', err.message);
