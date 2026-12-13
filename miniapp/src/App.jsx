@@ -14035,7 +14035,7 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
                     <label className={`text-xs font-black uppercase tracking-wider block mb-1.5 ${
                         darkMode ? 'text-slate-300' : 'text-slate-700'
                     }`}>
-                        Amount (টাকার পরিমাণ)
+                        {lang === 'bn' ? 'টাকার পরিমাণ (BDT)' : 'Amount (BDT)'}
                     </label>
                     <div className={`relative flex items-center rounded-2xl border transition-all p-3 shadow-xs ${
                         darkMode ? 'bg-slate-900 border-slate-700 focus-within:border-purple-500' : 'bg-white border-slate-200 focus-within:border-purple-500'
