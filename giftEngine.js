@@ -115,6 +115,8 @@ function registerGiftEngine({
     app,
     db,
     bot,
+    axios,
+    botToken = '',
     PE = {},
     FieldValue,
     verifyRequestCallerIdentity,
@@ -931,6 +933,106 @@ function registerGiftEngine({
             return res.status(400).json({ success: false, error: err?.message || 'গিফট বাতিল করা যায়নি।' });
         } finally {
             releaseUserFinancialLock(strUid);
+        }
+    });
+
+    // 8. PREPARE TELEGRAM NATIVE PHOTO + CAPTION + "Claim Bonus" BUTTON SHARE CARD (For Channels, Groups & Chats!)
+    app.post('/api/miniapp/gifts/prepare-share', async (req, res) => {
+        const { userId, code } = req.body || {};
+        const strUid = String(userId || '').trim();
+        const numericUid = Number(strUid);
+        const giftCode = extractGiftCodeFromInput(code);
+
+        if (!strUid || !/^\d+$/.test(strUid) || !numericUid || strUid === '123456789') {
+            return res.status(400).json({ success: false, error: 'অবৈধ ইউজার আইডি।' });
+        }
+        if (!giftCode) {
+            return res.status(400).json({ success: false, error: 'সঠিক গিফট কোড দিন।' });
+        }
+        if (!checkRateLimit(`gift_prep_share_${strUid}`, 20, 60000)) {
+            return res.status(429).json({ success: false, error: 'একটু অপেক্ষা করে আবার চেষ্টা করুন।' });
+        }
+        if (!verifyRequestCallerIdentity(req, strUid)) {
+            return res.status(403).json({ success: false, error: 'অননুমোদিত রিকোয়েস্ট।' });
+        }
+
+        try {
+            const snap = await db.collection('tp_gifts').doc(giftCode).get();
+            if (!snap.exists) {
+                return res.status(404).json({ success: false, error: 'গিফট পাওয়া যায়নি।' });
+            }
+            const g = snap.data() || {};
+            const links = buildGiftLinks(giftCode);
+            const bannerUrl = 'https://trustpay-bot.com/app/trustpay-gift-giveaway-banner.jpg?v=1';
+            const maxUsers = Number(g.maxUsers || 1);
+            const cleanNote = g.note ? escapeHtml(String(g.note).trim()) : '';
+
+            const captionLines = [
+                `🎁 <b>Trust Pay — Mystery Giveaway!</b>`,
+                ``,
+                `✨ সবার জন্য স্পেশাল সারপ্রাইজ গিভঅ্যাওয়ে গিফট বক্স!`,
+                `👥 <b>Total Spots:</b> <code>${maxUsers} Users</code>`,
+                cleanNote ? `💬 <i>“${cleanNote}”</i>` : null,
+                g.hasPassword ? `🔐 <b>Password Protected</b>` : null,
+                ``,
+                `👇 <b>নিচের Claim Bonus বাটনে ক্লিক করে এখনই আপনার বোনাস ক্লেইম করুন!</b>`
+            ].filter((x) => x !== null).join('\n');
+
+            let preparedMessageId = null;
+            if (axios && botToken) {
+                try {
+                    const prepRes = await axios.post(
+                        `https://api.telegram.org/bot${botToken}/savePreparedInlineMessage`,
+                        {
+                            user_id: numericUid,
+                            result: {
+                                type: 'photo',
+                                id: `gift_${giftCode}_${Date.now()}`,
+                                photo_url: bannerUrl,
+                                thumb_url: bannerUrl,
+                                photo_width: 1280,
+                                photo_height: 720,
+                                title: 'Trust Pay — Mystery Giveaway',
+                                description: 'Tap Claim Bonus to open your surprise BDT gift box!',
+                                caption: captionLines,
+                                parse_mode: 'HTML',
+                                reply_markup: {
+                                    inline_keyboard: [
+                                        [{ text: '🎁 Claim Bonus', url: links.miniAppLink }]
+                                    ]
+                                }
+                            },
+                            allow_user_chats: true,
+                            allow_bot_chats: false,
+                            allow_group_chats: true,
+                            allow_channel_chats: true
+                        },
+                        { timeout: 8000 }
+                    );
+                    if (prepRes.data && prepRes.data.ok && prepRes.data.result?.id) {
+                        preparedMessageId = prepRes.data.result.id;
+                    }
+                } catch (prepErr) {
+                    console.warn('[GiftEngine] savePreparedInlineMessage fallback:', prepErr?.response?.data?.description || prepErr?.message || prepErr);
+                }
+            }
+
+            const plainText =
+                `🎁 Trust Pay — Mystery Giveaway!\n` +
+                `✨ সবার জন্য সারপ্রাইজ গিভঅ্যাওয়ে (${maxUsers} spots)\n` +
+                (g.note ? `💬 "${g.note}"\n` : '') +
+                `👇 Claim Bonus করতে লিংকে ক্লিক করুন:`;
+            const telegramShareUrl = `https://t.me/share/url?url=${encodeURIComponent(links.miniAppLink)}&text=${encodeURIComponent(plainText)}`;
+
+            return res.json({
+                success: true,
+                preparedMessageId,
+                giftMiniAppLink: links.miniAppLink,
+                telegramShareUrl,
+                bannerUrl
+            });
+        } catch (err) {
+            return res.status(500).json({ success: false, error: err?.message || 'শেয়ার কার্ড তৈরি করা যায়নি।' });
         }
     });
 

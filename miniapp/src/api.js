@@ -967,6 +967,19 @@ export const cancelGiftCheque = async (userId, code) => {
     }
 };
 
+export const prepareGiftShare = async (userId, code) => {
+    try {
+        const res = await axios.post(`${API_URL}/api/miniapp/gifts/prepare-share`, {
+            userId,
+            code
+        }, { timeout: 12000 });
+        return res.data;
+    } catch (e) {
+        const data = e.response?.data || {};
+        throw new Error(data.error || e.message || 'Failed to prepare gift share card');
+    }
+};
+
 // ==================== ZERO-TRUST DAILY BONUS & 7-DAY STREAK API ====================
 export const fetchDailyBonusStatus = async (userId) => {
     try {

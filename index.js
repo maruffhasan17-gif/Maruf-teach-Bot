@@ -16974,6 +16974,8 @@ try {
         app,
         db,
         bot,
+        axios,
+        botToken: token,
         PE,
         FieldValue,
         verifyRequestCallerIdentity,

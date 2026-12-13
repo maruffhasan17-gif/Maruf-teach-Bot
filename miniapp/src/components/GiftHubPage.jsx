@@ -34,7 +34,8 @@ import {
   verifyGiftTaskJoin,
   claimGiftCheque,
   fetchMyGiftCheques,
-  cancelGiftCheque
+  cancelGiftCheque,
+  prepareGiftShare
 } from '../api';
 import { SnowClaimCelebration } from './TrustPayWinter';
 import wisteriaCascadeArt from '../assets/wisteria-cascade-art.webp';
@@ -138,6 +139,7 @@ export default function GiftHubPage({
   const [mineLoadedOnce, setMineLoadedOnce] = useState(false);
   const [cancellingCode, setCancellingCode] = useState('');
   const [confirmCancelCode, setConfirmCancelCode] = useState('');
+  const [sharingCode, setSharingCode] = useState('');
 
   const markCopied = (key, value) => {
     copyToClipboard(value);
@@ -429,17 +431,36 @@ export default function GiftHubPage({
     }
   };
 
-  const handleShareGiftTelegram = (gift) => {
-    if (!gift) return;
+  const handleShareGiftTelegram = async (gift) => {
+    if (!gift || !gift.code || sharingCode) return;
     playSound('tap');
-    const shareText =
-      `🎁 TrustPay Mystery Gift Box!\n` +
-      `✨ Open to reveal your instant BDT reward (${gift.maxUsers} spots)` +
+    if (window.Telegram?.WebApp?.HapticFeedback) {
+      window.Telegram.WebApp.HapticFeedback.impactOccurred('medium');
+    }
+    setSharingCode(gift.code);
+    try {
+      const res = await prepareGiftShare(uid, gift.code);
+      const tg = window.Telegram?.WebApp;
+      // Native Telegram Inline Card Share (Photo Banner + Giveaway Caption + "🎁 Claim Bonus" URL Button!)
+      if (res?.preparedMessageId && typeof tg?.shareMessage === 'function') {
+        tg.shareMessage(res.preparedMessageId, () => {});
+        return;
+      }
+      if (res?.telegramShareUrl) {
+        openTelegramTarget(res.telegramShareUrl);
+        return;
+      }
+    } catch (_) {}
+    finally {
+      setSharingCode('');
+    }
+    const fallbackText =
+      `🎁 Trust Pay — Mystery Giveaway!\n` +
+      `✨ সবার জন্য সারপ্রাইজ গিভঅ্যাওয়ে (${gift.maxUsers} spots)` +
       (gift.note ? `\n💬 "${gift.note}"` : '') +
-      (gift.hasPassword ? `\n🔐 Password Protected` : '') +
-      `\n\n👇 Tap to open your gift:`;
-    const url = `https://t.me/share/url?url=${encodeURIComponent(gift.miniAppLink)}&text=${encodeURIComponent(shareText)}`;
-    openTelegramTarget(url);
+      `\n\n👇 Claim Bonus করতে লিংকে ক্লিক করুন:`;
+    const fallbackUrl = `https://t.me/share/url?url=${encodeURIComponent(gift.miniAppLink)}&text=${encodeURIComponent(fallbackText)}`;
+    openTelegramTarget(fallbackUrl);
   };
 
   const handleCancelMyGift = async (code) => {
@@ -876,11 +897,12 @@ export default function GiftHubPage({
                   </button>
                   <button
                     type="button"
+                    disabled={sharingCode === activeGift.code}
                     onClick={() => handleShareGiftTelegram(activeGift)}
                     style={{ background: brandGrad }}
-                    className="h-10 rounded-full text-[11.5px] font-black text-white flex items-center justify-center gap-1.5 cursor-pointer active:scale-95"
+                    className="h-10 rounded-full text-[11.5px] font-black text-white flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-70"
                   >
-                    <Share2 size={13} />
+                    {sharingCode === activeGift.code ? <Loader2 size={13} className="animate-spin" /> : <Share2 size={13} />}
                     <span>{lang === 'bn' ? 'শেয়ার করুন' : 'Share'}</span>
                   </button>
                 </div>
@@ -1003,11 +1025,12 @@ export default function GiftHubPage({
 
                 <button
                   type="button"
+                  disabled={sharingCode === createdGift.code}
                   onClick={() => handleShareGiftTelegram(createdGift)}
                   style={{ background: brandGrad }}
-                  className="h-11 rounded-full text-[12px] font-black text-white flex items-center justify-center gap-1.5 transition active:scale-95 cursor-pointer"
+                  className="h-11 rounded-full text-[12px] font-black text-white flex items-center justify-center gap-1.5 transition active:scale-95 cursor-pointer disabled:opacity-70"
                 >
-                  <Share2 size={14} />
+                  {sharingCode === createdGift.code ? <Loader2 size={14} className="animate-spin" /> : <Share2 size={14} />}
                   <span>{lang === 'bn' ? 'শেয়ার' : 'Share'}</span>
                 </button>
               </div>
@@ -1486,11 +1509,12 @@ export default function GiftHubPage({
                         </button>
                         <button
                           type="button"
+                          disabled={sharingCode === g.code}
                           onClick={() => handleShareGiftTelegram(g)}
                           style={{ background: brandGrad }}
-                          className="h-8 rounded-full text-[10.5px] font-black text-white flex items-center justify-center gap-1 cursor-pointer active:scale-95"
+                          className="h-8 rounded-full text-[10.5px] font-black text-white flex items-center justify-center gap-1 cursor-pointer active:scale-95 disabled:opacity-70"
                         >
-                          <Share2 size={11.5} />
+                          {sharingCode === g.code ? <Loader2 size={11.5} className="animate-spin" /> : <Share2 size={11.5} />}
                           <span>{lang === 'bn' ? 'শেয়ার' : 'Share'}</span>
                         </button>
                         <button
