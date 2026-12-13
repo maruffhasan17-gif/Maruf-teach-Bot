@@ -42,6 +42,135 @@ import wisteriaCascadeArt from '../assets/wisteria-cascade-art.webp';
 
 const loadedLeaderboardAvatars = new Set();
 
+// Complementary contrast pill palette for Top 3 Striker podium badges ONLY
+// Each fire color sits on its exact opposite (complementary) soft luminous backdrop so the live 60fps flame pops!
+function getComplementaryStreakPillStyle(streakCount, darkMode) {
+  const tier = getStreakFireTheme(streakCount || 0).tier;
+  const palettes = {
+    // Orange flame -> Soft Sky-Blue ("হালকা আকাশী")
+    1: {
+      lightBg: 'linear-gradient(100deg, #E0F2FE 0%, #BAE6FD 100%)',
+      lightBorder: 'rgba(56, 189, 248, 0.55)',
+      lightText: '#0369A1',
+      darkBg: 'linear-gradient(100deg, rgba(14,165,233,0.26) 0%, rgba(2,132,199,0.22) 100%)',
+      darkBorder: 'rgba(56, 189, 248, 0.48)',
+      darkText: '#BAE6FD'
+    },
+    // Solar Gold flame -> Soft Periwinkle-Indigo
+    7: {
+      lightBg: 'linear-gradient(100deg, #EEF2FF 0%, #E0E7FF 100%)',
+      lightBorder: 'rgba(129, 140, 248, 0.55)',
+      lightText: '#3730A3',
+      darkBg: 'linear-gradient(100deg, rgba(99,102,241,0.28) 0%, rgba(67,56,202,0.24) 100%)',
+      darkBorder: 'rgba(129, 140, 248, 0.50)',
+      darkText: '#E0E7FF'
+    },
+    // Dragon Green flame -> Soft Blush-Rose
+    14: {
+      lightBg: 'linear-gradient(100deg, #FFE4E6 0%, #FECDD3 100%)',
+      lightBorder: 'rgba(251, 113, 133, 0.55)',
+      lightText: '#BE123C',
+      darkBg: 'linear-gradient(100deg, rgba(244,63,94,0.25) 0%, rgba(190,18,60,0.22) 100%)',
+      darkBorder: 'rgba(251, 113, 133, 0.48)',
+      darkText: '#FECDD3'
+    },
+    // Cyber Pink flame -> Soft Mint-Aqua
+    21: {
+      lightBg: 'linear-gradient(100deg, #CCFBF1 0%, #99F6E4 100%)',
+      lightBorder: 'rgba(45, 212, 191, 0.55)',
+      lightText: '#0F766E',
+      darkBg: 'linear-gradient(100deg, rgba(20,184,166,0.26) 0%, rgba(15,118,110,0.22) 100%)',
+      darkBorder: 'rgba(45, 212, 191, 0.48)',
+      darkText: '#CCFBF1'
+    },
+    // Nebula Violet flame -> Soft Warm Lemon-Gold
+    28: {
+      lightBg: 'linear-gradient(100deg, #FEF9C3 0%, #FEF08A 100%)',
+      lightBorder: 'rgba(234, 179, 8, 0.52)',
+      lightText: '#854D0E',
+      darkBg: 'linear-gradient(100deg, rgba(234,179,8,0.24) 0%, rgba(161,98,7,0.22) 100%)',
+      darkBorder: 'rgba(250, 204, 21, 0.48)',
+      darkText: '#FEF08A'
+    },
+    // Cosmic Blue flame -> Soft Warm Apricot-Peach
+    35: {
+      lightBg: 'linear-gradient(100deg, #FFEDD5 0%, #FED7AA 100%)',
+      lightBorder: 'rgba(251, 146, 60, 0.55)',
+      lightText: '#9A3412',
+      darkBg: 'linear-gradient(100deg, rgba(249,115,22,0.26) 0%, rgba(194,65,12,0.22) 100%)',
+      darkBorder: 'rgba(251, 146, 60, 0.48)',
+      darkText: '#FED7AA'
+    },
+    // Sunset Glow (Pink+Gold) -> Soft Cool Ice-Sky
+    42: {
+      lightBg: 'linear-gradient(100deg, #E0F2FE 0%, #CCFBF1 100%)',
+      lightBorder: 'rgba(34, 211, 238, 0.55)',
+      lightText: '#0E7490',
+      darkBg: 'linear-gradient(100deg, rgba(6,182,212,0.26) 0%, rgba(14,165,233,0.22) 100%)',
+      darkBorder: 'rgba(34, 211, 238, 0.48)',
+      darkText: '#CFFAFE'
+    },
+    // Aqua Mint (Cyan+Green) -> Soft Peach-Rose
+    49: {
+      lightBg: 'linear-gradient(100deg, #FFE4E6 0%, #FFEDD5 100%)',
+      lightBorder: 'rgba(251, 113, 133, 0.52)',
+      lightText: '#9F1239',
+      darkBg: 'linear-gradient(100deg, rgba(244,63,94,0.24) 0%, rgba(249,115,22,0.20) 100%)',
+      darkBorder: 'rgba(251, 113, 133, 0.48)',
+      darkText: '#FFE4E6'
+    },
+    // Cyber Plasma (Blue+Purple) -> Soft Honey-Gold
+    56: {
+      lightBg: 'linear-gradient(100deg, #FEF3C7 0%, #FDE68A 100%)',
+      lightBorder: 'rgba(245, 158, 11, 0.52)',
+      lightText: '#92400E',
+      darkBg: 'linear-gradient(100deg, rgba(245,158,11,0.25) 0%, rgba(217,119,6,0.20) 100%)',
+      darkBorder: 'rgba(251, 191, 36, 0.48)',
+      darkText: '#FEF3C7'
+    },
+    // Crystal White (Ice-Blue+White) -> Cool Sapphire-Mist
+    63: {
+      lightBg: 'linear-gradient(100deg, #DBEAFE 0%, #C7D2FE 100%)',
+      lightBorder: 'rgba(99, 102, 241, 0.48)',
+      lightText: '#1E3A8A',
+      darkBg: 'linear-gradient(100deg, rgba(37,99,235,0.28) 0%, rgba(79,70,229,0.24) 100%)',
+      darkBorder: 'rgba(96, 165, 250, 0.50)',
+      darkText: '#EFF6FF'
+    },
+    // Galaxy Orchid (Pink+Indigo) -> Soft Ice-Mint
+    70: {
+      lightBg: 'linear-gradient(100deg, #D1FAE5 0%, #CCFBF1 100%)',
+      lightBorder: 'rgba(52, 211, 153, 0.58)',
+      lightText: '#065F46',
+      darkBg: 'linear-gradient(100deg, rgba(16,185,129,0.26) 0%, rgba(20,184,166,0.22) 100%)',
+      darkBorder: 'rgba(52, 211, 153, 0.50)',
+      darkText: '#D1FAE5'
+    },
+    // Aurora Magic (Pink+Cyan+Green) -> Soft Champagne-Lavender
+    77: {
+      lightBg: 'linear-gradient(100deg, #FEF3C7 0%, #EDE9FE 100%)',
+      lightBorder: 'rgba(167, 139, 250, 0.55)',
+      lightText: '#4C1D95',
+      darkBg: 'linear-gradient(100deg, rgba(139,92,246,0.26) 0%, rgba(245,158,11,0.18) 100%)',
+      darkBorder: 'rgba(167, 139, 250, 0.50)',
+      darkText: '#EDE9FE'
+    },
+    // Rainbow MAX -> Soft Pearl-Sky
+    100: {
+      lightBg: 'linear-gradient(100deg, #F0F9FF 0%, #EDE9FE 100%)',
+      lightBorder: 'rgba(167, 139, 250, 0.58)',
+      lightText: '#4C1D95',
+      darkBg: 'linear-gradient(100deg, rgba(99,102,241,0.26) 0%, rgba(168,85,247,0.22) 100%)',
+      darkBorder: 'rgba(192, 132, 252, 0.52)',
+      darkText: '#F5F3FF'
+    }
+  };
+  const p = palettes[tier] || palettes[1];
+  return darkMode
+    ? { background: p.darkBg, borderColor: p.darkBorder, color: p.darkText }
+    : { background: p.lightBg, borderColor: p.lightBorder, color: p.lightText };
+}
+
 function openExternalSafe(url) {
   if (!url) return;
   try {
@@ -418,9 +547,16 @@ export function ReferralLeaderboardPage({
             <p className={`text-[10px] font-bold mt-0.5 ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
               {renderPodiumStat(top2)}
             </p>
-            <span className={`mt-2 w-full py-1 rounded-xl text-[11px] font-black font-mono ${
-              darkMode ? 'bg-slate-800 text-slate-200' : 'bg-slate-100 text-slate-800'
-            }`}>
+            <span
+              style={boardTab === 'streak'
+                ? getComplementaryStreakPillStyle(top2?.streakCount, darkMode)
+                : undefined}
+              className={`mt-2 w-full py-1 rounded-xl text-[11px] font-black font-mono flex items-center justify-center ${
+                boardTab === 'streak'
+                  ? 'border shadow-2xs'
+                  : (darkMode ? 'bg-slate-800 text-slate-200' : 'bg-slate-100 text-slate-800')
+              }`}
+            >
               {renderPodiumBadge(top2, '৳3,000')}
             </span>
           </div>
@@ -449,13 +585,11 @@ export function ReferralLeaderboardPage({
             </p>
             <span
               style={boardTab === 'streak'
-                ? undefined
+                ? getComplementaryStreakPillStyle(top1?.streakCount, darkMode)
                 : { background: 'linear-gradient(100deg, #F59E0B 0%, #FBBF24 100%)' }}
               className={`mt-2 w-full py-1 rounded-xl text-[11.5px] font-black font-mono shadow-sm flex items-center justify-center ${
                 boardTab === 'streak'
-                  ? (darkMode
-                      ? 'bg-[#0C1224]/95 border border-amber-400/45 text-white'
-                      : 'bg-[#1E1B4B] border border-amber-400/50 text-white')
+                  ? 'border'
                   : 'text-slate-950'
               }`}
             >
@@ -484,9 +618,16 @@ export function ReferralLeaderboardPage({
             <p className={`text-[10px] font-bold mt-0.5 ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
               {renderPodiumStat(top3)}
             </p>
-            <span className={`mt-2 w-full py-1 rounded-xl text-[11px] font-black font-mono ${
-              darkMode ? 'bg-orange-500/18 text-orange-200' : 'bg-orange-50 text-orange-700'
-            }`}>
+            <span
+              style={boardTab === 'streak'
+                ? getComplementaryStreakPillStyle(top3?.streakCount, darkMode)
+                : undefined}
+              className={`mt-2 w-full py-1 rounded-xl text-[11px] font-black font-mono flex items-center justify-center ${
+                boardTab === 'streak'
+                  ? 'border shadow-2xs'
+                  : (darkMode ? 'bg-orange-500/18 text-orange-200' : 'bg-orange-50 text-orange-700')
+              }`}
+            >
               {renderPodiumBadge(top3, '৳2,000')}
             </span>
           </div>
