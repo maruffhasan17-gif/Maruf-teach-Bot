@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Flame,
@@ -33,71 +33,423 @@ function formatHMS(totalSec) {
   return `${h}:${m}:${r}`;
 }
 
-// Iconic Centered Multi-Layer Animated Streak Flame Emblem (Unique to Daily Bonus!)
-function StreakFlameEmblem({ isLit = false, darkMode = false }) {
+/**
+ * 8-Stage Evolving TikTok-Style Fire Theme System
+ * Every consecutive day transforms BOTH the fire's color spectrum AND its sculpted flame silhouette!
+ */
+export function getStreakFireTheme(streakCount = 0) {
+  const n = Math.max(0, Math.floor(Number(streakCount) || 0));
+  if (n <= 0) {
+    return {
+      tier: 0,
+      style: 'dormant',
+      nameEn: 'Ready to Ignite',
+      nameBn: 'জ্বলার অপেক্ষায়',
+      outer: ['#DDD6FE', '#A78BFA', '#7C3AED', '#4C1D95'],
+      mid: ['#F5F3FF', '#C4B5FD', '#7C3AED'],
+      core: ['#FFFFFF', '#DDD6FE', '#8B5CF6'],
+      halo: 'radial-gradient(circle, rgba(139,92,246,0.34) 0%, rgba(168,85,247,0.16) 55%, transparent 75%)',
+      overlayGlow: 'radial-gradient(circle, rgba(139,92,246,0.45) 0%, rgba(76,29,149,0.22) 45%, rgba(6,9,20,0.92) 78%)',
+      shadow: 'rgba(139,92,246,0.38)',
+      embers: ['#DDD6FE', '#C084FC', '#A78BFA'],
+      ringColor: 'rgba(167,139,250,0.65)',
+      ctaGrad: 'linear-gradient(100deg, #F59E0B 0%, #EC4899 52%, #7C3AED 100%)',
+      badgeText: '#C4B5FD',
+      badgeLightText: '#6D28D9',
+      accentHex: '#8B5CF6'
+    };
+  }
+  if (n === 1) {
+    return {
+      tier: 1,
+      style: 'spark',
+      nameEn: 'Ember Spark',
+      nameBn: 'অগ্নিশিখা · ধাপ ১',
+      outer: ['#FEF08A', '#FB923C', '#F97316', '#C2410C'],
+      mid: ['#FEF9C3', '#FDBA74', '#EA580C'],
+      core: ['#FFFFFF', '#FEF08A', '#FB923C'],
+      halo: 'radial-gradient(circle, rgba(251,146,60,0.52) 0%, rgba(234,88,12,0.25) 54%, transparent 76%)',
+      overlayGlow: 'radial-gradient(circle, rgba(251,146,60,0.52) 0%, rgba(194,65,12,0.24) 44%, rgba(8,10,18,0.92) 76%)',
+      shadow: 'rgba(249,115,22,0.5)',
+      embers: ['#FEF08A', '#FB923C', '#FDBA74'],
+      ringColor: 'rgba(251,146,60,0.72)',
+      ctaGrad: 'linear-gradient(100deg, #F59E0B 0%, #F97316 55%, #EA580C 100%)',
+      badgeText: '#FDBA74',
+      badgeLightText: '#C2410C',
+      accentHex: '#F97316'
+    };
+  }
+  if (n === 2) {
+    return {
+      tier: 2,
+      style: 'blaze',
+      nameEn: 'Crimson Blaze',
+      nameBn: 'ক্রিমসন ফায়ার · ধাপ ২',
+      outer: ['#FDE047', '#FB7185', '#F43F5E', '#9F1239'],
+      mid: ['#FEF08A', '#FDA4AF', '#E11D48'],
+      core: ['#FFFFFF', '#FDE047', '#F43F5E'],
+      halo: 'radial-gradient(circle, rgba(244,63,94,0.54) 0%, rgba(249,115,22,0.28) 54%, transparent 76%)',
+      overlayGlow: 'radial-gradient(circle, rgba(244,63,94,0.54) 0%, rgba(159,18,57,0.26) 44%, rgba(9,7,16,0.92) 76%)',
+      shadow: 'rgba(244,63,94,0.52)',
+      embers: ['#FDE047', '#FB7185', '#F97316'],
+      ringColor: 'rgba(251,113,133,0.75)',
+      ctaGrad: 'linear-gradient(100deg, #F59E0B 0%, #F43F5E 55%, #BE123C 100%)',
+      badgeText: '#FDA4AF',
+      badgeLightText: '#BE123C',
+      accentHex: '#F43F5E'
+    };
+  }
+  if (n === 3) {
+    return {
+      tier: 3,
+      style: 'neon',
+      nameEn: 'Neon Pulse',
+      nameBn: 'নিয়ন ফায়ার · ধাপ ৩',
+      outer: ['#FDBA74', '#F472B6', '#D946EF', '#7C3AED'],
+      mid: ['#FCE7F3', '#F0ABFC', '#A855F7'],
+      core: ['#FFFFFF', '#F5D0FE', '#EC4899'],
+      halo: 'radial-gradient(circle, rgba(217,70,239,0.54) 0%, rgba(236,72,153,0.3) 52%, transparent 76%)',
+      overlayGlow: 'radial-gradient(circle, rgba(217,70,239,0.55) 0%, rgba(124,58,237,0.28) 45%, rgba(8,7,18,0.92) 76%)',
+      shadow: 'rgba(217,70,239,0.52)',
+      embers: ['#F9A8D4', '#E879F9', '#FDE047'],
+      ringColor: 'rgba(232,121,249,0.75)',
+      ctaGrad: 'linear-gradient(100deg, #EC4899 0%, #D946EF 52%, #7C3AED 100%)',
+      badgeText: '#F0ABFC',
+      badgeLightText: '#A21CAF',
+      accentHex: '#D946EF'
+    };
+  }
+  if (n === 4) {
+    return {
+      tier: 4,
+      style: 'plasma',
+      nameEn: 'Blue Plasma',
+      nameBn: 'প্লাজমা ফায়ার · ধাপ ৪',
+      outer: ['#E0F2FE', '#38BDF8', '#2563EB', '#3730A3'],
+      mid: ['#F0F9FF', '#7DD3FC', '#3B82F6'],
+      core: ['#FFFFFF', '#BAE6FD', '#0EA5E9'],
+      halo: 'radial-gradient(circle, rgba(56,189,248,0.56) 0%, rgba(37,99,235,0.3) 52%, transparent 76%)',
+      overlayGlow: 'radial-gradient(circle, rgba(56,189,248,0.52) 0%, rgba(37,99,235,0.28) 45%, rgba(5,10,22,0.93) 76%)',
+      shadow: 'rgba(14,165,233,0.55)',
+      embers: ['#BAE6FD', '#38BDF8', '#818CF8'],
+      ringColor: 'rgba(56,189,248,0.78)',
+      ctaGrad: 'linear-gradient(100deg, #06B6D4 0%, #3B82F6 52%, #4F46E5 100%)',
+      badgeText: '#7DD3FC',
+      badgeLightText: '#0369A1',
+      accentHex: '#0EA5E9'
+    };
+  }
+  if (n === 5) {
+    return {
+      tier: 5,
+      style: 'dragon',
+      nameEn: 'Emerald Dragon',
+      nameBn: 'ড্রাগন ফায়ার · ধাপ ৫',
+      outer: ['#ECFCCB', '#34D399', '#10B981', '#0F766E'],
+      mid: ['#D1FAE5', '#6EE7B7', '#059669'],
+      core: ['#FFFFFF', '#A7F3D0', '#10B981'],
+      halo: 'radial-gradient(circle, rgba(16,185,129,0.56) 0%, rgba(52,211,153,0.28) 52%, transparent 76%)',
+      overlayGlow: 'radial-gradient(circle, rgba(16,185,129,0.54) 0%, rgba(15,118,110,0.26) 45%, rgba(4,14,14,0.93) 76%)',
+      shadow: 'rgba(16,185,129,0.54)',
+      embers: ['#D9F99D', '#34D399', '#6EE7B7'],
+      ringColor: 'rgba(52,211,153,0.78)',
+      ctaGrad: 'linear-gradient(100deg, #10B981 0%, #059669 52%, #0D9488 100%)',
+      badgeText: '#6EE7B7',
+      badgeLightText: '#047857',
+      accentHex: '#10B981'
+    };
+  }
+  if (n === 6) {
+    return {
+      tier: 6,
+      style: 'cosmic',
+      nameEn: 'Cosmic Amethyst',
+      nameBn: 'কসমিক ফায়ার · ধাপ ৬',
+      outer: ['#FAE8FF', '#C084FC', '#9333EA', '#4C1D95'],
+      mid: ['#FEF3C7', '#E879F9', '#7E22CE'],
+      core: ['#FFFFFF', '#FDE68A', '#C084FC'],
+      halo: 'radial-gradient(circle, rgba(192,132,252,0.58) 0%, rgba(147,51,234,0.32) 52%, transparent 76%)',
+      overlayGlow: 'radial-gradient(circle, rgba(168,85,247,0.58) 0%, rgba(76,29,149,0.32) 45%, rgba(9,6,20,0.94) 76%)',
+      shadow: 'rgba(168,85,247,0.56)',
+      embers: ['#FDE68A', '#E879F9', '#C084FC'],
+      ringColor: 'rgba(192,132,252,0.8)',
+      ctaGrad: 'linear-gradient(100deg, #A855F7 0%, #7C3AED 52%, #D946EF 100%)',
+      badgeText: '#E9D5FF',
+      badgeLightText: '#7E22CE',
+      accentHex: '#A855F7'
+    };
+  }
+  // Day 7+ Legendary Solar Phoenix
+  return {
+    tier: 7,
+    style: 'phoenix',
+    nameEn: 'Solar Phoenix',
+    nameBn: 'সোলার ফিনিক্স · লেজেন্ড',
+    outer: ['#FFFFFF', '#FDE047', '#F59E0B', '#DB2777'],
+    mid: ['#FEF9C3', '#FDBA74', '#EC4899'],
+    core: ['#FFFFFF', '#FEF08A', '#F59E0B'],
+    halo: 'radial-gradient(circle, rgba(253,224,71,0.62) 0%, rgba(236,72,153,0.34) 50%, rgba(124,58,237,0.16) 72%, transparent 82%)',
+    overlayGlow: 'radial-gradient(circle, rgba(250,204,21,0.56) 0%, rgba(236,72,153,0.3) 44%, rgba(10,7,18,0.94) 76%)',
+    shadow: 'rgba(245,158,11,0.6)',
+    embers: ['#FEF08A', '#F472B6', '#FBBF24'],
+    ringColor: 'rgba(253,224,71,0.85)',
+    ctaGrad: 'linear-gradient(100deg, #F59E0B 0%, #EC4899 52%, #7C3AED 100%)',
+    badgeText: '#FDE047',
+    badgeLightText: '#B45309',
+    accentHex: '#F59E0B'
+  };
+}
+
+// Sculpted Evolving Multi-Style 3D Flame Emblem (Changes silhouette + colors per day!)
+function StreakFlameEmblem({ streakCount = 0, darkMode = false, size = 'normal', idPrefix = 'tpF' }) {
+  const theme = getStreakFireTheme(streakCount);
+  const isLit = streakCount > 0;
+  const isLarge = size === 'large';
+  const boxCls = isLarge ? 'w-[172px] h-[172px]' : 'w-[124px] h-[124px]';
+  const svgCls = isLarge ? 'w-[148px] h-[158px]' : 'w-[108px] h-[116px]';
+
+  // Unique flame geometry per streak tier so the actual fire SHAPE evolves each day!
+  const outerPath =
+    theme.style === 'plasma'
+      // Sharp jagged high-voltage blue plasma flame
+      ? 'M60 4L74 34L85 26L82 54L99 42C105 56 108 69 108 81C108 105 86.5 121 60 121C33.5 121 12 105 12 81C12 63 21 48 31 36L35 50L44 22L53 35L60 4Z'
+      : theme.style === 'dragon'
+        // Winged mystic emerald dragon-crest fire
+        ? 'M60 6C65 18 75 30 79 44C86 38 95 28 98 20C106 38 111 58 109 79C107 104 86 121 60 121C34 121 13 104 11 79C9 58 14 38 22 20C25 28 34 38 41 44C45 30 55 18 60 6Z'
+        : theme.style === 'cosmic'
+          // Royal triple-peak cosmic flame
+          ? 'M60 5C67 20 75 34 77 48C82 40 88 30 91 22C102 36 109 56 108 79C107 104 86 121 60 121C34 121 13 104 12 79C11 56 18 36 29 22C32 30 38 40 43 48C45 34 53 20 60 5Z'
+          : theme.style === 'phoenix'
+            // Legendary Solar Phoenix majestic wide twin-wing crest
+            ? 'M60 3C68 18 76 31 80 46C86 35 94 25 100 18C107 34 112 56 110 78C108 104 86.5 121 60 121C33.5 121 12 104 10 78C8 56 13 34 20 18C26 25 34 35 40 46C44 31 52 18 60 3Z'
+            : theme.style === 'neon'
+              // Swirling TikTok neon S-curve flame
+              ? 'M64 6C57 20 79 34 86 50C90 59 86 67 86 67C92 60 97 49 97 41C106 54 109 68 108 81C106 105 86 121 60 121C34 121 12 104 12 79C12 57 27 42 38 28C41 24 44 19 45 15C46 26 51 34 55 38C50 25 55 13 64 6Z'
+              : theme.style === 'blaze'
+                // Tall twin-tongue crimson blaze
+                ? 'M58 6C65 19 80 34 84 51C86 59 83 66 83 66C89 58 95 45 96 36C105 49 109 65 108 80C106 105 86 121 60 121C34 121 12 104 12 79C12 56 26 40 36 27C39 23 41 19 42 16C44 27 48 35 51 39C48 25 51 14 58 6Z'
+                // Classic Day 0 / Day 1 sculpted spark flame
+                : 'M61 8C61 8 79 28 84 46C86.5 55 83.5 63 83.5 63C88 57 92.5 47 93 41C103 52 108 66 108 79C108 104 86.5 121 60 121C33.5 121 12 104 12 79C12 58 26 42 36 31C38 28.8 40 25 40.5 22C42.5 31 46.5 37 49.5 40C47.5 28 53 16 61 8Z';
+
+  const innerPath =
+    theme.style === 'plasma'
+      ? 'M60 32L71 54L80 48L84 68C88 76 90 83 89 90C87 104 75 113 60 113C45 113 33 104 31 90C30 82 32 74 37 66L41 50L50 56L60 32Z'
+      : theme.style === 'phoenix' || theme.style === 'dragon' || theme.style === 'cosmic'
+        ? 'M60 30C66 42 74 53 76 66C81 60 85 52 87 46C92 57 94 71 92 84C90 101 76 113 60 113C44 113 30 101 28 84C26 71 28 57 33 46C35 52 39 60 44 66C46 53 54 42 60 30Z'
+        : 'M60 34C60 34 73 49 75 63C76 70 74 75 74 75C78 70 81 63 81 59C88 67 91 76 91 85C91 101 77 113 60 113C43 113 29 101 29 85C29 70 40 58 47 49C49 56 52 60 54 62C52.5 52 55 41 60 34Z';
+
   return (
-    <div className="relative w-[124px] h-[124px] mx-auto flex items-center justify-center select-none">
-      {/* Soft Ambient Aura Halo */}
+    <div className={`relative ${boxCls} mx-auto flex items-center justify-center select-none`}>
+      {/* Dynamic Colored Ambient Aura Halo */}
       <div
-        className="pointer-events-none absolute inset-2 rounded-full blur-2xl transition-opacity duration-500"
+        className="pointer-events-none absolute inset-1 rounded-full blur-2xl transition-all duration-700"
         style={{
-          background: isLit
-            ? 'radial-gradient(circle, rgba(251,146,60,0.48) 0%, rgba(236,72,153,0.28) 52%, transparent 75%)'
-            : 'radial-gradient(circle, rgba(139,92,246,0.34) 0%, rgba(217,70,239,0.16) 55%, transparent 75%)',
-          opacity: darkMode ? 0.95 : 0.72
+          background: theme.halo,
+          opacity: darkMode || isLarge ? 0.96 : 0.78
         }}
       />
 
-      {/* Rising Micro Ember Sparks */}
+      {/* Rising Colored Ember Sparks */}
       {isLit && (
         <>
-          <span className="tp-ember-1 pointer-events-none absolute top-4 left-6 w-1.5 h-1.5 rounded-full bg-amber-300" />
-          <span className="tp-ember-2 pointer-events-none absolute top-5 right-7 w-2 h-2 rounded-full bg-fuchsia-400" />
-          <span className="tp-ember-3 pointer-events-none absolute top-2 left-1/2 w-1 h-1 rounded-full bg-yellow-200" />
+          <span
+            className="tp-ember-1 pointer-events-none absolute top-4 left-6 w-1.5 h-1.5 rounded-full"
+            style={{ backgroundColor: theme.embers[0], boxShadow: `0 0 8px ${theme.embers[0]}` }}
+          />
+          <span
+            className="tp-ember-2 pointer-events-none absolute top-5 right-7 w-2 h-2 rounded-full"
+            style={{ backgroundColor: theme.embers[1], boxShadow: `0 0 10px ${theme.embers[1]}` }}
+          />
+          <span
+            className="tp-ember-3 pointer-events-none absolute top-2 left-1/2 w-1.5 h-1.5 rounded-full"
+            style={{ backgroundColor: theme.embers[2], boxShadow: `0 0 8px ${theme.embers[2]}` }}
+          />
         </>
       )}
 
-      {/* Sculpted Animated 3D Flame SVG */}
+      {/* Legendary Day 7+ Subtle Orbit Halo */}
+      {theme.tier >= 7 && (
+        <div
+          className="pointer-events-none absolute inset-2 rounded-full border border-amber-300/35 animate-spin"
+          style={{ animationDuration: '9s', borderStyle: 'dashed' }}
+        />
+      )}
+
+      {/* Sculpted Animated Evolving 3D Flame SVG */}
       <svg
         viewBox="0 0 120 128"
-        className="tp-flame-float relative z-10 w-[108px] h-[116px] drop-shadow-[0_14px_24px_rgba(249,115,22,0.42)]"
+        className={`tp-flame-float relative z-10 ${svgCls}`}
+        style={{ filter: `drop-shadow(0 16px 26px ${theme.shadow})` }}
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
       >
         <defs>
-          <linearGradient id="tpFlameOuter" x1="60" y1="8" x2="60" y2="120" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor={isLit ? '#FDE047' : '#C4B5FD'} />
-            <stop offset="38%" stopColor={isLit ? '#FB923C' : '#8B5CF6'} />
-            <stop offset="76%" stopColor={isLit ? '#F43F5E' : '#7C3AED'} />
-            <stop offset="100%" stopColor={isLit ? '#9333EA' : '#4C1D95'} />
+          <linearGradient id={`${idPrefix}Outer`} x1="60" y1="6" x2="60" y2="122" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor={theme.outer[0]} />
+            <stop offset="36%" stopColor={theme.outer[1]} />
+            <stop offset="74%" stopColor={theme.outer[2]} />
+            <stop offset="100%" stopColor={theme.outer[3]} />
           </linearGradient>
-          <linearGradient id="tpFlameMid" x1="60" y1="30" x2="60" y2="114" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor={isLit ? '#FEF08A' : '#EDE9FE'} />
-            <stop offset="52%" stopColor={isLit ? '#FDBA74' : '#A78BFA'} />
-            <stop offset="100%" stopColor={isLit ? '#EC4899' : '#6D28D9'} />
+          <linearGradient id={`${idPrefix}Mid`} x1="60" y1="28" x2="60" y2="114" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor={theme.mid[0]} />
+            <stop offset="52%" stopColor={theme.mid[1]} />
+            <stop offset="100%" stopColor={theme.mid[2]} />
           </linearGradient>
-          <radialGradient id="tpFlameCore" cx="50%" cy="62%" r="48%">
-            <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.96" />
-            <stop offset="55%" stopColor={isLit ? '#FEF08A' : '#DDD6FE'} stopOpacity="0.72" />
-            <stop offset="100%" stopColor={isLit ? '#FB923C' : '#8B5CF6'} stopOpacity="0" />
+          <radialGradient id={`${idPrefix}Core`} cx="50%" cy="62%" r="48%">
+            <stop offset="0%" stopColor={theme.core[0]} stopOpacity="0.96" />
+            <stop offset="55%" stopColor={theme.core[1]} stopOpacity="0.72" />
+            <stop offset="100%" stopColor={theme.core[2]} stopOpacity="0" />
           </radialGradient>
         </defs>
 
-        {/* Outer Sculpted Flame Silhouette */}
-        <path
-          d="M61 8C61 8 79 28 84 46C86.5 55 83.5 63 83.5 63C88 57 92.5 47 93 41C103 52 108 66 108 79C108 104 86.5 121 60 121C33.5 121 12 104 12 79C12 58 26 42 36 31C38 28.8 40 25 40.5 22C42.5 31 46.5 37 49.5 40C47.5 28 53 16 61 8Z"
-          fill="url(#tpFlameOuter)"
-        />
-        {/* Inner Luminous Flame Tongue */}
-        <path
-          d="M60 34C60 34 73 49 75 63C76 70 74 75 74 75C78 70 81 63 81 59C88 67 91 76 91 85C91 101 77 113 60 113C43 113 29 101 29 85C29 70 40 58 47 49C49 56 52 60 54 62C52.5 52 55 41 60 34Z"
-          fill="url(#tpFlameMid)"
-          opacity="0.92"
-        />
-        {/* Radiant Glass Core */}
-        <circle cx="60" cy="85" r="24" fill="url(#tpFlameCore)" />
+        <path d={outerPath} fill={`url(#${idPrefix}Outer)`} />
+        <path d={innerPath} fill={`url(#${idPrefix}Mid)`} opacity="0.92" />
+        <circle cx="60" cy="85" r="24" fill={`url(#${idPrefix}Core)`} />
       </svg>
     </div>
+  );
+}
+
+/**
+ * TikTok-Style Once-Per-Day Full-Screen Streak Fire Ignition Overlay
+ * Matches the EXACT color & shape of the user's current fire, with live Day Count below!
+ */
+function StreakIgnitionOverlay({ streakCount, lang = 'en', onDone }) {
+  const theme = getStreakFireTheme(streakCount);
+  const [exiting, setExiting] = useState(false);
+
+  useEffect(() => {
+    try {
+      if (window.Telegram?.WebApp?.HapticFeedback) {
+        window.Telegram.WebApp.HapticFeedback.impactOccurred('medium');
+      }
+    } catch (_) {}
+
+    const exitTimer = setTimeout(() => setExiting(true), 2150);
+    const doneTimer = setTimeout(() => {
+      if (typeof onDone === 'function') onDone();
+    }, 2580);
+    return () => {
+      clearTimeout(exitTimer);
+      clearTimeout(doneTimer);
+    };
+  }, [onDone]);
+
+  const handleDismiss = () => {
+    if (exiting) return;
+    setExiting(true);
+    setTimeout(() => {
+      if (typeof onDone === 'function') onDone();
+    }, 260);
+  };
+
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      data-tp-no-roller="1"
+      onClick={handleDismiss}
+      className={`fixed inset-0 z-[99998] flex flex-col items-center justify-center px-6 select-none transition-opacity duration-400 ${
+        exiting ? 'opacity-0 pointer-events-none' : 'opacity-100'
+      }`}
+      style={{
+        background: theme.overlayGlow,
+        backdropFilter: 'blur(14px)',
+        WebkitBackdropFilter: 'blur(14px)'
+      }}
+    >
+      <style>{`
+        @keyframes tpIgnitePop {
+          0% { transform: translateY(44px) scale(0.32); opacity: 0; }
+          52% { transform: translateY(-10px) scale(1.12); opacity: 1; }
+          74% { transform: translateY(3px) scale(0.97); opacity: 1; }
+          100% { transform: translateY(0px) scale(1); opacity: 1; }
+        }
+        @keyframes tpIgniteRing {
+          0% { transform: scale(0.45); opacity: 0.9; }
+          100% { transform: scale(2.35); opacity: 0; }
+        }
+        @keyframes tpIgniteCount {
+          0% { transform: translateY(22px) scale(0.75); opacity: 0; }
+          100% { transform: translateY(0) scale(1); opacity: 1; }
+        }
+        @keyframes tpSparkBurst {
+          0% { transform: translate(0, 12px) scale(0.4); opacity: 0; }
+          25% { opacity: 1; }
+          100% { transform: translate(var(--tx), var(--ty)) scale(1.1); opacity: 0; }
+        }
+        .tp-ignite-pop { animation: tpIgnitePop 0.72s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+        .tp-ignite-ring-1 { animation: tpIgniteRing 1.35s cubic-bezier(0.16, 1, 0.3, 1) 0.12s forwards; }
+        .tp-ignite-ring-2 { animation: tpIgniteRing 1.55s cubic-bezier(0.16, 1, 0.3, 1) 0.32s forwards; }
+        .tp-ignite-count { animation: tpIgniteCount 0.58s cubic-bezier(0.22, 1, 0.36, 1) 0.28s both; }
+        .tp-spark-shot { animation: tpSparkBurst 1.45s ease-out var(--delay) infinite; }
+      `}</style>
+
+      <div className="relative flex flex-col items-center">
+        {/* Expanding Twin Shockwave Color Rings */}
+        <span
+          className="tp-ignite-ring-1 pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[140px] h-[140px] rounded-full border-2"
+          style={{ borderColor: theme.ringColor }}
+        />
+        <span
+          className="tp-ignite-ring-2 pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[140px] h-[140px] rounded-full border"
+          style={{ borderColor: theme.ringColor }}
+        />
+
+        {/* Rising Colored Fire Sparks */}
+        {[
+          { tx: '-62px', ty: '-110px', delay: '0.1s', c: theme.embers[0], s: 7 },
+          { tx: '68px', ty: '-102px', delay: '0.25s', c: theme.embers[1], s: 8 },
+          { tx: '-34px', ty: '-136px', delay: '0.4s', c: theme.embers[2], s: 6 },
+          { tx: '42px', ty: '-130px', delay: '0.18s', c: theme.embers[0], s: 6 },
+          { tx: '-84px', ty: '-66px', delay: '0.35s', c: theme.embers[1], s: 5 },
+          { tx: '86px', ty: '-72px', delay: '0.48s', c: theme.embers[2], s: 5 }
+        ].map((sp, i) => (
+          <span
+            key={i}
+            className="tp-spark-shot pointer-events-none absolute top-1/2 left-1/2 rounded-full"
+            style={{
+              width: sp.s,
+              height: sp.s,
+              backgroundColor: sp.c,
+              boxShadow: `0 0 12px ${sp.c}`,
+              '--tx': sp.tx,
+              '--ty': sp.ty,
+              '--delay': sp.delay
+            }}
+          />
+        ))}
+
+        {/* Big Igniting Evolving Fire */}
+        <div className="tp-ignite-pop">
+          <StreakFlameEmblem streakCount={streakCount} darkMode={true} size="large" idPrefix="tpIgn" />
+        </div>
+
+        {/* Day Count Directly Below the Fire (TikTok Streak Style) */}
+        <div className="tp-ignite-count mt-2 text-center flex flex-col items-center">
+          <span
+            className="text-[64px] font-black font-mono leading-none tracking-tight text-white"
+            style={{ textShadow: `0 8px 30px ${theme.shadow}` }}
+          >
+            {streakCount}
+          </span>
+          <span className="mt-1 text-[17px] font-black uppercase tracking-[0.2em] text-white/95">
+            {lang === 'bn'
+              ? 'দিনের স্ট্রিক'
+              : (streakCount === 1 ? 'Day Streak' : 'Days Streak')}
+          </span>
+          <span
+            className="mt-3 px-3.5 py-1 rounded-full text-[11px] font-black uppercase tracking-[0.16em] border border-white/20 bg-white/10"
+            style={{ color: theme.badgeText }}
+          >
+            {lang === 'bn' ? theme.nameBn : theme.nameEn}
+          </span>
+        </div>
+      </div>
+    </div>,
+    document.body
   );
 }
 
@@ -108,7 +460,6 @@ export default function DailyBonusPage({
   reloadData
 }) {
   const uid = user?.id || 123456789;
-  const fieryGrad = 'linear-gradient(100deg, #F59E0B 0%, #EC4899 52%, #7C3AED 100%)';
   const brandGrad = 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)';
 
   const [loading, setLoading] = useState(true);
@@ -121,6 +472,21 @@ export default function DailyBonusPage({
   const [selectedDayNum, setSelectedDayNum] = useState(null);
   const [showRulesModal, setShowRulesModal] = useState(false);
   const [snowEvent, setSnowEvent] = useState(null);
+  const [ignitionStreak, setIgnitionStreak] = useState(null);
+  const checkedIntroRef = useRef(false);
+
+  const triggerOncePerDayIgnition = useCallback((todayKey, streakVal) => {
+    const s = Number(streakVal || 0);
+    if (!todayKey || s <= 0) return;
+    const storageKey = `tp_streak_fire_intro_${uid}`;
+    const token = `${todayKey}:${s}`;
+    try {
+      const seen = localStorage.getItem(storageKey);
+      if (seen === token) return;
+      localStorage.setItem(storageKey, token);
+    } catch (_) {}
+    setIgnitionStreak(s);
+  }, [uid]);
 
   const loadStatus = useCallback(async () => {
     setLoading(true);
@@ -131,6 +497,12 @@ export default function DailyBonusPage({
         setStatusData(res);
         setNextDaySec(Number(res.secondsUntilNextDay || 0));
         setSelectedDayNum(res.canClaimToday ? res.nextDay : Math.max(1, res.currentStreak || 1));
+        if (!checkedIntroRef.current) {
+          checkedIntroRef.current = true;
+          if (Number(res.currentStreak || 0) > 0 && res.todayKey) {
+            triggerOncePerDayIgnition(res.todayKey, res.currentStreak);
+          }
+        }
       } else {
         setLoadError(res?.error || (lang === 'bn' ? 'লোড করা যায়নি।' : 'Could not load daily bonus.'));
       }
@@ -139,7 +511,7 @@ export default function DailyBonusPage({
     } finally {
       setLoading(false);
     }
-  }, [uid, lang]);
+  }, [uid, lang, triggerOncePerDayIgnition]);
 
   useEffect(() => {
     loadStatus();
@@ -148,17 +520,10 @@ export default function DailyBonusPage({
   useEffect(() => {
     if (nextDaySec <= 0) return;
     const iv = setInterval(() => {
-      setNextDaySec((prev) => {
-        if (prev <= 1) {
-          clearInterval(iv);
-          loadStatus();
-          return 0;
-        }
-        return prev - 1;
-      });
+      setNextDaySec((prev) => (prev > 0 ? prev - 1 : 0));
     }, 1000);
     return () => clearInterval(iv);
-  }, [nextDaySec > 0, loadStatus]);
+  }, [nextDaySec > 0]);
 
   const handleClaim = async () => {
     if (claiming || !statusData?.canClaimToday) return;
@@ -169,42 +534,45 @@ export default function DailyBonusPage({
       const res = await claimDailyBonus(uid);
       if (res?.success) {
         playSound('success');
-        if (res.state) {
-          setStatusData(res.state);
-          setNextDaySec(Number(res.state.secondsUntilNextDay || 0));
-          setSelectedDayNum(res.awardedDay || res.state.currentStreak || 1);
+        if (window.Telegram?.WebApp?.HapticFeedback) {
+          window.Telegram.WebApp.HapticFeedback.notificationOccurred('success');
         }
-        if (res.paidBdt > 0) {
+        const paid = Number(res.paidBdt || 0);
+        const dayNum = Number(res.awardedDay || statusData.nextDay || 1);
+        const nextSt = res.state || {};
+        if (paid > 0) {
           const k = Date.now();
           setSnowEvent({
             key: k,
-            palette: res.awardedDay === 7 ? 'pink' : 'green',
-            rewardBdt: res.paidBdt,
-            title: res.awardedDay === 7
-              ? (lang === 'bn' ? '৭ম দিনের জ্যাকপট!' : 'Day 7 Jackpot!')
-              : (lang === 'bn' ? `দিন ${res.awardedDay} বোনাস!` : `Day ${res.awardedDay} Bonus!`)
+            palette: 'pink',
+            rewardBdt: paid,
+            title: dayNum === 7
+              ? (lang === 'bn' ? '৭ম দিনের মেগা জ্যাকপট!' : 'Day 7 Jackpot!')
+              : (lang === 'bn' ? `দিন ${dayNum} বোনাস সম্পন্ন!` : `Day ${dayNum} Claimed!`)
           });
           setTimeout(() => setSnowEvent((prev) => (prev && prev.key === k ? null : prev)), 3650);
-          setClaimNotice({
-            type: 'success',
-            text: lang === 'bn'
-              ? `দিন ${res.awardedDay}-এর +৳${Number(res.paidBdt).toFixed(2)} ব্যালেন্সে যোগ হয়েছে!`
-              : `Day ${res.awardedDay} bonus +৳${Number(res.paidBdt).toFixed(2)} credited!`
-          });
-          if (typeof reloadData === 'function') reloadData();
-          if (typeof window.reloadGlobalData === 'function') window.reloadGlobalData();
-        } else {
-          setClaimNotice({
-            type: 'info',
-            text: lang === 'bn'
-              ? `দিন ${res.awardedDay} চেক-ইন সম্পন্ন! এই সপ্তাহে আগে নেওয়া দিনের বোনাস আর দেওয়া হবে না।`
-              : `Day ${res.awardedDay} checked in! Already rewarded earlier this week.`
-          });
         }
+        setClaimNotice({
+          type: paid > 0 ? 'success' : 'rebuild',
+          text: res.message || (paid > 0
+            ? (lang === 'bn' ? `অভিনন্দন! দিন ${dayNum}-এর +৳${paid.toFixed(2)} ব্যালেন্সে যোগ হয়েছে!` : `Awesome! Day ${dayNum} bonus +৳${paid.toFixed(2)} credited!`)
+            : (lang === 'bn' ? `দিন ${dayNum} চেক-ইন সম্পন্ন! স্ট্রিক চালু আছে।` : `Day ${dayNum} check-in saved! Keep your streak going.`))
+        });
+        if (res.state) {
+          setStatusData(res.state);
+          setNextDaySec(Number(res.state.secondsUntilNextDay || 0));
+          setSelectedDayNum(dayNum);
+          // Ignite the newly evolved fire color once for this new streak day!
+          if (nextSt.todayKey && Number(nextSt.currentStreak || dayNum) > 0) {
+            triggerOncePerDayIgnition(nextSt.todayKey, Number(nextSt.currentStreak || dayNum));
+          }
+        }
+        if (typeof reloadData === 'function') reloadData();
+        if (typeof window.reloadGlobalData === 'function') window.reloadGlobalData();
       }
     } catch (err) {
       playSound('error');
-      setClaimError(err.message || (lang === 'bn' ? 'বোনাস ক্লেইম করা যায়নি।' : 'Could not claim bonus.'));
+      setClaimError(err.message || (lang === 'bn' ? 'ক্লেইম ব্যর্থ হয়েছে।' : 'Claim failed.'));
     } finally {
       setClaiming(false);
     }
@@ -213,7 +581,6 @@ export default function DailyBonusPage({
   if (loading) {
     return (
       <div className="relative max-w-md mx-auto pb-4 space-y-5 pt-2" aria-busy="true">
-        {/* Centered Flame Emblem Skeleton */}
         <div className="flex flex-col items-center space-y-3">
           <div className="w-[104px] h-[104px] rounded-full tp-skel" />
           <div className="h-6 w-36 rounded-full tp-skel" />
@@ -225,7 +592,6 @@ export default function DailyBonusPage({
           </div>
         </div>
 
-        {/* Single-Line 7-Day Capsule Strip Skeleton */}
         <div className={`rounded-[24px] p-2 border grid grid-cols-7 gap-1 ${
           darkMode ? 'bg-[#0D1322]/90 border-white/[0.07]' : 'bg-white border-violet-100'
         }`}>
@@ -234,7 +600,6 @@ export default function DailyBonusPage({
           ))}
         </div>
 
-        {/* CTA + Jackpot Bar Skeleton */}
         <div className="h-[52px] w-full rounded-full tp-skel" />
         <div className="h-12 w-full rounded-2xl tp-skel" />
       </div>
@@ -249,7 +614,7 @@ export default function DailyBonusPage({
         <button
           type="button"
           onClick={loadStatus}
-          style={{ background: fieryGrad }}
+          style={{ background: brandGrad }}
           className="px-5 h-9.5 rounded-full text-white text-[12px] font-black cursor-pointer active:scale-95"
         >
           {lang === 'bn' ? 'আবার চেষ্টা করুন' : 'Retry'}
@@ -260,6 +625,7 @@ export default function DailyBonusPage({
 
   const days = Array.isArray(statusData.days) ? statusData.days : [];
   const streakCount = Number(statusData.currentStreak || 0);
+  const fireTheme = getStreakFireTheme(streakCount);
   const weekEarned = Number(statusData.weekEarnedBdt || 0);
   const day7Reward = Number(days[6]?.rewardBdt ?? 5);
   const daysLeftForJackpot = Math.max(0, 7 - streakCount);
@@ -283,10 +649,20 @@ export default function DailyBonusPage({
         .tp-ember-2 { animation: tpEmberRise 2.6s ease-out 0.6s infinite; }
         .tp-ember-3 { animation: tpEmberRise 1.9s ease-out 1.1s infinite; }
       `}</style>
+
+      {/* Once-Per-Day TikTok-Style Evolving Fire Ignition Intro */}
+      {ignitionStreak !== null && (
+        <StreakIgnitionOverlay
+          streakCount={ignitionStreak}
+          lang={lang}
+          onDone={() => setIgnitionStreak(null)}
+        />
+      )}
+
       <SnowClaimCelebration event={snowEvent} darkMode={darkMode} lang={lang} />
 
       {/* =====================================================================
-          1. CENTERED ICONIC 3D STREAK FLAME STAGE (Completely Unique Identity!)
+          1. CENTERED EVOLVING 3D STREAK FLAME STAGE (Changes Every Day!)
          ===================================================================== */}
       <section className="relative pt-1 text-center flex flex-col items-center">
         {/* Top-Right Subtle Rules (?) Pill */}
@@ -300,19 +676,30 @@ export default function DailyBonusPage({
               : 'bg-white border-violet-200 text-slate-600 shadow-2xs'
           }`}
         >
-          <HelpCircle size={11.5} className="text-amber-400" />
+          <HelpCircle size={11.5} style={{ color: fireTheme.accentHex }} />
           <span>{lang === 'bn' ? 'নিয়ম' : 'Rules'}</span>
         </button>
 
-        {/* Animated 3D Floating Flame Emblem */}
-        <StreakFlameEmblem isLit={streakCount > 0} darkMode={darkMode} />
+        {/* Evolving 3D Floating Flame Emblem (No Number Inside!) */}
+        <StreakFlameEmblem streakCount={streakCount} darkMode={darkMode} idPrefix="tpHero" />
 
-        {/* Big Centered Title */}
-        <h2 className={`text-[24px] font-black tracking-tight leading-tight mt-0.5 ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
+        {/* Big Centered Day Count Right Underneath the Fire */}
+        <h2 className={`text-[25px] font-black tracking-tight leading-tight mt-0.5 ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
           {streakCount} {lang === 'bn' ? 'দিনের স্ট্রিক' : (streakCount === 1 ? 'Day Streak' : 'Days Streak')}
         </h2>
 
-        <p className={`text-[11.5px] font-semibold mt-1 ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+        {/* Dynamic Fire Evolution Tier Tag */}
+        <span
+          className={`mt-1 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[9.5px] font-black uppercase tracking-[0.14em] border ${
+            darkMode ? 'bg-white/[0.04] border-white/[0.09]' : 'bg-white/90 border-slate-200/90'
+          }`}
+          style={{ color: darkMode ? fireTheme.badgeText : fireTheme.badgeLightText }}
+        >
+          <Flame size={10.5} />
+          <span>{lang === 'bn' ? fireTheme.nameBn : fireTheme.nameEn}</span>
+        </span>
+
+        <p className={`text-[11.5px] font-semibold mt-1.5 ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
           {statusData.weekCompleted
             ? (lang === 'bn' ? 'সাপ্তাহিক ৭ দিনের জ্যাকপট সম্পন্ন!' : 'Weekly 7-day jackpot completed!')
             : statusData.claimedToday
@@ -321,7 +708,7 @@ export default function DailyBonusPage({
         </p>
 
         {/* Clean 3 Inline Metrics (No Heavy Boxes!) */}
-        <div className={`mt-4 w-full grid grid-cols-3 divide-x ${
+        <div className={`mt-3.5 w-full grid grid-cols-3 divide-x ${
           darkMode ? 'divide-white/[0.08]' : 'divide-violet-200/70'
         }`}>
           <div className="px-2">
@@ -369,6 +756,7 @@ export default function DailyBonusPage({
             const amtShort = Number(item.rewardBdt || 0) >= 1
               ? `৳${Number(item.rewardBdt).toFixed(Number(item.rewardBdt) % 1 === 0 ? 0 : 1)}`
               : `.${String(Math.round(Number(item.rewardBdt) * 100)).padStart(2, '0')}`;
+            const dayTheme = getStreakFireTheme(item.day);
 
             return (
               <button
@@ -380,7 +768,7 @@ export default function DailyBonusPage({
                 }}
                 style={
                   isAvail
-                    ? { background: fieryGrad, boxShadow: '0 8px 18px -6px rgba(236,72,153,0.65)' }
+                    ? { background: dayTheme.ctaGrad, boxShadow: `0 8px 18px -6px ${dayTheme.shadow}` }
                     : isJackpot && !isClaimed
                       ? (darkMode
                           ? { background: 'linear-gradient(180deg, rgba(245,158,11,0.18), rgba(217,70,239,0.14))' }
@@ -451,7 +839,7 @@ export default function DailyBonusPage({
             darkMode ? 'border-white/[0.06]' : 'border-violet-100/80'
           }`}>
             <span className={`font-bold flex items-center gap-1.5 ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
-              {inspectedDay.day === 7 ? <Crown size={12.5} className="text-amber-400" /> : <Sparkles size={12} className="text-violet-400" />}
+              {inspectedDay.day === 7 ? <Crown size={12.5} className="text-amber-400" /> : <Sparkles size={12} style={{ color: getStreakFireTheme(inspectedDay.day).accentHex }} />}
               <span>
                 {lang === 'bn' ? `দিন ${inspectedDay.day}` : `Day ${inspectedDay.day}`}
                 {inspectedDay.day === 7 ? (lang === 'bn' ? ' (মেগা জ্যাকপট)' : ' (Jackpot)') : ''}
@@ -512,7 +900,7 @@ export default function DailyBonusPage({
       )}
 
       {/* =====================================================================
-          3. BOLD FIERY CENTERED CLAIM CTA (Unique Warm Streak Palette!)
+          3. DYNAMIC FIRE-THEMED CLAIM CTA
          ===================================================================== */}
       {!statusData.enabled ? (
         <div className={`h-[50px] rounded-full flex items-center justify-center gap-2 text-[12.5px] font-black ${
@@ -527,8 +915,8 @@ export default function DailyBonusPage({
           disabled={claiming}
           onClick={handleClaim}
           style={{
-            background: fieryGrad,
-            boxShadow: '0 14px 28px -10px rgba(236, 72, 153, 0.58), inset 0 1px 0 rgba(255,255,255,0.42)'
+            background: getStreakFireTheme(statusData.nextDay).ctaGrad,
+            boxShadow: `0 14px 28px -10px ${getStreakFireTheme(statusData.nextDay).shadow}, inset 0 1px 0 rgba(255,255,255,0.42)`
           }}
           className="w-full h-[52px] rounded-full text-white text-[14px] font-black flex items-center justify-center gap-2 transition active:scale-[0.98] disabled:opacity-60 cursor-pointer"
         >
@@ -577,7 +965,7 @@ export default function DailyBonusPage({
       )}
 
       {/* =====================================================================
-          4. MINIMAL DAY-7 JACKPOT PROGRESS BAR (Clean, Airy, Single Strip!)
+          4. MINIMAL DAY-7 JACKPOT PROGRESS BAR (Color Synced with Active Fire!)
          ===================================================================== */}
       <div className="px-1 pt-0.5 space-y-1.5">
         <div className="flex items-center justify-between text-[11px]">
@@ -594,7 +982,7 @@ export default function DailyBonusPage({
         <div className={`h-2 rounded-full overflow-hidden ${darkMode ? 'bg-white/[0.08]' : 'bg-violet-100'}`}>
           <div
             className="h-full rounded-full transition-all duration-700"
-            style={{ width: `${jackpotPct}%`, background: fieryGrad }}
+            style={{ width: `${jackpotPct}%`, background: fireTheme.ctaGrad }}
           />
         </div>
       </div>
@@ -608,7 +996,7 @@ export default function DailyBonusPage({
           }`}>
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <span className="w-8 h-8 rounded-xl flex items-center justify-center text-white" style={{ background: fieryGrad }}>
+                <span className="w-8 h-8 rounded-xl flex items-center justify-center text-white" style={{ background: fireTheme.ctaGrad }}>
                   <Flame size={16} />
                 </span>
                 <h3 className="text-[14.5px] font-black">
@@ -627,8 +1015,8 @@ export default function DailyBonusPage({
             <div className="space-y-2 text-[11.5px] leading-relaxed">
               <p className={`p-2.5 rounded-xl border ${darkMode ? 'bg-white/[0.03] border-white/[0.07] text-slate-300' : 'bg-violet-50/50 border-violet-100 text-slate-700'}`}>
                 {lang === 'bn'
-                  ? '১. প্রতিদিন লগইন করে চেক-ইন করলেই Day 1 থেকে Day 6 পর্যন্ত ক্রমান্বয়ে বোনাস এবং ৭ম দিনে মেগা জ্যাকপট বোনাস পাবেন!'
-                  : '1. Check in daily to earn increasing rewards from Day 1 to Day 6, plus the big Day 7 Jackpot!'}
+                  ? '১. প্রতিদিন লগইন করে চেক-ইন করলেই Day 1 থেকে Day 6 পর্যন্ত ক্রমান্বয়ে বোনাস, নতুন ফায়ার কালার ও ৭ম দিনে মেগা জ্যাকপট বোনাস পাবেন!'
+                  : '1. Check in daily to evolve your Fire style & earn increasing rewards from Day 1 to Day 6, plus the big Day 7 Jackpot!'}
               </p>
               <p className={`p-2.5 rounded-xl border ${darkMode ? 'bg-white/[0.03] border-white/[0.07] text-slate-300' : 'bg-violet-50/50 border-violet-100 text-slate-700'}`}>
                 {lang === 'bn'

@@ -245,16 +245,20 @@ function registerGiftEngine({
         const maxUsers = Number(g.maxUsers || 1);
         const claimedCount = Number(g.claimedCount || 0);
         const links = buildGiftLinks(g.code || g.id);
+        const isCreator = Boolean(uid && String(g.creatorId) === uid);
+        const alreadyClaimedByMe = Boolean(myClaim);
+        const revealAmounts = isCreator || alreadyClaimedByMe;
         return {
             code: g.code || g.id,
             creatorId: String(g.creatorId || ''),
             creatorName: g.creatorName || 'TrustPay User',
             note: g.note || '',
             status: g.status || 'active',
-            totalPoolBdt: round2(g.totalPoolBdt || 0),
-            perUserBdt: round2(g.perUserBdt || 0),
-            remainingPoolBdt: round2(g.remainingPoolBdt || 0),
-            taskFeeBdt: round2(g.taskFeeBdt || 0),
+            mysteryAmount: !revealAmounts,
+            totalPoolBdt: revealAmounts ? round2(g.totalPoolBdt || 0) : null,
+            perUserBdt: revealAmounts ? round2(g.perUserBdt || 0) : null,
+            remainingPoolBdt: revealAmounts ? round2(g.remainingPoolBdt || 0) : null,
+            taskFeeBdt: isCreator ? round2(g.taskFeeBdt || 0) : 0,
             maxUsers,
             claimedCount,
             remainingClaims: Math.max(0, maxUsers - claimedCount),
@@ -269,8 +273,8 @@ function registerGiftEngine({
                     chatType: t.chatType || 'channel'
                 }))
                 : [],
-            isCreator: Boolean(uid && String(g.creatorId) === uid),
-            alreadyClaimedByMe: Boolean(myClaim),
+            isCreator,
+            alreadyClaimedByMe,
             myClaimedAmount: myClaim ? round2(myClaim.amount || g.perUserBdt || 0) : 0,
             createdAt: g.createdAt || 0,
             miniAppLink: links.miniAppLink,

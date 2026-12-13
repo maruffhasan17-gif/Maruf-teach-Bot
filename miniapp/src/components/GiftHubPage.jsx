@@ -433,11 +433,11 @@ export default function GiftHubPage({
     if (!gift) return;
     playSound('tap');
     const shareText =
-      `🎁 TrustPay Gift Box!\n` +
-      `💰 Claim ৳${Number(gift.perUserBdt || 0).toFixed(2)} BDT (${gift.maxUsers} spots)` +
+      `🎁 TrustPay Mystery Gift Box!\n` +
+      `✨ Open to reveal your instant BDT reward (${gift.maxUsers} spots)` +
       (gift.note ? `\n💬 "${gift.note}"` : '') +
       (gift.hasPassword ? `\n🔐 Password Protected` : '') +
-      `\n\n👇 Tap to claim instantly:`;
+      `\n\n👇 Tap to open your gift:`;
     const url = `https://t.me/share/url?url=${encodeURIComponent(gift.miniAppLink)}&text=${encodeURIComponent(shareText)}`;
     openTelegramTarget(url);
   };
@@ -681,10 +681,18 @@ export default function GiftHubPage({
                       {lang === 'bn' ? 'আপনার ভাগের রিওয়ার্ড' : 'Your Share'}
                     </span>
                     <div className="flex items-baseline gap-1 mt-0.5">
-                      <span className={`text-[24px] font-black font-mono leading-none ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
-                        ৳{Number(activeGift.perUserBdt || 0).toFixed(2)}
-                      </span>
-                      <span className="text-[10.5px] font-extrabold text-violet-400">BDT</span>
+                      {activeGift.alreadyClaimedByMe ? (
+                        <>
+                          <span className={`text-[24px] font-black font-mono leading-none ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
+                            ৳{Number(activeGift.myClaimedAmount || activeGift.perUserBdt || 0).toFixed(2)}
+                          </span>
+                          <span className="text-[10.5px] font-extrabold text-emerald-400">BDT</span>
+                        </>
+                      ) : (
+                        <span className={`text-[18px] font-black leading-none ${darkMode ? 'text-fuchsia-300' : 'text-[#6D28D9]'}`}>
+                          {lang === 'bn' ? 'সারপ্রাইজ রিওয়ার্ড ✨' : 'Mystery Reward ✨'}
+                        </span>
+                      )}
                     </div>
                   </div>
                   <div className="text-right">
@@ -911,7 +919,7 @@ export default function GiftHubPage({
                   ) : (
                     <>
                       <Sparkles size={15} />
-                      <span>{lang === 'bn' ? `অ্যাক্টিভেট (+৳${Number(activeGift.perUserBdt || 0).toFixed(2)})` : `Activate & Claim (+৳${Number(activeGift.perUserBdt || 0).toFixed(2)})`}</span>
+                      <span>{lang === 'bn' ? 'গিফট বক্স ওপেন করুন' : 'Activate & Open Gift'}</span>
                     </>
                   )}
                 </button>

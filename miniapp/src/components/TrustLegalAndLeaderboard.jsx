@@ -33,8 +33,11 @@ import {
   Wallet,
   Info,
   X,
+  Flame,
+  TrendingUp,
 } from 'lucide-react';
 import { fetchPublicLeaderboard, getUserAvatarUrl } from '../api';
+import { getStreakFireTheme } from './DailyBonusPage';
 import wisteriaCascadeArt from '../assets/wisteria-cascade-art.webp';
 
 const loadedLeaderboardAvatars = new Set();
@@ -137,12 +140,20 @@ function LeaderboardAvatar({ row, size = 44, ringClass = '', badgeText = null, b
 }
 
 /* ============================================================================
-   1. EXECUTIVE LUXURY MONTHLY TOP-20 REFERRAL LEADERBOARD (৳11,000 GIVEAWAY)
+   1. EXECUTIVE LUXURY MULTI-CATEGORY TOP-20 LEADERBOARD (Refer · Total Spend · Striker)
    ============================================================================ */
-export function ReferralLeaderboardPage({ user, onGoToReferral, darkMode = false, lang = 'en' }) {
+export function ReferralLeaderboardPage({
+  user,
+  onGoToReferral,
+  onGoToDailyBonus,
+  onGoToBuy,
+  darkMode = false,
+  lang = 'en'
+}) {
   const isBn = lang === 'bn';
   const uid = user?.id && Number(user.id) !== 123456789 ? String(user.id) : '';
   const [loading, setLoading] = useState(true);
+  const [boardTab, setBoardTab] = useState('refer'); // 'refer' | 'spend' | 'streak'
   const [showDetailsModal, setShowDetailsModal] = useState(false);
   const [data, setData] = useState({
     leaderboard: [],
@@ -150,6 +161,13 @@ export function ReferralLeaderboardPage({ user, onGoToReferral, darkMode = false
     totalReferrers: 0,
     totalReferrals: 0,
     prizePoolBdt: 11000,
+    spendLeaderboard: [],
+    mySpendStanding: null,
+    totalSpenders: 0,
+    totalSpendBdt: 0,
+    streakLeaderboard: [],
+    myStreakStanding: null,
+    totalStrikers: 0,
   });
 
   useEffect(() => {
@@ -164,6 +182,13 @@ export function ReferralLeaderboardPage({ user, onGoToReferral, darkMode = false
           totalReferrers: Number(res.totalReferrers || 0),
           totalReferrals: Number(res.totalReferrals || 0),
           prizePoolBdt: Number(res.prizePoolBdt || 11000),
+          spendLeaderboard: Array.isArray(res.spendLeaderboard) ? res.spendLeaderboard : [],
+          mySpendStanding: res.mySpendStanding || null,
+          totalSpenders: Number(res.totalSpenders || 0),
+          totalSpendBdt: Number(res.totalSpendBdt || 0),
+          streakLeaderboard: Array.isArray(res.streakLeaderboard) ? res.streakLeaderboard : [],
+          myStreakStanding: res.myStreakStanding || null,
+          totalStrikers: Number(res.totalStrikers || 0),
         });
       })
       .finally(() => {
@@ -172,49 +197,171 @@ export function ReferralLeaderboardPage({ user, onGoToReferral, darkMode = false
     return () => { mounted = false; };
   }, [uid]);
 
-  const top1 = data.leaderboard[0] || null;
-  const top2 = data.leaderboard[1] || null;
-  const top3 = data.leaderboard[2] || null;
-  const restList = data.leaderboard.slice(3, 20);
-  const myStanding = data.myStanding;
+  const activeList = boardTab === 'spend'
+    ? data.spendLeaderboard
+    : boardTab === 'streak'
+      ? data.streakLeaderboard
+      : data.leaderboard;
+  const activeMyStanding = boardTab === 'spend'
+    ? data.mySpendStanding
+    : boardTab === 'streak'
+      ? data.myStreakStanding
+      : data.myStanding;
+
+  const top1 = activeList[0] || null;
+  const top2 = activeList[1] || null;
+  const top3 = activeList[2] || null;
+  const restList = activeList.slice(3, 20);
+
+  const fmtBdtCompact = (val) => {
+    const n = Number(val || 0);
+    if (n >= 100000) return `৳${(n / 1000).toFixed(1)}k`;
+    return `৳${n.toLocaleString('en-US', { maximumFractionDigits: n % 1 === 0 ? 0 : 2 })}`;
+  };
+
+  const renderPodiumStat = (row) => {
+    if (boardTab === 'spend') {
+      return row ? (isBn ? 'মোট স্পেন্ড' : 'Total Spend') : '—';
+    }
+    if (boardTab === 'streak') {
+      const best = Number(row?.longestStreak || 0);
+      return row ? (isBn ? `সেরা ${best} দিন` : `Best ${best}d`) : '0d';
+    }
+    return row ? `${row.referralCount} ${isBn ? 'রেফার' : 'refs'}` : '0 refs';
+  };
+
+  const renderPodiumBadge = (row, fallbackPrize) => {
+    if (boardTab === 'spend') {
+      return row ? fmtBdtCompact(row.spendBdt) : '৳0';
+    }
+    if (boardTab === 'streak') {
+      const d = Number(row?.currentStreak || 0);
+      const t = getStreakFireTheme(d);
+      return (
+        <span className="inline-flex items-center justify-center gap-1">
+          <Flame size={11.5} style={{ color: d > 0 ? t.accentHex : undefined }} />
+          <span>{d}d</span>
+        </span>
+      );
+    }
+    return fallbackPrize;
+  };
 
   const skelBg = darkMode ? 'bg-slate-800/85' : 'bg-violet-100/80';
   const skelSoft = darkMode ? 'bg-slate-800/55' : 'bg-slate-100';
 
+  const boardTabs = [
+    { key: 'refer', label: isBn ? 'রেফার' : 'Refer', Icon: Users, grad: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 50%, #D946EF 100%)' },
+    { key: 'spend', label: isBn ? 'টোটাল স্পেন্ড' : 'Total Spend', Icon: TrendingUp, grad: 'linear-gradient(100deg, #059669 0%, #10B981 52%, #06B6D4 100%)' },
+    { key: 'streak', label: isBn ? 'স্ট্রাইকার' : 'Striker', Icon: Flame, grad: 'linear-gradient(100deg, #F59E0B 0%, #EC4899 52%, #7C3AED 100%)' },
+  ];
+
   return (
     <div className="space-y-4 pb-10 max-w-md mx-auto animate-in fade-in duration-200">
-      {/* 1. COMPACT TOP HEADER BAR + CORNER DETAILS ICON (Replaces Heavy Top Card!) */}
-      <div className="flex items-center justify-between gap-2 px-0.5 pt-0.5">
+      {/* 0. SLEEK 3-CATEGORY SEGMENTED TAB BAR (Refer · Total Spend · Striker) */}
+      <div className={`p-1 rounded-full border grid grid-cols-3 gap-1 ${
+        darkMode
+          ? 'bg-[#0D1322]/92 border-white/[0.08]'
+          : 'bg-white/95 border-violet-200/80 shadow-[0_6px_18px_-10px_rgba(109,40,217,0.2)]'
+      }`}>
+        {boardTabs.map((bt) => {
+          const isActive = boardTab === bt.key;
+          return (
+            <button
+              key={bt.key}
+              type="button"
+              onClick={() => {
+                if (typeof window !== 'undefined' && typeof window.playAppSound === 'function') {
+                  window.playAppSound('tap');
+                }
+                setBoardTab(bt.key);
+              }}
+              style={isActive ? { background: bt.grad, boxShadow: '0 6px 14px -6px rgba(124,58,237,0.55)' } : undefined}
+              className={`h-9 rounded-full text-[11px] font-black flex items-center justify-center gap-1.5 transition-all cursor-pointer active:scale-95 ${
+                isActive
+                  ? 'text-white'
+                  : (darkMode ? 'text-slate-400 hover:text-slate-200' : 'text-slate-600 hover:text-[#1E1B4B]')
+              }`}
+            >
+              <bt.Icon size={12.5} strokeWidth={2.4} />
+              <span className="truncate">{bt.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* 1. COMPACT TOP HEADER BAR + CORNER DETAILS ICON */}
+      <div className="flex items-center justify-between gap-2 px-0.5">
         <div className="flex items-center gap-2 min-w-0">
-          <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[10px] font-black uppercase tracking-wider ${
-            darkMode
-              ? 'bg-amber-400/12 border-amber-300/30 text-amber-300'
-              : 'bg-amber-50 border-amber-200/90 text-amber-700'
-          }`}>
-            <Crown size={11.5} className="text-amber-500" />
-            <span>{isBn ? '৳11,000 গিভঅ্যাওয়ে' : '৳11,000 Giveaway'}</span>
-          </span>
-          {!loading && (
-            <span className={`text-[11px] font-bold truncate ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-              {data.totalReferrals} {isBn ? 'রেফার' : 'refs'}
-            </span>
+          {boardTab === 'refer' && (
+            <>
+              <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[10px] font-black uppercase tracking-wider ${
+                darkMode
+                  ? 'bg-amber-400/12 border-amber-300/30 text-amber-300'
+                  : 'bg-amber-50 border-amber-200/90 text-amber-700'
+              }`}>
+                <Crown size={11.5} className="text-amber-500" />
+                <span>{isBn ? '৳11,000 গিভঅ্যাওয়ে' : '৳11,000 Giveaway'}</span>
+              </span>
+              {!loading && (
+                <span className={`text-[11px] font-bold truncate ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                  {data.totalReferrals} {isBn ? 'রেফার' : 'refs'}
+                </span>
+              )}
+            </>
+          )}
+          {boardTab === 'spend' && (
+            <>
+              <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[10px] font-black uppercase tracking-wider ${
+                darkMode
+                  ? 'bg-emerald-400/12 border-emerald-300/30 text-emerald-300'
+                  : 'bg-emerald-50 border-emerald-200/90 text-emerald-700'
+              }`}>
+                <TrendingUp size={11.5} className="text-emerald-500" />
+                <span>{isBn ? 'টপ স্পেন্ডার' : 'Top Spenders'}</span>
+              </span>
+              {!loading && (
+                <span className={`text-[11px] font-bold font-mono truncate ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                  {fmtBdtCompact(data.totalSpendBdt)}
+                </span>
+              )}
+            </>
+          )}
+          {boardTab === 'streak' && (
+            <>
+              <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[10px] font-black uppercase tracking-wider ${
+                darkMode
+                  ? 'bg-orange-400/14 border-orange-300/30 text-orange-300'
+                  : 'bg-orange-50 border-orange-200/90 text-orange-700'
+              }`}>
+                <Flame size={11.5} className="text-orange-500" />
+                <span>{isBn ? 'টপ স্ট্রাইকার' : 'Top Strikers'}</span>
+              </span>
+              {!loading && (
+                <span className={`text-[11px] font-bold truncate ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                  {data.totalStrikers} {isBn ? 'জন' : 'active'}
+                </span>
+              )}
+            </>
           )}
         </div>
 
-        {/* Corner Details Icon Button */}
-        <button
-          type="button"
-          onClick={() => setShowDetailsModal(true)}
-          aria-label={isBn ? 'বিস্তারিত দেখুন' : 'Giveaway Details'}
-          className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-full border text-[11px] font-extrabold transition active:scale-92 cursor-pointer touch-manipulation shrink-0 ${
-            darkMode
-              ? 'bg-violet-500/15 border-violet-400/30 text-violet-200 hover:bg-violet-500/25'
-              : 'bg-white border-violet-200/90 text-[#6D28D9] shadow-2xs hover:bg-violet-50'
-          }`}
-        >
-          <Info size={13.5} strokeWidth={2.4} />
-          <span>{isBn ? 'বিস্তারিত' : 'Details'}</span>
-        </button>
+        {/* Corner Details Icon Button (Shown on Refer tab for Giveaway Breakdown) */}
+        {boardTab === 'refer' && (
+          <button
+            type="button"
+            onClick={() => setShowDetailsModal(true)}
+            aria-label={isBn ? 'বিস্তারিত দেখুন' : 'Giveaway Details'}
+            className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-full border text-[11px] font-extrabold transition active:scale-92 cursor-pointer touch-manipulation shrink-0 ${
+              darkMode
+                ? 'bg-violet-500/15 border-violet-400/30 text-violet-200 hover:bg-violet-500/25'
+                : 'bg-white border-violet-200/90 text-[#6D28D9] shadow-2xs hover:bg-violet-50'
+            }`}
+          >
+            <Info size={13.5} strokeWidth={2.4} />
+            <span>{isBn ? 'বিস্তারিত' : 'Details'}</span>
+          </button>
+        )}
       </div>
 
       {/* 2. ARCHITECTURAL 3-PODIUM STAGE IMMEDIATELY AT TOP (#2 Silver · #1 Gold · #3 Bronze) */}
@@ -270,12 +417,12 @@ export function ReferralLeaderboardPage({ user, onGoToReferral, darkMode = false
               {top2 ? top2.displayName : '—'}
             </p>
             <p className={`text-[10px] font-bold mt-0.5 ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-              {top2 ? `${top2.referralCount} ${isBn ? 'রেফার' : 'refs'}` : '0 refs'}
+              {renderPodiumStat(top2)}
             </p>
             <span className={`mt-2 w-full py-1 rounded-xl text-[11px] font-black font-mono ${
               darkMode ? 'bg-slate-800 text-slate-200' : 'bg-slate-100 text-slate-800'
             }`}>
-              ৳3,000
+              {renderPodiumBadge(top2, '৳3,000')}
             </span>
           </div>
 
@@ -299,13 +446,13 @@ export function ReferralLeaderboardPage({ user, onGoToReferral, darkMode = false
               {top1 ? top1.displayName : '—'}
             </p>
             <p className="text-[10.5px] font-extrabold text-amber-500 dark:text-amber-300 mt-0.5">
-              {top1 ? `${top1.referralCount} ${isBn ? 'রেফার' : 'refs'}` : '0 refs'}
+              {renderPodiumStat(top1)}
             </p>
             <span
               style={{ background: 'linear-gradient(100deg, #F59E0B 0%, #FBBF24 100%)' }}
               className="mt-2 w-full py-1 rounded-xl text-[11.5px] font-black font-mono text-slate-950 shadow-sm"
             >
-              ৳5,000
+              {renderPodiumBadge(top1, '৳5,000')}
             </span>
           </div>
 
@@ -328,12 +475,12 @@ export function ReferralLeaderboardPage({ user, onGoToReferral, darkMode = false
               {top3 ? top3.displayName : '—'}
             </p>
             <p className={`text-[10px] font-bold mt-0.5 ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-              {top3 ? `${top3.referralCount} ${isBn ? 'রেফার' : 'refs'}` : '0 refs'}
+              {renderPodiumStat(top3)}
             </p>
             <span className={`mt-2 w-full py-1 rounded-xl text-[11px] font-black font-mono ${
               darkMode ? 'bg-orange-500/18 text-orange-200' : 'bg-orange-50 text-orange-700'
             }`}>
-              ৳2,000
+              {renderPodiumBadge(top3, '৳2,000')}
             </span>
           </div>
         </div>
@@ -353,7 +500,7 @@ export function ReferralLeaderboardPage({ user, onGoToReferral, darkMode = false
           </div>
           <div className={`h-9 w-20 rounded-full shrink-0 ${skelBg}`} />
         </div>
-      ) : myStanding ? (
+      ) : activeMyStanding ? (
         <div
           className={`rounded-[22px] p-3.5 border flex items-center justify-between gap-2.5 ${
             darkMode
@@ -363,17 +510,17 @@ export function ReferralLeaderboardPage({ user, onGoToReferral, darkMode = false
         >
           <div className="flex items-center gap-3 min-w-0">
             <LeaderboardAvatar
-              row={myStanding}
+              row={activeMyStanding}
               size={44}
               darkMode={darkMode}
               ringClass="bg-gradient-to-tr from-violet-600 via-fuchsia-500 to-cyan-400"
-              badgeText={myStanding.rank ? `#${myStanding.rank}` : '—'}
+              badgeText={activeMyStanding.rank ? `#${activeMyStanding.rank}` : '—'}
               badgeClass="bg-violet-600 text-white"
             />
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <span className={`text-[13px] font-black truncate ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
-                  {myStanding.displayName}
+                  {activeMyStanding.displayName}
                 </span>
                 <span className={`px-1.5 py-0.5 rounded-full text-[8.5px] font-black uppercase shrink-0 ${
                   darkMode ? 'bg-violet-500/20 text-violet-200' : 'bg-violet-100 text-[#6D28D9]'
@@ -382,20 +529,46 @@ export function ReferralLeaderboardPage({ user, onGoToReferral, darkMode = false
                 </span>
               </div>
               <p className={`text-[11px] font-bold mt-0.5 ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
-                <span className="text-violet-500 dark:text-fuchsia-300 font-black">
-                  {myStanding.referralCount} {isBn ? 'টি রেফার' : 'refs'}
-                </span>
-                {' · '}
-                {myStanding.rank
-                  ? (myStanding.inTop20
-                      ? (isBn ? `র‍্যাংক #${myStanding.rank} · ৳${Number(myStanding.prizeBdt || 0).toFixed(0)}` : `Rank #${myStanding.rank} · ৳${Number(myStanding.prizeBdt || 0).toFixed(0)}`)
-                      : (isBn ? `র‍্যাংক #${myStanding.rank}` : `Rank #${myStanding.rank}`))
-                  : (isBn ? '১টি রেফার করে র‍্যাংকে আসুন' : 'Refer 1 friend to rank')}
+                {boardTab === 'refer' && (
+                  <>
+                    <span className="text-violet-500 dark:text-fuchsia-300 font-black">
+                      {activeMyStanding.referralCount} {isBn ? 'টি রেফার' : 'refs'}
+                    </span>
+                    {' · '}
+                    {activeMyStanding.rank
+                      ? (activeMyStanding.inTop20
+                          ? (isBn ? `র‍্যাংক #${activeMyStanding.rank} · ৳${Number(activeMyStanding.prizeBdt || 0).toFixed(0)}` : `Rank #${activeMyStanding.rank} · ৳${Number(activeMyStanding.prizeBdt || 0).toFixed(0)}`)
+                          : (isBn ? `র‍্যাংক #${activeMyStanding.rank}` : `Rank #${activeMyStanding.rank}`))
+                      : (isBn ? '১টি রেফার করে র‍্যাংকে আসুন' : 'Refer 1 friend to rank')}
+                  </>
+                )}
+                {boardTab === 'spend' && (
+                  <>
+                    <span className="text-emerald-500 dark:text-emerald-300 font-black font-mono">
+                      {fmtBdtCompact(activeMyStanding.spendBdt)}
+                    </span>
+                    {' · '}
+                    {activeMyStanding.rank
+                      ? (isBn ? `র‍্যাংক #${activeMyStanding.rank}` : `Rank #${activeMyStanding.rank}`)
+                      : (isBn ? 'কেনাকাটা করে র‍্যাংকে আসুন' : 'Spend to climb ranks')}
+                  </>
+                )}
+                {boardTab === 'streak' && (
+                  <>
+                    <span className="text-orange-500 dark:text-amber-300 font-black font-mono">
+                      {activeMyStanding.currentStreak || 0}d {isBn ? 'স্ট্রিক' : 'Streak'}
+                    </span>
+                    {' · '}
+                    {activeMyStanding.rank
+                      ? (isBn ? `র‍্যাংক #${activeMyStanding.rank} · সেরা ${activeMyStanding.longestStreak || 0}d` : `Rank #${activeMyStanding.rank} · Best ${activeMyStanding.longestStreak || 0}d`)
+                      : (isBn ? 'আজই চেক-ইন করে স্ট্রিক শুরু করুন' : 'Check in today to rank')}
+                  </>
+                )}
               </p>
             </div>
           </div>
 
-          {onGoToReferral && (
+          {boardTab === 'refer' && onGoToReferral && (
             <button
               type="button"
               onClick={onGoToReferral}
@@ -404,6 +577,28 @@ export function ReferralLeaderboardPage({ user, onGoToReferral, darkMode = false
             >
               <Users size={13} />
               <span>{isBn ? 'ইনভাইট' : 'Invite'}</span>
+            </button>
+          )}
+          {boardTab === 'spend' && onGoToBuy && (
+            <button
+              type="button"
+              onClick={onGoToBuy}
+              style={{ background: 'linear-gradient(100deg, #059669 0%, #10B981 55%, #06B6D4 100%)' }}
+              className="shrink-0 h-9 px-3.5 rounded-full text-white text-[11.5px] font-black flex items-center gap-1.5 shadow-[0_8px_18px_-6px_rgba(16,185,129,0.5)] active:scale-95 transition cursor-pointer"
+            >
+              <TrendingUp size={13} />
+              <span>{isBn ? 'বাই' : 'Buy'}</span>
+            </button>
+          )}
+          {boardTab === 'streak' && onGoToDailyBonus && (
+            <button
+              type="button"
+              onClick={onGoToDailyBonus}
+              style={{ background: 'linear-gradient(100deg, #F59E0B 0%, #EC4899 55%, #7C3AED 100%)' }}
+              className="shrink-0 h-9 px-3.5 rounded-full text-white text-[11.5px] font-black flex items-center gap-1.5 shadow-[0_8px_18px_-6px_rgba(236,72,153,0.55)] active:scale-95 transition cursor-pointer"
+            >
+              <Flame size={13} />
+              <span>{isBn ? 'স্ট্রিক' : 'Streak'}</span>
             </button>
           )}
         </div>
@@ -419,11 +614,27 @@ export function ReferralLeaderboardPage({ user, onGoToReferral, darkMode = false
           darkMode ? 'border-white/[0.07]' : 'border-slate-100'
         }`}>
           <span className={`text-[12.5px] font-black flex items-center gap-2 ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
-            <Trophy size={14} className="text-amber-500" />
+            {boardTab === 'spend' ? (
+              <TrendingUp size={14} className="text-emerald-500" />
+            ) : boardTab === 'streak' ? (
+              <Flame size={14} className="text-orange-500" />
+            ) : (
+              <Trophy size={14} className="text-amber-500" />
+            )}
             {isBn ? 'র‍্যাংকিং তালিকা (#৪ – #২০)' : 'Top Ranks (#4 – #20)'}
           </span>
-          <span className={`text-[10.5px] font-bold ${darkMode ? 'text-violet-300' : 'text-[#6D28D9]'}`}>
-            {isBn ? '৳1,000 ভাগ' : '৳1,000 Split'}
+          <span className={`text-[10.5px] font-bold ${
+            boardTab === 'spend'
+              ? 'text-emerald-500 dark:text-emerald-300'
+              : boardTab === 'streak'
+                ? 'text-orange-500 dark:text-amber-300'
+                : (darkMode ? 'text-violet-300' : 'text-[#6D28D9]')
+          }`}>
+            {boardTab === 'spend'
+              ? (isBn ? 'মোট স্পেন্ড (BDT)' : 'Lifetime Spend')
+              : boardTab === 'streak'
+                ? (isBn ? 'লাইভ স্ট্রিক' : 'Live Streak')
+                : (isBn ? '৳1,000 ভাগ' : '৳1,000 Split')}
           </span>
         </div>
 
@@ -449,16 +660,21 @@ export function ReferralLeaderboardPage({ user, onGoToReferral, darkMode = false
               {isBn ? 'টপ ৪–২০ এ এখনো জায়গা খালি আছে!' : 'Top 4–20 spots are wide open!'}
             </p>
             <p className={`text-[11.5px] font-medium ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-              {isBn ? 'মাত্র ১টি রেফার করলেই প্রাইজ পুলে ঢুকতে পারবেন।' : 'Refer even 1 friend to enter the monthly prize pool.'}
+              {boardTab === 'spend'
+                ? (isBn ? 'ক্রিপ্টো বাই বা গিফট তৈরি করে লিডারবোর্ডে উঠুন।' : 'Buy crypto or create gifts to climb the Top Spenders board.')
+                : boardTab === 'streak'
+                  ? (isBn ? 'প্রতিদিন চেক-ইন করে টপ স্ট্রাইকার তালিকায় জায়গা নিন।' : 'Check in daily to climb the Top Strikers board.')
+                  : (isBn ? 'মাত্র ১টি রেফার করলেই প্রাইজ পুলে ঢুকতে পারবেন।' : 'Refer even 1 friend to enter the monthly prize pool.')}
             </p>
           </div>
         ) : (
           <div className={`divide-y ${darkMode ? 'divide-white/[0.06]' : 'divide-slate-100'}`}>
             {restList.map((row) => {
-              const isMe = Boolean(myStanding && myStanding.rank === row.rank);
+              const isMe = Boolean(activeMyStanding && activeMyStanding.rank === row.rank);
+              const rowFireTheme = boardTab === 'streak' ? getStreakFireTheme(row.currentStreak) : null;
               return (
                 <div
-                  key={`${row.rank}-${row.maskedUser}`}
+                  key={`${boardTab}-${row.rank}-${row.maskedUser}`}
                   className={`flex items-center justify-between gap-3 px-4 py-3 transition-colors ${
                     isMe ? (darkMode ? 'bg-violet-500/12' : 'bg-violet-50/75') : ''
                   }`}
@@ -489,18 +705,58 @@ export function ReferralLeaderboardPage({ user, onGoToReferral, darkMode = false
                         )}
                       </div>
                       <p className={`text-[10.5px] font-bold tabular-nums ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                        <span className="text-violet-500 dark:text-violet-300 font-extrabold">
-                          {row.referralCount} {isBn ? 'রেফার' : 'refs'}
-                        </span>
-                        {' · '}ID {row.maskedUser}
+                        {boardTab === 'refer' && (
+                          <>
+                            <span className="text-violet-500 dark:text-violet-300 font-extrabold">
+                              {row.referralCount} {isBn ? 'রেফার' : 'refs'}
+                            </span>
+                            {' · '}ID {row.maskedUser}
+                          </>
+                        )}
+                        {boardTab === 'spend' && (
+                          <>
+                            <span className="text-emerald-500 dark:text-emerald-300 font-extrabold">
+                              {isBn ? 'ভেরিফায়েড স্পেন্ডার' : 'Verified Spender'}
+                            </span>
+                            {' · '}ID {row.maskedUser}
+                          </>
+                        )}
+                        {boardTab === 'streak' && (
+                          <>
+                            <span className="font-extrabold" style={{ color: rowFireTheme?.accentHex || '#F59E0B' }}>
+                              {isBn ? `সেরা ${row.longestStreak || 0} দিন` : `Best ${row.longestStreak || 0}d`}
+                            </span>
+                            {' · '}ID {row.maskedUser}
+                          </>
+                        )}
                       </p>
                     </div>
                   </div>
-                  <span className={`px-2.5 py-1 rounded-full text-[11px] font-black font-mono shrink-0 ${
-                    darkMode ? 'bg-emerald-500/15 text-emerald-300' : 'bg-emerald-50 text-emerald-700'
-                  }`}>
-                    ৳{Number(row.prizeBdt || 0).toFixed(0)}
-                  </span>
+                  {boardTab === 'refer' && (
+                    <span className={`px-2.5 py-1 rounded-full text-[11px] font-black font-mono shrink-0 ${
+                      darkMode ? 'bg-emerald-500/15 text-emerald-300' : 'bg-emerald-50 text-emerald-700'
+                    }`}>
+                      ৳{Number(row.prizeBdt || 0).toFixed(0)}
+                    </span>
+                  )}
+                  {boardTab === 'spend' && (
+                    <span className={`px-2.5 py-1 rounded-full text-[11px] font-black font-mono shrink-0 ${
+                      darkMode ? 'bg-emerald-500/15 text-emerald-300' : 'bg-emerald-50 text-emerald-700'
+                    }`}>
+                      {fmtBdtCompact(row.spendBdt)}
+                    </span>
+                  )}
+                  {boardTab === 'streak' && (
+                    <span
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-black font-mono shrink-0 inline-flex items-center gap-1 ${
+                        darkMode ? 'bg-white/[0.06] border border-white/[0.08]' : 'bg-orange-50 border border-orange-200/70'
+                      }`}
+                      style={{ color: darkMode ? rowFireTheme?.badgeText : rowFireTheme?.badgeLightText }}
+                    >
+                      <Flame size={11.5} style={{ color: rowFireTheme?.accentHex }} />
+                      <span>{row.currentStreak || 0}d</span>
+                    </span>
+                  )}
                 </div>
               );
             })}

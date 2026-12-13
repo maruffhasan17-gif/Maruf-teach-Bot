@@ -7979,6 +7979,8 @@ export default function App() {
                   user={user}
                   onBack={() => setActiveTab('profile')}
                   onGoToReferral={() => setActiveTab('referral')}
+                  onGoToDailyBonus={() => setActiveTab('daily-bonus')}
+                  onGoToBuy={() => setCryptoModalState({ isOpen: true, mode: 'buy' })}
                   darkMode={darkMode}
                   lang={lang}
               />
@@ -9252,8 +9254,8 @@ function HomePage({
   // ---- Unique Zero-Duplicate Quick Actions (Withdraw, Streak, Gift, Transfer) ----
   const quickActions = [
     { key: 'withdraw', label: lang === 'bn' ? 'উইথড্র' : 'Withdraw', Icon: Wallet, onClick: onGoToWithdraw },
-    { key: 'streak', label: lang === 'bn' ? 'বোনাস' : 'Streak', Icon: Flame, onClick: onGoToDailyBonus, active: true },
-    { key: 'gift', label: lang === 'bn' ? 'গিফট' : 'Gift', Icon: Gift, onClick: onGoToGift },
+    { key: 'streak', label: lang === 'bn' ? 'বোনাস' : 'Streak', Icon: Flame, onClick: onGoToDailyBonus },
+    { key: 'gift', label: lang === 'bn' ? 'গিফট' : 'Gift', Icon: Gift, onClick: onGoToGift, active: true },
     { key: 'transfer', label: lang === 'bn' ? 'ট্রান্সফার' : 'Transfer', Icon: Users, onClick: onGoToTransfer || onGoToHistory },
   ];
 
@@ -9551,14 +9553,14 @@ function HomePage({
           {quickActions.map((qa) => {
             const orbStyle = qa.active
               ? {
-                  background: 'linear-gradient(135deg, #F59E0B 0%, #EC4899 54%, #7C3AED 100%)',
-                  boxShadow: '0 10px 20px -6px rgba(236, 72, 153, 0.56), inset 0 1px 0 rgba(255,255,255,0.4)'
+                  background: 'linear-gradient(135deg, #6D28D9 0%, #8B5CF6 52%, #D946EF 100%)',
+                  boxShadow: '0 10px 20px -6px rgba(139, 92, 246, 0.58), inset 0 1px 0 rgba(255,255,255,0.4)'
                 }
               : undefined;
             const iconTint = qa.key === 'withdraw'
               ? (darkMode ? 'bg-emerald-500/14 border-emerald-400/25 text-emerald-300' : 'bg-emerald-50 border-emerald-200/80 text-emerald-600')
-              : qa.key === 'gift'
-                ? (darkMode ? 'bg-fuchsia-500/16 border-fuchsia-400/30 text-fuchsia-300' : 'bg-fuchsia-50 border-fuchsia-200/90 text-fuchsia-600')
+              : qa.key === 'streak'
+                ? (darkMode ? 'bg-amber-500/16 border-amber-400/30 text-amber-300' : 'bg-amber-50 border-amber-200/90 text-amber-600')
                 : (darkMode ? 'bg-violet-500/14 border-violet-400/25 text-violet-300' : 'bg-violet-50 border-violet-200/80 text-violet-600');
 
             return (

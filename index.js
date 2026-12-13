@@ -2917,15 +2917,14 @@ bot.onText(/^\/start(?:@\w+)?(?:\s+(.+))?$/i, async (msg, match) => {
                 saveUserMasterData(strChatId, { status: 'verified', verified: true });
             } catch (_) {}
 
-            let giftSummaryLine = `🎁 Tap below to open and claim your share!`;
+            let giftSummaryLine = `🎁 Tap below to open your mystery gift box!`;
             try {
                 const gSnap = await db.collection('tp_gifts').doc(gCode).get();
                 if (gSnap.exists) {
                     const gd = gSnap.data() || {};
-                    const perUser = Number(gd.perUserBdt || 0).toFixed(2);
                     const rem = Math.max(0, Number(gd.maxUsers || 1) - Number(gd.claimedCount || 0));
                     giftSummaryLine =
-                        `💰 <b>Reward:</b> ৳${perUser} BDT per user\n` +
+                        `✨ <b>Mystery Reward Inside!</b>\n` +
                         `👥 <b>Remaining:</b> ${rem}/${gd.maxUsers || 1} spots` +
                         (gd.hasPassword ? `\n🔐 <b>Password Protected</b>` : '') +
                         (Array.isArray(gd.tasks) && gd.tasks.length > 0 ? `\n📢 <b>Tasks:</b> ${gd.tasks.length} channel${gd.tasks.length > 1 ? 's' : ''} to join` : '') +
@@ -13675,8 +13674,22 @@ app.get('/api/miniapp/public-payouts', async (req, res) => {
     }
 });
 
-// 2B. Public Monthly Top-20 Referral Leaderboard (৳11,000 Monthly Giveaway — Includes all real users + personal standing!)
-let publicLeaderboardCache = { ts: 0, items: [], fullRanked: [], totalReferrers: 0, totalReferrals: 0, userMeta: new Map() };
+// 2B. Public Multi-Category Top-20 Leaderboard (Refer · Total Spend · Striker — Includes all real users + personal standing!)
+let publicLeaderboardCache = {
+    ts: 0,
+    items: [],
+    fullRanked: [],
+    totalReferrers: 0,
+    totalReferrals: 0,
+    spendItems: [],
+    fullSpendRanked: [],
+    totalSpenders: 0,
+    totalSpendBdt: 0,
+    streakItems: [],
+    fullStreakRanked: [],
+    totalStrikers: 0,
+    userMeta: new Map()
+};
 app.get('/api/miniapp/public-leaderboard', async (req, res) => {
     try {
         const now = Date.now();
@@ -13719,7 +13732,63 @@ app.get('/api/miniapp/public-leaderboard', async (req, res) => {
             };
         };
 
-        if (publicLeaderboardCache.items.length > 0 && (now - publicLeaderboardCache.ts < 45000)) {
+        const buildMySpendStanding = (uid, fullList, metaMap) => {
+            if (isFakeDemoUid(uid)) return null;
+            const found = fullList.find(r => String(r.userId) === uid);
+            if (found) {
+                return {
+                    rank: found.rank,
+                    displayName: found.displayName,
+                    username: found.username,
+                    avatarUrl: found.avatarUrl,
+                    maskedUser: found.maskedUser,
+                    spendBdt: found.spendBdt,
+                    inTop20: found.rank <= 20
+                };
+            }
+            const m = metaMap.get(uid) || {};
+            return {
+                rank: null,
+                displayName: (m.name && m.name.length > 0) ? m.name.slice(0, 18) : `User ${maskPublicUserId(uid)}`,
+                username: m.username || '',
+                avatarUrl: `/api/miniapp/user-avatar/${encodeURIComponent(uid)}`,
+                maskedUser: maskPublicUserId(uid),
+                spendBdt: 0,
+                inTop20: false
+            };
+        };
+
+        const buildMyStreakStanding = (uid, fullList, metaMap) => {
+            if (isFakeDemoUid(uid)) return null;
+            const found = fullList.find(r => String(r.userId) === uid);
+            if (found) {
+                return {
+                    rank: found.rank,
+                    displayName: found.displayName,
+                    username: found.username,
+                    avatarUrl: found.avatarUrl,
+                    maskedUser: found.maskedUser,
+                    currentStreak: found.currentStreak,
+                    longestStreak: found.longestStreak,
+                    totalClaims: found.totalClaims,
+                    inTop20: found.rank <= 20
+                };
+            }
+            const m = metaMap.get(uid) || {};
+            return {
+                rank: null,
+                displayName: (m.name && m.name.length > 0) ? m.name.slice(0, 18) : `User ${maskPublicUserId(uid)}`,
+                username: m.username || '',
+                avatarUrl: `/api/miniapp/user-avatar/${encodeURIComponent(uid)}`,
+                maskedUser: maskPublicUserId(uid),
+                currentStreak: 0,
+                longestStreak: 0,
+                totalClaims: 0,
+                inTop20: false
+            };
+        };
+
+        if (publicLeaderboardCache.ts > 0 && (now - publicLeaderboardCache.ts < 45000)) {
             return res.json({
                 success: true,
                 prizePoolBdt: 11000,
@@ -13728,24 +13797,64 @@ app.get('/api/miniapp/public-leaderboard', async (req, res) => {
                 totalReferrers: publicLeaderboardCache.totalReferrers,
                 totalReferrals: publicLeaderboardCache.totalReferrals,
                 leaderboard: publicLeaderboardCache.items,
-                myStanding: buildMyStanding(reqUid, publicLeaderboardCache.fullRanked, publicLeaderboardCache.userMeta)
+                myStanding: buildMyStanding(reqUid, publicLeaderboardCache.fullRanked, publicLeaderboardCache.userMeta),
+                totalSpenders: publicLeaderboardCache.totalSpenders,
+                totalSpendBdt: publicLeaderboardCache.totalSpendBdt,
+                spendLeaderboard: publicLeaderboardCache.spendItems,
+                mySpendStanding: buildMySpendStanding(reqUid, publicLeaderboardCache.fullSpendRanked, publicLeaderboardCache.userMeta),
+                totalStrikers: publicLeaderboardCache.totalStrikers,
+                streakLeaderboard: publicLeaderboardCache.streakItems,
+                myStreakStanding: buildMyStreakStanding(reqUid, publicLeaderboardCache.fullStreakRanked, publicLeaderboardCache.userMeta)
             });
         }
 
-        const usersSnap = await db.collection('users').get().catch(() => ({ docs: [] }));
+        const [usersSnap, streaksSnap, giftsSnap] = await Promise.all([
+            db.collection('users').get().catch(() => ({ docs: [] })),
+            db.collection('tp_daily_streaks').get().catch(() => ({ docs: [] })),
+            db.collection('tp_gifts').get().catch(() => ({ docs: [] }))
+        ]);
+
+        // Aggregate gift spend per creator from tp_gifts (exclude cancelled refunded pools; count spent portion)
+        const giftSpendByUid = new Map();
+        for (const gDoc of (giftsSnap?.docs || [])) {
+            const g = gDoc.data() || {};
+            const cid = String(g.creatorId || '').trim();
+            if (!cid || isFakeDemoUid(cid)) continue;
+            const totalPool = Number(g.totalPoolBdt || 0);
+            const remaining = Number(g.remainingPoolBdt || 0);
+            const taskFee = Number(g.taskFeeBdt || 0);
+            const spent = g.status === 'cancelled'
+                ? Math.max(0, totalPool - remaining) + taskFee
+                : totalPool + taskFee;
+            if (spent > 0) {
+                giftSpendByUid.set(cid, (giftSpendByUid.get(cid) || 0) + spent);
+            }
+        }
+
         const refCounts = new Map();
+        const spendTotals = new Map();
         const userMeta = new Map();
 
         for (const doc of (usersSnap?.docs || [])) {
             const uid = String(doc.id || '').trim();
             const d = doc.data() || {};
             if (isFakeDemoUid(uid)) continue;
+            const cryptoBuySpend = Math.max(
+                Number(d.totalSpentOnCryptoBdt || 0) || 0,
+                Number(d.totalBuyBdt || 0) || 0
+            );
+            const giftSpend = Number(giftSpendByUid.get(uid) || 0);
+            const totalUserSpend = Math.round((cryptoBuySpend + giftSpend) * 100) / 100;
+
             userMeta.set(uid, {
                 name: String(d.firstName || d.name || d.username || '').trim(),
                 username: String(d.username || '').replace(/^@/, '').trim(),
                 mbsId: String(d.mbsId || '').trim(),
                 storedRefs: Number(d.referralCount || d.totalReferrals || d.referrals || 0) || 0
             });
+            if (totalUserSpend > 0) {
+                spendTotals.set(uid, totalUserSpend);
+            }
             const referrer = String(d.referredBy || d.referrerId || d.invitedBy || '').trim();
             if (referrer && referrer !== uid && !isFakeDemoUid(referrer)) {
                 refCounts.set(referrer, (refCounts.get(referrer) || 0) + 1);
@@ -13759,6 +13868,7 @@ app.get('/api/miniapp/public-leaderboard', async (req, res) => {
             if (best > 0) refCounts.set(uid, best);
         }
 
+        // 1. REFERRAL RANKING
         let totalReferrals = 0;
         const fullRanked = Array.from(refCounts.entries())
             .filter(([uid, count]) => count > 0 && !isFakeDemoUid(uid))
@@ -13794,7 +13904,83 @@ app.get('/api/miniapp/public-leaderboard', async (req, res) => {
                 };
             });
 
+        // 2. TOTAL SPEND RANKING
+        let totalSpendBdt = 0;
+        const fullSpendRanked = Array.from(spendTotals.entries())
+            .filter(([uid, amt]) => amt > 0 && !isFakeDemoUid(uid))
+            .map(([uid, amt]) => {
+                totalSpendBdt += amt;
+                const meta = userMeta.get(uid) || {};
+                const cleanName = meta.name && meta.name.length > 0
+                    ? meta.name.slice(0, 18)
+                    : `User ${maskPublicUserId(uid)}`;
+                return {
+                    userId: uid,
+                    displayName: cleanName,
+                    username: meta.username || '',
+                    avatarUrl: `/api/miniapp/user-avatar/${encodeURIComponent(uid)}`,
+                    maskedUser: maskPublicUserId(uid),
+                    mbsId: meta.mbsId || '',
+                    spendBdt: Math.round(amt * 100) / 100
+                };
+            })
+            .sort((a, b) => b.spendBdt - a.spendBdt)
+            .map((item, idx) => ({
+                ...item,
+                rank: idx + 1
+            }));
+        totalSpendBdt = Math.round(totalSpendBdt * 100) / 100;
+
+        // 3. STRIKER (STREAK) RANKING (UTC+6 Bangladesh Time Live Check)
+        const bdOffsetMs = 6 * 60 * 60 * 1000;
+        const bdNow = new Date(now + bdOffsetMs);
+        const bdTodayKey = `${bdNow.getUTCFullYear()}-${String(bdNow.getUTCMonth() + 1).padStart(2, '0')}-${String(bdNow.getUTCDate()).padStart(2, '0')}`;
+        const bdYest = new Date(now + bdOffsetMs - 24 * 60 * 60 * 1000);
+        const bdYestKey = `${bdYest.getUTCFullYear()}-${String(bdYest.getUTCMonth() + 1).padStart(2, '0')}-${String(bdYest.getUTCDate()).padStart(2, '0')}`;
+
+        const rawStrikers = [];
+        for (const sDoc of (streaksSnap?.docs || [])) {
+            const uid = String(sDoc.id || '').trim();
+            if (isFakeDemoUid(uid)) continue;
+            const sd = sDoc.data() || {};
+            const lastDate = String(sd.lastClaimDate || '');
+            const isAlive = lastDate === bdTodayKey || lastDate === bdYestKey;
+            const liveStreak = isAlive ? Math.max(0, Number(sd.currentStreak || 0)) : 0;
+            const bestStreak = Math.max(liveStreak, Number(sd.longestStreak || 0));
+            const totalClaims = Math.max(liveStreak, Number(sd.totalClaims || 0));
+            if (liveStreak <= 0 && bestStreak <= 0 && totalClaims <= 0) continue;
+
+            const meta = userMeta.get(uid) || {};
+            const cleanName = meta.name && meta.name.length > 0
+                ? meta.name.slice(0, 18)
+                : `User ${maskPublicUserId(uid)}`;
+
+            rawStrikers.push({
+                userId: uid,
+                displayName: cleanName,
+                username: meta.username || '',
+                avatarUrl: `/api/miniapp/user-avatar/${encodeURIComponent(uid)}`,
+                maskedUser: maskPublicUserId(uid),
+                mbsId: meta.mbsId || '',
+                currentStreak: liveStreak,
+                longestStreak: bestStreak,
+                totalClaims
+            });
+        }
+        const fullStreakRanked = rawStrikers
+            .sort((a, b) => {
+                if (b.currentStreak !== a.currentStreak) return b.currentStreak - a.currentStreak;
+                if (b.longestStreak !== a.longestStreak) return b.longestStreak - a.longestStreak;
+                return b.totalClaims - a.totalClaims;
+            })
+            .map((item, idx) => ({
+                ...item,
+                rank: idx + 1
+            }));
+
         const top20 = fullRanked.slice(0, 20).map(({ userId: _omit, ...pub }) => pub);
+        const top20Spend = fullSpendRanked.slice(0, 20).map(({ userId: _omit, ...pub }) => pub);
+        const top20Streak = fullStreakRanked.slice(0, 20).map(({ userId: _omit, ...pub }) => pub);
 
         publicLeaderboardCache = {
             ts: now,
@@ -13802,6 +13988,13 @@ app.get('/api/miniapp/public-leaderboard', async (req, res) => {
             fullRanked,
             totalReferrers: refCounts.size,
             totalReferrals,
+            spendItems: top20Spend,
+            fullSpendRanked,
+            totalSpenders: fullSpendRanked.length,
+            totalSpendBdt,
+            streakItems: top20Streak,
+            fullStreakRanked,
+            totalStrikers: fullStreakRanked.length,
             userMeta
         };
         res.json({
@@ -13812,7 +14005,14 @@ app.get('/api/miniapp/public-leaderboard', async (req, res) => {
             totalReferrers: refCounts.size,
             totalReferrals,
             leaderboard: top20,
-            myStanding: buildMyStanding(reqUid, fullRanked, userMeta)
+            myStanding: buildMyStanding(reqUid, fullRanked, userMeta),
+            totalSpenders: fullSpendRanked.length,
+            totalSpendBdt,
+            spendLeaderboard: top20Spend,
+            mySpendStanding: buildMySpendStanding(reqUid, fullSpendRanked, userMeta),
+            totalStrikers: fullStreakRanked.length,
+            streakLeaderboard: top20Streak,
+            myStreakStanding: buildMyStreakStanding(reqUid, fullStreakRanked, userMeta)
         });
     } catch (e) {
         console.warn('public-leaderboard error:', e.message);
@@ -13824,7 +14024,14 @@ app.get('/api/miniapp/public-leaderboard', async (req, res) => {
             totalReferrers: publicLeaderboardCache.totalReferrers,
             totalReferrals: publicLeaderboardCache.totalReferrals,
             leaderboard: publicLeaderboardCache.items || [],
-            myStanding: null
+            myStanding: null,
+            totalSpenders: publicLeaderboardCache.totalSpenders || 0,
+            totalSpendBdt: publicLeaderboardCache.totalSpendBdt || 0,
+            spendLeaderboard: publicLeaderboardCache.spendItems || [],
+            mySpendStanding: null,
+            totalStrikers: publicLeaderboardCache.totalStrikers || 0,
+            streakLeaderboard: publicLeaderboardCache.streakItems || [],
+            myStreakStanding: null
         });
     }
 });
