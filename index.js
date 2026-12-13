@@ -20,11 +20,17 @@ const { getSupabaseFirestore, FieldValue } = require('./supabase_firestore_engin
 const { getOrCreateBotWallet } = require('./walletManager');
 const { createPayoutQueueEngine } = require('./payoutQueueEngine');
 
-// Init Supabase (Primary Database Engine - Zero 50k Read Quota Limit — Strict Env Only, Zero Hardcoded Secrets)
-const supabaseUrl = String(process.env.SUPABASE_URL || '').trim();
-const supabaseKey = String(process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_KEY || '').trim();
+// Init Supabase (Primary Database Engine - Zero 50k Read Quota Limit — Strict Env Secret Key Only)
+const supabaseUrl = String(process.env.SUPABASE_URL || 'https://piieczrpdqfoswerqgtl.supabase.co').trim();
+const supabaseKey = String(
+    process.env.SUPABASE_SECRET_KEY ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_SERVICE_KEY ||
+    process.env.SUPABASE_KEY ||
+    ''
+).trim();
 if (!supabaseUrl || !supabaseKey) {
-    throw new Error('SECURITY_FATAL: Missing SUPABASE_URL or SUPABASE_SECRET_KEY in environment variables.');
+    throw new Error('SECURITY_FATAL: Missing SUPABASE_SECRET_KEY in Render Environment Variables.');
 }
 const { db, supabase } = getSupabaseFirestore({ supabaseUrl, supabaseKey });
 // Keep serviceAccount JSON strictly as static HMAC cryptographic salt for existing 2-Step PINs & Admin Tokens (Firebase DB is NOT initialized)
