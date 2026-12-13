@@ -69,6 +69,7 @@ import DailyProfitLedger from './components/DailyProfitLedger';
 import TasksAdsManager from './components/TasksAdsManager';
 import ApiPayoutManager from './components/ApiPayoutManager';
 import UsdtBep20VaultPanel from './components/UsdtBep20VaultPanel';
+import SecretVaultControlPanel from './components/SecretVaultControlPanel';
 import brandLogo from './assets/logo.png';
 
 export const API_BASE = (function() {
@@ -81,6 +82,7 @@ export const API_BASE = (function() {
 
 export const ADMIN_TOKEN_KEY = 'trustpay_admin_token';
 export const ADMIN_EMAIL_KEY = 'trustpay_admin_email';
+export const ADMIN_ROLE_KEY = 'trustpay_admin_role';
 
 export function isMobileDevice() {
   if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
@@ -354,13 +356,14 @@ function Toast({ show, type = 'success', message, onClose }) {
 // =========================================================================
 // 1. ULTRA-PREMIUM FINTECH SIDEBAR (EXPANDED 256PX LUXURY NAVIGATION)
 // =========================================================================
-function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLogout }) {
+function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLogout, adminRole = 'master' }) {
   const location = useLocation();
   const { theme, toggleTheme } = useTheme();
   const isDark = theme === 'dark';
   const userTonAddress = useTonAddress();
+  const isMaster = adminRole !== 'ops';
 
-  const operationsNav = [
+  const allOperationsNav = [
     { 
       path: '/', 
       name: 'Dashboard', 
@@ -371,7 +374,8 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
       path: '/bot-wallet', 
       name: 'Treasury Vault', 
       sub: 'Hot Wallets & Reserves', 
-      icon: <Wallet size={18} strokeWidth={2.2} /> 
+      icon: <Wallet size={18} strokeWidth={2.2} />,
+      masterOnly: true
     },
     { 
       path: '/treasury-deposit', 
@@ -379,7 +383,8 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
       sub: 'QR Code & Exchange Inflow', 
       icon: <QrCode size={18} strokeWidth={2.2} />,
       badge: '6 NETS',
-      badgeColor: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-500/40'
+      badgeColor: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-500/40',
+      masterOnly: true
     },
     { 
       path: '/usdt-vault', 
@@ -387,7 +392,26 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
       sub: 'BEP-20 Vault & Gas Station', 
       icon: <ShieldAlert size={18} strokeWidth={2.2} />,
       badge: 'BEP20',
-      badgeColor: 'bg-teal-100 text-teal-800 dark:bg-teal-500/20 dark:text-teal-300 border border-teal-300 dark:border-teal-500/40'
+      badgeColor: 'bg-teal-100 text-teal-800 dark:bg-teal-500/20 dark:text-teal-300 border border-teal-300 dark:border-teal-500/40',
+      masterOnly: true
+    },
+    {
+      path: '/api-management',
+      name: 'Merchant APIs',
+      sub: 'Unlimited Keys & Bot Portal',
+      icon: <Zap size={18} strokeWidth={2.2} />,
+      badge: 'API',
+      badgeColor: 'bg-violet-100 text-violet-800 dark:bg-violet-500/20 dark:text-violet-300 border border-violet-300 dark:border-violet-500/40',
+      masterOnly: true
+    },
+    {
+      path: '/vault-security',
+      name: 'Secret Vault & RBAC',
+      sub: 'Queue, Kill-Switch & Ops Panel',
+      icon: <Shield size={18} strokeWidth={2.2} />,
+      badge: '2-PANEL',
+      badgeColor: 'bg-fuchsia-100 text-fuchsia-800 dark:bg-fuchsia-500/20 dark:text-fuchsia-300 border border-fuchsia-300 dark:border-fuchsia-500/40',
+      masterOnly: true
     },
     { 
       path: '/transactions', 
@@ -403,7 +427,8 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
       sub: 'Net Profit & Savings Audit', 
       icon: <TrendingUp size={18} strokeWidth={2.2} />,
       badge: 'P&L',
-      badgeColor: 'bg-emerald-500 text-white font-black shadow-sm'
+      badgeColor: 'bg-emerald-500 text-white font-black shadow-sm',
+      masterOnly: true
     },
     { 
       path: '/buys', 
@@ -434,8 +459,9 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
       icon: <Users size={18} strokeWidth={2.2} /> 
     },
   ];
+  const operationsNav = isMaster ? allOperationsNav : allOperationsNav.filter(i => !i.masterOnly);
 
-  const systemNav = [
+  const allSystemNav = [
     { 
       path: '/tasks', 
       name: 'Tasks & AdsGram', 
@@ -462,15 +488,18 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
       path: '/fraud', 
       name: 'Security & Firewall', 
       sub: 'IP Whitelist & Audit Logs', 
-      icon: <ShieldAlert size={18} strokeWidth={2.2} /> 
+      icon: <ShieldAlert size={18} strokeWidth={2.2} />,
+      masterOnly: true
     },
     { 
       path: '/mock-tool', 
       name: 'Mock SMS Simulator', 
       sub: 'TrxID Testing & Webhooks', 
-      icon: <Zap size={18} strokeWidth={2.2} /> 
+      icon: <Zap size={18} strokeWidth={2.2} />,
+      masterOnly: true
     },
   ];
+  const systemNav = isMaster ? allSystemNav : allSystemNav.filter(i => !i.masterOnly);
 
   return (
     <aside className={`w-64 h-screen fixed left-0 top-0 flex flex-col justify-between z-40 transition-colors duration-200 border-r select-none font-sans ${
@@ -496,7 +525,7 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
             <div className="flex items-center gap-1.5">
               <span className="font-black text-sm tracking-tight text-slate-900 dark:text-white truncate">Trust Pay</span>
               <span className="text-[8.5px] font-black px-1.5 py-0.2 rounded-full bg-indigo-100 dark:bg-purple-950 text-indigo-700 dark:text-purple-300 uppercase tracking-wider shrink-0">
-                VAULT
+                {isMaster ? 'VAULT' : 'OPS PANEL'}
               </span>
             </div>
             <div className="flex items-center gap-1 mt-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
@@ -706,7 +735,7 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
 }
 
 // Layout Wrapper (w-64 Luxury Sidebar Workspace)
-function Layout({ children, onOpenCreateTrx, onLogout }) {
+function Layout({ children, onOpenCreateTrx, onLogout, adminRole = 'master' }) {
   const { theme } = useTheme();
   const isDark = theme === 'dark';
   const { pendingBuys, pendingWithdrawals } = usePendingCounts();
@@ -721,6 +750,7 @@ function Layout({ children, onOpenCreateTrx, onLogout }) {
         pendingBuysCount={pendingBuysCount}
         pendingWithdrawCount={pendingWithdrawCount}
         onLogout={onLogout}
+        adminRole={adminRole}
       />
       <main className="flex-1 ml-64 p-5 md:p-8 transition-colors duration-200 overflow-x-hidden min-w-0">
         <div className="max-w-[1850px] w-full mx-auto">
@@ -7489,7 +7519,8 @@ function AdminLoginScreen({ onLoginSuccess }) {
       } else if (data.token) {
         localStorage.setItem(ADMIN_TOKEN_KEY, data.token);
         localStorage.setItem(ADMIN_EMAIL_KEY, data.email || email.trim());
-        onLoginSuccess(data.token);
+        localStorage.setItem(ADMIN_ROLE_KEY, data.role || 'master');
+        onLoginSuccess(data.token, data.role || 'master');
       }
     } catch (err) {
       setError('Failed to connect to security server. Please retry.');
@@ -7525,7 +7556,8 @@ function AdminLoginScreen({ onLoginSuccess }) {
       } else {
         localStorage.setItem(ADMIN_TOKEN_KEY, data.token);
         localStorage.setItem(ADMIN_EMAIL_KEY, data.email || email.trim());
-        onLoginSuccess(data.token);
+        localStorage.setItem(ADMIN_ROLE_KEY, data.role || 'master');
+        onLoginSuccess(data.token, data.role || 'master');
       }
     } catch (err) {
       setError('Verification failed. Please retry.');
@@ -7960,6 +7992,7 @@ function App() {
   const [isCreateTrxOpen, setIsCreateTrxOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(() => isMobileDevice());
   const [adminToken, setAdminToken] = useState(() => localStorage.getItem(ADMIN_TOKEN_KEY) || '');
+  const [adminRole, setAdminRole] = useState(() => localStorage.getItem(ADMIN_ROLE_KEY) || 'master');
   const [authChecking, setAuthChecking] = useState(true);
 
   useEffect(() => {
@@ -8005,9 +8038,16 @@ function App() {
         });
         if (!res.ok) {
           localStorage.removeItem(ADMIN_TOKEN_KEY);
+          localStorage.removeItem(ADMIN_ROLE_KEY);
           if (active) setAdminToken('');
         } else {
-          if (active) setAdminToken(savedToken);
+          const sess = await res.json().catch(() => ({}));
+          const nextRole = sess?.role === 'ops' ? 'ops' : 'master';
+          localStorage.setItem(ADMIN_ROLE_KEY, nextRole);
+          if (active) {
+            setAdminRole(nextRole);
+            setAdminToken(savedToken);
+          }
         }
       } catch (e) {
         // Keep token on transient network glitch, backend still validates every request
@@ -8026,6 +8066,8 @@ function App() {
   const handleLogout = () => {
     localStorage.removeItem(ADMIN_TOKEN_KEY);
     localStorage.removeItem(ADMIN_EMAIL_KEY);
+    localStorage.removeItem(ADMIN_ROLE_KEY);
+    setAdminRole('master');
     setAdminToken('');
   };
 
@@ -8046,8 +8088,14 @@ function App() {
 
   // 3. Require Admin Login (Database-backed Gmail & Password)
   if (!adminToken) {
-    return <AdminLoginScreen onLoginSuccess={(token) => setAdminToken(token)} />;
+    return <AdminLoginScreen onLoginSuccess={(token, role) => {
+      const nextRole = role === 'ops' ? 'ops' : 'master';
+      setAdminRole(nextRole);
+      setAdminToken(token);
+    }} />;
   }
+
+  const isMaster = adminRole !== 'ops';
 
   return (
     <ThemeContext.Provider value={{ theme, toggleTheme }}>
@@ -8056,15 +8104,17 @@ function App() {
           <Layout
             onOpenCreateTrx={() => setIsCreateTrxOpen(true)}
             onLogout={handleLogout}
+            adminRole={adminRole}
           >
             <Routes>
               <Route path="/" element={<Dashboard />} />
               <Route path="/admin" element={<Dashboard />} />
-              <Route path="/bot-wallet" element={<BotWallet />} />
-              <Route path="/usdt-vault" element={<UsdtBep20VaultPanel useThemeHook={useTheme} apiBase={API_BASE} />} />
-              <Route path="/api-management" element={<ApiPayoutManager useThemeHook={useTheme} apiBase={API_BASE} />} />
-              <Route path="/treasury-deposit" element={<TreasuryDepositPage useBotDataHook={useBotData} useThemeHook={useTheme} apiBase={API_BASE} />} />
-              <Route path="/deposit" element={<TreasuryDepositPage useBotDataHook={useBotData} useThemeHook={useTheme} apiBase={API_BASE} />} />
+              <Route path="/bot-wallet" element={isMaster ? <BotWallet /> : <Dashboard />} />
+              <Route path="/usdt-vault" element={isMaster ? <UsdtBep20VaultPanel useThemeHook={useTheme} apiBase={API_BASE} /> : <Dashboard />} />
+              <Route path="/api-management" element={isMaster ? <ApiPayoutManager useThemeHook={useTheme} apiBase={API_BASE} /> : <Dashboard />} />
+              <Route path="/vault-security" element={isMaster ? <SecretVaultControlPanel useThemeHook={useTheme} apiBase={API_BASE} /> : <Dashboard />} />
+              <Route path="/treasury-deposit" element={isMaster ? <TreasuryDepositPage useBotDataHook={useBotData} useThemeHook={useTheme} apiBase={API_BASE} /> : <Dashboard />} />
+              <Route path="/deposit" element={isMaster ? <TreasuryDepositPage useBotDataHook={useBotData} useThemeHook={useTheme} apiBase={API_BASE} /> : <Dashboard />} />
               <Route path="/buys" element={<BuyOrders />} />
               <Route path="/sells" element={<SellOrders />} />
               <Route path="/withdraw" element={<FiatWithdrawals />} />
@@ -8074,17 +8124,17 @@ function App() {
               <Route path="/tasks" element={<TasksAdsManager useThemeHook={useTheme} apiBase={API_BASE} />} />
               <Route path="/broadcast" element={<BroadcastCenter />} />
               <Route path="/bot-settings" element={<BotSettings />} />
-              <Route path="/fraud" element={<FraudLogs />} />
-              <Route path="/mock-tool" element={<MockTrxTool />} />
+              <Route path="/fraud" element={isMaster ? <FraudLogs /> : <Dashboard />} />
+              <Route path="/mock-tool" element={isMaster ? <MockTrxTool /> : <Dashboard />} />
               <Route path="/transactions" element={<FinancialHistoryHub useOrdersDataHook={useOrdersData} useBotDataHook={useBotData} useThemeHook={useTheme} apiBase={API_BASE} />} />
-              <Route path="/profit" element={<DailyProfitLedger useThemeHook={useTheme} apiBase={API_BASE} />} />
-              <Route path="/ledger" element={<DailyProfitLedger useThemeHook={useTheme} apiBase={API_BASE} />} />
+              <Route path="/profit" element={isMaster ? <DailyProfitLedger useThemeHook={useTheme} apiBase={API_BASE} /> : <Dashboard />} />
+              <Route path="/ledger" element={isMaster ? <DailyProfitLedger useThemeHook={useTheme} apiBase={API_BASE} /> : <Dashboard />} />
               <Route path="/history" element={<FinancialHistoryHub useOrdersDataHook={useOrdersData} useBotDataHook={useBotData} useThemeHook={useTheme} apiBase={API_BASE} />} />
               <Route path="/revenue" element={<FinancialHistoryHub useOrdersDataHook={useOrdersData} useBotDataHook={useBotData} useThemeHook={useTheme} apiBase={API_BASE} />} />
               <Route path="*" element={<Dashboard />} />
             </Routes>
           </Layout>
-          <CreateTrxModal isOpen={isCreateTrxOpen} onClose={() => setIsCreateTrxOpen(false)} />
+          {isMaster && <CreateTrxModal isOpen={isCreateTrxOpen} onClose={() => setIsCreateTrxOpen(false)} />}
         </Router>
       </TonConnectUIProvider>
     </ThemeContext.Provider>

@@ -101,9 +101,21 @@ function resolveValueTransform(oldVal, newVal) {
   return newVal;
 }
 
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function sanitizeIdentifier(raw, maxLen = 160) {
+  const s = String(raw ?? '').replace(/\0/g, '').trim();
+  if (!s || s.length > maxLen) {
+    throw new Error('SECURITY_INVALID_DB_IDENTIFIER');
+  }
+  return s;
+}
+
 function setByPath(targetObj, pathStr, val, isUpdateMode) {
+  if (FORBIDDEN_KEYS.has(pathStr)) return;
   if (isUpdateMode && pathStr.includes('.')) {
     const parts = pathStr.split('.');
+    if (parts.some(p => FORBIDDEN_KEYS.has(p))) return;
     let cur = targetObj;
     for (let i = 0; i < parts.length - 1; i++) {
       const p = parts[i];
@@ -332,20 +344,21 @@ function createSupabaseFirestore(options = {}) {
   }
 
   function createDocRef(colName, docId) {
-    const strId = String(docId);
+    const safeCol = sanitizeIdentifier(colName, 120);
+    const strId = sanitizeIdentifier(docId, 200);
     return {
       id: strId,
-      path: `${colName}/${strId}`,
-      get: async () => fetchDocFromSupabase(colName, strId, false),
+      path: `${safeCol}/${strId}`,
+      get: async () => fetchDocFromSupabase(safeCol, strId, false),
       set: async (patchData, setOptions = {}) => {
         const merge = Boolean(setOptions && setOptions.merge);
-        let existing = getColMap(colName).get(strId);
+        let existing = getColMap(safeCol).get(strId);
         if (merge && existing === undefined) {
-          const snap = await fetchDocFromSupabase(colName, strId, true);
+          const snap = await fetchDocFromSupabase(safeCol, strId, true);
           existing = snap.exists ? snap.data() : {};
         }
         const nextData = applyMutation(existing, patchData, 'set', merge);
-        await persistDocToSupabase(colName, strId, nextData);
+        await persistDocToSupabase(safeCol, strId, nextData);
         return { writeTime: new Date().toISOString() };
       },
       update: async (patchData) => {
@@ -493,17 +506,19 @@ function createSupabaseFirestore(options = {}) {
     };
   }
 
-  let txChain = Promise.resolve();
+  // Per-key fine-grained transaction queues (high-scale parallelism across unrelated users,
+  // 100% strict serialization for concurrent requests touching the same user/key)
+  const txQueues = new Map();
 
   const db = {
-    collection: (colName) => createCollectionRef(colName),
-    runTransaction: async (updateFunction) => {
-      // Strictly serialize in-process transactions so concurrent requests cannot read stale state
-      // and double-credit or double-spend before staged writes commit.
+    collection: (colName) => createCollectionRef(sanitizeIdentifier(colName, 120)),
+    runTransaction: async (updateFunction, lockKey = '__global__') => {
+      const key = String(lockKey || '__global__');
       let releaseTx;
       const nextGate = new Promise((resolve) => { releaseTx = resolve; });
-      const prevGate = txChain;
-      txChain = prevGate.then(() => nextGate).catch(() => nextGate);
+      const prevGate = txQueues.get(key) || Promise.resolve();
+      const chained = prevGate.then(() => nextGate).catch(() => nextGate);
+      txQueues.set(key, chained);
       await prevGate;
 
       try {
@@ -511,7 +526,9 @@ function createSupabaseFirestore(options = {}) {
         const tx = {
           get: async (refOrQuery) => {
             if (refOrQuery && typeof refOrQuery.path === 'string') {
-              const [cName, dId] = refOrQuery.path.split('/');
+              const slashIdx = refOrQuery.path.indexOf('/');
+              const cName = refOrQuery.path.slice(0, slashIdx);
+              const dId = refOrQuery.path.slice(slashIdx + 1);
               return fetchDocFromSupabase(cName, dId, true);
             }
             return refOrQuery.get();
@@ -543,6 +560,9 @@ function createSupabaseFirestore(options = {}) {
         return result;
       } finally {
         releaseTx();
+        if (txQueues.get(key) === chained) {
+          txQueues.delete(key);
+        }
       }
     },
     listCollections: async () => {
