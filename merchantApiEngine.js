@@ -1675,13 +1675,14 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
       await sessionRef.set(sessionData);
 
       if (typeof notifyAdminTelegram === 'function') {
+        const escTg = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         notifyAdminTelegram(
           `🚨 <b>New Merchant Portal Login Request</b>\n` +
-          `• API: <b>${merchant.name}</b>\n` +
-          `• User: <b>${sessionData.telegramName}</b> (${tg.username ? '@' + tg.username : 'ID ' + tg.id})\n` +
-          `• Location: <code>${sessionData.location}</code>\n` +
-          `• IP / ISP: <code>${ip}</code> (${sessionData.isp})\n` +
-          `• Device: <code>${sessionData.platform} · ${sessionData.screen}</code>\n\n` +
+          `• API: <b>${escTg(merchant.name)}</b>\n` +
+          `• User: <b>${escTg(sessionData.telegramName)}</b> (${tg.username ? '@' + escTg(tg.username) : 'ID ' + escTg(tg.id)})\n` +
+          `• Location: <code>${escTg(sessionData.location)}</code>\n` +
+          `• IP / ISP: <code>${escTg(ip)}</code> (${escTg(sessionData.isp)})\n` +
+          `• Device: <code>${escTg(sessionData.platform)} · ${escTg(sessionData.screen)}</code>\n\n` +
           `👉 Open Admin Panel → <b>API</b> to Confirm or Reject.`
         ).catch(() => {});
       }

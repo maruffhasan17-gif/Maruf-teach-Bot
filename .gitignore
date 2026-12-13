@@ -1,5 +1,6 @@
 node_modules/
 .env
+.env.*
 *.json
 !package.json
 !tonconnect-manifest.json
@@ -7,5 +8,6 @@ node_modules/
 !package-lock.json
 admin/node_modules/
 # admin/dist/
-
-!all_users_backup.json
+all_users_backup.json
+firebase_full_backup.json
+*firebase-adminsdk*.json

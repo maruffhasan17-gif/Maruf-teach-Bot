@@ -7,7 +7,8 @@ const sa = require('./maruf-teach-firebase-adminsdk-fbsvc-e0269310ba.json');
 initializeApp({ credential: cert(sa) });
 const db = getFirestore();
 
-const BOT_TOKEN = '8686002539:AAEefk3EZSCWQJbRTGit8ElvDqIxQVB0xR4';
+const BOT_TOKEN = process.env.BOT_TOKEN || '';
+if (!BOT_TOKEN) throw new Error('Missing BOT_TOKEN in .env');
 const WEB_APP_URL = 'https://maruf-teach-bot.onrender.com/app/?v=20261030v38';
 const STICKER_FILE_ID = 'CAACAgIAAxUAAWrm5sXWeZVR7SpzamLHpnHE5uCWAAIbAAPANk8Tfb2Kg8tETWo9BA'; // 🥳 Animated celebration
 

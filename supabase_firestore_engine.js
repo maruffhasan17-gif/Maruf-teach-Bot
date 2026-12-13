@@ -493,43 +493,57 @@ function createSupabaseFirestore(options = {}) {
     };
   }
 
+  let txChain = Promise.resolve();
+
   const db = {
     collection: (colName) => createCollectionRef(colName),
     runTransaction: async (updateFunction) => {
-      const stagedWrites = [];
-      const tx = {
-        get: async (refOrQuery) => {
-          if (refOrQuery && typeof refOrQuery.path === 'string') {
-            const [cName, dId] = refOrQuery.path.split('/');
-            return fetchDocFromSupabase(cName, dId, true);
-          }
-          return refOrQuery.get();
-        },
-        set: (docRef, data, options = {}) => {
-          stagedWrites.push({ type: 'set', docRef, data, options });
-          return tx;
-        },
-        update: (docRef, data) => {
-          stagedWrites.push({ type: 'update', docRef, data });
-          return tx;
-        },
-        delete: (docRef) => {
-          stagedWrites.push({ type: 'delete', docRef });
-          return tx;
-        }
-      };
+      // Strictly serialize in-process transactions so concurrent requests cannot read stale state
+      // and double-credit or double-spend before staged writes commit.
+      let releaseTx;
+      const nextGate = new Promise((resolve) => { releaseTx = resolve; });
+      const prevGate = txChain;
+      txChain = prevGate.then(() => nextGate).catch(() => nextGate);
+      await prevGate;
 
-      const result = await updateFunction(tx);
-      for (const op of stagedWrites) {
-        if (op.type === 'set') {
-          await op.docRef.set(op.data, op.options);
-        } else if (op.type === 'update') {
-          await op.docRef.update(op.data);
-        } else if (op.type === 'delete') {
-          await op.docRef.delete();
+      try {
+        const stagedWrites = [];
+        const tx = {
+          get: async (refOrQuery) => {
+            if (refOrQuery && typeof refOrQuery.path === 'string') {
+              const [cName, dId] = refOrQuery.path.split('/');
+              return fetchDocFromSupabase(cName, dId, true);
+            }
+            return refOrQuery.get();
+          },
+          set: (docRef, data, options = {}) => {
+            stagedWrites.push({ type: 'set', docRef, data, options });
+            return tx;
+          },
+          update: (docRef, data) => {
+            stagedWrites.push({ type: 'update', docRef, data });
+            return tx;
+          },
+          delete: (docRef) => {
+            stagedWrites.push({ type: 'delete', docRef });
+            return tx;
+          }
+        };
+
+        const result = await updateFunction(tx);
+        for (const op of stagedWrites) {
+          if (op.type === 'set') {
+            await op.docRef.set(op.data, op.options);
+          } else if (op.type === 'update') {
+            await op.docRef.update(op.data);
+          } else if (op.type === 'delete') {
+            await op.docRef.delete();
+          }
         }
+        return result;
+      } finally {
+        releaseTx();
       }
-      return result;
     },
     listCollections: async () => {
       await initialWarmupPromise?.catch(() => {});

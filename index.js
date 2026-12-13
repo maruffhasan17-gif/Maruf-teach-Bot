@@ -4676,8 +4676,11 @@ async function sendTreasuryRefuelAlert({ userId, asset, cryptoAmount, bdtAmount,
 app.post('/api/miniapp/notify-refuel', async (req, res) => {
     try {
         const { userId, asset, network, bdtAmount, cryptoAmount, receiveAddress } = req.body || {};
-        const strId = String(userId || '');
+        const strId = String(userId || '').trim();
         if (!strId) return res.status(400).json({ error: 'User ID is required' });
+        if (!verifyRequestCallerIdentity(req, strId)) {
+            return res.status(403).json({ error: 'অননুমোদিত রিকোয়েস্ট (Identity Verification Failed)' });
+        }
 
         // Throttle alerts per user to prevent flood (1 per 15s)
         const rlKey = `refuel_alert_${strId}`;
@@ -5642,18 +5645,25 @@ app.get('/api/miniapp/two-step/reset-status/:token', async (req, res) => {
 
 app.post('/api/miniapp/two-step/forgot-verify-otp', async (req, res) => {
     try {
-        const { userId, email, code, resetToken } = req.body || {};
+        const { userId, code, resetToken } = req.body || {};
         const cleanCode = String(code || '').trim();
         if (!userId || !/^\d{6}$/.test(cleanCode)) {
             return res.status(400).json({ error: 'Please enter the 6-digit verification code from your email.' });
         }
-        const strUserId = String(userId);
+        const strUserId = String(userId).trim();
+        if (!checkRateLimit(`2step_forgot_otp_${strUserId}`, 8, 60000)) {
+            return res.status(429).json({ error: 'Too many attempts. Please wait 1 minute.' });
+        }
+        if (!verifyRequestCallerIdentity(req, strUserId)) {
+            return res.status(403).json({ error: 'Unauthorized request (Identity verification failed).' });
+        }
         const userRef = db.collection('users').doc(strUserId);
         const userDoc = await userRef.get();
         const userData = userDoc.exists ? (userDoc.data() || {}) : {};
-        const targetEmail = String(userData.twoStepRecoveryEmail || email || '').trim().toLowerCase();
+        // Zero-Trust: NEVER fall back to caller-supplied email; ONLY trust verified recovery email on file
+        const targetEmail = String(userData.twoStepRecoveryEmail || '').trim().toLowerCase();
         if (!targetEmail) {
-            return res.status(400).json({ error: 'Recovery email not found.' });
+            return res.status(400).json({ error: 'Verified recovery email not found on this account.' });
         }
 
         await axios.post(
@@ -6190,6 +6200,13 @@ app.post('/api/miniapp/two-step/email-link-verify-otp', async (req, res) => {
         if (!userId || !/^\d{6}$/.test(cleanCode)) {
             return res.status(400).json({ error: 'Please enter the 6-digit verification code from your email.' });
         }
+        const strUserIdCheck = String(userId).trim();
+        if (!checkRateLimit(`2step_email_otp_${strUserIdCheck}`, 8, 60000)) {
+            return res.status(429).json({ error: 'Too many attempts. Please wait 1 minute.' });
+        }
+        if (!verifyRequestCallerIdentity(req, strUserIdCheck)) {
+            return res.status(403).json({ error: 'Unauthorized request (Identity verification failed).' });
+        }
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
             return res.status(400).json({ error: 'Valid email address required.' });
         }
@@ -6536,73 +6553,6 @@ app.get('/2step-verify-email', async (req, res) => {
     res.send(html);
 });
 
-// Smart fallback resolver if Supabase redirects to Site URL with #access_token=... instead of /2step-verify-email or /2step-reset
-app.post('/api/two-step/resolve-supabase-hash', async (req, res) => {
-    try {
-        const accessToken = String(req.body?.accessToken || '').trim();
-        if (!accessToken || accessToken.length < 20) {
-            return res.status(400).json({ success: false });
-        }
-        const supaResp = await axios.get(`${supabaseUrl}/auth/v1/user`, {
-            headers: {
-                apikey: supabaseKey,
-                Authorization: `Bearer ${accessToken}`
-            },
-            timeout: 10000
-        });
-        const meta = supaResp?.data?.user_metadata || {};
-        const userEmail = String(supaResp?.data?.email || '').trim().toLowerCase();
-
-        // 1. Check direct token in user_metadata
-        if (meta.verifyToken) {
-            const doc = await db.collection('two_step_email_tokens').doc(String(meta.verifyToken)).get();
-            if (doc.exists) {
-                return res.json({ success: true, redirectUrl: `/2step-verify-email?token=${encodeURIComponent(meta.verifyToken)}` });
-            }
-        }
-        if (meta.resetToken) {
-            const doc = await db.collection('two_step_reset_tokens').doc(String(meta.resetToken)).get();
-            if (doc.exists) {
-                return res.json({ success: true, redirectUrl: `/2step-reset?token=${encodeURIComponent(meta.resetToken)}` });
-            }
-        }
-
-        // 2. Fallback: find latest pending token for this email across both collections
-        if (userEmail) {
-            const [emailSnap, resetSnap] = await Promise.all([
-                db.collection('two_step_email_tokens').where('email', '==', userEmail).get().catch(() => null),
-                db.collection('two_step_reset_tokens').where('email', '==', userEmail).get().catch(() => null)
-            ]);
-            let best = null;
-            if (emailSnap && !emailSnap.empty) {
-                emailSnap.forEach(d => {
-                    const v = d.data() || {};
-                    if (v.status === 'pending' && Number(v.expiresAt || 0) > Date.now()) {
-                        if (!best || Number(v.createdAt || 0) > best.createdAt) {
-                            best = { createdAt: Number(v.createdAt || 0), url: `/2step-verify-email?token=${encodeURIComponent(d.id)}` };
-                        }
-                    }
-                });
-            }
-            if (resetSnap && !resetSnap.empty) {
-                resetSnap.forEach(d => {
-                    const v = d.data() || {};
-                    if (v.status === 'pending' && Number(v.expiresAt || 0) > Date.now()) {
-                        if (!best || Number(v.createdAt || 0) > best.createdAt) {
-                            best = { createdAt: Number(v.createdAt || 0), url: `/2step-reset?token=${encodeURIComponent(d.id)}` };
-                        }
-                    }
-                });
-            }
-            if (best) return res.json({ success: true, redirectUrl: best.url });
-        }
-
-        return res.json({ success: false });
-    } catch (e) {
-        return res.json({ success: false });
-    }
-});
-
 // Helper: Resolve a user document by MBS ID (e.g. MBS99548), Telegram UID, or @username directly from Firestore
 async function resolveUserByMbsOrUid(rawQuery) {
     const clean = String(rawQuery || '').trim();
@@ -6703,11 +6653,20 @@ async function resolveUserByMbsOrUid(rawQuery) {
     return null;
 }
 
-// Search Users for Transfer Money Page (Search by Name, Username, UID, or MBS ID)
+// Search Users for Transfer Money Page (Zero-Trust Authenticated Telegram Users Only — Anti-Scraping)
 app.get('/api/miniapp/search-users', async (req, res) => {
     try {
-        const query = String(req.query.q || '').trim();
-        const callerId = String(req.query.callerId || '').trim();
+        const initDataRaw = req.headers['x-telegram-init-data'] || req.query?.initData || '';
+        const activeToken = bot?.token || process.env.BOT_TOKEN;
+        const verifiedCaller = verifyTelegramInitData(String(initDataRaw).trim(), activeToken);
+        if (!verifiedCaller || !verifiedCaller.id) {
+            return res.status(403).json({ success: false, users: [], error: 'Unauthorized' });
+        }
+        const callerId = String(verifiedCaller.id).trim();
+        if (!checkRateLimit(`search_users_${callerId}`, 40, 60000)) {
+            return res.status(429).json({ success: false, users: [], error: 'Too many requests' });
+        }
+        const query = String(req.query.q || '').trim().slice(0, 64);
         const qLower = query.toLowerCase().replace(/^@/, '');
         const qUpper = query.toUpperCase();
 
@@ -6784,7 +6743,7 @@ app.get('/api/miniapp/search-users', async (req, res) => {
                     isVerified: Boolean(u.isVerified || u.verified || (parseFloat(u.totalAddMoneyBdt) > 0)),
                     hasActivity
                 });
-                if (results.length >= 100) break;
+                if (results.length >= (query ? 40 : 25)) break;
             }
         }
 
@@ -6801,15 +6760,21 @@ app.get('/api/miniapp/search-users', async (req, res) => {
     }
 });
 
-// Live Recipient Account Lookup for Transfer Money Page
+// Live Recipient Account Lookup for Transfer Money Page (Zero-Trust Authenticated Telegram Users Only)
 app.get('/api/miniapp/lookup-user/:query', async (req, res) => {
     try {
-        const rawQuery = String(req.params.query || '').trim();
-        const callerId = String(req.query.callerId || '').trim();
+        const initDataRaw = req.headers['x-telegram-init-data'] || req.query?.initData || '';
+        const activeToken = bot?.token || process.env.BOT_TOKEN;
+        const verifiedCaller = verifyTelegramInitData(String(initDataRaw).trim(), activeToken);
+        if (!verifiedCaller || !verifiedCaller.id) {
+            return res.status(403).json({ found: false, error: 'অননুমোদিত রিকোয়েস্ট (Identity Verification Failed)' });
+        }
+        const rawQuery = String(req.params.query || '').trim().slice(0, 64);
+        const callerId = String(verifiedCaller.id).trim();
         if (!rawQuery || rawQuery.length < 3) {
             return res.json({ found: false });
         }
-        if (callerId && !checkRateLimit(`lookup_${callerId}`, 60, 60000)) {
+        if (!checkRateLimit(`lookup_${callerId}`, 60, 60000)) {
             return res.status(429).json({ found: false, error: 'অনুগ্রহ করে কিছুক্ষণ অপেক্ষা করুন।' });
         }
 
@@ -8516,10 +8481,16 @@ function getUserEvmDepositAddress(userId) {
 
 app.get('/api/miniapp/deposit-address/:userId', (req, res) => {
     try {
-        const { userId } = req.params;
+        const userId = String(req.params.userId || '').trim();
         if (!userId) return res.status(400).json({ error: 'User ID required' });
+        if (!checkRateLimit(`dep_addr_${userId}`, 30, 60000)) {
+            return res.status(429).json({ error: 'Too many requests' });
+        }
+        if (!verifyRequestCallerIdentity(req, userId)) {
+            return res.status(403).json({ error: 'অননুমোদিত রিকোয়েস্ট (Identity Verification Failed)' });
+        }
         const address = getUserEvmDepositAddress(userId);
-        return res.json({ success: true, address, userId: String(userId).trim() });
+        return res.json({ success: true, address, userId });
     } catch (err) {
         return res.status(500).json({ error: err.message });
     }
@@ -8969,11 +8940,25 @@ function requireAdminIpWhitelist(req, res, next) {
     next();
 }
 
-// Hardened secret that immediately invalidates all previous sessions
+// Hardened secret bound to server runtime environment secrets (NEVER falls back to a public static string)
 const ADMIN_TOKEN_SECRET = crypto
     .createHash('sha256')
-    .update((serviceAccount?.private_key || 'trustpay-secret-key') + '::admin_hardened_shield_v2_2026')
+    .update(
+        (process.env.ADMIN_TOKEN_SECRET ||
+         process.env.TP_API_MASTER_KEY ||
+         process.env.BOT_EVM_PRIVATE_KEY ||
+         process.env.BOT_TOKEN ||
+         serviceAccount?.private_key ||
+         crypto.randomBytes(32).toString('hex')) + '::admin_hardened_shield_v3_2026'
+    )
     .digest('hex');
+
+function timingSafeStrEqual(a, b) {
+    const ba = Buffer.from(String(a ?? ''), 'utf8');
+    const bb = Buffer.from(String(b ?? ''), 'utf8');
+    if (ba.length !== bb.length) return false;
+    return crypto.timingSafeEqual(ba, bb);
+}
 
 let cachedAdminCreds = {
     email: process.env.ADMIN_EMAIL || 'maruf.admin@trustpay.com',
@@ -9042,7 +9027,7 @@ function verifyAdminToken(req) {
         if (bufA.length !== bufB.length || !crypto.timingSafeEqual(bufA, bufB)) return null;
         const data = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
         if (!data || !data.exp || Date.now() > data.exp) return null;
-        if (data.pwdVer && data.pwdVer !== getAdminPasswordVersion()) return null;
+        if (!data.pwdVer || !timingSafeStrEqual(data.pwdVer, getAdminPasswordVersion())) return null;
         return data;
     } catch (_) {
         return null;
@@ -9128,7 +9113,7 @@ async function sendAdmin2FACode(code, clientIp = 'Unknown', userAgent = 'Unknown
         `🔑 <i>পাসওয়ার্ড পরিবর্তন করতে পাঠান:</i>\n` +
         `<code>/setadminpassword নতুন_পাসওয়ার্ড</code>`;
 
-    console.log(`[Admin 2FA] Dispatching OTP [${code}] to Master Admin for IP: ${clientIp}`);
+    console.log(`[Admin 2FA] Dispatching OTP to Master Admin for IP: ${clientIp}`);
     await sendSecurityAlert(msg);
 }
 
@@ -9188,8 +9173,8 @@ app.post('/api/admin/login', async (req, res) => {
         const inputPass = String(password);
 
         if (
-            inputEmail === cachedAdminCreds.email.trim().toLowerCase() &&
-            inputPass === cachedAdminCreds.password
+            timingSafeStrEqual(inputEmail, cachedAdminCreds.email.trim().toLowerCase()) &&
+            timingSafeStrEqual(inputPass, cachedAdminCreds.password)
         ) {
             // Success Step 1: Reset failed attempts for this IP
             resetFailedLogin(clientIp);
@@ -9284,8 +9269,8 @@ app.post('/api/admin/verify-2fa', async (req, res) => {
             return res.status(400).json({ error: 'ভেরিফিকেশন কোডের মেয়াদ (৫ মিনিট) শেষ হয়ে গেছে। আবার লগইন করুন।' });
         }
 
-        // Validate OTP with 3-attempt brute-force protection
-        if (session.otpCode.trim() !== String(otpCode).trim()) {
+        // Validate OTP with timing-safe comparison & 3-attempt brute-force protection
+        if (!timingSafeStrEqual(session.otpCode.trim(), String(otpCode).trim())) {
             session.failedAttempts = (session.failedAttempts || 0) + 1;
             const remaining = session.maxAttempts - session.failedAttempts;
 
@@ -9586,7 +9571,7 @@ app.post('/api/admin/change-password', requireAdminAuth, async (req, res) => {
         if (!newPassword || newPassword.length < 8) {
             return res.status(400).json({ error: 'নতুন পাসওয়ার্ড নূন্যতম ৮ অক্ষরের হতে হবে।' });
         }
-        if (currentPassword !== cachedAdminCreds.password) {
+        if (!timingSafeStrEqual(currentPassword, cachedAdminCreds.password)) {
             return res.status(400).json({ error: 'বর্তমান পাসওয়ার্ড সঠিক নয়।' });
         }
         await db.collection('settings').doc('admin_auth').set({
@@ -10555,9 +10540,15 @@ app.post('/api/miniapp/add-money', async (req, res) => {
             });
         }
 
-        const verifiedAmount = parseFloat(String(verifiedData.amount ?? 0).replace(/,/g, ''));
+        const verifiedAmount = roundBdt(parseFloat(String(verifiedData.amount ?? 0).replace(/,/g, '')));
+        // Zero-Trust: Reject any SMS record without a valid positive verified amount
+        if (!Number.isFinite(verifiedAmount) || verifiedAmount <= 0) {
+            return res.status(400).json({
+                error: 'SMS-এ টাকার পরিমাণ সঠিকভাবে শনাক্ত করা যায়নি। অনুগ্রহ করে অ্যাডমিনের সাথে যোগাযোগ করুন।'
+            });
+        }
         // If amount mismatch, REJECT without leaking actual SMS amount to the user!
-        if (Number.isFinite(verifiedAmount) && verifiedAmount > 0 && Math.abs(verifiedAmount - amount) > 1) {
+        if (Math.abs(verifiedAmount - amount) > 1) {
             // Secretly notify Data Group (Admin only)
             const config = botConfig || {};
             const dataGroup = config.dataGroupId || config.adminGroupId;
@@ -10575,6 +10566,9 @@ app.post('/api/miniapp/add-money', async (req, res) => {
                 error: 'টাকার পরিমাণে অমিল রয়েছে! অনুগ্রহ করে আপনার প্রেরিত সঠিক টাকার পরিমাণ ও TrxID পুনরায় যাচাই করে চেষ্টা করুন।' 
             });
         }
+
+        // Zero-Trust: Always credit the ACTUAL verified SMS amount (prevents ±1 BDT rounding exploitation)
+        amount = verifiedAmount;
 
         // MATCH! Claim TrxID and instantly add money to user's balance!
         await markVerifiedTrxClaimed(verifiedRecord, trxId, userId);
@@ -11385,8 +11379,11 @@ app.post('/api/miniapp/buy', async (req, res) => {
             return res.status(400).json({ error: "এই Transaction ID টি ইতিমধ্যে ব্যবহার করা হয়েছে!" });
         }
 
-        const verifiedAmount = parseFloat(String(verifiedData.amount ?? 0).replace(/,/g, ''));
-        const amountDiff = (Number.isFinite(verifiedAmount) && verifiedAmount > 0) ? Math.abs(verifiedAmount - totalBdt) : 0;
+        const verifiedAmount = roundBdt(parseFloat(String(verifiedData.amount ?? 0).replace(/,/g, '')));
+        if (!Number.isFinite(verifiedAmount) || verifiedAmount <= 0) {
+            return res.status(400).json({ error: 'SMS-এ টাকার পরিমাণ সঠিকভাবে শনাক্ত করা যায়নি।' });
+        }
+        const amountDiff = Math.abs(verifiedAmount - totalBdt);
         if (amountDiff > 1) {
             // Secretly notify Data Group (Admin only)
             const config = botConfig || {};
@@ -11405,6 +11402,8 @@ app.post('/api/miniapp/buy', async (req, res) => {
                 error: 'টাকার পরিমাণে অমিল রয়েছে! অনুগ্রহ করে আপনার প্রেরিত সঠিক টাকার পরিমাণ ও TrxID পুনরায় যাচাই করে চেষ্টা করুন।' 
             });
         }
+        // Always credit actual verified SMS amount
+        totalBdt = verifiedAmount;
 
         // MATCH!
         await markVerifiedTrxClaimed(verifiedRecord, trxId, userId);
@@ -11578,26 +11577,38 @@ function parsePaymentSms(msg, rawSenderList) {
     return { trxId, amount, provider, senderPhone, rawMessage: text };
 }
 
+const smsWebhookViolations = new Map();
+
 async function handleIncomingSmsWebhook(req, res) {
     try {
         const clientIp = getClientIp(req);
+        if (!checkRateLimit(`sms_webhook_${clientIp}`, 35, 60000)) {
+            return res.status(429).json({ error: 'Too many webhook requests' });
+        }
         const ua = String(req.headers['user-agent'] || '').trim();
         const providedSecret = String(req.headers['x-webhook-secret'] || req.query?.secret || req.body?.secret || '').trim();
         const expectedSecret = String(process.env.WEBHOOK_SECRET || '').trim();
 
-        // STRICT WEBHOOK ORIGIN GUARD:
-        // Must come from authentic MacroDroid Android client ("macrodroid/...") OR carry valid WEBHOOK_SECRET.
-        // Immediately block & alert if called from Browser (Mozilla), Postman, curl, Python, Axios, etc.
+        // STRICT ZERO-TRUST WEBHOOK ORIGIN GUARD:
+        // If WEBHOOK_SECRET is configured, REQUIRE exact timing-safe secret match (NEVER bypass via spoofable User-Agent!).
+        // If WEBHOOK_SECRET is not configured yet, fall back to MacroDroid UA check while warning admin.
         const isAuthenticMacroDroidUa = /^macrodroid\/[0-9.]+/i.test(ua) && !/Mozilla|Chrome|Safari|Postman|curl|python|axios|node-fetch|insomnia/i.test(ua);
-        const hasValidSecret = Boolean(expectedSecret && providedSecret && providedSecret === expectedSecret);
+        const hasValidSecret = Boolean(expectedSecret && providedSecret && timingSafeStrEqual(providedSecret, expectedSecret));
+        const authorized = expectedSecret ? hasValidSecret : isAuthenticMacroDroidUa;
 
-        if (!isAuthenticMacroDroidUa && !hasValidSecret) {
-            console.warn(`[WebhookSecurity] 🚨 Blocked unauthorized SMS webhook injection attempt from IP ${clientIp} (UA: ${ua})`);
+        if (!authorized) {
+            const fails = (smsWebhookViolations.get(clientIp) || 0) + 1;
+            smsWebhookViolations.set(clientIp, fails);
+            console.warn(`[WebhookSecurity] 🚨 Blocked unauthorized SMS webhook injection attempt #${fails} from IP ${clientIp} (UA: ${ua})`);
+            if (fails >= 5) {
+                await addBannedIp(clientIp, 'Repeated unauthorized SMS webhook injection attempts');
+            }
             sendSecurityAlert(
                 `🚨 <b>FAKE SMS WEBHOOK INJECTION BLOCKED!</b>\n\n` +
                 `কেউ একজন বাইরে থেকে ভুয়া বিকাশ/নগদ SMS ওয়েবহুক পুশ করার চেষ্টা করেছে!\n\n` +
                 `🌐 <b>আক্রমণকারীর আইপি:</b> <code>${escapeHtml(clientIp)}</code>\n` +
                 `🖥 <b>User-Agent:</b> <code>${escapeHtml(ua.slice(0, 100))}</code>\n` +
+                `🔢 <b>চেষ্টা:</b> ${fails}${fails >= 5 ? ' (IP AUTO-BANNED)' : ''}\n` +
                 `🛡 <b>স্ট্যাটাস:</b> ফায়ারওয়াল দ্বারা সম্পূর্ণ ব্লক করা হয়েছে।`
             ).catch(() => {});
             return res.status(404).send(REAL_404_HTML);
@@ -12761,6 +12772,12 @@ app.post('/api/miniapp/prepare-referral-share', async (req, res) => {
         if (!cleanUserId || isNaN(cleanUserId) || cleanUserId === 123456789) {
             return res.status(400).json({ error: 'Valid Telegram User ID required' });
         }
+        if (!checkRateLimit(`prep_ref_${cleanUserId}`, 15, 60000)) {
+            return res.status(429).json({ error: 'Too many requests. Please wait a moment.' });
+        }
+        if (!verifyRequestCallerIdentity(req, cleanUserId)) {
+            return res.status(403).json({ error: 'Unauthorized request (Identity verification failed)' });
+        }
 
         const botStartLink = `https://t.me/${BOT_USERNAME}?start=ref_${cleanUserId}`;
         const sharePreviewUrl = `https://trustpay-bot.com/invite/${cleanUserId}`;
@@ -13317,17 +13334,22 @@ app.get('/api/miniapp/public-leaderboard', async (req, res) => {
     }
 });
 
-// 3. Voluntary AdsGram Rewarded Ad Credit Endpoint (Zero-Trust Verified, Rate-Limited)
+// 3. Voluntary AdsGram Rewarded Ad Credit Endpoint (Zero-Trust Verified, Rate-Limited & Mutex-Locked)
 app.post('/api/miniapp/adsgram-reward', async (req, res) => {
+    const strUid = String(req.body?.userId || '').trim();
+    if (!strUid || strUid === '123456789' || !/^\d+$/.test(strUid)) {
+        return res.status(400).json({ success: false, error: 'Invalid user ID' });
+    }
+    if (!checkRateLimit(`adsgram_rew_${strUid}`, 12, 60000)) {
+        return res.status(429).json({ success: false, error: 'খুব বেশি রিকোয়েস্ট পাঠানো হয়েছে। দয়া করে একটু অপেক্ষা করুন।' });
+    }
+    if (!verifyRequestCallerIdentity(req, strUid)) {
+        return res.status(403).json({ success: false, error: 'Identity verification failed' });
+    }
+    if (!acquireUserFinancialLock(strUid, 10000)) {
+        return res.status(429).json({ success: false, error: 'আগের রিওয়ার্ড প্রক্রিয়াধীন আছে। ২ সেকেন্ড পর আবার চেষ্টা করুন।' });
+    }
     try {
-        const rawUserId = req.body?.userId;
-        const strUid = String(rawUserId || '').trim();
-        if (!strUid || strUid === '123456789' || !/^\d+$/.test(strUid)) {
-            return res.status(400).json({ success: false, error: 'Invalid user ID' });
-        }
-        if (!verifyRequestCallerIdentity(req, strUid)) {
-            return res.status(403).json({ success: false, error: 'Identity verification failed' });
-        }
         const activeCheck = await checkUserAccountActive(strUid);
         if (!activeCheck.ok) {
             return res.status(403).json({ success: false, error: activeCheck.error });
@@ -13412,6 +13434,8 @@ app.post('/api/miniapp/adsgram-reward', async (req, res) => {
     } catch (e) {
         console.error('adsgram-reward error:', e.message);
         res.status(500).json({ success: false, error: 'Reward could not be credited right now.' });
+    } finally {
+        releaseUserFinancialLock(strUid);
     }
 });
 
@@ -13593,7 +13617,7 @@ app.get('/api/miniapp/tasks/:userId', async (req, res) => {
         let completedIds = [];
         let totalTasksEarnedBdt = 0;
 
-        if (strUid && strUid !== '123456789' && /^\d+$/.test(strUid)) {
+        if (strUid && strUid !== '123456789' && /^\d+$/.test(strUid) && verifyRequestCallerIdentity(req, strUid)) {
             let uData = allUsersMasterData[strUid] || null;
             if (!uData || !Array.isArray(uData.completedTaskIds)) {
                 const uDoc = await db.collection('users').doc(strUid).get().catch(() => null);
@@ -13649,20 +13673,26 @@ app.get('/api/miniapp/tasks/:userId', async (req, res) => {
     }
 });
 
-// MiniApp: Claim Task Reward (Real-time Telegram Channel/Group membership check + Atomic Credit)
+// MiniApp: Claim Task Reward (Real-time Telegram Channel/Group membership check + Atomic Mutex-Locked Credit)
 app.post('/api/miniapp/tasks/claim', async (req, res) => {
+    const strUid = String(req.body?.userId || '').trim();
+    const taskId = String(req.body?.taskId || '').trim();
+    if (!strUid || strUid === '123456789' || !/^\d+$/.test(strUid)) {
+        return res.status(400).json({ success: false, error: 'অবৈধ ইউজার আইডি।' });
+    }
+    if (!taskId) {
+        return res.status(400).json({ success: false, error: 'টাস্ক আইডি পাওয়া যায়নি।' });
+    }
+    if (!checkRateLimit(`task_claim_${strUid}`, 15, 60000)) {
+        return res.status(429).json({ success: false, error: 'খুব বেশি রিকোয়েস্ট পাঠানো হয়েছে। দয়া করে একটু অপেক্ষা করুন।' });
+    }
+    if (!verifyRequestCallerIdentity(req, strUid)) {
+        return res.status(403).json({ success: false, error: 'অননুমোদিত রিকোয়েস্ট (Identity verification failed)।' });
+    }
+    if (!acquireUserFinancialLock(strUid, 12000)) {
+        return res.status(429).json({ success: false, error: 'আপনার আগের ক্লেইম প্রক্রিয়াধীন আছে। ২ সেকেন্ড পর আবার চেষ্টা করুন।' });
+    }
     try {
-        const strUid = String(req.body?.userId || '').trim();
-        const taskId = String(req.body?.taskId || '').trim();
-        if (!strUid || strUid === '123456789' || !/^\d+$/.test(strUid)) {
-            return res.status(400).json({ success: false, error: 'অবৈধ ইউজার আইডি।' });
-        }
-        if (!taskId) {
-            return res.status(400).json({ success: false, error: 'টাস্ক আইডি পাওয়া যায়নি।' });
-        }
-        if (!verifyRequestCallerIdentity(req, strUid)) {
-            return res.status(403).json({ success: false, error: 'অননুমোদিত রিকোয়েস্ট (Identity verification failed)।' });
-        }
         // Fast cached task lookup (avoids extra DB round-trip before verification)
         let task = (Array.isArray(promoTasksCache.items) && promoTasksCache.items.length > 0)
             ? promoTasksCache.items.find(t => t && t.id === taskId)
@@ -13807,6 +13837,8 @@ app.post('/api/miniapp/tasks/claim', async (req, res) => {
     } catch (e) {
         console.error('miniapp/tasks/claim error:', e.message);
         res.status(500).json({ success: false, error: 'টাস্ক ক্লেইম করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।' });
+    } finally {
+        releaseUserFinancialLock(strUid);
     }
 });
 
@@ -15175,9 +15207,19 @@ app.post('/api/miniapp/support', async (req, res) => {
         if (!message || !String(message).trim()) {
             return res.status(400).json({ error: 'মেসেজ খালি হতে পারে না (Message cannot be empty)' });
         }
-
-        if (userId && !checkRateLimit(`support_${userId}`, 8, 60000)) {
+        const clientIp = getClientIp(req);
+        if (!checkRateLimit(`support_ip_${clientIp}`, 10, 60000)) {
             return res.status(429).json({ error: 'খুব বেশি মেসেজ পাঠানো হয়েছে। দয়া করে ১ মিনিট অপেক্ষা করুন।' });
+        }
+        const strUid = String(userId || '').trim();
+        if (!strUid || !verifyRequestCallerIdentity(req, strUid)) {
+            return res.status(403).json({ error: 'অননুমোদিত রিকোয়েস্ট (Identity Verification Failed)' });
+        }
+        if (!checkRateLimit(`support_${strUid}`, 6, 60000)) {
+            return res.status(429).json({ error: 'খুব বেশি মেসেজ পাঠানো হয়েছে। দয়া করে ১ মিনিট অপেক্ষা করুন।' });
+        }
+        if (imageBase64 && typeof imageBase64 === 'string' && imageBase64.length > 7 * 1024 * 1024) {
+            return res.status(413).json({ error: 'ইমেজ ফাইলটি অনেক বড় (সর্বোচ্চ ৫ এমবি)।' });
         }
 
         const trimmedMsg = String(message).trim().slice(0, 1500);

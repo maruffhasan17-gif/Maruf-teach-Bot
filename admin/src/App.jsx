@@ -7321,7 +7321,13 @@ function BroadcastCenter() {
                 )}
                 <div
                   className="tg-preview-bubble p-3.5 text-xs leading-relaxed whitespace-pre-wrap break-words text-slate-100"
-                  dangerouslySetInnerHTML={{ __html: editorMessage }}
+                  dangerouslySetInnerHTML={{
+                    __html: String(editorMessage || '')
+                      .replace(/<\s*(script|style|iframe|object|embed|svg|math|form|input|button)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '')
+                      .replace(/<\s*(script|style|iframe|object|embed|svg|math|form|input|button)[^>]*\/?>/gi, '')
+                      .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+                      .replace(/(href|src)\s*=\s*(['"]?)\s*(?:javascript|vbscript|data):/gi, '$1=$2#blocked:')
+                  }}
                 />
               </div>
 
