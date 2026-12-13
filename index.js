@@ -13808,26 +13808,58 @@ app.get('/api/miniapp/public-leaderboard', async (req, res) => {
             });
         }
 
-        const [usersSnap, streaksSnap, giftsSnap] = await Promise.all([
+        const [usersSnap, streaksSnap, depositsSnap, sellsSnap, buysSnap] = await Promise.all([
             db.collection('users').get().catch(() => ({ docs: [] })),
             db.collection('tp_daily_streaks').get().catch(() => ({ docs: [] })),
-            db.collection('tp_gifts').get().catch(() => ({ docs: [] }))
+            db.collection('deposits').get().catch(() => ({ docs: [] })),
+            db.collection('miniapp_sells').get().catch(() => ({ docs: [] })),
+            db.collection('miniapp_buys').get().catch(() => ({ docs: [] }))
         ]);
 
-        // Aggregate gift spend per creator from tp_gifts (exclude cancelled refunded pools; count spent portion)
-        const giftSpendByUid = new Map();
-        for (const gDoc of (giftsSnap?.docs || [])) {
-            const g = gDoc.data() || {};
-            const cid = String(g.creatorId || '').trim();
-            if (!cid || isFakeDemoUid(cid)) continue;
-            const totalPool = Number(g.totalPoolBdt || 0);
-            const remaining = Number(g.remainingPoolBdt || 0);
-            const taskFee = Number(g.taskFeeBdt || 0);
-            const spent = g.status === 'cancelled'
-                ? Math.max(0, totalPool - remaining) + taskFee
-                : totalPool + taskFee;
-            if (spent > 0) {
-                giftSpendByUid.set(cid, (giftSpendByUid.get(cid) || 0) + spent);
+        // Aggregate real completed Add Money (deposits + non-wallet add_money in miniapp_buys) per user
+        const addMoneyLedgerByUid = new Map();
+        const seenAddMoneyDocIds = new Set();
+        for (const depDoc of (depositsSnap?.docs || [])) {
+            const d = depDoc.data() || {};
+            const uid = String(d.userId || '').trim();
+            if (!uid || isFakeDemoUid(uid)) continue;
+            const st = String(d.status || '').toLowerCase();
+            if (!st || st === 'completed' || st === 'verified' || st === 'approved') {
+                const amt = Number(d.amount || d.totalBdt || 0);
+                if (amt > 0 && !seenAddMoneyDocIds.has(depDoc.id)) {
+                    seenAddMoneyDocIds.add(depDoc.id);
+                    addMoneyLedgerByUid.set(uid, (addMoneyLedgerByUid.get(uid) || 0) + amt);
+                }
+            }
+        }
+        for (const buyDoc of (buysSnap?.docs || [])) {
+            if (seenAddMoneyDocIds.has(buyDoc.id)) continue;
+            const b = buyDoc.data() || {};
+            const uid = String(b.userId || '').trim();
+            if (!uid || isFakeDemoUid(uid)) continue;
+            const isWalletPayment = b.paymentMethod === 'In-App Balance' || b.paidWithWallet === true || b.paidFromBalance === true || b.paymentMethod === 'wallet';
+            const st = String(b.status || '').toLowerCase();
+            if (!isWalletPayment && (st === 'completed' || st === 'verified' || b.type === 'add_money')) {
+                const amt = Number(b.totalBdt || b.amount || 0);
+                if (amt > 0) {
+                    seenAddMoneyDocIds.add(buyDoc.id);
+                    addMoneyLedgerByUid.set(uid, (addMoneyLedgerByUid.get(uid) || 0) + amt);
+                }
+            }
+        }
+
+        // Aggregate real completed Crypto Deposit (formerly Sell) from miniapp_sells per user
+        const sellDepositLedgerByUid = new Map();
+        for (const sDoc of (sellsSnap?.docs || [])) {
+            const s = sDoc.data() || {};
+            const uid = String(s.userId || '').trim();
+            if (!uid || isFakeDemoUid(uid)) continue;
+            const st = String(s.status || '').toLowerCase();
+            if (st === 'completed' || st === 'verified' || st === 'approved') {
+                const amt = Number(s.actualTk || s.estimatedTk || s.amountBdt || s.amount || 0);
+                if (amt > 0) {
+                    sellDepositLedgerByUid.set(uid, (sellDepositLedgerByUid.get(uid) || 0) + amt);
+                }
             }
         }
 
@@ -13839,12 +13871,20 @@ app.get('/api/miniapp/public-leaderboard', async (req, res) => {
             const uid = String(doc.id || '').trim();
             const d = doc.data() || {};
             if (isFakeDemoUid(uid)) continue;
-            const cryptoBuySpend = Math.max(
-                Number(d.totalSpentOnCryptoBdt || 0) || 0,
-                Number(d.totalBuyBdt || 0) || 0
+            const master = (allUsersMasterData && allUsersMasterData[uid]) || {};
+
+            // Real Total Spend = Crypto Deposit (formerly Sell) + Add Money (highest of doc counter, master cache, or ledger sum)
+            const realCryptoDepositBdt = Math.max(
+                Number(d.totalCryptoSellBdt || 0) || 0,
+                Number(master.totalCryptoSellBdt || 0) || 0,
+                Number(sellDepositLedgerByUid.get(uid) || 0) || 0
             );
-            const giftSpend = Number(giftSpendByUid.get(uid) || 0);
-            const totalUserSpend = Math.round((cryptoBuySpend + giftSpend) * 100) / 100;
+            const realAddMoneyBdt = Math.max(
+                Number(d.totalAddMoneyBdt || 0) || 0,
+                Number(master.totalAddMoneyBdt || 0) || 0,
+                Number(addMoneyLedgerByUid.get(uid) || 0) || 0
+            );
+            const totalUserSpend = Math.round((realCryptoDepositBdt + realAddMoneyBdt) * 100) / 100;
 
             userMeta.set(uid, {
                 name: String(d.firstName || d.name || d.username || '').trim(),
