@@ -13516,17 +13516,28 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
     const [refuelUnlockedBanner, setRefuelUnlockedBanner] = useState(false);
     const prevRefuelLockedRef = useRef(false);
 
-    // Real-time Per-User Treasury Refuel Lock Checker & Auto-Unlocker (1-Hour TTL or Instant Admin Refuel!)
+    const prevRefuelKeyRef = useRef(`${initialAsset === 'USDT' ? 'USDT' : 'GRAM'}:${initialAsset === 'USDT' ? 'BEP20' : 'TON'}`);
+
+    // Real-time Per-User & Per-Network Treasury Refuel Lock Checker & Auto-Unlocker (1-Hour TTL or Instant Admin Refuel!)
     useEffect(() => {
         let alive = true;
         const uid = user?.id || '';
+        const currentKey = `${selectedAsset}:${selectedNetwork}`;
+        // Reset previous-lock memory when user switches asset or network so switching networks NEVER falsely triggers "Refuel complete!"
+        if (prevRefuelKeyRef.current !== currentKey) {
+            prevRefuelKeyRef.current = currentKey;
+            prevRefuelLockedRef.current = false;
+            setRefuelLocked(false);
+            setRefuelLockRemainingSec(0);
+            setRefuelUnlockedBanner(false);
+        }
         const checkLock = async () => {
             try {
                 const res = await checkTreasuryAvailability(selectedAsset, 0.25, selectedNetwork, uid, lang);
                 if (!alive || !res) return;
                 const nextLocked = Boolean(res.refuelLocked);
                 const remSec = Number(res.lockRemainingSec || 0);
-                if (prevRefuelLockedRef.current && !nextLocked) {
+                if (prevRefuelLockedRef.current && !nextLocked && prevRefuelKeyRef.current === currentKey) {
                     playAppSound('success');
                     setRefuelUnlockedBanner(true);
                     setErrorMessage('');
