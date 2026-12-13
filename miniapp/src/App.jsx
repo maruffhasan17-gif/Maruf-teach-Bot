@@ -13457,19 +13457,22 @@ function OnChainTransferProgressModal({
 
 function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAddMoney, onBack, initialAsset = 'GRAM', darkMode = false, twoStepEnabled = false, twoStepLength = 4 }) {
     const userTonAddress = useTonAddress();
-    const [selectedAsset, setSelectedAsset] = useState('GRAM');
-    const [selectedNetwork, setSelectedNetwork] = useState('TON'); // 'TON' | 'ARBITRUM' | 'BEP20'
+    const [selectedAsset, setSelectedAsset] = useState(() => (initialAsset === 'USDT' ? 'USDT' : 'GRAM'));
+    const [selectedNetwork, setSelectedNetwork] = useState(() => (initialAsset === 'USDT' ? 'BEP20' : 'TON')); // 'BEP20' | 'TON' | 'ARBITRUM'
     const [isNetworkDropdownOpen, setIsNetworkDropdownOpen] = useState(false);
     const [bdtAmount, setBdtAmount] = useState('');
     const [receiveAddress, setReceiveAddress] = useState(() => {
-        if (userTonAddress) return userTonAddress;
-        try {
-            return localStorage.getItem('tp_saved_evm_addr') || '';
-        } catch (_) {
-            return '';
+        if (initialAsset === 'USDT') {
+            try {
+                const saved = localStorage.getItem('tp_saved_evm_addr') || '';
+                return /^0x[a-fA-F0-9]{40}$/.test(saved.trim()) ? saved.trim() : '';
+            } catch (_) {
+                return '';
+            }
         }
+        return userTonAddress || '';
     });
-    const [destMode, setDestMode] = useState(() => (userTonAddress ? 'connected' : 'custom'));
+    const [destMode, setDestMode] = useState(() => (initialAsset !== 'USDT' && userTonAddress ? 'connected' : 'custom'));
     const [isHelpOpen, setIsHelpOpen] = useState(false);
     const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
     const [transferStageRaw, setTransferStageRaw] = useState('verifying');
@@ -13593,6 +13596,7 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
 
     useEffect(() => {
         if (selectedAsset === 'GRAM') setSelectedNetwork('TON');
+        else if (selectedAsset === 'USDT') setSelectedNetwork('BEP20');
     }, [selectedAsset]);
 
     const [rates, setRates] = useState(() => {
@@ -13626,8 +13630,8 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
     }, []);
 
     const BUY_NETWORKS = [
-        { id: 'TON', name: 'The Open Network (TON)', shortName: 'TON', gasFee: '~0.015 TON', disabled: false },
         { id: 'BEP20', name: 'BNB Smart Chain (BEP20)', shortName: 'BEP-20', gasFee: '~0.005 USDT', disabled: false },
+        { id: 'TON', name: 'The Open Network (TON)', shortName: 'TON', gasFee: '~0.015 TON', disabled: false },
         { id: 'ARBITRUM', name: 'Arbitrum One (ARB)', shortName: 'Arbitrum', gasFee: '', disabled: true, badge: 'Coming Soon' }
     ];
 
