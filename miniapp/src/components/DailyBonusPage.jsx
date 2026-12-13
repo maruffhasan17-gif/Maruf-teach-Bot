@@ -119,11 +119,9 @@ function formatHMS(totalSec) {
  *  - Missing a day resets the streak cleanly back to Day 1 Classic Orange!
  */
 /**
- * TrustPay 14-Stage 7-Day Streak Fire Roadmap (Zero Duplicates · MAX at Day 100!)
- * Every 7 consecutive days unlocks a brand-new iconic flame color, culminating in
- * 6 Elite "Kora" Flames before Day 100 MAX:
- *   Cosmic Blue (49) -> Deep Indigo (56) -> Crimson Ruby (63) ->
- *   Frost Icy (70) -> Void Shadow (77) -> Aurora Borealis (84) -> Rainbow Spectrum MAX (100)!
+ * TrustPay 11-Stage 7-Day Streak Fire Roadmap (Zero Duplicates · Zero Light-Mode Washout · MAX at Day 100!)
+ * 10 distinct colors in 5 full 2-column rows (every +7 days: 1, 7, 14, 21, 28, 35, 42, 49, 56, 63)
+ * + Full-width Day 100 MAX Rainbow Spectrum Banner — 100% sharp on BOTH Light & Dark Mode!
  */
 export const STREAK_FIRE_TIERS = [
   {
@@ -154,23 +152,23 @@ export const STREAK_FIRE_TIERS = [
     minDay: 7,
     dayLabelEn: 'Day 7',
     dayLabelBn: 'দিন ৭',
-    nameEn: 'Sunburst Yellow',
-    nameBn: 'উজ্জ্বল সূর্যমুখী',
+    nameEn: 'Solar Gold',
+    nameBn: 'সোনালী হলুদ',
     isElite: false,
     isMythic: false,
-    svgOuter: '#EAB308',
-    svgMid: '#FFF500',
-    svgCore: '#FEF9C3',
-    halo: 'radial-gradient(circle, rgba(250,204,21,0.58) 0%, rgba(234,179,8,0.26) 52%, transparent 78%)',
+    svgOuter: '#D97706',
+    svgMid: '#FACC15',
+    svgCore: '#FEF08A',
+    halo: 'radial-gradient(circle, rgba(250,204,21,0.58) 0%, rgba(217,119,6,0.28) 52%, transparent 78%)',
     overlayGlow: 'radial-gradient(circle, rgba(250,204,21,0.52) 0%, rgba(161,98,7,0.28) 44%, rgba(7,9,18,0.94) 76%)',
-    shadow: 'rgba(250,204,21,0.65)',
-    embers: ['#FEF08A', '#FACC15', '#EAB308'],
+    shadow: 'rgba(234,179,8,0.68)',
+    embers: ['#FEF08A', '#FACC15', '#D97706'],
     ringColor: 'rgba(250,204,21,0.82)',
-    ctaGrad: 'linear-gradient(100deg, #CA8A04 0%, #EAB308 50%, #FACC15 100%)',
+    ctaGrad: 'linear-gradient(100deg, #B45309 0%, #EAB308 50%, #FACC15 100%)',
     badgeText: '#FEF08A',
     badgeLightText: '#A16207',
-    accentHex: '#EAB308',
-    fireFilter: 'sepia(1) hue-rotate(14deg) saturate(4.2) brightness(1.12) contrast(1.05) drop-shadow(0 14px 24px rgba(250,204,21,0.65))'
+    accentHex: '#D97706',
+    fireFilter: 'sepia(1) hue-rotate(14deg) saturate(4.4) brightness(1.06) contrast(1.08) drop-shadow(0 12px 22px rgba(217,119,6,0.68))'
   },
   {
     tier: 14,
@@ -182,7 +180,7 @@ export const STREAK_FIRE_TIERS = [
     isElite: false,
     isMythic: false,
     svgOuter: '#059669',
-    svgMid: '#00FF66',
+    svgMid: '#00E676',
     svgCore: '#A7F3D0',
     halo: 'radial-gradient(circle, rgba(16,185,129,0.58) 0%, rgba(5,150,105,0.28) 52%, transparent 78%)',
     overlayGlow: 'radial-gradient(circle, rgba(16,185,129,0.54) 0%, rgba(6,95,70,0.3) 44%, rgba(7,9,18,0.94) 76%)',
@@ -200,75 +198,29 @@ export const STREAK_FIRE_TIERS = [
     minDay: 21,
     dayLabelEn: 'Day 21',
     dayLabelBn: 'দিন ২১',
-    nameEn: 'Spectral Cyan',
-    nameBn: 'ভূতুড়ে সায়ান',
+    nameEn: 'Cyber Pink',
+    nameBn: 'সাইবার গোলাপি',
     isElite: false,
     isMythic: false,
-    svgOuter: '#06B6D4',
-    svgMid: '#00F0FF',
-    svgCore: '#CFFAFE',
-    halo: 'radial-gradient(circle, rgba(0,240,255,0.58) 0%, rgba(6,182,212,0.28) 52%, transparent 78%)',
-    overlayGlow: 'radial-gradient(circle, rgba(0,240,255,0.52) 0%, rgba(14,116,144,0.3) 44%, rgba(7,9,18,0.94) 76%)',
-    shadow: 'rgba(0,240,255,0.68)',
-    embers: ['#A5F3FC', '#00F0FF', '#22D3EE'],
-    ringColor: 'rgba(34,211,238,0.85)',
-    ctaGrad: 'linear-gradient(100deg, #0891B2 0%, #06B6D4 50%, #22D3EE 100%)',
-    badgeText: '#67E8F9',
-    badgeLightText: '#0E7490',
-    accentHex: '#06B6D4',
-    fireFilter: 'hue-rotate(152deg) saturate(1.55) brightness(1.12) contrast(1.08) drop-shadow(0 14px 24px rgba(0,240,255,0.68))'
+    svgOuter: '#BE185D',
+    svgMid: '#FF007F',
+    svgCore: '#FBCFE8',
+    halo: 'radial-gradient(circle, rgba(255,0,127,0.60) 0%, rgba(190,24,93,0.30) 52%, transparent 78%)',
+    overlayGlow: 'radial-gradient(circle, rgba(255,0,127,0.54) 0%, rgba(131,24,67,0.32) 44%, rgba(7,9,18,0.94) 76%)',
+    shadow: 'rgba(255,0,127,0.70)',
+    embers: ['#F9A8D4', '#FF007F', '#F472B6'],
+    ringColor: 'rgba(244,114,182,0.85)',
+    ctaGrad: 'linear-gradient(100deg, #BE185D 0%, #EC4899 50%, #FF007F 100%)',
+    badgeText: '#F9A8D4',
+    badgeLightText: '#BE185D',
+    accentHex: '#EC4899',
+    fireFilter: 'sepia(1) hue-rotate(286deg) saturate(5.6) brightness(0.84) contrast(1.24) drop-shadow(0 14px 24px rgba(255,0,127,0.72))'
   },
   {
     tier: 28,
     minDay: 28,
     dayLabelEn: 'Day 28',
     dayLabelBn: 'দিন ২৮',
-    nameEn: 'Rose Quartz',
-    nameBn: 'গোলাপী স্ফটিক',
-    isElite: false,
-    isMythic: false,
-    svgOuter: '#DB2777',
-    svgMid: '#FF4D9E',
-    svgCore: '#FBCFE8',
-    halo: 'radial-gradient(circle, rgba(255,77,158,0.58) 0%, rgba(219,39,119,0.28) 52%, transparent 78%)',
-    overlayGlow: 'radial-gradient(circle, rgba(255,77,158,0.54) 0%, rgba(157,23,77,0.3) 44%, rgba(7,9,18,0.94) 76%)',
-    shadow: 'rgba(255,77,158,0.68)',
-    embers: ['#FBCFE8', '#FF4D9E', '#F472B6'],
-    ringColor: 'rgba(244,114,182,0.84)',
-    ctaGrad: 'linear-gradient(100deg, #DB2777 0%, #EC4899 50%, #F472B6 100%)',
-    badgeText: '#F9A8D4',
-    badgeLightText: '#BE185D',
-    accentHex: '#EC4899',
-    fireFilter: 'sepia(1) hue-rotate(282deg) saturate(5.2) brightness(0.92) contrast(1.18) drop-shadow(0 14px 24px rgba(255,77,158,0.68))'
-  },
-  {
-    tier: 35,
-    minDay: 35,
-    dayLabelEn: 'Day 35',
-    dayLabelBn: 'দিন ৩৫',
-    nameEn: 'Cyber Neon',
-    nameBn: 'সাইবার নিয়ন',
-    isElite: false,
-    isMythic: false,
-    svgOuter: '#9D174D',
-    svgMid: '#FF007F',
-    svgCore: '#FDA4AF',
-    halo: 'radial-gradient(circle, rgba(255,0,127,0.62) 0%, rgba(157,23,77,0.32) 52%, transparent 78%)',
-    overlayGlow: 'radial-gradient(circle, rgba(255,0,127,0.56) 0%, rgba(131,24,67,0.34) 44%, rgba(7,9,18,0.94) 76%)',
-    shadow: 'rgba(255,0,127,0.72)',
-    embers: ['#FDA4AF', '#FF007F', '#FB7185'],
-    ringColor: 'rgba(255,0,127,0.86)',
-    ctaGrad: 'linear-gradient(100deg, #9D174D 0%, #E0115F 50%, #FF007F 100%)',
-    badgeText: '#FDA4AF',
-    badgeLightText: '#9D174D',
-    accentHex: '#E0115F',
-    fireFilter: 'sepia(1) hue-rotate(294deg) saturate(6.2) brightness(0.72) contrast(1.35) drop-shadow(0 14px 24px rgba(255,0,127,0.74))'
-  },
-  {
-    tier: 42,
-    minDay: 42,
-    dayLabelEn: 'Day 42',
-    dayLabelBn: 'দিন ৪২',
     nameEn: 'Nebula Violet',
     nameBn: 'নেবুলা বেগুনি',
     isElite: false,
@@ -287,20 +239,20 @@ export const STREAK_FIRE_TIERS = [
     accentHex: '#9333EA',
     fireFilter: 'sepia(1) hue-rotate(242deg) saturate(4.6) brightness(0.80) contrast(1.18) drop-shadow(0 14px 24px rgba(168,85,247,0.72))'
   },
-  // === 6 ELITE ("KORA") PRE-MAX FLAMES ===
+  // === 5 ELITE ("KORA") PRE-MAX FLAMES ===
   {
-    tier: 49,
-    minDay: 49,
-    dayLabelEn: 'Day 49',
-    dayLabelBn: 'দিন ৪৯',
+    tier: 35,
+    minDay: 35,
+    dayLabelEn: 'Day 35',
+    dayLabelBn: 'দিন ৩৫',
     nameEn: 'Cosmic Blue',
     nameBn: 'মহাজাগতিক নীল',
     isElite: true,
     isMythic: false,
-    svgOuter: '#1E40AF',
+    svgOuter: '#1D4ED8',
     svgMid: '#00A6FF',
     svgCore: '#BAE6FD',
-    halo: 'radial-gradient(circle, rgba(0,166,255,0.66) 0%, rgba(30,64,175,0.34) 50%, transparent 78%)',
+    halo: 'radial-gradient(circle, rgba(0,166,255,0.66) 0%, rgba(29,78,216,0.34) 50%, transparent 78%)',
     overlayGlow: 'radial-gradient(circle, rgba(0,166,255,0.58) 0%, rgba(30,64,175,0.36) 44%, rgba(6,10,22,0.95) 76%)',
     shadow: 'rgba(0,166,255,0.80)',
     embers: ['#BAE6FD', '#00D2FF', '#0099FF'],
@@ -312,10 +264,10 @@ export const STREAK_FIRE_TIERS = [
     fireFilter: 'hue-rotate(190deg) saturate(1.75) brightness(1.06) contrast(1.14) drop-shadow(0 14px 26px rgba(0,166,255,0.80))'
   },
   {
-    tier: 56,
-    minDay: 56,
-    dayLabelEn: 'Day 56',
-    dayLabelBn: 'দিন ৫৬',
+    tier: 42,
+    minDay: 42,
+    dayLabelEn: 'Day 42',
+    dayLabelBn: 'দিন ৪২',
     nameEn: 'Deep Indigo',
     nameBn: 'ডিপ ইন্ডিগো',
     isElite: true,
@@ -335,10 +287,10 @@ export const STREAK_FIRE_TIERS = [
     fireFilter: 'sepia(1) hue-rotate(204deg) saturate(5.5) brightness(0.56) contrast(1.40) drop-shadow(0 14px 26px rgba(79,70,229,0.84))'
   },
   {
-    tier: 63,
-    minDay: 63,
-    dayLabelEn: 'Day 63',
-    dayLabelBn: 'দিন ৬৩',
+    tier: 49,
+    minDay: 49,
+    dayLabelEn: 'Day 49',
+    dayLabelBn: 'দিন ৪৯',
     nameEn: 'Crimson Ruby',
     nameBn: 'রক্তিম রুবি',
     isElite: true,
@@ -358,35 +310,12 @@ export const STREAK_FIRE_TIERS = [
     fireFilter: 'sepia(1) hue-rotate(306deg) saturate(6.5) brightness(0.62) contrast(1.45) drop-shadow(0 14px 26px rgba(225,10,46,0.84))'
   },
   {
-    tier: 70,
-    minDay: 70,
-    dayLabelEn: 'Day 70',
-    dayLabelBn: 'দিন ৭০',
-    nameEn: 'Frost Icy',
-    nameBn: 'তুষার বরফ আগুন',
-    isElite: true,
-    isMythic: false,
-    svgOuter: '#38BDF8',
-    svgMid: '#A5F3FC',
-    svgCore: '#FFFFFF',
-    halo: 'radial-gradient(circle, rgba(224,242,254,0.74) 0%, rgba(56,189,248,0.36) 50%, transparent 78%)',
-    overlayGlow: 'radial-gradient(circle, rgba(165,243,252,0.54) 0%, rgba(14,116,144,0.30) 44%, rgba(6,11,22,0.96) 76%)',
-    shadow: 'rgba(125,211,252,0.82)',
-    embers: ['#FFFFFF', '#E0F2FE', '#38BDF8'],
-    ringColor: 'rgba(165,243,252,0.92)',
-    ctaGrad: 'linear-gradient(100deg, #0284C7 0%, #38BDF8 50%, #A5F3FC 100%)',
-    badgeText: '#E0F2FE',
-    badgeLightText: '#0369A1',
-    accentHex: '#38BDF8',
-    fireFilter: 'grayscale(1) sepia(0.35) hue-rotate(164deg) saturate(2.1) brightness(1.42) contrast(1.06) drop-shadow(0 8px 22px rgba(56,189,248,0.78)) drop-shadow(0 0 12px rgba(255,255,255,0.72))'
-  },
-  {
-    tier: 77,
-    minDay: 77,
-    dayLabelEn: 'Day 77',
-    dayLabelBn: 'দিন ৭৭',
+    tier: 56,
+    minDay: 56,
+    dayLabelEn: 'Day 56',
+    dayLabelBn: 'দিন ৫৬',
     nameEn: 'Void Shadow',
-    nameBn: 'কৃষ্ণচ্ছায়া আগুন',
+    nameBn: 'কৃষ্ণচ্ছায়া',
     isElite: true,
     isMythic: false,
     svgOuter: '#1A052B',
@@ -404,11 +333,11 @@ export const STREAK_FIRE_TIERS = [
     fireFilter: 'grayscale(1) sepia(0.65) hue-rotate(234deg) saturate(3.4) brightness(0.38) contrast(1.45) drop-shadow(0 0 16px rgba(168,85,247,0.88)) drop-shadow(0 12px 26px rgba(88,28,135,0.75))'
   },
   {
-    tier: 84,
-    minDay: 84,
-    dayLabelEn: 'Day 84',
-    dayLabelBn: 'দিন ৮৪',
-    nameEn: 'Aurora Borealis',
+    tier: 63,
+    minDay: 63,
+    dayLabelEn: 'Day 63',
+    dayLabelBn: 'দিন ৬৩',
+    nameEn: 'Aurora Flame',
     nameBn: 'অরোরা শিখা',
     isElite: true,
     isMythic: false,
@@ -528,8 +457,8 @@ function FireSwatchSvg({ tierItem, size = 26 }) {
       <path
         d="M19.4 3.2C19.9 8.2 15.2 10.7 13.7 14.3C12.9 12.6 13.1 10.6 13.6 9.3C9.6 12.1 7 16.5 7 21.3C7 27.9 11.9 33 18.2 33C24.7 33 29.4 27.9 29.4 21.5C29.4 14.2 24.4 7.7 19.4 3.2Z"
         fill={`url(#${uid}_o)`}
-        stroke={tierItem.tier === 70 ? '#CBD5E1' : tierItem.tier === 77 ? '#A855F7' : 'none'}
-        strokeWidth={tierItem.tier === 70 ? '0.8' : tierItem.tier === 77 ? '0.9' : '0'}
+        stroke={tierItem.tier === 56 ? '#A855F7' : 'none'}
+        strokeWidth={tierItem.tier === 56 ? '0.9' : '0'}
       />
       <path
         d="M18.3 15.4C18.6 18.4 15.8 19.8 15.2 22.1C14.7 21.1 14.9 19.9 15.1 19.1C13 20.8 12.2 23.1 12.2 25.2C12.2 28.6 14.9 31.2 18.2 31.2C21.6 31.2 24.2 28.6 24.2 25.2C24.2 21.2 21.3 17.8 18.3 15.4Z"
@@ -1390,7 +1319,7 @@ export default function DailyBonusPage({
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <span className={`text-[10px] font-black uppercase tracking-[0.14em] ${darkMode ? 'text-violet-300' : 'text-violet-600'}`}>
-                    {lang === 'bn' ? 'ফায়ার কালার লিস্ট (১৪ লেভেল)' : 'Fire Color Roadmap (14 Tiers)'}
+                    {lang === 'bn' ? 'ফায়ার কালার লিস্ট (১১ লেভেল)' : 'Fire Color Roadmap (11 Tiers)'}
                   </span>
                   <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
                     darkMode ? 'bg-white/[0.06] text-slate-300' : 'bg-violet-50 text-violet-700'
