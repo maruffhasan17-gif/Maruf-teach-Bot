@@ -14,8 +14,10 @@ import {
   X,
   RotateCcw
 } from 'lucide-react';
+import lottie from 'lottie-web/build/player/lottie_light';
 import { fetchDailyBonusStatus, claimDailyBonus } from '../api';
 import { SnowClaimCelebration } from './TrustPayWinter';
+import googleFireLottie from '../assets/google-fire-lottie.json';
 
 function playSound(type) {
   try {
@@ -336,49 +338,69 @@ export function getStreakFireTheme(streakCount = 0) {
   };
 }
 
-// Sculpted Evolving Multi-Style 3D Flame Emblem (Changes silhouette + colors per day!)
-function StreakFlameEmblem({ streakCount = 0, darkMode = false, size = 'normal', idPrefix = 'tpF' }) {
+// Official Google Inc. 60fps Animated Fire Lottie — Evolves Colors & Aura Every Streak Day!
+function getLottieFireFilter(style, shadow) {
+  const drop = `drop-shadow(0 14px 22px ${shadow})`;
+  switch (style) {
+    case 'dormant':
+      return `hue-rotate(245deg) saturate(0.65) brightness(0.95) opacity(0.75) ${drop}`;
+    case 'spark':
+      return `saturate(1.08) ${drop}`;
+    case 'blaze':
+      return `hue-rotate(-20deg) saturate(1.32) ${drop}`;
+    case 'neon':
+      return `hue-rotate(-56deg) saturate(1.4) brightness(1.04) ${drop}`;
+    case 'plasma':
+      return `hue-rotate(176deg) saturate(1.42) brightness(1.08) ${drop}`;
+    case 'dragon':
+      return `hue-rotate(102deg) saturate(1.36) brightness(1.04) ${drop}`;
+    case 'cosmic':
+      return `hue-rotate(252deg) saturate(1.38) brightness(1.05) ${drop}`;
+    case 'phoenix':
+      return `hue-rotate(14deg) saturate(1.32) brightness(1.12) ${drop}`;
+    case 'nova':
+      return `hue-rotate(-38deg) saturate(1.46) brightness(1.06) ${drop}`;
+    case 'diamond':
+      return `hue-rotate(190deg) saturate(1.15) brightness(1.22) ${drop}`;
+    case 'centurion':
+      return `hue-rotate(172deg) saturate(1.48) brightness(1.16) ${drop}`;
+    default:
+      return drop;
+  }
+}
+
+function StreakFlameEmblem({ streakCount = 0, darkMode = false, size = 'normal' }) {
   const theme = getStreakFireTheme(streakCount);
   const isLit = streakCount > 0;
   const isLarge = size === 'large';
-  const boxCls = isLarge ? 'w-[172px] h-[172px]' : 'w-[124px] h-[124px]';
-  const svgCls = isLarge ? 'w-[148px] h-[158px]' : 'w-[108px] h-[116px]';
+  const boxCls = isLarge ? 'w-[186px] h-[186px]' : 'w-[134px] h-[134px]';
+  const lottieCls = isLarge ? 'w-[172px] h-[172px]' : 'w-[124px] h-[124px]';
+  const containerRef = useRef(null);
 
-  // Unique flame geometry per streak tier so the actual fire SHAPE evolves each day!
-  const outerPath =
-    theme.style === 'centurion'
-      // Imperial Day 100+ Crowned Mythic Phoenix Spire with Wide Soaring Flame Wings
-      ? 'M60 0C66 15 73 27 77 42C83 28 92 17 101 10C106 26 112 48 111 73C110 102 88 122 60 122C32 122 10 102 9 73C8 48 14 26 19 10C28 17 37 28 43 42C47 27 54 15 60 0Z'
-      : theme.style === 'diamond'
-        // Sharp Crystalline Celestial Diamond Starfire
-        ? 'M60 2L72 28L88 16L85 48L104 36C109 53 110 68 108 82C105 106 85 121 60 121C35 121 15 106 12 82C10 68 11 53 16 36L35 48L32 16L48 28L60 2Z'
-        : theme.style === 'plasma'
-      // Sharp jagged high-voltage blue plasma flame
-      ? 'M60 4L74 34L85 26L82 54L99 42C105 56 108 69 108 81C108 105 86.5 121 60 121C33.5 121 12 105 12 81C12 63 21 48 31 36L35 50L44 22L53 35L60 4Z'
-      : theme.style === 'dragon'
-        // Winged mystic emerald dragon-crest fire
-        ? 'M60 6C65 18 75 30 79 44C86 38 95 28 98 20C106 38 111 58 109 79C107 104 86 121 60 121C34 121 13 104 11 79C9 58 14 38 22 20C25 28 34 38 41 44C45 30 55 18 60 6Z'
-        : theme.style === 'cosmic'
-          // Royal triple-peak cosmic flame
-          ? 'M60 5C67 20 75 34 77 48C82 40 88 30 91 22C102 36 109 56 108 79C107 104 86 121 60 121C34 121 13 104 12 79C11 56 18 36 29 22C32 30 38 40 43 48C45 34 53 20 60 5Z'
-          : theme.style === 'phoenix' || theme.style === 'nova'
-            // Legendary Solar Phoenix / Inferno Nova majestic wide twin-wing crest
-            ? 'M60 3C68 18 76 31 80 46C86 35 94 25 100 18C107 34 112 56 110 78C108 104 86.5 121 60 121C33.5 121 12 104 10 78C8 56 13 34 20 18C26 25 34 35 40 46C44 31 52 18 60 3Z'
-            : theme.style === 'neon'
-              // Swirling TikTok neon S-curve flame
-              ? 'M64 6C57 20 79 34 86 50C90 59 86 67 86 67C92 60 97 49 97 41C106 54 109 68 108 81C106 105 86 121 60 121C34 121 12 104 12 79C12 57 27 42 38 28C41 24 44 19 45 15C46 26 51 34 55 38C50 25 55 13 64 6Z'
-              : theme.style === 'blaze'
-                // Tall twin-tongue crimson blaze
-                ? 'M58 6C65 19 80 34 84 51C86 59 83 66 83 66C89 58 95 45 96 36C105 49 109 65 108 80C106 105 86 121 60 121C34 121 12 104 12 79C12 56 26 40 36 27C39 23 41 19 42 16C44 27 48 35 51 39C48 25 51 14 58 6Z'
-                // Classic Day 0 / Day 1 sculpted spark flame
-                : 'M61 8C61 8 79 28 84 46C86.5 55 83.5 63 83.5 63C88 57 92.5 47 93 41C103 52 108 66 108 79C108 104 86.5 121 60 121C33.5 121 12 104 12 79C12 58 26 42 36 31C38 28.8 40 25 40.5 22C42.5 31 46.5 37 49.5 40C47.5 28 53 16 61 8Z';
-
-  const innerPath =
-    theme.style === 'plasma' || theme.style === 'diamond'
-      ? 'M60 32L71 54L80 48L84 68C88 76 90 83 89 90C87 104 75 113 60 113C45 113 33 104 31 90C30 82 32 74 37 66L41 50L50 56L60 32Z'
-      : theme.style === 'centurion' || theme.style === 'phoenix' || theme.style === 'nova' || theme.style === 'dragon' || theme.style === 'cosmic'
-        ? 'M60 28C66 40 74 52 76 66C81 59 85 51 87 45C92 56 94 71 92 84C90 101 76 113 60 113C44 113 30 101 28 84C26 71 28 56 33 45C35 51 39 59 44 66C46 52 54 40 60 28Z'
-        : 'M60 34C60 34 73 49 75 63C76 70 74 75 74 75C78 70 81 63 81 59C88 67 91 76 91 85C91 101 77 113 60 113C43 113 29 101 29 85C29 70 40 58 47 49C49 56 52 60 54 62C52.5 52 55 41 60 34Z';
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return undefined;
+    let anim = null;
+    try {
+      anim = lottie.loadAnimation({
+        container: el,
+        renderer: 'svg',
+        loop: true,
+        autoplay: true,
+        animationData: JSON.parse(JSON.stringify(googleFireLottie)),
+        rendererSettings: {
+          preserveAspectRatio: 'xMidYMid meet',
+          progressiveLoad: false
+        }
+      });
+      anim.setSpeed(isLit ? (theme.tier >= 100 ? 1.12 : 1.0) : 0.65);
+    } catch (_) {}
+    return () => {
+      try {
+        if (anim) anim.destroy();
+      } catch (_) {}
+    };
+  }, [isLit, theme.tier]);
 
   return (
     <div className={`relative ${boxCls} mx-auto flex items-center justify-center select-none`}>
@@ -427,88 +449,20 @@ function StreakFlameEmblem({ streakCount = 0, darkMode = false, size = 'normal',
             animationDuration: '11s',
             animationDirection: 'reverse',
             borderStyle: 'dotted',
-            borderColor: 'rgba(250,204,21,0.6)'
+            borderColor: 'rgba(250,204,21,0.62)'
           }}
         />
       )}
 
-      {/* Sculpted Living Physics Evolving 3D Flame SVG (Sways Left-Right Organically!) */}
-      <svg
-        viewBox="-14 -16 148 152"
-        overflow="visible"
-        className={`relative z-10 ${svgCls}`}
+      {/* Official Google Inc. 60fps Fluid-Physics Lottie Fire */}
+      <div
+        ref={containerRef}
+        className={`relative z-10 ${lottieCls} ${theme.tier >= 100 ? 'tp-mythic-fire-hue' : ''}`}
         style={{
-          filter: `drop-shadow(0 14px 22px ${theme.shadow})`,
-          willChange: 'transform'
+          filter: theme.tier >= 100 ? undefined : getLottieFireFilter(theme.style, theme.shadow),
+          willChange: 'transform, filter'
         }}
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-      >
-        <defs>
-          <linearGradient id={`${idPrefix}Outer`} x1="60" y1="6" x2="60" y2="122" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor={theme.outer[0]} />
-            <stop offset="36%" stopColor={theme.outer[1]} />
-            <stop offset="74%" stopColor={theme.outer[2]} />
-            <stop offset="100%" stopColor={theme.outer[3]} />
-          </linearGradient>
-          <linearGradient id={`${idPrefix}Mid`} x1="60" y1="28" x2="60" y2="114" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor={theme.mid[0]} />
-            <stop offset="52%" stopColor={theme.mid[1]} />
-            <stop offset="100%" stopColor={theme.mid[2]} />
-          </linearGradient>
-          <radialGradient id={`${idPrefix}Core`} cx="50%" cy="62%" r="48%">
-            <stop offset="0%" stopColor={theme.core[0]} stopOpacity="0.96" />
-            <stop offset="55%" stopColor={theme.core[1]} stopOpacity="0.72" />
-            <stop offset="100%" stopColor={theme.core[2]} stopOpacity="0" />
-          </radialGradient>
-        </defs>
-
-        {/* Left & Right Independent Dancing Fire Wisps (Real Fluid Wind Physics) */}
-        {isLit && (
-          <>
-            <path
-              d="M34 92C18 76 16 52 28 32C30 46 37 54 44 62C42 74 40 84 34 92Z"
-              fill={`url(#${idPrefix}Outer)`}
-              opacity="0.72"
-              className="tp-flame-lick-l"
-              style={{ transformOrigin: '36px 98px' }}
-            />
-            <path
-              d="M86 92C102 76 104 52 92 32C90 46 83 54 76 62C78 74 80 84 86 92Z"
-              fill={`url(#${idPrefix}Outer)`}
-              opacity="0.72"
-              className="tp-flame-lick-r"
-              style={{ transformOrigin: '84px 98px' }}
-            />
-          </>
-        )}
-
-        {/* Outer Flame Body — Grounded at Base, Sways Smoothly Left & Right */}
-        <g
-          className={isLit ? 'tp-flame-sway-outer' : 'tp-flame-dormant'}
-          style={{ transformOrigin: '60px 116px' }}
-        >
-          <path d={outerPath} fill={`url(#${idPrefix}Outer)`} />
-        </g>
-
-        {/* Inner Luminous Tongue — Counter-Phase Physics Flicker */}
-        <g
-          className={isLit ? 'tp-flame-sway-inner' : 'tp-flame-dormant'}
-          style={{ transformOrigin: '60px 112px' }}
-        >
-          <path d={innerPath} fill={`url(#${idPrefix}Mid)`} opacity="0.94" />
-        </g>
-
-        {/* Living Breathing Hot Core */}
-        <circle
-          cx="60"
-          cy="86"
-          r="24"
-          fill={`url(#${idPrefix}Core)`}
-          className={isLit ? 'tp-flame-core-pulse' : ''}
-          style={{ transformOrigin: '60px 86px' }}
-        />
-      </svg>
+      />
     </div>
   );
 }
@@ -852,38 +806,11 @@ export default function DailyBonusPage({
   return (
     <div className="relative max-w-md mx-auto pb-4 space-y-4 animate-in fade-in duration-200">
       <style>{`
-        @keyframes tpFlameSwayOuter {
-          0%   { transform: skewX(0deg) scaleX(1) scaleY(1); }
-          18%  { transform: skewX(-5.5deg) scaleX(0.96) scaleY(1.06); }
-          38%  { transform: skewX(4.8deg) scaleX(1.04) scaleY(0.97); }
-          58%  { transform: skewX(-4.2deg) scaleX(0.97) scaleY(1.08); }
-          78%  { transform: skewX(5.2deg) scaleX(1.03) scaleY(0.98); }
-          100% { transform: skewX(0deg) scaleX(1) scaleY(1); }
-        }
-        @keyframes tpFlameSwayInner {
-          0%   { transform: skewX(0deg) scaleX(1) scaleY(1); }
-          22%  { transform: skewX(6deg) scaleX(0.94) scaleY(1.08); }
-          48%  { transform: skewX(-6.5deg) scaleX(1.05) scaleY(0.95); }
-          74%  { transform: skewX(4.5deg) scaleX(0.96) scaleY(1.06); }
-          100% { transform: skewX(0deg) scaleX(1) scaleY(1); }
-        }
-        @keyframes tpFlameLickL {
-          0%, 100% { transform: rotate(0deg) scaleY(0.92); opacity: 0.55; }
-          35%      { transform: rotate(-11deg) scaleY(1.12); opacity: 0.88; }
-          70%      { transform: rotate(4deg) scaleY(0.96); opacity: 0.62; }
-        }
-        @keyframes tpFlameLickR {
-          0%, 100% { transform: rotate(0deg) scaleY(0.94); opacity: 0.58; }
-          40%      { transform: rotate(11deg) scaleY(1.14); opacity: 0.9; }
-          75%      { transform: rotate(-4deg) scaleY(0.95); opacity: 0.6; }
-        }
-        @keyframes tpFlameCorePulse {
-          0%, 100% { transform: scale(0.94); opacity: 0.86; }
-          50%      { transform: scale(1.1); opacity: 1; }
-        }
-        @keyframes tpFlameDormant {
-          0%, 100% { transform: scale(1); }
-          50%      { transform: scale(1.03); }
+        @keyframes tpMythicFireHue {
+          0%   { filter: hue-rotate(168deg) saturate(1.45) brightness(1.16) drop-shadow(0 14px 24px rgba(103,232,249,0.72)); }
+          33%  { filter: hue-rotate(258deg) saturate(1.5) brightness(1.14) drop-shadow(0 14px 24px rgba(192,132,252,0.72)); }
+          66%  { filter: hue-rotate(312deg) saturate(1.48) brightness(1.15) drop-shadow(0 14px 24px rgba(244,114,182,0.72)); }
+          100% { filter: hue-rotate(168deg) saturate(1.45) brightness(1.16) drop-shadow(0 14px 24px rgba(103,232,249,0.72)); }
         }
         @keyframes tpEmberRise {
           0%   { transform: translate(0px, 10px) scale(0.4); opacity: 0; }
@@ -891,12 +818,7 @@ export default function DailyBonusPage({
           65%  { transform: translate(6px, -16px) scale(1.05); opacity: 0.7; }
           100% { transform: translate(-3px, -28px) scale(0.8); opacity: 0; }
         }
-        .tp-flame-sway-outer { animation: tpFlameSwayOuter 2.25s ease-in-out infinite; }
-        .tp-flame-sway-inner { animation: tpFlameSwayInner 1.55s ease-in-out infinite; }
-        .tp-flame-lick-l { animation: tpFlameLickL 1.75s ease-in-out infinite; }
-        .tp-flame-lick-r { animation: tpFlameLickR 2.05s ease-in-out 0.35s infinite; }
-        .tp-flame-core-pulse { animation: tpFlameCorePulse 1.3s ease-in-out infinite; }
-        .tp-flame-dormant { animation: tpFlameDormant 3s ease-in-out infinite; }
+        .tp-mythic-fire-hue { animation: tpMythicFireHue 6.5s ease-in-out infinite; }
         .tp-ember-1 { animation: tpEmberRise 2.1s ease-out infinite; }
         .tp-ember-2 { animation: tpEmberRise 2.6s ease-out 0.6s infinite; }
         .tp-ember-3 { animation: tpEmberRise 1.9s ease-out 1.1s infinite; }
