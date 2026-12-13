@@ -10362,8 +10362,8 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
         0% { opacity: 0; transform: translateY(8px); }
         100% { opacity: 1; transform: translateY(0); }
       }
-      .tp-orb-spin { animation: tpOrbSpin 12s linear infinite; }
-      .tp-orb-spin-rev { animation: tpOrbSpinRev 18s linear infinite; }
+      .tp-orb-spin { animation: tpOrbSpin 26s linear infinite; }
+      .tp-orb-spin-rev { animation: tpOrbSpinRev 32s linear infinite; }
       .tp-glass-breathe { animation: tpGlassBreathe 3.8s ease-in-out infinite; }
       .tp-streak-pulse { animation: tpStreakPulse 2.2s ease-out infinite; }
       .tp-btn-glint { animation: tpBtnGlint 4.4s ease-in-out infinite; }
@@ -10835,33 +10835,35 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
           </div>
         ) : sortedTasks.length === 0 ? (
           <div className="py-5 px-2 text-center">
-            <div className="relative w-[76px] h-[76px] mx-auto mb-3 flex items-center justify-center">
+            <div className="relative w-[64px] h-[64px] mx-auto mb-3 flex items-center justify-center">
               <div
                 className="pointer-events-none absolute inset-0 rounded-full blur-xl opacity-45"
-                style={{ background: 'linear-gradient(135deg, #7C3AED 0%, #D946EF 100%)' }}
-              />
-              <div className={`tp-orb-spin absolute inset-0 rounded-full border border-dashed ${
-                darkMode ? 'border-violet-400/35' : 'border-violet-300/90'
-              }`}>
-                <span className="absolute -top-1 left-1/2 -translate-x-1/2 w-2 h-2 rounded-full bg-violet-500 shadow-[0_0_8px_#7C3AED]" />
-              </div>
-              <div className={`tp-orb-spin-rev absolute inset-2.5 rounded-full border ${
-                darkMode ? 'border-fuchsia-400/30' : 'border-fuchsia-200/90'
-              }`}>
-                <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full bg-fuchsia-500 shadow-[0_0_8px_#D946EF]" />
-              </div>
-              <div
-                className="tp-glass-breathe relative z-10 w-11 h-11 rounded-2xl flex items-center justify-center text-white shadow-[0_10px_22px_-6px_rgba(124,58,237,0.48)] border border-white/35"
                 style={{
                   background: tasks.length > 0 && pendingCount === 0
-                    ? 'linear-gradient(135deg, #10B981 0%, #7C3AED 55%, #D946EF 100%)'
-                    : 'linear-gradient(135deg, #6366F1 0%, #7C3AED 52%, #D946EF 100%)'
+                    ? 'radial-gradient(circle, rgba(16,185,129,0.55) 0%, transparent 72%)'
+                    : 'radial-gradient(circle, rgba(139,92,246,0.55) 0%, transparent 72%)'
+                }}
+              />
+              <div
+                className="relative z-10 w-[52px] h-[52px] rounded-full flex items-center justify-center text-white border border-white/35"
+                style={{
+                  background: tasks.length > 0 && pendingCount === 0
+                    ? 'linear-gradient(135deg, #10B981 0%, #059669 100%)'
+                    : 'linear-gradient(135deg, #6D28D9 0%, #8B5CF6 52%, #D946EF 100%)',
+                  boxShadow: tasks.length > 0 && pendingCount === 0
+                    ? '0 12px 24px -8px rgba(16,185,129,0.6), inset 0 1px 0 rgba(255,255,255,0.4)'
+                    : '0 12px 24px -8px rgba(139,92,246,0.58), inset 0 1px 0 rgba(255,255,255,0.4)'
                 }}
               >
                 {tasks.length > 0 && pendingCount === 0
-                  ? <CheckCircle2 size={20} strokeWidth={2.3} />
-                  : <Gift size={19} strokeWidth={2.2} />}
+                  ? <Check size={24} strokeWidth={3} />
+                  : <Gift size={22} strokeWidth={2.2} />}
               </div>
+              {tasks.length > 0 && pendingCount === 0 && (
+                <span className="absolute -top-0.5 right-0.5 w-5 h-5 rounded-full bg-amber-400 text-white flex items-center justify-center shadow-sm border-2 border-white dark:border-[#0D1322]">
+                  <Sparkles size={10} strokeWidth={2.6} />
+                </span>
+              )}
             </div>
 
             <p className={`text-[14px] font-bold tracking-tight ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
