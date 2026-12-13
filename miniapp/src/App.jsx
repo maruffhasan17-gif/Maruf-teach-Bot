@@ -8812,7 +8812,7 @@ function CryptoAssetSelectModal({
                   <span className={`font-black text-[15.5px] leading-tight ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>USDT</span>
                   <span className={`px-1.5 py-[1px] rounded-md text-[8.5px] font-extrabold uppercase whitespace-nowrap ${
                     darkMode ? 'bg-emerald-500/20 text-emerald-300' : 'bg-emerald-100 text-emerald-700'
-                  }`}>TON</span>
+                  }`}>{isBuy ? 'TON • BEP-20' : 'TON'}</span>
                   {isBuy && buyDisabled && (
                     <span className="px-1.5 py-[1px] rounded-md bg-rose-500/15 border border-rose-500/35 text-rose-500 text-[8.5px] font-black uppercase">
                       OFF
@@ -8823,7 +8823,7 @@ function CryptoAssetSelectModal({
                   1 USDT ≈ ৳{usdtRate} BDT
                 </span>
                 <span className={`text-[10px] font-medium block mt-0.5 truncate ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                  {isBuy ? 'TON • Instant On-Chain Transfer' : (lang === 'bn' ? 'নূন্যতম ২ USDT • সরাসরি সেল' : 'Min 2 USDT • Instant Sell')}
+                  {isBuy ? 'TON • BEP-20 • Instant On-Chain Transfer' : (lang === 'bn' ? 'নূন্যতম ২ USDT • সরাসরি সেল' : 'Min 2 USDT • Instant Sell')}
                 </span>
               </div>
             </div>
@@ -9402,7 +9402,7 @@ function HomePage({
                 }`}>
                   {ctaSpin === 'buy'
                     ? <Loader2 size={14} className="animate-spin" />
-                    : <ArrowDownLeft size={14} strokeWidth={2.5} />}
+                    : <ArrowUpRight size={14} strokeWidth={2.5} />}
                 </span>
                 <span className={`${appMarketRates?.buyEnabled ? 'text-[13px] font-black' : 'text-[12px] font-extrabold'} tracking-tight whitespace-nowrap`}>
                   {ctaSpin === 'buy'
@@ -13567,18 +13567,22 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
 
     // Automatically synchronize connected TON wallet or saved EVM address
     useEffect(() => {
+        setErrorMessage('');
         if (selectedNetwork === 'TON') {
             if (userTonAddress) {
                 setReceiveAddress(userTonAddress);
                 setDestMode('connected');
+            } else {
+                setDestMode('custom');
+                setReceiveAddress(prev => (/^0x/i.test(String(prev || '').trim()) ? '' : prev));
             }
         } else {
+            setDestMode('custom');
             const savedEvm = localStorage.getItem('tp_saved_evm_addr');
-            if (savedEvm) {
-                setReceiveAddress(savedEvm);
-                setDestMode('custom');
-            } else if (receiveAddress === userTonAddress) {
-                setReceiveAddress('');
+            if (savedEvm && /^0x[a-fA-F0-9]{40}$/.test(savedEvm.trim())) {
+                setReceiveAddress(savedEvm.trim());
+            } else {
+                setReceiveAddress(prev => (/^0x/i.test(String(prev || '').trim()) ? prev : ''));
             }
         }
     }, [selectedNetwork, userTonAddress]);
@@ -13623,8 +13627,8 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
 
     const BUY_NETWORKS = [
         { id: 'TON', name: 'The Open Network (TON)', shortName: 'TON', gasFee: '~0.015 TON', disabled: false },
-        { id: 'ARBITRUM', name: 'Arbitrum One (ARB)', shortName: 'Arbitrum', gasFee: '', disabled: true, badge: 'Coming Soon' },
-        { id: 'BEP20', name: 'BNB Smart Chain (BEP20)', shortName: 'BSC', gasFee: '', disabled: true, badge: 'Coming Soon' }
+        { id: 'BEP20', name: 'BNB Smart Chain (BEP20)', shortName: 'BEP-20', gasFee: '~0.005 USDT', disabled: false },
+        { id: 'ARBITRUM', name: 'Arbitrum One (ARB)', shortName: 'Arbitrum', gasFee: '', disabled: true, badge: 'Coming Soon' }
     ];
 
     const activeNetworkObj = BUY_NETWORKS.find(n => n.id === selectedNetwork) || BUY_NETWORKS[0];
@@ -13663,7 +13667,7 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
                 { text: lang === 'bn' ? 'ওয়ালেট QR কোড স্ক্যান করুন' : 'Scan Wallet QR Code' },
                 (scannedText) => {
                     if (scannedText) {
-                        const cleanAddr = scannedText.replace(/^(ton:\/\/transfer\/|ethereum:|bitcoin:)/i, '').split('?')[0].trim();
+                        const cleanAddr = scannedText.replace(/^(ton:\/\/transfer\/|ethereum:|bsc:|bnb:|bitcoin:)/i, '').split('?')[0].trim();
                         setReceiveAddress(cleanAddr);
                         setDestMode('custom');
                         if (selectedNetwork !== 'TON' && cleanAddr.length > 10) {
@@ -13684,7 +13688,7 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
     };
 
     const executeBuyWithOptionalPin = async (enteredPin = '') => {
-        const targetAddress = destMode === 'connected' ? (userTonAddress || receiveAddress) : receiveAddress;
+        const targetAddress = (selectedNetwork === 'TON' && destMode === 'connected') ? (userTonAddress || receiveAddress) : receiveAddress;
         setShowBuyPinModal(false);
         setBuyPinError('');
         setErrorMessage('');
@@ -13749,13 +13753,13 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
     const handleConfirmBuy = async () => {
         if (refuelLocked) return;
         setErrorMessage('');
-        const targetAddress = (destMode === 'connected' ? (userTonAddress || receiveAddress) : receiveAddress).trim();
+        const targetAddress = ((selectedNetwork === 'TON' && destMode === 'connected') ? (userTonAddress || receiveAddress) : receiveAddress).trim();
         if (!targetAddress || addressValidity !== true) {
             playAppSound('error');
             setErrorMessage(
                 selectedNetwork === 'TON'
                     ? (lang === 'bn' ? 'সঠিক TON ওয়ালেট এড্রেস (UQ... / EQ...) দিন।' : 'Please enter a valid TON wallet address (UQ... / EQ...).')
-                    : (lang === 'bn' ? 'সঠিক EVM ওয়ালেট এড্রেস (0x...) দিন।' : 'Please enter a valid 0x... wallet address.')
+                    : (lang === 'bn' ? 'সঠিক BEP-20 ওয়ালেট এড্রেস (0x...) দিন।' : 'Please enter a valid BEP-20 wallet address (0x...).')
             );
             return;
         }
@@ -13836,7 +13840,7 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
                         <label className={`text-xs font-black uppercase tracking-wider block ${
                             darkMode ? 'text-slate-300' : 'text-slate-700'
                         }`}>
-                            Wallet Address ({selectedNetwork})
+                            Wallet Address ({selectedNetwork === 'BEP20' ? 'BEP-20' : selectedNetwork})
                         </label>
                         {addressValidity === true && (
                             <span className="text-[10px] font-bold text-emerald-600 flex items-center gap-1">
@@ -13867,7 +13871,7 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
                             placeholder={
                                 selectedNetwork === 'TON'
                                     ? "Input or paste UQ... / EQ... address"
-                                    : "Input or paste 0x... EVM address"
+                                    : "Input or paste 0x... BEP-20 address"
                             }
                             style={{ color: darkMode ? '#ffffff' : '#0f172a' }}
                             className="w-full bg-transparent text-xs font-mono font-bold outline-none pr-20 placeholder:text-xs placeholder:font-normal placeholder:text-slate-400"
@@ -14268,7 +14272,7 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
                 asset={selectedAsset}
                 amount={calculatedCrypto}
                 bdtAmount={txResult?.bdtAmount ?? numBdt}
-                targetAddress={destMode === 'connected' ? (userTonAddress || receiveAddress) : receiveAddress}
+                targetAddress={(selectedNetwork === 'TON' && destMode === 'connected') ? (userTonAddress || receiveAddress) : receiveAddress}
                 network={activeNetworkObj.shortName}
                 isBuy={true}
                 errorMessage={errorMessage}
