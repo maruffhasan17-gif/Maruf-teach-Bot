@@ -109,20 +109,27 @@ function formatHMS(totalSec) {
 }
 
 /**
- * 8-Stage Evolving TikTok-Style Fire Theme System
- * Every consecutive day transforms BOTH the fire's color spectrum AND its sculpted flame silhouette!
+ * Continuous Smooth Fire Color Evolution Engine (Google 60fps Lottie Fire)
+ * -------------------------------------------------------------------------
+ *  - Day 1 -> Day 7   (7d)  : Pure Classic Orange -> smoothly shifts daily -> Pure Emerald Green (Day 7)
+ *  - Day 7 -> Day 14  (+7d) : Emerald Green       -> smoothly shifts daily -> Pure Electric Blue (Day 14)
+ *  - Day 14 -> Day 28 (+14d): Electric Blue       -> smoothly shifts daily -> Pure Royal Purple / Beguni (Day 28)
+ *  - Day 28 -> Day 48 (+20d): Royal Purple        -> smoothly shifts daily -> Pure Crimson Red (Day 48)
+ *  - Day 48 -> Day 99       : Blazing Crimson Red -> intensifies toward Mythic
+ *  - Day 100+ (MAX)         : MYTHIC (All Colors Mixed Rainbow Prismatic Eternal Fire!)
+ *  - Missing a day resets the streak cleanly back to Day 1 Classic Orange!
  */
 export function getStreakFireTheme(streakCount = 0) {
   const n = Math.max(0, Math.floor(Number(streakCount) || 0));
+  const lerp = (a, b, t) => a + (b - a) * Math.max(0, Math.min(1, t));
+
   if (n <= 0) {
     return {
       tier: 0,
       style: 'dormant',
+      isMythic: false,
       nameEn: 'Ready to Ignite',
       nameBn: 'জ্বলার অপেক্ষায়',
-      outer: ['#DDD6FE', '#A78BFA', '#7C3AED', '#4C1D95'],
-      mid: ['#F5F3FF', '#C4B5FD', '#7C3AED'],
-      core: ['#FFFFFF', '#DDD6FE', '#8B5CF6'],
       halo: 'radial-gradient(circle, rgba(139,92,246,0.34) 0%, rgba(168,85,247,0.16) 55%, transparent 75%)',
       overlayGlow: 'radial-gradient(circle, rgba(139,92,246,0.45) 0%, rgba(76,29,149,0.22) 45%, rgba(6,9,20,0.92) 78%)',
       shadow: 'rgba(139,92,246,0.38)',
@@ -131,242 +138,114 @@ export function getStreakFireTheme(streakCount = 0) {
       ctaGrad: 'linear-gradient(100deg, #F59E0B 0%, #EC4899 52%, #7C3AED 100%)',
       badgeText: '#C4B5FD',
       badgeLightText: '#6D28D9',
-      accentHex: '#8B5CF6'
+      accentHex: '#8B5CF6',
+      fireFilter: 'hue-rotate(245deg) saturate(0.65) brightness(0.95) opacity(0.75) drop-shadow(0 14px 22px rgba(139,92,246,0.38))'
     };
   }
-  if (n === 1) {
-    return {
-      tier: 1,
-      style: 'spark',
-      nameEn: 'Ember Spark',
-      nameBn: 'অগ্নিশিখা · ধাপ ১',
-      outer: ['#FEF08A', '#FB923C', '#F97316', '#C2410C'],
-      mid: ['#FEF9C3', '#FDBA74', '#EA580C'],
-      core: ['#FFFFFF', '#FEF08A', '#FB923C'],
-      halo: 'radial-gradient(circle, rgba(251,146,60,0.52) 0%, rgba(234,88,12,0.25) 54%, transparent 76%)',
-      overlayGlow: 'radial-gradient(circle, rgba(251,146,60,0.52) 0%, rgba(194,65,12,0.24) 44%, rgba(8,10,18,0.92) 76%)',
-      shadow: 'rgba(249,115,22,0.5)',
-      embers: ['#FEF08A', '#FB923C', '#FDBA74'],
-      ringColor: 'rgba(251,146,60,0.72)',
-      ctaGrad: 'linear-gradient(100deg, #F59E0B 0%, #F97316 55%, #EA580C 100%)',
-      badgeText: '#FDBA74',
-      badgeLightText: '#C2410C',
-      accentHex: '#F97316'
-    };
-  }
-  if (n === 2) {
-    return {
-      tier: 2,
-      style: 'blaze',
-      nameEn: 'Crimson Blaze',
-      nameBn: 'ক্রিমসন ফায়ার · ধাপ ২',
-      outer: ['#FDE047', '#FB7185', '#F43F5E', '#9F1239'],
-      mid: ['#FEF08A', '#FDA4AF', '#E11D48'],
-      core: ['#FFFFFF', '#FDE047', '#F43F5E'],
-      halo: 'radial-gradient(circle, rgba(244,63,94,0.54) 0%, rgba(249,115,22,0.28) 54%, transparent 76%)',
-      overlayGlow: 'radial-gradient(circle, rgba(244,63,94,0.54) 0%, rgba(159,18,57,0.26) 44%, rgba(9,7,16,0.92) 76%)',
-      shadow: 'rgba(244,63,94,0.52)',
-      embers: ['#FDE047', '#FB7185', '#F97316'],
-      ringColor: 'rgba(251,113,133,0.75)',
-      ctaGrad: 'linear-gradient(100deg, #F59E0B 0%, #F43F5E 55%, #BE123C 100%)',
-      badgeText: '#FDA4AF',
-      badgeLightText: '#BE123C',
-      accentHex: '#F43F5E'
-    };
-  }
-  if (n === 3) {
-    return {
-      tier: 3,
-      style: 'neon',
-      nameEn: 'Neon Pulse',
-      nameBn: 'নিয়ন ফায়ার · ধাপ ৩',
-      outer: ['#FDBA74', '#F472B6', '#D946EF', '#7C3AED'],
-      mid: ['#FCE7F3', '#F0ABFC', '#A855F7'],
-      core: ['#FFFFFF', '#F5D0FE', '#EC4899'],
-      halo: 'radial-gradient(circle, rgba(217,70,239,0.54) 0%, rgba(236,72,153,0.3) 52%, transparent 76%)',
-      overlayGlow: 'radial-gradient(circle, rgba(217,70,239,0.55) 0%, rgba(124,58,237,0.28) 45%, rgba(8,7,18,0.92) 76%)',
-      shadow: 'rgba(217,70,239,0.52)',
-      embers: ['#F9A8D4', '#E879F9', '#FDE047'],
-      ringColor: 'rgba(232,121,249,0.75)',
-      ctaGrad: 'linear-gradient(100deg, #EC4899 0%, #D946EF 52%, #7C3AED 100%)',
-      badgeText: '#F0ABFC',
-      badgeLightText: '#A21CAF',
-      accentHex: '#D946EF'
-    };
-  }
-  if (n === 4) {
-    return {
-      tier: 4,
-      style: 'plasma',
-      nameEn: 'Blue Plasma',
-      nameBn: 'প্লাজমা ফায়ার · ধাপ ৪',
-      outer: ['#E0F2FE', '#38BDF8', '#2563EB', '#3730A3'],
-      mid: ['#F0F9FF', '#7DD3FC', '#3B82F6'],
-      core: ['#FFFFFF', '#BAE6FD', '#0EA5E9'],
-      halo: 'radial-gradient(circle, rgba(56,189,248,0.56) 0%, rgba(37,99,235,0.3) 52%, transparent 76%)',
-      overlayGlow: 'radial-gradient(circle, rgba(56,189,248,0.52) 0%, rgba(37,99,235,0.28) 45%, rgba(5,10,22,0.93) 76%)',
-      shadow: 'rgba(14,165,233,0.55)',
-      embers: ['#BAE6FD', '#38BDF8', '#818CF8'],
-      ringColor: 'rgba(56,189,248,0.78)',
-      ctaGrad: 'linear-gradient(100deg, #06B6D4 0%, #3B82F6 52%, #4F46E5 100%)',
-      badgeText: '#7DD3FC',
-      badgeLightText: '#0369A1',
-      accentHex: '#0EA5E9'
-    };
-  }
-  if (n === 5) {
-    return {
-      tier: 5,
-      style: 'dragon',
-      nameEn: 'Emerald Dragon',
-      nameBn: 'ড্রাগন ফায়ার · ধাপ ৫',
-      outer: ['#ECFCCB', '#34D399', '#10B981', '#0F766E'],
-      mid: ['#D1FAE5', '#6EE7B7', '#059669'],
-      core: ['#FFFFFF', '#A7F3D0', '#10B981'],
-      halo: 'radial-gradient(circle, rgba(16,185,129,0.56) 0%, rgba(52,211,153,0.28) 52%, transparent 76%)',
-      overlayGlow: 'radial-gradient(circle, rgba(16,185,129,0.54) 0%, rgba(15,118,110,0.26) 45%, rgba(4,14,14,0.93) 76%)',
-      shadow: 'rgba(16,185,129,0.54)',
-      embers: ['#D9F99D', '#34D399', '#6EE7B7'],
-      ringColor: 'rgba(52,211,153,0.78)',
-      ctaGrad: 'linear-gradient(100deg, #10B981 0%, #059669 52%, #0D9488 100%)',
-      badgeText: '#6EE7B7',
-      badgeLightText: '#047857',
-      accentHex: '#10B981'
-    };
-  }
-  if (n === 6) {
-    return {
-      tier: 6,
-      style: 'cosmic',
-      nameEn: 'Cosmic Amethyst',
-      nameBn: 'কসমিক ফায়ার · ধাপ ৬',
-      outer: ['#FAE8FF', '#C084FC', '#9333EA', '#4C1D95'],
-      mid: ['#FEF3C7', '#E879F9', '#7E22CE'],
-      core: ['#FFFFFF', '#FDE68A', '#C084FC'],
-      halo: 'radial-gradient(circle, rgba(192,132,252,0.58) 0%, rgba(147,51,234,0.32) 52%, transparent 76%)',
-      overlayGlow: 'radial-gradient(circle, rgba(168,85,247,0.58) 0%, rgba(76,29,149,0.32) 45%, rgba(9,6,20,0.94) 76%)',
-      shadow: 'rgba(168,85,247,0.56)',
-      embers: ['#FDE68A', '#E879F9', '#C084FC'],
-      ringColor: 'rgba(192,132,252,0.8)',
-      ctaGrad: 'linear-gradient(100deg, #A855F7 0%, #7C3AED 52%, #D946EF 100%)',
-      badgeText: '#E9D5FF',
-      badgeLightText: '#7E22CE',
-      accentHex: '#A855F7'
-    };
-  }
+
   if (n >= 100) {
-    // Day 100+ LEGENDARY CENTURION MYTHIC PRISMATIC ETERNAL FLAME!
+    // MAX TIER: Day 100+ Mythic All-Color Mixed Prismatic Fire
     return {
       tier: 100,
-      style: 'centurion',
-      nameEn: 'Centurion 100 · Mythic',
-      nameBn: 'সেঞ্চুরিয়ন ১০০ · মিথিক',
-      outer: ['#FFFFFF', '#67E8F9', '#C084FC', '#EC4899'],
-      mid: ['#FEF9C3', '#FDE047', '#38BDF8'],
-      core: ['#FFFFFF', '#E0F2FE', '#FDE047'],
-      halo: 'radial-gradient(circle, rgba(103,232,249,0.68) 0%, rgba(192,132,252,0.44) 44%, rgba(250,204,21,0.28) 66%, transparent 84%)',
-      overlayGlow: 'radial-gradient(circle, rgba(56,189,248,0.52) 0%, rgba(168,85,247,0.34) 42%, rgba(7,8,20,0.95) 76%)',
-      shadow: 'rgba(103,232,249,0.68)',
+      style: 'mythic',
+      isMythic: true,
+      nameEn: 'Mythic · MAX',
+      nameBn: 'মিথিক ফায়ার · MAX',
+      halo: 'radial-gradient(circle, rgba(103,232,249,0.62) 0%, rgba(192,132,252,0.42) 38%, rgba(250,204,21,0.3) 62%, rgba(244,63,94,0.2) 76%, transparent 86%)',
+      overlayGlow: 'radial-gradient(circle, rgba(168,85,247,0.5) 0%, rgba(14,165,233,0.3) 42%, rgba(7,8,20,0.95) 76%)',
+      shadow: 'rgba(192,132,252,0.72)',
       embers: ['#67E8F9', '#FDE047', '#F472B6'],
       ringColor: 'rgba(103,232,249,0.88)',
-      ctaGrad: 'linear-gradient(100deg, #06B6D4 0%, #8B5CF6 38%, #EC4899 72%, #F59E0B 100%)',
+      ctaGrad: 'linear-gradient(100deg, #F59E0B 0%, #10B981 26%, #06B6D4 52%, #8B5CF6 76%, #EF4444 100%)',
       badgeText: '#67E8F9',
-      badgeLightText: '#0E7490',
-      accentHex: '#06B6D4'
+      badgeLightText: '#7C3AED',
+      accentHex: '#A855F7',
+      fireFilter: undefined
     };
   }
-  if (n >= 30) {
-    // Day 30-99 Celestial Diamond Starfire
-    return {
-      tier: 30,
-      style: 'diamond',
-      nameEn: 'Celestial Diamond',
-      nameBn: 'ডায়মন্ড স্টারফায়ার · ৩০+',
-      outer: ['#FFFFFF', '#A5F3FC', '#38BDF8', '#4F46E5'],
-      mid: ['#F0F9FF', '#BAE6FD', '#818CF8'],
-      core: ['#FFFFFF', '#E0F2FE', '#38BDF8'],
-      halo: 'radial-gradient(circle, rgba(165,243,252,0.62) 0%, rgba(99,102,241,0.36) 52%, transparent 80%)',
-      overlayGlow: 'radial-gradient(circle, rgba(56,189,248,0.54) 0%, rgba(79,70,229,0.32) 44%, rgba(6,9,22,0.94) 76%)',
-      shadow: 'rgba(56,189,248,0.62)',
-      embers: ['#FFFFFF', '#67E8F9', '#A5B4FC'],
-      ringColor: 'rgba(165,243,252,0.85)',
-      ctaGrad: 'linear-gradient(100deg, #38BDF8 0%, #6366F1 52%, #A855F7 100%)',
-      badgeText: '#A5F3FC',
-      badgeLightText: '#1D4ED8',
-      accentHex: '#38BDF8'
-    };
-  }
-  if (n >= 14) {
-    // Day 14-29 Inferno Nova
-    return {
-      tier: 14,
-      style: 'nova',
-      nameEn: 'Inferno Nova',
-      nameBn: 'ইনফার্নো নোভা · ১৪+',
-      outer: ['#FEF08A', '#FB7185', '#D946EF', '#581C87'],
-      mid: ['#FFFFFF', '#FDBA74', '#E11D48'],
-      core: ['#FFFFFF', '#FDE047', '#F43F5E'],
-      halo: 'radial-gradient(circle, rgba(244,63,94,0.6) 0%, rgba(217,70,239,0.36) 52%, transparent 80%)',
-      overlayGlow: 'radial-gradient(circle, rgba(244,63,94,0.56) 0%, rgba(126,34,206,0.32) 44%, rgba(9,6,18,0.94) 76%)',
-      shadow: 'rgba(244,63,94,0.6)',
-      embers: ['#FDE047', '#FB7185', '#E879F9'],
-      ringColor: 'rgba(251,113,133,0.82)',
-      ctaGrad: 'linear-gradient(100deg, #F59E0B 0%, #F43F5E 48%, #9333EA 100%)',
-      badgeText: '#FDBA74',
-      badgeLightText: '#BE123C',
-      accentHex: '#F43F5E'
-    };
-  }
-  // Day 7-13 Legendary Solar Phoenix
-  return {
-    tier: 7,
-    style: 'phoenix',
-    nameEn: 'Solar Phoenix',
-    nameBn: 'সোলার ফিনিক্স · ৭+',
-    outer: ['#FFFFFF', '#FDE047', '#F59E0B', '#DB2777'],
-    mid: ['#FEF9C3', '#FDBA74', '#EC4899'],
-    core: ['#FFFFFF', '#FEF08A', '#F59E0B'],
-    halo: 'radial-gradient(circle, rgba(253,224,71,0.62) 0%, rgba(236,72,153,0.34) 50%, rgba(124,58,237,0.16) 72%, transparent 82%)',
-    overlayGlow: 'radial-gradient(circle, rgba(250,204,21,0.56) 0%, rgba(236,72,153,0.3) 44%, rgba(10,7,18,0.94) 76%)',
-    shadow: 'rgba(245,158,11,0.6)',
-    embers: ['#FEF08A', '#F472B6', '#FBBF24'],
-    ringColor: 'rgba(253,224,71,0.85)',
-    ctaGrad: 'linear-gradient(100deg, #F59E0B 0%, #EC4899 52%, #7C3AED 100%)',
-    badgeText: '#FDE047',
-    badgeLightText: '#B45309',
-    accentHex: '#F59E0B'
-  };
-}
 
-// Official Google Inc. 60fps Animated Fire Lottie — Evolves Colors & Aura Every Streak Day!
-function getLottieFireFilter(style, shadow) {
-  const drop = `drop-shadow(0 14px 22px ${shadow})`;
-  switch (style) {
-    case 'dormant':
-      return `hue-rotate(245deg) saturate(0.65) brightness(0.95) opacity(0.75) ${drop}`;
-    case 'spark':
-      return `saturate(1.08) ${drop}`;
-    case 'blaze':
-      return `hue-rotate(-20deg) saturate(1.32) ${drop}`;
-    case 'neon':
-      return `hue-rotate(-56deg) saturate(1.4) brightness(1.04) ${drop}`;
-    case 'plasma':
-      return `hue-rotate(176deg) saturate(1.42) brightness(1.08) ${drop}`;
-    case 'dragon':
-      return `hue-rotate(102deg) saturate(1.36) brightness(1.04) ${drop}`;
-    case 'cosmic':
-      return `hue-rotate(252deg) saturate(1.38) brightness(1.05) ${drop}`;
-    case 'phoenix':
-      return `hue-rotate(14deg) saturate(1.32) brightness(1.12) ${drop}`;
-    case 'nova':
-      return `hue-rotate(-38deg) saturate(1.46) brightness(1.06) ${drop}`;
-    case 'diamond':
-      return `hue-rotate(190deg) saturate(1.15) brightness(1.22) ${drop}`;
-    case 'centurion':
-      return `hue-rotate(172deg) saturate(1.48) brightness(1.16) ${drop}`;
-    default:
-      return drop;
+  // Smooth daily hue interpolation along the exact 7d -> +7d -> +14d -> +20d -> 100d roadmap!
+  let hueShift = 0;
+  let sat = 1.15;
+  let bright = 1.04;
+  let tier = 1;
+  let nameEn = 'Classic Flame';
+  let nameBn = 'ক্লাসিক ফায়ার';
+
+  if (n < 7) {
+    // Day 1 -> Day 6: Gradually transforming from Pure Orange (0°) toward Emerald Green (108°)
+    const t = (n - 1) / 6;
+    hueShift = lerp(0, 108, t);
+    sat = lerp(1.06, 1.32, t);
+    bright = lerp(1.0, 1.04, t);
+    tier = 1;
+    nameEn = n === 1 ? 'Classic Flame' : `Rising Green · ${n}/7`;
+    nameBn = n === 1 ? 'ক্লাসিক ফায়ার' : `গ্রিন ইভলুশন · ${n}/৭`;
+  } else if (n < 14) {
+    // Day 7 (Pure Green) -> Day 13: Gradually transforming toward Electric Blue (188°)
+    const t = (n - 7) / 7;
+    hueShift = lerp(108, 188, t);
+    sat = lerp(1.36, 1.44, t);
+    bright = lerp(1.04, 1.08, t);
+    tier = 7;
+    nameEn = n === 7 ? 'Green Fire' : `Green → Blue · ${n}/14`;
+    nameBn = n === 7 ? 'গ্রিন ফায়ার' : `ব্লু ইভলুশন · ${n}/১৪`;
+  } else if (n < 28) {
+    // Day 14 (Pure Blue) -> Day 27: Gradually transforming toward Royal Purple / Beguni (258°)
+    const t = (n - 14) / 14;
+    hueShift = lerp(188, 258, t);
+    sat = lerp(1.44, 1.46, t);
+    bright = lerp(1.08, 1.06, t);
+    tier = 14;
+    nameEn = n === 14 ? 'Blue Fire' : `Blue → Purple · ${n}/28`;
+    nameBn = n === 14 ? 'ব্লু ফায়ার' : `বেগুনি ইভলুশন · ${n}/২৮`;
+  } else if (n < 48) {
+    // Day 28 (Pure Purple/Beguni) -> Day 47: Gradually transforming toward Pure Crimson Red (336° = -24°)
+    const t = (n - 28) / 20;
+    hueShift = lerp(258, 336, t);
+    sat = lerp(1.46, 1.54, t);
+    bright = lerp(1.06, 1.05, t);
+    tier = 28;
+    nameEn = n === 28 ? 'Purple Fire' : `Purple → Red · ${n}/48`;
+    nameBn = n === 28 ? 'বেগুনি ফায়ার' : `রেড ইভলুশন · ${n}/৪৮`;
+  } else {
+    // Day 48 (Pure Red) -> Day 99: Blazing Crimson Red intensifying toward Day 100 Mythic!
+    const t = (n - 48) / 52;
+    hueShift = lerp(336, 344, t);
+    sat = lerp(1.54, 1.7, t);
+    bright = lerp(1.05, 1.12, t);
+    tier = 48;
+    nameEn = n === 48 ? 'Red Fire' : `Red → Mythic · ${n}/100`;
+    nameBn = n === 48 ? 'রেড ফায়ার' : `মিথিক ইভলুশন · ${n}/১০০`;
   }
+
+  // Natural Google Fire Lottie orange sits at ~26° on HSL wheel
+  const hslHue = Math.round((26 + hueShift) % 360);
+  const hslHue2 = Math.round((hslHue + 22) % 360);
+  const hslHue3 = Math.round((hslHue + 340) % 360);
+  const shadow = `hsla(${hslHue}, 92%, 52%, 0.56)`;
+
+  return {
+    tier,
+    style: 'evolving',
+    isMythic: false,
+    nameEn,
+    nameBn,
+    halo: `radial-gradient(circle, hsla(${hslHue}, 95%, 56%, 0.56) 0%, hsla(${hslHue2}, 88%, 48%, 0.28) 52%, transparent 78%)`,
+    overlayGlow: `radial-gradient(circle, hsla(${hslHue}, 92%, 52%, 0.52) 0%, hsla(${hslHue3}, 80%, 28%, 0.28) 44%, rgba(7,9,18,0.94) 76%)`,
+    shadow,
+    embers: [
+      `hsl(${hslHue}, 98%, 74%)`,
+      `hsl(${hslHue2}, 95%, 64%)`,
+      `hsl(${hslHue3}, 95%, 70%)`
+    ],
+    ringColor: `hsla(${hslHue}, 95%, 66%, 0.78)`,
+    ctaGrad: `linear-gradient(100deg, hsl(${hslHue3}, 92%, 54%) 0%, hsl(${hslHue}, 92%, 52%) 52%, hsl(${hslHue2}, 88%, 46%) 100%)`,
+    badgeText: `hsl(${hslHue}, 95%, 76%)`,
+    badgeLightText: `hsl(${hslHue}, 82%, 38%)`,
+    accentHex: `hsl(${hslHue}, 90%, 52%)`,
+    fireFilter: `hue-rotate(${hueShift.toFixed(1)}deg) saturate(${sat.toFixed(2)}) brightness(${bright.toFixed(2)}) drop-shadow(0 14px 22px ${shadow})`
+  };
 }
 
 function StreakFlameEmblem({ streakCount = 0, darkMode = false, size = 'normal' }) {
@@ -393,14 +272,14 @@ function StreakFlameEmblem({ streakCount = 0, darkMode = false, size = 'normal' 
           progressiveLoad: false
         }
       });
-      anim.setSpeed(isLit ? (theme.tier >= 100 ? 1.12 : 1.0) : 0.65);
+      anim.setSpeed(isLit ? (theme.isMythic ? 1.15 : 1.0) : 0.65);
     } catch (_) {}
     return () => {
       try {
         if (anim) anim.destroy();
       } catch (_) {}
     };
-  }, [isLit, theme.tier]);
+  }, [isLit, theme.isMythic]);
 
   return (
     <div className={`relative ${boxCls} mx-auto flex items-center justify-center select-none`}>
@@ -431,25 +310,25 @@ function StreakFlameEmblem({ streakCount = 0, darkMode = false, size = 'normal' 
         </>
       )}
 
-      {/* Legendary Day 7+ Orbit Halo & Day 100+ Double Imperial Prismatic Rings */}
+      {/* Milestone Orbit Halo (Day 7+ Single Ring, Day 100+ Mythic Double Prismatic Rings) */}
       {theme.tier >= 7 && (
         <div
           className="pointer-events-none absolute inset-1.5 rounded-full border animate-spin"
           style={{
-            animationDuration: theme.tier >= 100 ? '7s' : '9s',
+            animationDuration: theme.isMythic ? '6.5s' : '9s',
             borderStyle: 'dashed',
-            borderColor: theme.tier >= 100 ? 'rgba(103,232,249,0.55)' : 'rgba(253,224,71,0.38)'
+            borderColor: theme.isMythic ? 'rgba(103,232,249,0.62)' : theme.ringColor
           }}
         />
       )}
-      {theme.tier >= 100 && (
+      {theme.isMythic && (
         <div
           className="pointer-events-none absolute -inset-1 rounded-full border animate-spin"
           style={{
-            animationDuration: '11s',
+            animationDuration: '10s',
             animationDirection: 'reverse',
             borderStyle: 'dotted',
-            borderColor: 'rgba(250,204,21,0.62)'
+            borderColor: 'rgba(250,204,21,0.68)'
           }}
         />
       )}
@@ -457,9 +336,9 @@ function StreakFlameEmblem({ streakCount = 0, darkMode = false, size = 'normal' 
       {/* Official Google Inc. 60fps Fluid-Physics Lottie Fire */}
       <div
         ref={containerRef}
-        className={`relative z-10 ${lottieCls} ${theme.tier >= 100 ? 'tp-mythic-fire-hue' : ''}`}
+        className={`relative z-10 ${lottieCls} ${theme.isMythic ? 'tp-mythic-fire-hue' : ''}`}
         style={{
-          filter: theme.tier >= 100 ? undefined : getLottieFireFilter(theme.style, theme.shadow),
+          filter: theme.isMythic ? undefined : theme.fireFilter,
           willChange: 'transform, filter'
         }}
       />
@@ -807,10 +686,12 @@ export default function DailyBonusPage({
     <div className="relative max-w-md mx-auto pb-4 space-y-4 animate-in fade-in duration-200">
       <style>{`
         @keyframes tpMythicFireHue {
-          0%   { filter: hue-rotate(168deg) saturate(1.45) brightness(1.16) drop-shadow(0 14px 24px rgba(103,232,249,0.72)); }
-          33%  { filter: hue-rotate(258deg) saturate(1.5) brightness(1.14) drop-shadow(0 14px 24px rgba(192,132,252,0.72)); }
-          66%  { filter: hue-rotate(312deg) saturate(1.48) brightness(1.15) drop-shadow(0 14px 24px rgba(244,114,182,0.72)); }
-          100% { filter: hue-rotate(168deg) saturate(1.45) brightness(1.16) drop-shadow(0 14px 24px rgba(103,232,249,0.72)); }
+          0%   { filter: hue-rotate(0deg) saturate(1.48) brightness(1.12) drop-shadow(0 14px 24px rgba(249,115,22,0.72)); }
+          20%  { filter: hue-rotate(108deg) saturate(1.52) brightness(1.12) drop-shadow(0 14px 24px rgba(16,185,129,0.72)); }
+          40%  { filter: hue-rotate(188deg) saturate(1.52) brightness(1.14) drop-shadow(0 14px 24px rgba(14,165,233,0.72)); }
+          60%  { filter: hue-rotate(258deg) saturate(1.54) brightness(1.14) drop-shadow(0 14px 24px rgba(168,85,247,0.72)); }
+          80%  { filter: hue-rotate(336deg) saturate(1.58) brightness(1.12) drop-shadow(0 14px 24px rgba(244,63,94,0.72)); }
+          100% { filter: hue-rotate(360deg) saturate(1.48) brightness(1.12) drop-shadow(0 14px 24px rgba(249,115,22,0.72)); }
         }
         @keyframes tpEmberRise {
           0%   { transform: translate(0px, 10px) scale(0.4); opacity: 0; }
@@ -818,7 +699,7 @@ export default function DailyBonusPage({
           65%  { transform: translate(6px, -16px) scale(1.05); opacity: 0.7; }
           100% { transform: translate(-3px, -28px) scale(0.8); opacity: 0; }
         }
-        .tp-mythic-fire-hue { animation: tpMythicFireHue 6.5s ease-in-out infinite; }
+        .tp-mythic-fire-hue { animation: tpMythicFireHue 5.5s linear infinite; }
         .tp-ember-1 { animation: tpEmberRise 2.1s ease-out infinite; }
         .tp-ember-2 { animation: tpEmberRise 2.6s ease-out 0.6s infinite; }
         .tp-ember-3 { animation: tpEmberRise 1.9s ease-out 1.1s infinite; }
