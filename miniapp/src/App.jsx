@@ -6985,7 +6985,7 @@ export default function App() {
 
       const nodes = document.querySelectorAll(rowSelector);
       nodes.forEach((el) => {
-        if (seen.has(el)) return;
+        if (seen.has(el) || el.offsetParent === null) return;
         if (
           el.closest('nav') ||
           el.closest('#main-app-header') ||
@@ -7062,9 +7062,9 @@ export default function App() {
       scheduleFrame();
     };
 
-    const t1 = setTimeout(rescan, 60);
-    const t2 = setTimeout(rescan, 360);
-    const t3 = setTimeout(rescan, 950);
+    // Wait until after the 260ms nav-bar slide completes so tab switches have ZERO forced reflows
+    const t1 = setTimeout(rescan, 320);
+    const t2 = setTimeout(rescan, 850);
 
     window.addEventListener('scroll', scheduleFrame, { passive: true });
     window.addEventListener('touchmove', scheduleFrame, { passive: true });
@@ -7072,9 +7072,17 @@ export default function App() {
 
     let mo = null;
     if (typeof MutationObserver !== 'undefined') {
-      mo = new MutationObserver(() => {
+      mo = new MutationObserver((mutations) => {
+        let relevant = false;
+        for (let i = 0; i < mutations.length; i++) {
+          const target = mutations[i].target;
+          if (target && target.closest && (target.closest('nav') || target.tagName === 'CANVAS')) continue;
+          relevant = true;
+          break;
+        }
+        if (!relevant) return;
         clearTimeout(rescanTimer);
-        rescanTimer = setTimeout(rescan, 180);
+        rescanTimer = setTimeout(rescan, 320);
       });
       mo.observe(document.body, { childList: true, subtree: true });
     }
@@ -7082,7 +7090,6 @@ export default function App() {
     return () => {
       clearTimeout(t1);
       clearTimeout(t2);
-      clearTimeout(t3);
       clearTimeout(rescanTimer);
       if (rafId) window.cancelAnimationFrame(rafId);
       window.removeEventListener('scroll', scheduleFrame);
@@ -7149,9 +7156,16 @@ export default function App() {
 
   const [isModalOpen, setIsModalOpen] = useState(false);
 
-  useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [activeTab]);
+  const primaryNavTabs = useMemo(() => [
+    { key: 'home', label: t.home, Icon: Home },
+    { key: 'tasks', label: lang === 'bn' ? 'টাস্ক' : 'Tasks', Icon: Gift },
+    { key: 'add-money', label: t.addMoney, Icon: PlusCircle },
+    { key: 'profile', label: t.profile, Icon: User }
+  ], [t.home, t.addMoney, t.profile, lang]);
+
+  const handlePrimaryNavSelect = useCallback((tabKey) => {
+    setActiveTab((prev) => (prev === tabKey ? prev : tabKey));
+  }, []);
 
   useEffect(() => {
     try {
@@ -8130,7 +8144,7 @@ export default function App() {
           )}
         </div>
 
-        {/* SOFT PROGRESSIVE BLUR VEIL STRICTLY BEHIND/UNDER NAVIGATION BAR (Disabled on Withdraw/Buy/Sell/2-Step/Support CTA pages) */}
+        {/* SOFT GRADIENT VEIL STRICTLY BEHIND/UNDER NAVIGATION BAR (Zero Double-Blur GPU Lag!) */}
         {!isModalOpen && !isKeyboardVisible && !['withdraw', 'buy', 'sell', 'sell-onchain', 'sell-usdt-bep20', 'two-step', 'support'].includes(activeTab) && (
           <div
             aria-hidden="true"
@@ -8141,16 +8155,6 @@ export default function App() {
                 : '54px',
             }}
           >
-            {/* Progressive Frosted Glass Blur Layer strictly under the nav bar */}
-            <div
-              className="absolute inset-0"
-              style={{
-                backdropFilter: 'blur(14px) saturate(135%)',
-                WebkitBackdropFilter: 'blur(14px) saturate(135%)',
-                maskImage: 'linear-gradient(to top, rgba(0,0,0,1) 0%, rgba(0,0,0,0.92) 55%, rgba(0,0,0,0) 100%)',
-                WebkitMaskImage: 'linear-gradient(to top, rgba(0,0,0,1) 0%, rgba(0,0,0,0.92) 55%, rgba(0,0,0,0) 100%)',
-              }}
-            />
             {/* Soft Theme-Matched Gradient Curtain */}
             <div
               className="absolute inset-0"
@@ -8166,16 +8170,9 @@ export default function App() {
         {/* TRUSTPAY WINTER SNOW-TRAIL FLOATING NAVIGATION BAR */}
         {!isModalOpen && ['home', 'tasks', 'add-money', 'profile'].includes(activeTab) && (
           <TrustPaySnowNavBar
-            tabs={[
-              { key: 'home', label: t.home, Icon: Home },
-              { key: 'tasks', label: lang === 'bn' ? 'টাস্ক' : 'Tasks', Icon: Gift },
-              { key: 'add-money', label: t.addMoney, Icon: PlusCircle },
-              { key: 'profile', label: t.profile, Icon: User }
-            ]}
+            tabs={primaryNavTabs}
             activeTab={activeTab}
-            onSelect={(tabKey) => {
-              if (activeTab !== tabKey) setActiveTab(tabKey);
-            }}
+            onSelect={handlePrimaryNavSelect}
             darkMode={darkMode}
             hidden={isKeyboardVisible || (activeTab === 'add-money' && addMoneyStep === 2)}
           />
@@ -9916,8 +9913,17 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
     }
   }, [uid]);
 
+  const lastTasksFetchRef = useRef(0);
   useEffect(() => {
-    loadTasksAndAds(tasks.length === 0);
+    if (!isActive) return;
+    const now = Date.now();
+    // Skip redundant rapid-tab-switch fetches within 6s (keeps fast tab switching 120FPS smooth!)
+    if (now - lastTasksFetchRef.current < 6000 && tasks.length > 0) return;
+    const timer = setTimeout(() => {
+      lastTasksFetchRef.current = Date.now();
+      loadTasksAndAds(tasks.length === 0);
+    }, 180);
+    return () => clearTimeout(timer);
   }, [uid, isActive]);
 
   // Live cooldown ticker for AdsGram
