@@ -310,29 +310,6 @@ function StreakFlameEmblem({ streakCount = 0, darkMode = false, size = 'normal' 
         </>
       )}
 
-      {/* Milestone Orbit Halo (Day 7+ Single Ring, Day 100+ Mythic Double Prismatic Rings) */}
-      {theme.tier >= 7 && (
-        <div
-          className="pointer-events-none absolute inset-1.5 rounded-full border animate-spin"
-          style={{
-            animationDuration: theme.isMythic ? '6.5s' : '9s',
-            borderStyle: 'dashed',
-            borderColor: theme.isMythic ? 'rgba(103,232,249,0.62)' : theme.ringColor
-          }}
-        />
-      )}
-      {theme.isMythic && (
-        <div
-          className="pointer-events-none absolute -inset-1 rounded-full border animate-spin"
-          style={{
-            animationDuration: '10s',
-            animationDirection: 'reverse',
-            borderStyle: 'dotted',
-            borderColor: 'rgba(250,204,21,0.68)'
-          }}
-        />
-      )}
-
       {/* Official Google Inc. 60fps Fluid-Physics Lottie Fire */}
       <div
         ref={containerRef}
@@ -433,16 +410,6 @@ const StreakIgnitionOverlay = React.memo(function StreakIgnitionOverlay({ streak
       `}</style>
 
       <div className="relative flex flex-col items-center">
-        {/* Expanding Twin Shockwave Color Rings */}
-        <span
-          className="tp-ignite-ring-1 pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[140px] h-[140px] rounded-full border-2"
-          style={{ borderColor: theme.ringColor }}
-        />
-        <span
-          className="tp-ignite-ring-2 pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[140px] h-[140px] rounded-full border"
-          style={{ borderColor: theme.ringColor }}
-        />
-
         {/* Rising Colored Fire Sparks */}
         {[
           { tx: '-62px', ty: '-110px', delay: '0.1s', c: theme.embers[0], s: 7 },
