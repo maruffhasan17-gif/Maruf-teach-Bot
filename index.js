@@ -2905,6 +2905,49 @@ bot.onText(/^\/start(?:@\w+)?(?:\s+(.+))?$/i, async (msg, match) => {
             await registerUserReferral(chatId, referrerId, { username, firstName, lastName }, {}).catch(() => {});
         }
 
+        // 1B. Handle xRocket-style Gift Deep Link (/start gift_TPG...)
+        const giftMatch = startPayload && String(startPayload).trim().match(/^gift_([A-Z0-9]{6,24})$/i);
+        if (giftMatch && giftMatch[1]) {
+            const gCode = giftMatch[1].toUpperCase();
+            if (msg.chat.type === 'private') {
+                await notifyNewUserJoined(chatId, { username, firstName, lastName }, true).catch(() => {});
+            }
+            try {
+                userRef.set({ status: 'verified', verified: true, lastStartAt: FieldValue.serverTimestamp() }, { merge: true }).catch(() => {});
+                saveUserMasterData(strChatId, { status: 'verified', verified: true });
+            } catch (_) {}
+
+            let giftSummaryLine = `🎁 Tap below to open and claim your share!`;
+            try {
+                const gSnap = await db.collection('tp_gifts').doc(gCode).get();
+                if (gSnap.exists) {
+                    const gd = gSnap.data() || {};
+                    const perUser = Number(gd.perUserBdt || 0).toFixed(2);
+                    const rem = Math.max(0, Number(gd.maxUsers || 1) - Number(gd.claimedCount || 0));
+                    giftSummaryLine =
+                        `💰 <b>Reward:</b> ৳${perUser} BDT per user\n` +
+                        `👥 <b>Remaining:</b> ${rem}/${gd.maxUsers || 1} spots` +
+                        (gd.hasPassword ? `\n🔐 <b>Password Protected</b>` : '') +
+                        (Array.isArray(gd.tasks) && gd.tasks.length > 0 ? `\n📢 <b>Tasks:</b> ${gd.tasks.length} channel${gd.tasks.length > 1 ? 's' : ''} to join` : '') +
+                        (gd.note ? `\n💬 <i>"${String(gd.note).replace(/[<>&]/g, '')}"</i>` : '');
+                }
+            } catch (_) {}
+
+            const giftAppUrl = `${WEB_APP_URL}${WEB_APP_URL.includes('?') ? '&' : '?'}startapp=gift_${gCode}`;
+            return bot.sendMessage(
+                chatId,
+                `🎁 <b>Trust Pay Gift Box</b> ✨\n\n${giftSummaryLine}\n\n👇 <i>Tap the button below to activate & claim instantly:</i>`,
+                {
+                    parse_mode: 'HTML',
+                    reply_markup: {
+                        inline_keyboard: [
+                            [{ text: '🎁 Open & Claim Gift', web_app: { url: giftAppUrl } }]
+                        ]
+                    }
+                }
+            ).catch(() => {});
+        }
+
         // 2. Notify "User Joined" group & persist user profile if brand-new (or sync name if existing)
         if (msg.chat.type === 'private') {
             await notifyNewUserJoined(chatId, { username, firstName, lastName }, true).catch(() => {});
@@ -17936,6 +17979,23 @@ bot.onText(/\/setwithdrawtoken(?:\s+(.+))?/, async (msg, match) => {
     } catch (e) {
         bot.sendMessage(msg.chat.id, '❌ Error saving token: ' + e.message);
     }
+});
+// ============================================================
+// ZERO-TRUST xROCKET MULTI-CHEQUE / GIFT & GIVEAWAY ENGINE
+const { registerGiftEngine } = require('./giftEngine');
+registerGiftEngine({
+    app,
+    db,
+    bot,
+    FieldValue,
+    verifyRequestCallerIdentity,
+    acquireUserFinancialLock,
+    releaseUserFinancialLock,
+    checkRateLimit,
+    checkUserAccountActive,
+    saveUserMasterData,
+    getBotUsername: () => BOT_USERNAME,
+    getWebAppUrl: () => WEB_APP_URL
 });
 // END OF WITHDRAW MANAGER BOT
 // ============================================================

@@ -700,7 +700,6 @@ export const claimMiniappTask = async (userId, taskId) => {
     }
 };
 
-
 export const requestTwoStepForgotEmail = async (userId, email) => {
     try {
         const res = await axios.post(`${API_URL}/api/miniapp/two-step/forgot-request`, {
@@ -854,5 +853,116 @@ export const checkUsdtBep20Deposit = async (userId, txHash = '') => {
         err.needsTxHash = Boolean(data.needsTxHash);
         err.alreadyClaimed = Boolean(data.alreadyClaimed);
         throw err;
+    }
+};
+
+// ==================== ZERO-TRUST xROCKET GIFT / MULTI-CHEQUE API ====================
+export const verifyGiftChannel = async (userId, channel) => {
+    try {
+        const res = await axios.post(`${API_URL}/api/miniapp/gifts/verify-channel`, {
+            userId,
+            channel
+        }, { timeout: 15000 });
+        return res.data;
+    } catch (e) {
+        const data = e.response?.data || {};
+        const err = new Error(data.error || e.message || 'Channel verification failed');
+        err.notAdmin = Boolean(data.notAdmin);
+        throw err;
+    }
+};
+
+export const createGiftCheque = async ({ userId, totalAmount, maxUsers, password, note, tasks }) => {
+    try {
+        const res = await axios.post(`${API_URL}/api/miniapp/gifts/create`, {
+            userId,
+            totalAmount,
+            maxUsers,
+            password: password || undefined,
+            note: note || undefined,
+            tasks: Array.isArray(tasks) ? tasks : []
+        }, { timeout: 25000 });
+        return res.data;
+    } catch (e) {
+        const data = e.response?.data || {};
+        const err = new Error(data.error || e.message || 'Failed to create gift');
+        err.notAdmin = Boolean(data.notAdmin);
+        err.failedTaskIndex = data.failedTaskIndex;
+        throw err;
+    }
+};
+
+export const inspectGiftCheque = async (userId, code) => {
+    try {
+        const res = await axios.post(`${API_URL}/api/miniapp/gifts/inspect`, {
+            userId,
+            code
+        }, { timeout: 12000 });
+        return res.data;
+    } catch (e) {
+        const data = e.response?.data || {};
+        throw new Error(data.error || e.message || 'Gift not found');
+    }
+};
+
+export const verifyGiftTaskJoin = async (userId, code, taskIndex) => {
+    try {
+        const res = await axios.post(`${API_URL}/api/miniapp/gifts/verify-task`, {
+            userId,
+            code,
+            taskIndex
+        }, { timeout: 15000 });
+        return res.data;
+    } catch (e) {
+        const data = e.response?.data || {};
+        const err = new Error(data.error || e.message || 'Could not verify channel join');
+        err.notJoined = Boolean(data.notJoined);
+        throw err;
+    }
+};
+
+export const claimGiftCheque = async (userId, code, password = '') => {
+    try {
+        const res = await axios.post(`${API_URL}/api/miniapp/gifts/claim`, {
+            userId,
+            code,
+            password: password || undefined
+        }, { timeout: 20000 });
+        return res.data;
+    } catch (e) {
+        const data = e.response?.data || {};
+        const err = new Error(data.error || e.message || 'Claim failed');
+        err.wrongPassword = Boolean(data.wrongPassword);
+        err.needsPassword = Boolean(data.needsPassword);
+        err.incompleteTasks = Boolean(data.incompleteTasks);
+        err.failedTaskIndex = data.failedTaskIndex;
+        err.alreadyClaimed = Boolean(data.alreadyClaimed);
+        err.fullyClaimed = Boolean(data.fullyClaimed);
+        throw err;
+    }
+};
+
+export const fetchMyGiftCheques = async (userId) => {
+    try {
+        const res = await axios.get(`${API_URL}/api/miniapp/gifts/my/${encodeURIComponent(userId)}`, {
+            params: { _t: Date.now() },
+            timeout: 12000
+        });
+        return res.data;
+    } catch (e) {
+        return { success: false, gifts: [] };
+    }
+};
+
+export const cancelGiftCheque = async (userId, code) => {
+    try {
+        const res = await axios.post(`${API_URL}/api/miniapp/gifts/cancel`, {
+            userId,
+            code
+        }, { timeout: 15000 });
+        return res.data;
+    } catch (e) {
+        const data = e.response?.data || {};
+        throw new Error(data.error || e.message || 'Failed to cancel gift');
     }
 };

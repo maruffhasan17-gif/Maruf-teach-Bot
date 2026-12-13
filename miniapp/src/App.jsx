@@ -11,6 +11,7 @@ import brandLogo from './assets/trustpaylogo.webp?inline';
 import { ReferralLeaderboardPage, TrustLegalPage } from './components/TrustLegalAndLeaderboard';
 import GramOnChainSellPage from './components/GramOnChainSellPage';
 import UsdtBep20SellPage from './components/UsdtBep20SellPage';
+import GiftHubPage from './components/GiftHubPage';
 import splashBrandIcon from './assets/trustpay-splash-icon.jpg';
 import lotusLineArt from './assets/lotus-line-art.webp';
 import roseBranchArt from './assets/rose-branch-art.webp';
@@ -6850,6 +6851,25 @@ export default function App() {
     };
   }, []);
 
+  const [initialGiftCode, setInitialGiftCode] = useState(() => {
+    try {
+      const searchParams = new URLSearchParams(window.location.search);
+      const hashParams = new URLSearchParams(window.location.hash.slice(1));
+      const tgData = searchParams.get('tgWebAppData') || hashParams.get('tgWebAppData');
+      let startParam = window.Telegram?.WebApp?.initDataUnsafe?.start_param || WebApp?.initDataUnsafe?.start_param;
+      if (!startParam && tgData) {
+        try {
+          const inner = new URLSearchParams(tgData);
+          startParam = inner.get('start_param');
+        } catch (_) {}
+      }
+      const rawParam = String(startParam || searchParams.get('startapp') || searchParams.get('tgWebAppStartParam') || hashParams.get('startapp') || searchParams.get('gift') || '').trim();
+      const gm = rawParam.match(/^gift_([A-Z0-9]{6,24})$/i);
+      if (gm && gm[1]) return gm[1].toUpperCase();
+    } catch (_) {}
+    return '';
+  });
+
   const [activeTab, setActiveTab] = useState(() => {
     try {
       const searchParams = new URLSearchParams(window.location.search);
@@ -6864,6 +6884,9 @@ export default function App() {
       }
       const directTab = searchParams.get('tab') || searchParams.get('page') || searchParams.get('startapp') || searchParams.get('tgWebAppStartParam') || hashParams.get('startapp') || hashParams.get('tgWebAppStartParam');
       const targetParam = String(startParam || directTab || '').toLowerCase();
+      if (/^gift_[a-z0-9]{6,24}$/i.test(targetParam) || targetParam === 'gift') {
+        return 'gift';
+      }
       if (targetParam === 'profile' || targetParam === 'add-money' || targetParam === 'withdraw' || targetParam === 'referral') {
         return targetParam;
       }
@@ -6944,7 +6967,7 @@ export default function App() {
   // Global 60 FPS Row-by-Row 3D Fold-Under-Nav-Bar Scroll Animation (Zero-Glitch Exact Layout Math + Dark/Light Mode Safe)
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    if (['withdraw', 'buy', 'sell', 'sell-onchain', 'sell-usdt-bep20', 'two-step', 'support'].includes(activeTab)) return;
+    if (['withdraw', 'buy', 'sell', 'sell-onchain', 'sell-usdt-bep20', 'two-step', 'support', 'gift'].includes(activeTab)) return;
     const hasBottomNav = ['home', 'tasks', 'add-money', 'profile'].includes(activeTab);
     let entries = [];
     let rafId = 0;
@@ -7173,7 +7196,11 @@ export default function App() {
       const search = new URLSearchParams(window.location.search);
       const hash = new URLSearchParams(window.location.hash.slice(1));
       const target = String(sp || search.get('tab') || search.get('page') || search.get('startapp') || hash.get('startapp') || '').toLowerCase();
-      if (target === 'profile' || target === 'add-money' || target === 'withdraw' || target === 'referral') {
+      const gm = target.match(/^gift_([a-z0-9]{6,24})$/i);
+      if (gm && gm[1]) {
+        setInitialGiftCode(gm[1].toUpperCase());
+        setActiveTab('gift');
+      } else if (target === 'gift' || target === 'profile' || target === 'add-money' || target === 'withdraw' || target === 'referral') {
         setActiveTab(target);
       }
     } catch (_) {}
@@ -7840,6 +7867,8 @@ export default function App() {
                     }
                   }}
                   onGoToAddMoney={() => setActiveTab('add-money')}
+                  onGoToWithdraw={() => setActiveTab('withdraw')}
+                  onGoToGift={() => setActiveTab('gift')}
                   onGoToHistory={() => setActiveTab('history')}
                   onGoToTransfer={() => setActiveTab('transfer')}
                   onDismissWithdrawNotice={() => handleDismissWithdrawNotice(fiatWithdrawPending)}
@@ -8032,7 +8061,19 @@ export default function App() {
               )
           )}
           
-          {activeTab === 'history' && <HistoryPage user={user} lang={lang} darkMode={darkMode} t={t} onBack={() => setActiveTab('profile')} />}
+          {activeTab === 'gift' && (
+              <GiftHubPage
+                  user={user}
+                  balance={balance}
+                  lang={lang}
+                  darkMode={darkMode}
+                  initialCode={initialGiftCode}
+                  onClearInitialCode={() => setInitialGiftCode('')}
+                  onBack={() => { setActiveTab('home'); window.__reloadHomeHistory?.(); }}
+                  reloadData={() => { loadData(user?.id || 123456789); window.__reloadHomeHistory?.(); }}
+              />
+          )}
+          {activeTab === 'history' && <HistoryPage user={user} lang={lang} darkMode={darkMode} t={t} onBack={() => setActiveTab(lastPrimaryTabRef.current || 'home')} />}
           {activeTab === 'referral' && (
               <ReferralPage
                   user={user}
@@ -8046,7 +8087,7 @@ export default function App() {
           {activeTab === 'withdraw' && (
               restrictionInfo?.isRestricted ? (
                   <RestrictedNoticeScreen 
-                      onBack={() => setActiveTab('profile')}
+                      onBack={() => setActiveTab('home')}
                       featureName={lang === 'bn' ? 'টাকা উত্তোলন (Withdrawal)' : 'Withdrawal'}
                       reason={restrictionInfo.reason}
                       restrictedUntil={restrictionInfo.restrictedUntil}
@@ -8067,7 +8108,7 @@ export default function App() {
                       fiatWithdrawPending={fiatWithdrawPending} 
                       antiAbuseData={antiAbuseData}
                       setIsModalOpen={setIsModalOpen}
-                      onBack={() => setActiveTab('profile')} 
+                      onBack={() => setActiveTab('home')} 
                       reloadData={() => loadData(user?.id || 123456789)} 
                   />
               )
@@ -8145,7 +8186,7 @@ export default function App() {
         </div>
 
         {/* SOFT GRADIENT VEIL STRICTLY BEHIND/UNDER NAVIGATION BAR (Zero Double-Blur GPU Lag!) */}
-        {!isModalOpen && !isKeyboardVisible && !['withdraw', 'buy', 'sell', 'sell-onchain', 'sell-usdt-bep20', 'two-step', 'support'].includes(activeTab) && (
+        {!isModalOpen && !isKeyboardVisible && !['withdraw', 'buy', 'sell', 'sell-onchain', 'sell-usdt-bep20', 'two-step', 'support', 'gift'].includes(activeTab) && (
           <div
             aria-hidden="true"
             className="fixed bottom-0 left-0 right-0 pointer-events-none z-30"
@@ -8930,6 +8971,8 @@ function HomePage({
   onOpenBuyCrypto, 
   onGoToSell, 
   onGoToAddMoney, 
+  onGoToWithdraw,
+  onGoToGift,
   onGoToHistory,
   onGoToTransfer,
   onDismissWithdrawNotice,
@@ -9146,6 +9189,21 @@ function HomePage({
       const fromLabel = tx.counterpartyName || tx.counterpartyMbsId || tx.senderName || tx.senderMbsId || '';
       subtitle = fromLabel ? `From: ${fromLabel}` : (lang === 'bn' ? 'ট্রাস্টপে ইউজার' : 'TrustPay Transfer');
       Icon = ArrowDownLeft; iconWrap = 'bg-emerald-500/10 text-emerald-500';
+    } else if (type === 'gift_claim') {
+      isCredit = true; amount = parseFloat(tx.amount) || 0;
+      title = lang === 'bn' ? 'গিফট ক্লেইম' : 'Gift Claimed';
+      subtitle = tx.creatorName ? `From: ${tx.creatorName}` : (tx.giftCode || 'TrustPay Gift');
+      Icon = Gift; iconWrap = 'bg-fuchsia-500/12 text-fuchsia-500';
+    } else if (type === 'gift_create') {
+      isCredit = false; amount = parseFloat(tx.amount) || 0;
+      title = lang === 'bn' ? 'গিফট তৈরি' : 'Gift Created';
+      subtitle = tx.giftCode || 'Multi-User Cheque';
+      Icon = Gift; iconWrap = 'bg-violet-500/12 text-violet-500';
+    } else if (type === 'gift_refund') {
+      isCredit = true; amount = parseFloat(tx.amount) || 0;
+      title = lang === 'bn' ? 'গিফট রিফান্ড' : 'Gift Refund';
+      subtitle = tx.giftCode || 'Unclaimed Balance';
+      Icon = RefreshCw; iconWrap = 'bg-emerald-500/10 text-emerald-500';
     } else {
       amount = parseFloat(tx.amount) || 0; title = tx.type || 'Transaction'; subtitle = tx.asset || 'BDT';
       iconWrap = 'bg-slate-500/10 text-slate-500';
@@ -9157,11 +9215,11 @@ function HomePage({
     return { title, subtitle, Icon, iconWrap, amountText, amountClass, dateText, status };
   };
 
-  // ---- Quick actions (Replaced History with Transfer Money) ----
+  // ---- Unique Zero-Duplicate Quick Actions (Withdraw, Gift/Cheques, History, Transfer) ----
   const quickActions = [
-    { key: 'deposit', label: lang === 'bn' ? 'ডিপোজিট' : 'Deposit', Icon: PlusCircle, onClick: onGoToAddMoney },
-    { key: 'buy', label: lang === 'bn' ? 'ক্রয়' : 'Buy', Icon: Send, onClick: onOpenBuyCrypto },
-    { key: 'exchange', label: lang === 'bn' ? 'এক্সচেঞ্জ' : 'Exchange', Icon: ArrowRightLeft, onClick: onGoToSell, active: true },
+    { key: 'withdraw', label: lang === 'bn' ? 'উইথড্র' : 'Withdraw', Icon: Wallet, onClick: onGoToWithdraw },
+    { key: 'gift', label: lang === 'bn' ? 'গিফট' : 'Gift', Icon: Gift, onClick: onGoToGift, active: true },
+    { key: 'history', label: lang === 'bn' ? 'হিস্ট্রি' : 'History', Icon: Clock, onClick: onGoToHistory },
     { key: 'transfer', label: lang === 'bn' ? 'ট্রান্সফার' : 'Transfer', Icon: Users, onClick: onGoToTransfer || onGoToHistory },
   ];
 
@@ -9463,9 +9521,9 @@ function HomePage({
                   boxShadow: '0 10px 20px -6px rgba(139, 92, 246, 0.58), inset 0 1px 0 rgba(255,255,255,0.4)'
                 }
               : undefined;
-            const iconTint = qa.key === 'deposit'
+            const iconTint = qa.key === 'withdraw'
               ? (darkMode ? 'bg-emerald-500/14 border-emerald-400/25 text-emerald-300' : 'bg-emerald-50 border-emerald-200/80 text-emerald-600')
-              : qa.key === 'buy'
+              : qa.key === 'history'
                 ? (darkMode ? 'bg-indigo-500/14 border-indigo-400/25 text-indigo-300' : 'bg-indigo-50 border-indigo-200/80 text-indigo-600')
                 : (darkMode ? 'bg-violet-500/14 border-violet-400/25 text-violet-300' : 'bg-violet-50 border-violet-200/80 text-violet-600');
 
@@ -15627,6 +15685,36 @@ function HistoryPage({ user, lang = 'en', darkMode = false, t, onBack }) {
             if (cleanName) detailRows.push({ label: lang === 'bn' ? 'প্রেরক' : 'Sender', value: cleanName });
             if (cleanMbs) detailRows.push({ label: 'TrustPay ID', value: cleanMbs, copyable: true });
             if (tx.note) detailRows.push({ label: lang === 'bn' ? 'নোট' : 'Note', value: tx.note });
+        } else if (type === 'gift_claim') {
+            category = 'transfer';
+            bdtAmount = parseFloat(tx.amount) || 0;
+            isCredit = true;
+            title = lang === 'bn' ? 'গিফট ক্লেইম' : 'Gift Claimed';
+            subtitle = tx.creatorName ? `From: ${tx.creatorName}` : (tx.giftCode || 'TrustPay Gift');
+            Icon = Gift;
+            iconWrap = isDark ? 'bg-fuchsia-500/18 text-fuchsia-300' : 'bg-fuchsia-50 text-fuchsia-600';
+            if (tx.giftCode) detailRows.push({ label: 'Gift Code', value: tx.giftCode, copyable: true });
+            if (tx.creatorName) detailRows.push({ label: lang === 'bn' ? 'প্রেরক' : 'From', value: tx.creatorName });
+            if (tx.note) detailRows.push({ label: lang === 'bn' ? 'নোট' : 'Note', value: tx.note });
+        } else if (type === 'gift_create') {
+            category = 'transfer';
+            bdtAmount = parseFloat(tx.amount) || 0;
+            isCredit = false;
+            title = lang === 'bn' ? 'গিফট তৈরি' : 'Gift Created';
+            subtitle = tx.giftCode || 'Multi-User Cheque';
+            Icon = Gift;
+            iconWrap = isDark ? 'bg-violet-500/18 text-violet-300' : 'bg-violet-50 text-violet-600';
+            if (tx.giftCode) detailRows.push({ label: 'Gift Code', value: tx.giftCode, copyable: true });
+            if (tx.taskFee > 0) detailRows.push({ label: lang === 'bn' ? 'টাস্ক ফি' : 'Task Fee', value: `৳${formatMoney(tx.taskFee)}` });
+        } else if (type === 'gift_refund') {
+            category = 'transfer';
+            bdtAmount = parseFloat(tx.amount) || 0;
+            isCredit = true;
+            title = lang === 'bn' ? 'গিফট রিফান্ড' : 'Gift Refund';
+            subtitle = tx.giftCode || 'Unclaimed Refund';
+            Icon = RefreshCw;
+            iconWrap = isDark ? 'bg-emerald-500/16 text-emerald-300' : 'bg-emerald-50 text-emerald-600';
+            if (tx.giftCode) detailRows.push({ label: 'Gift Code', value: tx.giftCode, copyable: true });
         } else {
             bdtAmount = parseFloat(tx.amount) || 0;
             title = tx.title || tx.type || 'Transaction';
@@ -16413,278 +16501,7 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'en', t, 
         </div>
       </div>
 
-      {/* =========================================================================
-          2. LUXURY PAYOUT VAULT & SLEEK PILL WITHDRAW CTA
-          ========================================================================= */}
-      <div className={`rounded-[28px] border p-4 relative overflow-hidden transition-all ${
-        darkMode
-          ? 'bg-[#0E1425]/92 border-white/[0.08] text-white shadow-[0_16px_38px_-12px_rgba(0,0,0,0.6)]'
-          : 'bg-white/95 border-violet-200/60 text-slate-900 shadow-[0_14px_34px_-12px_rgba(109,40,217,0.14)]'
-      }`}>
-        {/* Delicate Botanical Lotus Watermark inside Payout Vault */}
-        <img
-          src={lotusLineArt}
-          alt=""
-          aria-hidden="true"
-          draggable={false}
-          className={`pointer-events-none select-none absolute -bottom-7 -right-6 w-36 h-36 object-contain ${
-            darkMode ? 'opacity-[0.12] brightness-125' : 'opacity-[0.16]'
-          }`}
-        />
-
-        <div className="relative z-10 space-y-3.5">
-          {/* Vault Section Header */}
-          <div className="flex items-center justify-between px-0.5">
-            <span className={`text-[10.5px] font-black uppercase tracking-[0.15em] ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-              {lang === 'bn' ? 'পেআউট ওয়ালেট' : 'Payout Wallets'}
-            </span>
-            <span className={`inline-flex items-center gap-1 text-[10px] font-extrabold ${darkMode ? 'text-emerald-400' : 'text-emerald-600'}`}>
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-              <span>{lang === 'bn' ? 'তাৎক্ষণিক পেআউট' : 'Instant Settlement'}</span>
-            </span>
-          </div>
-
-          {!isEditingWallet ? (
-            <div className="grid grid-cols-2 gap-2.5">
-              {[
-                { method: 'bKash', num: savedBkashNum, active: fiatWallet?.method === 'bKash' && Boolean(savedBkashNum), disabled: !isBkashAllowed },
-                { method: 'Nagad', num: savedNagadNum, active: fiatWallet?.method === 'Nagad' && Boolean(savedNagadNum), disabled: !isNagadAllowed }
-              ].map((item) => (
-                <div
-                  key={item.method}
-                  onClick={() => {
-                    if (!item.num) {
-                      openInlineWalletEditor(item.method);
-                    } else if (!item.active) {
-                      handleQuickSwitchSavedMethod(item.method);
-                    } else {
-                      openInlineWalletEditor(item.method);
-                    }
-                  }}
-                  className={`p-3 rounded-[20px] border text-left transition-all cursor-pointer active:scale-[0.98] relative overflow-hidden ${
-                    item.active
-                      ? item.method === 'bKash'
-                        ? (darkMode
-                            ? 'bg-gradient-to-br from-pink-500/18 to-fuchsia-500/8 border-pink-500/55 shadow-[0_8px_20px_-8px_rgba(236,72,153,0.45)]'
-                            : 'bg-gradient-to-br from-pink-50 to-fuchsia-50/60 border-pink-300 shadow-[0_8px_18px_-8px_rgba(226,19,110,0.22)]')
-                        : (darkMode
-                            ? 'bg-gradient-to-br from-orange-500/18 to-amber-500/8 border-orange-500/55 shadow-[0_8px_20px_-8px_rgba(249,115,22,0.45)]'
-                            : 'bg-gradient-to-br from-orange-50 to-amber-50/60 border-orange-300 shadow-[0_8px_18px_-8px_rgba(234,88,12,0.22)]')
-                      : (darkMode
-                          ? 'bg-white/[0.03] border-white/[0.08] hover:bg-white/[0.06]'
-                          : 'bg-slate-50/85 border-slate-200/80 hover:bg-slate-100/70')
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-1.5 mb-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <div
-                        style={{ backgroundColor: '#ffffff' }}
-                        className="w-7 h-7 rounded-xl bg-white p-1 flex items-center justify-center shrink-0 tp-payment-logo-box border border-slate-200/80 shadow-2xs"
-                      >
-                        <img src={getPaymentLogo(item.method)} alt={item.method} className="w-full h-full object-contain" />
-                      </div>
-                      <span className={`text-[12px] font-black leading-none ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-                        {item.method}
-                      </span>
-                    </div>
-
-                    {item.num ? (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          openInlineWalletEditor(item.method);
-                        }}
-                        className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 transition cursor-pointer ${
-                          darkMode ? 'bg-white/10 hover:bg-white/20 text-slate-200' : 'bg-white hover:bg-slate-50 text-slate-600 border border-slate-200/80 shadow-2xs'
-                        }`}
-                        title="Edit"
-                      >
-                        <Edit3 size={10.5} />
-                      </button>
-                    ) : (
-                      <span className={`text-[9.5px] font-extrabold px-1.5 py-0.5 rounded-full ${
-                        darkMode ? 'bg-white/10 text-slate-300' : 'bg-white text-slate-500 border border-slate-200'
-                      }`}>
-                        +
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="flex items-center justify-between gap-1">
-                    <span className={`text-[11px] font-mono font-bold truncate ${
-                      item.num
-                        ? (darkMode ? 'text-slate-200' : 'text-slate-700')
-                        : (darkMode ? 'text-slate-400' : 'text-slate-400')
-                    }`}>
-                      {item.num ? item.num : (lang === 'bn' ? 'নাম্বার যোগ করুন' : 'Add number')}
-                    </span>
-                    {item.active && (
-                      <span className="w-4 h-4 rounded-full bg-emerald-500 text-white flex items-center justify-center shrink-0">
-                        <Check size={10} strokeWidth={3.2} />
-                      </span>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            /* SMOOTH INLINE WALLET SETUP (No Modal Popup!) */
-            <div className={`p-3.5 rounded-2xl border space-y-3 animate-in fade-in duration-200 ${
-              darkMode
-                ? 'bg-white/[0.03] border-slate-700/80'
-                : 'bg-slate-50/70 border-slate-200/90'
-            }`}>
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-black uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                  {lang === 'bn' ? 'পেআউট ওয়ালেট সেটআপ' : 'Payout Wallet Setup'}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setIsEditingWallet(false)}
-                  className="w-6 h-6 rounded-full bg-slate-200/70 dark:bg-white/10 text-slate-500 dark:text-slate-300 flex items-center justify-center cursor-pointer active:scale-90"
-                >
-                  <X size={13} />
-                </button>
-              </div>
-
-              {/* 1-Tap Method Switcher (bKash / Nagad) */}
-              <div className="grid grid-cols-2 gap-2">
-                {['bKash', 'Nagad'].map((method) => {
-                  const active = walletMethod === method;
-                  const isMethodAllowed = method === 'bKash' ? isBkashAllowed : isNagadAllowed;
-                  const methodNumVal = (method === 'bKash' ? bkashInputNumber : nagadInputNumber).trim();
-                  const hasMethodNum = methodNumVal.length >= 11;
-                  const activeStyle = method === 'bKash'
-                    ? (darkMode
-                        ? 'bg-pink-500/20 text-pink-300 border-pink-500 ring-1 ring-pink-500/30 font-black shadow-2xs'
-                        : 'bg-pink-50 text-pink-700 border-pink-500 ring-1 ring-pink-500/25 font-black shadow-2xs')
-                    : (darkMode
-                        ? 'bg-orange-500/20 text-orange-300 border-orange-500 ring-1 ring-orange-500/30 font-black shadow-2xs'
-                        : 'bg-orange-50 text-orange-700 border-orange-500 ring-1 ring-orange-500/25 font-black shadow-2xs');
-                  return (
-                    <button
-                      key={method}
-                      type="button"
-                      onClick={() => {
-                        playAppSound('tap');
-                        setWalletMethod(method);
-                      }}
-                      className={`h-10 px-2.5 rounded-xl border flex items-center justify-center gap-1.5 transition cursor-pointer active:scale-95 ${
-                        active
-                          ? activeStyle
-                          : (darkMode ? 'bg-slate-900/80 border-white/10 text-slate-300 font-bold' : 'bg-white border-slate-200 text-slate-700 font-bold')
-                      }`}
-                    >
-                      <div
-                        style={{ backgroundColor: '#ffffff' }}
-                        className="w-5 h-5 rounded-md bg-white p-0.5 flex items-center justify-center shrink-0 tp-payment-logo-box border border-slate-200/70"
-                      >
-                        <img src={getPaymentLogo(method)} alt={method} className="w-full h-full object-contain" />
-                      </div>
-                      <span className="text-xs">{method}</span>
-                      {hasMethodNum && (
-                        <span className="w-3.5 h-3.5 rounded-full bg-emerald-500 text-white flex items-center justify-center text-[8px] font-black shrink-0" title={methodNumVal}>
-                          ✓
-                        </span>
-                      )}
-                      <span className={`text-[8.5px] font-black px-1.5 py-0.5 rounded-full leading-none ${
-                        isMethodAllowed
-                          ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                          : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
-                      }`}>
-                        {isMethodAllowed ? (lang === 'bn' ? 'চালু' : 'ON') : (lang === 'bn' ? 'বন্ধ' : 'OFF')}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {((walletMethod === 'bKash' && !isBkashAllowed) || (walletMethod === 'Nagad' && !isNagadAllowed)) && (
-                <div className="px-2.5 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 flex items-center gap-2 text-[11px] leading-snug text-amber-900 dark:text-amber-300 font-bold animate-in fade-in duration-150">
-                  <AlertTriangle size={13} className="text-amber-600 dark:text-amber-400 shrink-0" />
-                  <span>
-                    {walletMethod === 'bKash'
-                      ? (lang === 'bn' ? 'বিকাশ উইথড্র বন্ধ (শুধু ওয়ালেট সেভ করা যাবে)' : 'bKash withdraw is off (Wallet save only)')
-                      : (lang === 'bn' ? 'নগদ উইথড্র বন্ধ (শুধু ওয়ালেট সেভ করা যাবে)' : 'Nagad withdraw is off (Wallet save only)')}
-                  </span>
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 gap-2">
-                <input
-                  type="tel"
-                  placeholder={lang === 'bn' ? `${walletMethod} নাম্বার (যেমন: 017XXXXXXXX)` : `${walletMethod} Number (e.g. 017XXXXXXXX)`}
-                  value={activeInputNumber}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    if (walletMethod === 'bKash') setBkashInputNumber(val);
-                    else setNagadInputNumber(val);
-                  }}
-                  className={`w-full h-10 px-3.5 rounded-xl text-xs font-bold outline-none border transition ${
-                    darkMode
-                      ? 'bg-slate-900/90 border-white/10 text-white placeholder:text-slate-500 focus:border-emerald-500'
-                      : 'bg-white border-slate-200 text-slate-900 placeholder:text-slate-400 focus:border-emerald-500'
-                  }`}
-                />
-                <input
-                  type="text"
-                  placeholder={lang === 'bn' ? 'একাউন্টের নাম (Account Name)' : 'Account Holder Name'}
-                  value={walletName}
-                  onChange={(e) => setWalletName(e.target.value)}
-                  className={`w-full h-10 px-3.5 rounded-xl text-xs font-bold outline-none border transition ${
-                    darkMode
-                      ? 'bg-slate-900/90 border-white/10 text-white placeholder:text-slate-500 focus:border-emerald-500'
-                      : 'bg-white border-slate-200 text-slate-900 placeholder:text-slate-400 focus:border-emerald-500'
-                  }`}
-                />
-              </div>
-
-              <button
-                type="button"
-                onClick={handleSaveWallet}
-                disabled={(!bkashInputNumber.trim() && !nagadInputNumber.trim()) || !walletName.trim() || isSaving}
-                className="w-full h-11 rounded-full bg-gradient-to-r from-emerald-500 via-emerald-600 to-teal-600 text-white font-black text-xs flex items-center justify-center gap-1.5 shadow-[0_10px_22px_-6px_rgba(16,185,129,0.5)] active:scale-[0.98] transition-all disabled:opacity-50 cursor-pointer select-none"
-              >
-                {isSaving ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} strokeWidth={2.5} />}
-                <span>{lang === 'bn' ? 'ওয়ালেট সেভ করুন (Save Wallet)' : 'Save Wallet'}</span>
-              </button>
-            </div>
-          )}
-
-          {/* ULTRA-SLEEK LUXURY PILL WITHDRAW CTA (Matches Home, Tasks & Add Money Signature Pill!) */}
-          {!isEditingWallet && (
-            <div className="relative">
-              <ButtonSnowCap variant="pill" />
-              <button
-                type="button"
-                onClick={handleWithdrawClick}
-                disabled={withdrawing}
-                style={{
-                  background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)',
-                  boxShadow: darkMode
-                    ? '0 14px 28px -8px rgba(139, 92, 246, 0.58), inset 0 1px 0 rgba(255,255,255,0.42)'
-                    : '0 14px 26px -8px rgba(124, 58, 237, 0.45), inset 0 1px 0 rgba(255,255,255,0.55)'
-                }}
-                className="group relative overflow-hidden w-full h-[52px] px-2.5 rounded-full text-white flex items-center justify-between gap-2 active:scale-[0.98] transition-all duration-200 disabled:opacity-65 cursor-pointer select-none"
-              >
-                <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/20 to-transparent rounded-t-full" />
-                <span className="relative z-10 w-9 h-9 rounded-full bg-white/18 backdrop-blur-md border border-white/25 flex items-center justify-center shrink-0">
-                  {withdrawing ? <Loader2 size={16} className="animate-spin text-white" /> : <Wallet size={16} strokeWidth={2.3} />}
-                </span>
-                <span className="relative z-10 flex-1 text-center font-black text-[13.5px] tracking-wide whitespace-nowrap">
-                  {withdrawing
-                    ? (lang === 'bn' ? 'প্রস্তুত হচ্ছে...' : 'Opening...')
-                    : (lang === 'bn' ? 'টাকা উত্তোলন করুন' : 'Withdraw Funds')}
-                </span>
-                <span className="relative z-10 w-9 h-9 rounded-full bg-white/20 backdrop-blur-md border border-white/25 flex items-center justify-center shrink-0 group-hover:translate-x-0.5 transition-transform">
-                  <ArrowRight size={16} strokeWidth={2.5} />
-                </span>
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
+      {/* Withdraw moved to Home Quick Actions for 1-Tap Access */}
 
       {/* =========================================================================
           3. 2-COLUMN BENTO QUICK HIGHLIGHTS (Refer & Earn + 2-Step Security)
