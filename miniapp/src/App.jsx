@@ -18504,7 +18504,7 @@ function WithdrawFiatPage({ user, balance, lang = 'en', t, darkMode = false, two
                             }`}
                         >
                             <div className="flex items-center gap-2.5">
-                                <div style={{ backgroundColor: '#ffffff' }} className="w-6 h-6 rounded-lg bg-white p-0.5 flex items-center justify-center border border-slate-200/80 shrink-0">
+                                <div className="tp-payment-logo-box w-7 h-7 rounded-full p-1 flex items-center justify-center border border-slate-200/80 shrink-0 shadow-xs">
                                     <img src={getPaymentLogo(selectedMethod)} alt={selectedMethod} className="w-full h-full object-contain" />
                                 </div>
                                 <span className="text-[12.5px] font-black">{selectedMethod}</span>
@@ -18540,7 +18540,7 @@ function WithdrawFiatPage({ user, balance, lang = 'en', t, darkMode = false, two
                                             }`}
                                         >
                                             <div className="flex items-center gap-2">
-                                                <div style={{ backgroundColor: '#ffffff' }} className="w-6 h-6 rounded-lg bg-white p-0.5 flex items-center justify-center border border-slate-200/80">
+                                                <div className="tp-payment-logo-box w-7 h-7 rounded-full p-1 flex items-center justify-center border border-slate-200/80 shrink-0 shadow-xs">
                                                     <img src={getPaymentLogo(opt.id)} alt={opt.id} className="w-full h-full object-contain" />
                                                 </div>
                                                 <span className="text-[12.5px] font-black">{opt.id}</span>
