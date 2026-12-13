@@ -527,8 +527,12 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
     } catch (_) {}
   });
 
-  // In-memory sliding-window rate limiter per API Key (120 req / 60s)
+  // In-memory sliding-window rate limiter per API Key (120 req / 60s) + Brute-force & Replay Guards
   const rateBuckets = new Map();
+  const apiKeyAuthFails = new Map();
+  const seenMerchantSigs = new Map();
+  const lastApiWithdrawAt = new Map();
+
   function checkRateLimit(apiId) {
     const now = Date.now();
     const bucket = rateBuckets.get(apiId) || [];
@@ -538,6 +542,47 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
     rateBuckets.set(apiId, recent);
     return true;
   }
+
+  function checkApiAuthBruteForce(ip) {
+    const now = Date.now();
+    const list = (apiKeyAuthFails.get(ip) || []).filter(ts => now - ts < 10 * 60 * 1000);
+    apiKeyAuthFails.set(ip, list);
+    return list.length < 10;
+  }
+
+  function recordApiAuthFail(ip, reason) {
+    const now = Date.now();
+    const list = (apiKeyAuthFails.get(ip) || []).filter(ts => now - ts < 10 * 60 * 1000);
+    list.push(now);
+    apiKeyAuthFails.set(ip, list);
+    if (list.length === 10 && typeof notifyAdminTelegram === 'function') {
+      notifyAdminTelegram(
+        `🚨 <b>MERCHANT API BRUTE-FORCE BLOCKED!</b>\n` +
+        `• IP: <code>${String(ip || 'unknown').replace(/[<>]/g, '')}</code>\n` +
+        `• Reason: <code>${String(reason || 'Invalid API key').replace(/[<>]/g, '')}</code>\n` +
+        `🛡️ Locked for 15 minutes automatically.`
+      ).catch(() => {});
+    }
+  }
+
+  // Periodic memory sweeper so RAM stays flat at 1M+ requests
+  setInterval(() => {
+    const now = Date.now();
+    for (const [k, arr] of rateBuckets.entries()) {
+      const fresh = arr.filter(ts => now - ts < 60000);
+      if (fresh.length) rateBuckets.set(k, fresh); else rateBuckets.delete(k);
+    }
+    for (const [k, arr] of apiKeyAuthFails.entries()) {
+      const fresh = arr.filter(ts => now - ts < 15 * 60 * 1000);
+      if (fresh.length) apiKeyAuthFails.set(k, fresh); else apiKeyAuthFails.delete(k);
+    }
+    for (const [k, ts] of seenMerchantSigs.entries()) {
+      if (now - ts > 180000) seenMerchantSigs.delete(k);
+    }
+    for (const [k, ts] of lastApiWithdrawAt.entries()) {
+      if (now - ts > 60000) lastApiWithdrawAt.delete(k);
+    }
+  }, 300000);
 
   // Per-API lock to prevent concurrent withdraw race conditions
   const withdrawLocks = new Set();
@@ -591,23 +636,31 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
   // ==================== ZERO-TRUST API KEY AUTH MIDDLEWARE ====================
   async function authenticateMerchantApi(req, res, next) {
     try {
+      const clientIp = getClientIp(req);
+      if (!checkApiAuthBruteForce(clientIp)) {
+        return res.status(429).json({ success: false, code: 'IP_LOCKED', error: 'Too many invalid API authentication attempts. Locked for 15 minutes.' });
+      }
+
       let rawKey = String(req.headers['x-api-key'] || '').trim();
       if (!rawKey && typeof req.headers.authorization === 'string' && req.headers.authorization.startsWith('Bearer ')) {
         rawKey = req.headers.authorization.slice(7).trim();
       }
       if (!rawKey || !rawKey.startsWith(API_KEY_PREFIX) || rawKey.length < 20) {
+        recordApiAuthFail(clientIp, 'INVALID_API_KEY_FORMAT');
         return res.status(401).json({ success: false, code: 'INVALID_API_KEY', error: 'Missing or invalid X-API-Key header.' });
       }
 
       const incomingHash = sha256Hex(rawKey);
       const snap = await db.collection(MERCHANTS_COL).where('apiKeyHash', '==', incomingHash).limit(1).get();
       if (!snap || snap.empty) {
+        recordApiAuthFail(clientIp, 'API_KEY_NOT_FOUND');
         return res.status(401).json({ success: false, code: 'API_KEY_NOT_FOUND', error: 'Invalid API key.' });
       }
 
       const doc = snap.docs[0];
       const merchant = doc.data() || {};
       if (!safeEqualHex(merchant.apiKeyHash, incomingHash)) {
+        recordApiAuthFail(clientIp, 'API_KEY_HASH_MISMATCH');
         return res.status(401).json({ success: false, code: 'INVALID_API_KEY', error: 'Invalid API key.' });
       }
 
@@ -623,7 +676,7 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
         return res.status(429).json({ success: false, code: 'RATE_LIMITED', error: 'Too many requests. Max 120 req/min per API key.' });
       }
 
-      // Optional HMAC-SHA256 verification if client sends X-Signature
+      // HMAC-SHA256 verification with replay-attack protection when client sends X-Signature
       const sigHeader = String(req.headers['x-signature'] || '').trim();
       const tsHeader = String(req.headers['x-timestamp'] || '').trim();
       if (sigHeader) {
@@ -631,12 +684,18 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
         if (!tsNum || Math.abs(Date.now() - tsNum) > 120000) {
           return res.status(401).json({ success: false, code: 'STALE_TIMESTAMP', error: 'X-Timestamp must be within ±120 seconds.' });
         }
+        const sigReplayKey = `${merchant.apiId}:${sigHeader}`;
+        if (seenMerchantSigs.has(sigReplayKey)) {
+          return res.status(409).json({ success: false, code: 'REPLAY_BLOCKED', error: 'Duplicate signed request replay blocked.' });
+        }
         const secret = decryptSecret(merchant.webhookSecretEnc);
-        const bodyStr = JSON.stringify(req.body || {});
+        const bodyStr = typeof req.rawBody === 'string' && req.rawBody.length > 0 ? req.rawBody : JSON.stringify(req.body || {});
         const expectedSig = crypto.createHmac('sha256', secret).update(`${tsHeader}.${bodyStr}`).digest('hex');
         if (!safeEqualHex(sigHeader, expectedSig)) {
+          recordApiAuthFail(clientIp, 'BAD_HMAC_SIGNATURE');
           return res.status(401).json({ success: false, code: 'INVALID_SIGNATURE', error: 'HMAC-SHA256 signature mismatch.' });
         }
+        seenMerchantSigs.set(sigReplayKey, Date.now());
       }
 
       req.merchant = { ...merchant, apiId: merchant.apiId || doc.id };
@@ -883,7 +942,7 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
         });
 
         return { ok: true, newBal };
-      });
+      }, `merchant:${m.apiId}`);
 
       if (result.alreadyClaimed || result.codeAlreadyUsed) {
         return res.status(409).json({ success: false, code: 'ALREADY_PROCESSED', error: 'This deposit or code was already credited.' });
@@ -943,6 +1002,20 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
       }
       if (Number(receipt.status) !== 1) {
         return res.status(400).json({ success: false, code: 'TX_FAILED_ONCHAIN', error: 'This BEP20 transaction failed on-chain.' });
+      }
+
+      // Enforce minimum 3 BSC block confirmations (~9 seconds) to prevent 0-conf reorg exploits
+      const latestBlock = await provider.getBlockNumber();
+      const confirmations = Math.max(0, Number(latestBlock) - Number(receipt.blockNumber || 0) + 1);
+      if (confirmations < 3) {
+        return res.json({
+          success: true,
+          credited: false,
+          status: 'confirming',
+          confirmations,
+          requiredConfirmations: 3,
+          message: `Waiting for BSC confirmations (${confirmations}/3). Retry in 5 seconds.`
+        });
       }
 
       const myWalletLower = String(m.usdtWalletAddress || '').toLowerCase();
@@ -1024,7 +1097,7 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
         });
 
         return { ok: true, newBal };
-      });
+      }, `merchant:${m.apiId}`);
 
       if (result.alreadyClaimed) {
         return res.status(409).json({ success: false, code: 'TX_ALREADY_CLAIMED', error: 'This BEP20 transaction hash has already been claimed.' });
@@ -1091,6 +1164,10 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
       if (toAddress.toLowerCase() === String(m.usdtWalletAddress || '').toLowerCase()) {
         return res.status(400).json({ success: false, code: 'SELF_SEND_BLOCKED', error: 'Cannot withdraw to own API wallet.' });
       }
+      // Zero-Trust Cross-Tenant & Circular Deposit Block: prevent sending into TrustPay internal deposit/master/gas wallets
+      if (global.__trustPayUsdtBep20Engine && await global.__trustPayUsdtBep20Engine.isTrustPayDepositAddress(toAddress).catch(() => false)) {
+        return res.status(400).json({ success: false, code: 'INTERNAL_WALLET_BLOCKED', error: 'Security Block: Cannot withdraw to TrustPay internal deposit or master vault wallets.' });
+      }
       if (m.maxWithdrawUsdt && amount > Number(m.maxWithdrawUsdt)) {
         return res.status(400).json({ success: false, code: 'EXCEEDS_MAX_TX', error: `Exceeds max per-TX limit (${m.maxWithdrawUsdt} USDT).` });
       }
@@ -1122,21 +1199,32 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
     withdrawLocks.add(m.apiId);
 
     try {
-      // 1. Atomic deduction strictly from THIS API's isolated balance
+      // 1. Atomic deduction strictly from THIS API's isolated balance + Per-API Daily Withdraw Cap
       const balField = asset === 'GRAM' ? 'balanceGram' : 'balanceUsdt';
       const wdField = asset === 'GRAM' ? 'totalWithdrawnGram' : 'totalWithdrawnUsdt';
+      const dailyUsedField = asset === 'GRAM' ? 'dailyWithdrawnGram' : 'dailyWithdrawnUsdt';
+      const dailyCapField = asset === 'GRAM' ? 'dailyLimitGram' : 'dailyLimitUsdt';
+      const todayKey = new Date().toISOString().slice(0, 10);
 
       const deductRes = await db.runTransaction(async (t) => {
         const [mSnap, tSnap] = await Promise.all([t.get(req.merchantRef), t.get(txRef)]);
         if (tSnap.exists) return { replay: tSnap.data() };
         const curM = mSnap.data() || {};
+        if (curM.status !== 'active') return { paused: true };
         const curBal = Number(curM[balField] || 0);
         if (curBal < amount) {
           return { insufficient: true, available: roundCrypto(curBal, 6) };
         }
+        const dailyCap = Number(curM[dailyCapField] || 5000);
+        const curDailyUsed = curM.dailyResetDate === todayKey ? Number(curM[dailyUsedField] || 0) : 0;
+        if (curDailyUsed + amount > dailyCap) {
+          return { dailyExceeded: true, dailyCap, dailyUsed: roundCrypto(curDailyUsed, 6) };
+        }
         const nextBal = roundCrypto(curBal - amount, 6);
         t.set(req.merchantRef, {
           [balField]: nextBal,
+          dailyResetDate: todayKey,
+          [dailyUsedField]: roundCrypto(curDailyUsed + amount, 6),
           lastActivityAt: Date.now()
         }, { merge: true });
         t.set(txRef, {
@@ -1154,10 +1242,20 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
           createdAt: Date.now()
         });
         return { ok: true, nextBal };
-      });
+      }, `merchant:${m.apiId}`);
 
       if (deductRes.replay) {
         return res.json({ success: deductRes.replay.status === 'completed', idempotentReplay: true, ...deductRes.replay });
+      }
+      if (deductRes.paused) {
+        return res.status(403).json({ success: false, code: 'API_KEY_PAUSED', error: 'API key is paused.' });
+      }
+      if (deductRes.dailyExceeded) {
+        return res.status(403).json({
+          success: false,
+          code: 'DAILY_LIMIT_EXCEEDED',
+          error: `Daily ${asset} withdrawal cap reached (${deductRes.dailyUsed}/${deductRes.dailyCap} ${asset}).`
+        });
       }
       if (deductRes.insufficient) {
         return res.status(400).json({
@@ -1202,19 +1300,21 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
           remainingBalance: deductRes.nextBal
         });
       } catch (broadcastErr) {
-        // 3. Automatic Atomic Refund to THIS API's isolated balance on failure!
+        // 3. Automatic Atomic Refund to THIS API's isolated balance & daily cap on failure!
         await db.runTransaction(async (t) => {
           const mSnap = await t.get(req.merchantRef);
           const curM = mSnap.data() || {};
+          const curDaily = curM.dailyResetDate === todayKey ? Number(curM[dailyUsedField] || 0) : 0;
           t.set(req.merchantRef, {
-            [balField]: roundCrypto(Number(curM[balField] || 0) + amount, 6)
+            [balField]: roundCrypto(Number(curM[balField] || 0) + amount, 6),
+            [dailyUsedField]: roundCrypto(Math.max(0, curDaily - amount), 6)
           }, { merge: true });
           t.set(txRef, {
             status: 'failed_refunded',
             error: broadcastErr.message,
             failedAt: Date.now()
           }, { merge: true });
-        });
+        }, `merchant:${m.apiId}`);
 
         return res.status(400).json({
           success: false,
@@ -1811,7 +1911,16 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
     if (withdrawLocks.has(session.apiId)) {
       return res.status(429).json({ success: false, error: 'Another withdrawal is processing. Wait 2 seconds.' });
     }
+    const lastWdTs = Number(lastApiWithdrawAt.get(session.apiId) || 0);
+    if (Date.now() - lastWdTs < 10000) {
+      const waitSec = Math.ceil((10000 - (Date.now() - lastWdTs)) / 1000);
+      return res.status(429).json({ success: false, error: `Please wait ${waitSec}s for the previous on-chain transaction to finalize.` });
+    }
+    if (asset === 'USDT' && global.__trustPayUsdtBep20Engine && await global.__trustPayUsdtBep20Engine.isTrustPayDepositAddress(toAddress).catch(() => false)) {
+      return res.status(400).json({ success: false, error: 'Security Block: Cannot withdraw to TrustPay internal deposit or master vault wallets.' });
+    }
     withdrawLocks.add(session.apiId);
+    lastApiWithdrawAt.set(session.apiId, Date.now());
 
     const txDocId = `pwd_${session.apiId}_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
     const txRef = db.collection(TXS_COL).doc(txDocId);
@@ -1824,9 +1933,10 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
       const deductRes = await db.runTransaction(async (t) => {
         const snap = await t.get(mRef);
         const curM = snap.data() || {};
+        if (curM.status !== 'active') return { paused: true };
         const curLedger = Number(curM[balField] || 0);
-        // Allow withdrawing up to max(ledger, onChain) if merchant directly deposited to their isolated wallet
-        const spendable = Math.max(curLedger, availableOnChain);
+        // Zero-Trust: NEVER allow withdrawing more than real confirmed on-chain funds in THIS API's wallet
+        const spendable = availableOnChain;
         if (spendable < amount) return { insufficient: true, available: roundCrypto(spendable, 6) };
         const nextLedger = roundCrypto(Math.max(0, curLedger - amount), 6);
         t.set(mRef, { [balField]: nextLedger, lastActivityAt: Date.now() }, { merge: true });
@@ -1844,10 +1954,13 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
           createdAt: Date.now()
         });
         return { ok: true, prevLedger: curLedger };
-      });
+      }, `merchant:${session.apiId}`);
 
+      if (deductRes.paused) {
+        return res.status(403).json({ success: false, error: 'Merchant API is paused or inactive.' });
+      }
       if (deductRes.insufficient) {
-        return res.status(400).json({ success: false, error: `Insufficient ${asset} balance (Available: ${deductRes.available}).` });
+        return res.status(400).json({ success: false, error: `Insufficient on-chain ${asset} balance (Available: ${deductRes.available}).` });
       }
 
       try {

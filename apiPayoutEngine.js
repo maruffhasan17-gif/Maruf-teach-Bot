@@ -646,9 +646,26 @@ function registerApiPayoutEngine({ app, db, requireAdminAuth, notifyAdminTelegra
     } catch (_) {}
   }
 
+  // Strict SSRF Firewall for outbound webhooks (HTTPS only, blocks localhost / RFC1918 / link-local / cloud metadata)
+  function isSafePublicHttpsUrl(rawUrl) {
+    try {
+      const u = new URL(String(rawUrl || '').trim());
+      if (u.protocol !== 'https:') return false;
+      const host = String(u.hostname || '').toLowerCase();
+      if (!host || host === 'localhost' || host === '0.0.0.0' || host === '::1' || host.startsWith('[::1]')) return false;
+      if (host.endsWith('.local') || host.endsWith('.internal') || host.endsWith('.localhost')) return false;
+      if (/^(127\.|10\.|192\.168\.|169\.254\.|0\.)/.test(host)) return false;
+      if (/^172\.(1[6-9]|2\d|3[0-1])\./.test(host)) return false;
+      if (!host.includes('.')) return false;
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   async function sendSignedWebhook(vaultDoc, payoutDoc, eventName) {
     const targetUrl = String(payoutDoc.webhookUrl || vaultDoc.webhookUrl || '').trim();
-    if (!targetUrl || !/^https?:\/\//i.test(targetUrl)) return;
+    if (!targetUrl || !isSafePublicHttpsUrl(targetUrl)) return;
 
     let hmacSecret = '';
     try {
@@ -769,8 +786,6 @@ function registerApiPayoutEngine({ app, db, requireAdminAuth, notifyAdminTelegra
           }, { merge: true });
 
           await db.collection(VAULTS_COL).doc(vaultKey).set({
-            dailyResetDate: todayStr,
-            dailyUsed: Number(nextDailyUsed.toFixed(6)),
             totalPaidCount: Number(vaultDoc.totalPaidCount || 0) + 1,
             totalPaidAmount: Number((Number(vaultDoc.totalPaidAmount || 0) + Number(job.amount)).toFixed(6)),
             lastPayoutAt: nowIso
@@ -1097,17 +1112,17 @@ function registerApiPayoutEngine({ app, db, requireAdminAuth, notifyAdminTelegra
       const externalOrderId = String(req.body?.externalOrderId || '').slice(0, 100);
       const externalUserId = String(req.body?.userId || '').slice(0, 64);
       const sourceBot = String(req.body?.sourceBot || 'QIRO PAY').slice(0, 64);
-      const webhookUrl = String(req.body?.webhookUrl || vault.webhookUrl || '').trim();
+      const rawWebhookUrl = String(req.body?.webhookUrl || vault.webhookUrl || '').trim();
+      const webhookUrl = rawWebhookUrl && isSafePublicHttpsUrl(rawWebhookUrl) ? rawWebhookUrl : '';
 
       if (!Number.isFinite(amountNum) || amountNum <= 0) {
         return res.status(400).json({ success: false, code: 'INVALID_AMOUNT', error: 'Payout amount must be a positive number.' });
       }
 
-      // Enforce Per-Tx Cap & Daily Limit
+      // Atomic Per-Tx Cap & Daily Limit Reservation (prevents parallel burst dailyLimit bypass!)
       const maxPerTx = Number(vault.maxPerTx || 50);
       const dailyLimit = Number(vault.dailyLimit || 500);
       const todayStr = new Date().toISOString().slice(0, 10);
-      const dailyUsed = vault.dailyResetDate === todayStr ? Number(vault.dailyUsed || 0) : 0;
 
       if (amountNum > maxPerTx) {
         await logAudit(vault.vaultKey, 'EXCEEDED_MAX_PER_TX', { amountNum, maxPerTx, externalUserId });
@@ -1117,20 +1132,40 @@ function registerApiPayoutEngine({ app, db, requireAdminAuth, notifyAdminTelegra
           error: `Amount $${amountNum} exceeds API per-tx limit ($${maxPerTx}).`
         });
       }
-      if (dailyUsed + amountNum > dailyLimit) {
-        await logAudit(vault.vaultKey, 'EXCEEDED_DAILY_LIMIT', { dailyUsed, amountNum, dailyLimit });
+
+      // Strict cryptographic destination address check BEFORE reserving daily limit
+      const addrCheck = validateDestinationAddress(catalog, rawAddress, vault.walletAddress);
+      if (!addrCheck.valid) {
+        await logAudit(vault.vaultKey, 'INVALID_ADDRESS_BLOCKED', { rawAddress, reason: addrCheck.reason });
+        return res.status(400).json({ success: false, code: 'INVALID_ADDRESS', error: addrCheck.reason });
+      }
+
+      const vaultRef = db.collection(VAULTS_COL).doc(vault.vaultKey);
+      const limitCheck = await db.runTransaction(async (t) => {
+        const vSnap = await t.get(vaultRef);
+        const curV = vSnap.data() || {};
+        if (!curV.enabled) return { disabled: true };
+        const freshDailyUsed = curV.dailyResetDate === todayStr ? Number(curV.dailyUsed || 0) : 0;
+        if (freshDailyUsed + amountNum > dailyLimit) {
+          return { exceeded: true, dailyUsed: freshDailyUsed };
+        }
+        t.set(vaultRef, {
+          dailyResetDate: todayStr,
+          dailyUsed: Number((freshDailyUsed + amountNum).toFixed(6))
+        }, { merge: true });
+        return { ok: true };
+      }, `payout_vault:${vault.vaultKey}`);
+
+      if (limitCheck.disabled) {
+        return res.status(403).json({ success: false, code: 'API_DISABLED', error: 'API is disabled.' });
+      }
+      if (limitCheck.exceeded) {
+        await logAudit(vault.vaultKey, 'EXCEEDED_DAILY_LIMIT', { dailyUsed: limitCheck.dailyUsed, amountNum, dailyLimit });
         return res.status(403).json({
           success: false,
           code: 'DAILY_LIMIT_EXCEEDED',
           error: 'API vault daily payout limit reached.'
         });
-      }
-
-      // Strict cryptographic destination address check
-      const addrCheck = validateDestinationAddress(catalog, rawAddress, vault.walletAddress);
-      if (!addrCheck.valid) {
-        await logAudit(vault.vaultKey, 'INVALID_ADDRESS_BLOCKED', { rawAddress, reason: addrCheck.reason });
-        return res.status(400).json({ success: false, code: 'INVALID_ADDRESS', error: addrCheck.reason });
       }
 
       // DUPLICATE-ADDRESS FAIRNESS CHECK:
