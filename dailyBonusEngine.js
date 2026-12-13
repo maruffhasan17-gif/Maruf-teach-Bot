@@ -77,6 +77,7 @@ function registerDailyBonusEngine({
     app,
     db,
     bot,
+    PE = {},
     FieldValue,
     requireAdminAuth,
     verifyRequestCallerIdentity,
@@ -84,8 +85,17 @@ function registerDailyBonusEngine({
     releaseUserFinancialLock,
     checkRateLimit,
     checkUserAccountActive,
-    saveUserMasterData
+    saveUserMasterData,
+    getWebAppUrl
 }) {
+    const E = {
+        fire: PE.fire || '<tg-emoji emoji-id="5420315771991497307">🔥</tg-emoji>',
+        crown: PE.crown || '<tg-emoji emoji-id="5467406098367521267">👑</tg-emoji>',
+        flyingCash: PE.flyingCash || '<tg-emoji emoji-id="5472030678633684592">💸</tg-emoji>',
+        moneyBag: PE.moneyBag || '<tg-emoji emoji-id="5375296873982604963">💰</tg-emoji>',
+        globe: PE.globe || '<tg-emoji emoji-id="5447410659077661506">🌐</tg-emoji>',
+        party: PE.party || '<tg-emoji emoji-id="5436040291507247633">🎉</tg-emoji>'
+    };
     let configCache = {
         ts: 0,
         data: {
@@ -346,13 +356,22 @@ function registerDailyBonusEngine({
 
                 saveUserMasterData(strUid, { balance: newBalance });
 
-                // Notify user on Day 7 Jackpot win!
+                // Notify user on Day 7 Jackpot win with TrustPay Animated Emoji Card!
                 if (awardedDay === 7 && bot && typeof bot.sendMessage === 'function') {
-                    bot.sendMessage(
-                        Number(strUid),
-                        `🔥 <b>7-Day Streak Jackpot Unlocked!</b> 🎉\n\n💰 <b>Bonus Credited:</b> +৳${paidBdt.toFixed(2)} BDT\n💳 <b>New Balance:</b> ৳${newBalance.toFixed(2)} BDT\n\n✨ <i>Keep your TrustPay streak alive every week!</i>`,
-                        { parse_mode: 'HTML' }
-                    ).catch(() => {});
+                    const webAppUrl = typeof getWebAppUrl === 'function' ? getWebAppUrl() : 'https://trustpay-bot.com/app/';
+                    const jackpotMsg =
+                        `<b>${E.fire} ৭-দিনের মেগা জ্যাকপট আনলক! (Day 7 Jackpot!)</b>\n\n` +
+                        `<blockquote>${E.crown} <b>Streak Level:</b> <code>7 Days Completed</code>\n` +
+                        `${E.flyingCash} <b>বোনাস (Bonus Credited):</b> <b>+৳${paidBdt.toFixed(2)} BDT</b>\n` +
+                        `${E.moneyBag} <b>নতুন ব্যালেন্স (New Balance):</b> <code>৳${newBalance.toFixed(2)} BDT</code>\n` +
+                        `${E.globe} <b>Status:</b> <code>Credited Instantly</code></blockquote>\n\n` +
+                        `${E.party} <i>অভিনন্দন! প্রতি সপ্তাহে আপনার Trust Pay স্ট্রিক চালু রাখুন!</i>`;
+                    bot.sendMessage(Number(strUid), jackpotMsg, {
+                        parse_mode: 'HTML',
+                        reply_markup: {
+                            inline_keyboard: [[{ text: '🚀 ওপেন অ্যাপ (Trust Pay)', web_app: { url: webAppUrl } }]]
+                        }
+                    }).catch(() => {});
                 }
             }
 

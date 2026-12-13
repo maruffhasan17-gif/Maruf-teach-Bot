@@ -16934,6 +16934,7 @@ try {
         app,
         db,
         bot,
+        PE,
         FieldValue,
         verifyRequestCallerIdentity,
         acquireUserFinancialLock,
@@ -16951,6 +16952,7 @@ try {
         app,
         db,
         bot,
+        PE,
         FieldValue,
         requireAdminAuth,
         verifyRequestCallerIdentity,
@@ -16958,7 +16960,8 @@ try {
         releaseUserFinancialLock,
         checkRateLimit,
         checkUserAccountActive,
-        saveUserMasterData
+        saveUserMasterData,
+        getWebAppUrl: () => WEB_APP_URL
     });
 
     // Mount Hard Zero-Trust USDT (BEP-20) Per-User Deposit & Auto-Sweep Vault Engine

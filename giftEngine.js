@@ -115,6 +115,7 @@ function registerGiftEngine({
     app,
     db,
     bot,
+    PE = {},
     FieldValue,
     verifyRequestCallerIdentity,
     acquireUserFinancialLock,
@@ -125,6 +126,17 @@ function registerGiftEngine({
     getBotUsername,
     getWebAppUrl
 }) {
+    const E = {
+        gift: PE.gift || '<tg-emoji emoji-id="5199749070830197566">🎁</tg-emoji>',
+        party: PE.party || '<tg-emoji emoji-id="5436040291507247633">🎉</tg-emoji>',
+        flyingCash: PE.flyingCash || '<tg-emoji emoji-id="5472030678633684592">💸</tg-emoji>',
+        moneyBag: PE.moneyBag || '<tg-emoji emoji-id="5375296873982604963">💰</tg-emoji>',
+        user: PE.user || '<tg-emoji emoji-id="5373012449597335010">👤</tg-emoji>',
+        note: PE.note || '<tg-emoji emoji-id="5334882760735598374">📝</tg-emoji>',
+        globe: PE.globe || '<tg-emoji emoji-id="5447410659077661506">🌐</tg-emoji>',
+        sparkles: PE.sparkles || '<tg-emoji emoji-id="5472164874886846699">✨</tg-emoji>',
+        check: PE.check || '<tg-emoji emoji-id="5427009714745517609">✅</tg-emoji>'
+    };
     let cachedBotId = null;
 
     async function resolveBotId() {
@@ -778,21 +790,34 @@ function registerGiftEngine({
 
             saveUserMasterData(strUid, { balance: newBalance });
 
-            // STEP C: Instant Telegram Bot Notifications (Claimer + Creator if 100% finished)
+            // STEP C: Premium TrustPay Animated Telegram Bot Notifications (Claimer + Creator if 100% finished)
             if (bot && typeof bot.sendMessage === 'function') {
-                const claimerMsg = [
-                    `🎉 <b>Gift Claimed Successfully!</b>`,
-                    ``,
-                    `💰 <b>Received:</b> +৳${claimedAmount.toFixed(2)} BDT`,
-                    `👤 <b>From:</b> ${escapeHtml(creatorName)}`,
-                    giftNote ? `💬 <b>Note:</b> ${escapeHtml(giftNote)}` : null,
-                    `💳 <b>New Balance:</b> ৳${newBalance.toFixed(2)} BDT`
-                ].filter(Boolean).join('\n');
-                bot.sendMessage(Number(strUid), claimerMsg, { parse_mode: 'HTML' }).catch(() => {});
+                const webAppUrl = typeof getWebAppUrl === 'function' ? getWebAppUrl() : 'https://trustpay-bot.com/app/';
+                const appOpenOpts = {
+                    parse_mode: 'HTML',
+                    reply_markup: {
+                        inline_keyboard: [[{ text: '🚀 ওপেন অ্যাপ (Trust Pay)', web_app: { url: webAppUrl } }]]
+                    }
+                };
+
+                const claimerMsg =
+                    `<b>${E.gift} গিফট ক্লেইম সফল! (Gift Claimed!)</b>\n\n` +
+                    `<blockquote>${E.flyingCash} <b>প্রাপ্ত টাকা (Received):</b> <b>+৳${claimedAmount.toFixed(2)} BDT</b>\n` +
+                    `${E.user} <b>প্রেরক (From):</b> <code>${escapeHtml(creatorName)}</code>\n` +
+                    (giftNote ? `${E.note} <b>বার্তা (Note):</b> <i>${escapeHtml(giftNote)}</i>\n` : '') +
+                    `${E.moneyBag} <b>নতুন ব্যালেন্স (New Balance):</b> <code>৳${newBalance.toFixed(2)} BDT</code>\n` +
+                    `${E.globe} <b>Status:</b> <code>Completed Instantly</code></blockquote>\n\n` +
+                    `${E.party} <i>অভিনন্দন! আপনার গিফট বক্সের টাকা সরাসরি Trust Pay ব্যালেন্সে যোগ হয়েছে।</i>`;
+                bot.sendMessage(Number(strUid), claimerMsg, appOpenOpts).catch(() => {});
 
                 if (justCompleted && creatorId && /^\d+$/.test(creatorId)) {
-                    const creatorMsg = `🎊 <b>Your Gift (${giftCode}) is 100% Claimed!</b>\n\nAll <b>${maxUsers}</b> users have claimed their share of your gift.`;
-                    bot.sendMessage(Number(creatorId), creatorMsg, { parse_mode: 'HTML' }).catch(() => {});
+                    const creatorMsg =
+                        `<b>${E.gift} আপনার গিফট ১০০% ক্লেইম সম্পন্ন!</b>\n\n` +
+                        `<blockquote>${E.check} <b>Gift Code:</b> <code>${giftCode}</code>\n` +
+                        `${E.user} <b>Total Claimed:</b> <code>${maxUsers} / ${maxUsers} Users</code>\n` +
+                        `${E.globe} <b>Status:</b> <code>All Shares Claimed</code></blockquote>\n\n` +
+                        `${E.sparkles} <i>TrustPay Gift ব্যবহার করার জন্য ধন্যবাদ!</i>`;
+                    bot.sendMessage(Number(creatorId), creatorMsg, appOpenOpts).catch(() => {});
                 }
             }
 
