@@ -136,8 +136,10 @@ export default function UsdtBep20SellPage({
         document.execCommand('copy');
         document.body.removeChild(el);
       }
-      if (window.Telegram?.WebApp?.HapticFeedback) {
-        window.Telegram.WebApp.HapticFeedback.impactOccurred('light');
+      if (typeof window !== 'undefined' && typeof window.playAppSound === 'function') {
+        window.playAppSound('copy');
+      } else if (window.Telegram?.WebApp?.HapticFeedback) {
+        window.Telegram.WebApp.HapticFeedback.notificationOccurred('success');
       }
     } catch (_) {}
     setCopiedAddr(true);

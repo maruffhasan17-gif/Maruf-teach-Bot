@@ -88,8 +88,10 @@ export default function GramOnChainSellPage({
         document.execCommand('copy');
         document.body.removeChild(el);
       }
-      if (window.Telegram?.WebApp?.HapticFeedback) {
-        window.Telegram.WebApp.HapticFeedback.impactOccurred('light');
+      if (typeof window !== 'undefined' && typeof window.playAppSound === 'function') {
+        window.playAppSound('copy');
+      } else if (window.Telegram?.WebApp?.HapticFeedback) {
+        window.Telegram.WebApp.HapticFeedback.notificationOccurred('success');
       }
     } catch (_) {}
     setCopiedField(field);

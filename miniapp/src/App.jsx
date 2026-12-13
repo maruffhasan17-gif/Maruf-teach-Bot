@@ -164,7 +164,7 @@ function playAppSound(type = 'success') {
   }
   try {
     if (window.Telegram?.WebApp?.HapticFeedback) {
-      if (type === 'success') {
+      if (type === 'success' || type === 'copy') {
         window.Telegram.WebApp.HapticFeedback.notificationOccurred('success');
       } else if (type === 'error') {
         window.Telegram.WebApp.HapticFeedback.notificationOccurred('error');
@@ -212,7 +212,7 @@ function playAppSound(type = 'success') {
           return;
         }
 
-        if (type === 'success') {
+        if (type === 'success' || type === 'copy') {
           // Silky Apple-Pay / iOS Wallet style 2-note crystal bell chime (F5 -> C6 with warm fifth resonance)
           // Pure sine waves only (no harsh triangle/square buzz)
           const bellNotes = [
@@ -305,6 +305,7 @@ function playAppSound(type = 'success') {
 }
 
 if (typeof window !== 'undefined') {
+  window.playAppSound = playAppSound;
   const unlockAudio = () => {
     try {
       const ctx = getAppAudioContext();
