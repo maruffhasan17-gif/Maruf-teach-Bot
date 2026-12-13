@@ -12,14 +12,10 @@ import {
   CheckCircle2,
   HelpCircle,
   X,
-  Trophy,
-  RotateCcw,
-  ArrowRight,
-  Gift
+  RotateCcw
 } from 'lucide-react';
 import { fetchDailyBonusStatus, claimDailyBonus } from '../api';
-import { SnowClaimCelebration, ButtonSnowCap } from './TrustPayWinter';
-import wisteriaCascadeArt from '../assets/wisteria-cascade-art.webp';
+import { SnowClaimCelebration } from './TrustPayWinter';
 
 function playSound(type) {
   try {
@@ -37,6 +33,84 @@ function formatHMS(totalSec) {
   return `${h}:${m}:${r}`;
 }
 
+// Iconic Centered Multi-Layer Animated Streak Flame Emblem (Unique to Daily Bonus!)
+function StreakFlameEmblem({ streakCount = 0, isLit = false, darkMode = false }) {
+  return (
+    <div className="relative w-[124px] h-[124px] mx-auto flex items-center justify-center select-none">
+      {/* Soft Ambient Aura Halo */}
+      <div
+        className="pointer-events-none absolute inset-2 rounded-full blur-2xl transition-opacity duration-500"
+        style={{
+          background: isLit
+            ? 'radial-gradient(circle, rgba(251,146,60,0.48) 0%, rgba(236,72,153,0.28) 52%, transparent 75%)'
+            : 'radial-gradient(circle, rgba(139,92,246,0.34) 0%, rgba(217,70,239,0.16) 55%, transparent 75%)',
+          opacity: darkMode ? 0.95 : 0.72
+        }}
+      />
+
+      {/* Rising Micro Ember Sparks */}
+      {isLit && (
+        <>
+          <span className="tp-ember-1 pointer-events-none absolute top-4 left-6 w-1.5 h-1.5 rounded-full bg-amber-300" />
+          <span className="tp-ember-2 pointer-events-none absolute top-5 right-7 w-2 h-2 rounded-full bg-fuchsia-400" />
+          <span className="tp-ember-3 pointer-events-none absolute top-2 left-1/2 w-1 h-1 rounded-full bg-yellow-200" />
+        </>
+      )}
+
+      {/* Sculpted Animated 3D Flame SVG */}
+      <svg
+        viewBox="0 0 120 128"
+        className="tp-flame-float relative z-10 w-[108px] h-[116px] drop-shadow-[0_14px_24px_rgba(249,115,22,0.42)]"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <defs>
+          <linearGradient id="tpFlameOuter" x1="60" y1="8" x2="60" y2="120" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor={isLit ? '#FDE047' : '#C4B5FD'} />
+            <stop offset="38%" stopColor={isLit ? '#FB923C' : '#8B5CF6'} />
+            <stop offset="76%" stopColor={isLit ? '#F43F5E' : '#7C3AED'} />
+            <stop offset="100%" stopColor={isLit ? '#9333EA' : '#4C1D95'} />
+          </linearGradient>
+          <linearGradient id="tpFlameMid" x1="60" y1="30" x2="60" y2="114" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor={isLit ? '#FEF08A' : '#EDE9FE'} />
+            <stop offset="52%" stopColor={isLit ? '#FDBA74' : '#A78BFA'} />
+            <stop offset="100%" stopColor={isLit ? '#EC4899' : '#6D28D9'} />
+          </linearGradient>
+          <radialGradient id="tpFlameCore" cx="50%" cy="62%" r="48%">
+            <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.96" />
+            <stop offset="55%" stopColor={isLit ? '#FEF08A' : '#DDD6FE'} stopOpacity="0.72" />
+            <stop offset="100%" stopColor={isLit ? '#FB923C' : '#8B5CF6'} stopOpacity="0" />
+          </radialGradient>
+        </defs>
+
+        {/* Outer Sculpted Flame Silhouette */}
+        <path
+          d="M61 8C61 8 79 28 84 46C86.5 55 83.5 63 83.5 63C88 57 92.5 47 93 41C103 52 108 66 108 79C108 104 86.5 121 60 121C33.5 121 12 104 12 79C12 58 26 42 36 31C38 28.8 40 25 40.5 22C42.5 31 46.5 37 49.5 40C47.5 28 53 16 61 8Z"
+          fill="url(#tpFlameOuter)"
+        />
+        {/* Inner Luminous Flame Tongue */}
+        <path
+          d="M60 34C60 34 73 49 75 63C76 70 74 75 74 75C78 70 81 63 81 59C88 67 91 76 91 85C91 101 77 113 60 113C43 113 29 101 29 85C29 70 40 58 47 49C49 56 52 60 54 62C52.5 52 55 41 60 34Z"
+          fill="url(#tpFlameMid)"
+          opacity="0.92"
+        />
+        {/* Radiant Glass Core */}
+        <circle cx="60" cy="85" r="24" fill="url(#tpFlameCore)" />
+      </svg>
+
+      {/* Bold Centered Streak Counter Badge Anchored inside the Flame Heart */}
+      <div className="pointer-events-none absolute bottom-[18px] left-1/2 -translate-x-1/2 z-20 flex flex-col items-center">
+        <span
+          className="text-[30px] font-black font-mono leading-none tracking-tight text-white"
+          style={{ textShadow: '0 4px 14px rgba(109, 40, 217, 0.55), 0 2px 4px rgba(0,0,0,0.4)' }}
+        >
+          {streakCount}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 export default function DailyBonusPage({
   user,
   lang = 'en',
@@ -44,6 +118,7 @@ export default function DailyBonusPage({
   reloadData
 }) {
   const uid = user?.id || 123456789;
+  const fieryGrad = 'linear-gradient(100deg, #F59E0B 0%, #EC4899 52%, #7C3AED 100%)';
   const brandGrad = 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)';
 
   const [loading, setLoading] = useState(true);
@@ -53,6 +128,7 @@ export default function DailyBonusPage({
   const [claimError, setClaimError] = useState('');
   const [claimNotice, setClaimNotice] = useState(null);
   const [nextDaySec, setNextDaySec] = useState(0);
+  const [selectedDayNum, setSelectedDayNum] = useState(null);
   const [showRulesModal, setShowRulesModal] = useState(false);
   const [snowEvent, setSnowEvent] = useState(null);
 
@@ -64,6 +140,7 @@ export default function DailyBonusPage({
       if (res?.success) {
         setStatusData(res);
         setNextDaySec(Number(res.secondsUntilNextDay || 0));
+        setSelectedDayNum(res.canClaimToday ? res.nextDay : Math.max(1, res.currentStreak || 1));
       } else {
         setLoadError(res?.error || (lang === 'bn' ? 'লোড করা যায়নি।' : 'Could not load daily bonus.'));
       }
@@ -105,6 +182,7 @@ export default function DailyBonusPage({
         if (res.state) {
           setStatusData(res.state);
           setNextDaySec(Number(res.state.secondsUntilNextDay || 0));
+          setSelectedDayNum(res.awardedDay || res.state.currentStreak || 1);
         }
         if (res.paidBdt > 0) {
           const k = Date.now();
@@ -144,62 +222,44 @@ export default function DailyBonusPage({
 
   if (loading) {
     return (
-      <div className="relative max-w-md mx-auto pb-4 space-y-5" aria-busy="true">
-        {/* Open Hero Skeleton (Card-less, matches TasksPage!) */}
-        <div className="flex items-center justify-between gap-3 pt-1 px-0.5">
-          <div className="space-y-2.5 flex-1">
-            <div className="flex items-center gap-1.5">
-              <div className="h-5 w-24 rounded-full tp-skel" />
-              <div className="h-5 w-16 rounded-full tp-skel" />
-            </div>
-            <div className="h-3 w-28 rounded-full tp-skel" />
-            <div className="h-10 w-36 rounded-2xl tp-skel" />
-            <div className="h-3 w-40 rounded-full tp-skel" />
+      <div className="relative max-w-md mx-auto pb-4 space-y-5 pt-2" aria-busy="true">
+        {/* Centered Flame Emblem Skeleton */}
+        <div className="flex flex-col items-center space-y-3">
+          <div className="w-[104px] h-[104px] rounded-full tp-skel" />
+          <div className="h-6 w-36 rounded-full tp-skel" />
+          <div className="h-3.5 w-48 rounded-full tp-skel" />
+          <div className="flex items-center gap-6 pt-1">
+            <div className="h-8 w-16 rounded-xl tp-skel" />
+            <div className="h-8 w-16 rounded-xl tp-skel" />
+            <div className="h-8 w-16 rounded-xl tp-skel" />
           </div>
-          <div className="w-[88px] h-[88px] rounded-full tp-skel shrink-0" />
         </div>
 
-        {/* Single-Line 7-Day Trail Skeleton */}
-        <div className="flex items-center justify-between px-0.5">
-          {[0, 1, 2, 3, 4, 5, 6].map((i) => (
-            <div key={i} className="flex flex-col items-center gap-1.5">
-              <div className="w-9 h-9 rounded-full tp-skel" />
-              <div className="h-2.5 w-7 rounded-full tp-skel" />
-              <div className="h-2 w-8 rounded-full tp-skel" />
-            </div>
-          ))}
-        </div>
-
-        {/* Pill CTA Skeleton */}
-        <div className="h-[52px] w-full rounded-full tp-skel" />
-
-        {/* Single Clean Summary Sheet Skeleton */}
-        <div className={`rounded-[26px] border p-4 space-y-3 ${
-          darkMode ? 'bg-[#0D1322]/90 border-white/[0.06]' : 'bg-white border-violet-100'
+        {/* Single-Line 7-Day Capsule Strip Skeleton */}
+        <div className={`rounded-[24px] p-2 border grid grid-cols-7 gap-1 ${
+          darkMode ? 'bg-[#0D1322]/90 border-white/[0.07]' : 'bg-white border-violet-100'
         }`}>
-          {[0, 1, 2].map((i) => (
-            <div key={i} className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl tp-skel" />
-                <div className="h-3.5 w-28 rounded-full tp-skel" />
-              </div>
-              <div className="h-3.5 w-16 rounded-full tp-skel" />
-            </div>
+          {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+            <div key={i} className="h-[78px] rounded-2xl tp-skel" />
           ))}
         </div>
+
+        {/* CTA + Jackpot Bar Skeleton */}
+        <div className="h-[52px] w-full rounded-full tp-skel" />
+        <div className="h-12 w-full rounded-2xl tp-skel" />
       </div>
     );
   }
 
   if (loadError || !statusData) {
     return (
-      <div className="max-w-md mx-auto pt-6 text-center space-y-3">
+      <div className="max-w-md mx-auto pt-8 text-center space-y-3">
         <AlertCircle size={28} className="mx-auto text-rose-500" />
         <p className="text-[13px] font-bold text-rose-500">{loadError || 'Error loading Daily Bonus'}</p>
         <button
           type="button"
           onClick={loadStatus}
-          style={{ background: brandGrad }}
+          style={{ background: fieryGrad }}
           className="px-5 h-9.5 rounded-full text-white text-[12px] font-black cursor-pointer active:scale-95"
         >
           {lang === 'bn' ? 'আবার চেষ্টা করুন' : 'Retry'}
@@ -211,440 +271,341 @@ export default function DailyBonusPage({
   const days = Array.isArray(statusData.days) ? statusData.days : [];
   const streakCount = Number(statusData.currentStreak || 0);
   const weekEarned = Number(statusData.weekEarnedBdt || 0);
-  const weeklyMax = days.reduce((acc, d) => acc + Number(d.rewardBdt || 0), 0);
-  const [earnedInt, earnedDec] = weekEarned.toFixed(2).split('.');
-
-  const ringRadius = 36;
-  const ringCirc = 2 * Math.PI * ringRadius;
-  const ringOffset = ringCirc * (1 - Math.min(1, streakCount / 7));
-  const trailPct = streakCount <= 1 ? 0 : Math.min(100, ((streakCount - 1) / 6) * 100);
   const day7Reward = Number(days[6]?.rewardBdt ?? 5);
-  const nextUpcomingDay = Math.min(7, Number(statusData.nextDay || 1));
-  const nextUpcomingAmt = Number(days[nextUpcomingDay - 1]?.rewardBdt || 0);
   const daysLeftForJackpot = Math.max(0, 7 - streakCount);
+  const jackpotPct = Math.min(100, Math.round((streakCount / 7) * 100));
+  const inspectedDay = days.find((d) => d.day === selectedDayNum) || days[0];
 
   return (
-    <div className="relative max-w-md mx-auto pb-4 space-y-5 animate-in fade-in duration-200">
+    <div className="relative max-w-md mx-auto pb-4 space-y-4 animate-in fade-in duration-200">
       <style>{`
-        @keyframes tpStreakOrbSpin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
-        @keyframes tpStreakPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(124, 58, 237, 0.4); } 65% { box-shadow: 0 0 0 7px rgba(217, 70, 239, 0); } }
-        .tp-db-orbit { animation: tpStreakOrbSpin 14s linear infinite; }
-        .tp-db-pulse { animation: tpStreakPulse 2.2s ease-out infinite; }
+        @keyframes tpFlameFloat {
+          0%, 100% { transform: translateY(0px) scale(1); }
+          50% { transform: translateY(-5px) scale(1.035); }
+        }
+        @keyframes tpEmberRise {
+          0% { transform: translateY(10px) scale(0.4); opacity: 0; }
+          35% { opacity: 0.95; }
+          100% { transform: translateY(-22px) scale(1.1); opacity: 0; }
+        }
+        .tp-flame-float { animation: tpFlameFloat 3s ease-in-out infinite; }
+        .tp-ember-1 { animation: tpEmberRise 2.1s ease-out infinite; }
+        .tp-ember-2 { animation: tpEmberRise 2.6s ease-out 0.6s infinite; }
+        .tp-ember-3 { animation: tpEmberRise 1.9s ease-out 1.1s infinite; }
       `}</style>
       <SnowClaimCelebration event={snowEvent} darkMode={darkMode} lang={lang} />
 
       {/* =====================================================================
-          1. OPEN CARD-LESS HERO STAGE (Exact HomePage & TasksPage Visual DNA!)
+          1. CENTERED ICONIC 3D STREAK FLAME STAGE (Completely Unique Identity!)
          ===================================================================== */}
-      <section className="relative pt-1 px-0.5">
-        {/* Signature TrustPay Botanical Watermark */}
-        <div
-          className="pointer-events-none select-none absolute -right-5 -top-7 w-[172px] h-[225px] overflow-hidden"
-          style={{
-            WebkitMaskImage: 'linear-gradient(to bottom, black 62%, transparent 100%)',
-            maskImage: 'linear-gradient(to bottom, black 62%, transparent 100%)'
-          }}
+      <section className="relative pt-1 text-center flex flex-col items-center">
+        {/* Top-Right Subtle Rules (?) Pill */}
+        <button
+          type="button"
+          onClick={() => { playSound('tap'); setShowRulesModal(true); }}
+          aria-label="Streak Rules"
+          className={`absolute right-0 top-1 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-extrabold border cursor-pointer active:scale-95 transition ${
+            darkMode
+              ? 'bg-white/[0.05] border-white/[0.1] text-slate-300'
+              : 'bg-white border-violet-200 text-slate-600 shadow-2xs'
+          }`}
         >
-          <img
-            src={wisteriaCascadeArt}
-            alt=""
-            aria-hidden="true"
-            draggable={false}
-            className={`w-full h-auto ${darkMode ? 'opacity-[0.32] brightness-125' : 'opacity-[0.65]'}`}
-          />
-        </div>
+          <HelpCircle size={11.5} className="text-amber-400" />
+          <span>{lang === 'bn' ? 'নিয়ম' : 'Rules'}</span>
+        </button>
 
-        <div className="relative z-10 flex items-center justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
-                darkMode
-                  ? 'bg-violet-500/15 border-violet-400/25 text-violet-200'
-                  : 'bg-white/90 border-violet-200 text-[#6D28D9]'
-              }`}>
-                <Flame size={11} className="text-amber-400" />
-                <span>{streakCount} {lang === 'bn' ? 'দিনের স্ট্রিক' : (streakCount === 1 ? 'Day Streak' : 'Days Streak')}</span>
-              </span>
-              <button
-                type="button"
-                onClick={() => { playSound('tap'); setShowRulesModal(true); }}
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border cursor-pointer active:scale-95 ${
-                  darkMode
-                    ? 'bg-white/[0.06] border-white/[0.1] text-slate-300'
-                    : 'bg-white/90 border-slate-200 text-slate-600'
-                }`}
-              >
-                <HelpCircle size={10.5} />
-                <span>{lang === 'bn' ? 'নিয়ম' : 'Rules'}</span>
-              </button>
-            </div>
+        {/* Animated 3D Floating Flame Emblem */}
+        <StreakFlameEmblem streakCount={streakCount} isLit={streakCount > 0} darkMode={darkMode} />
 
-            <p className={`text-[12px] font-medium mt-2.5 ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-              {lang === 'bn' ? 'এই সপ্তাহের স্ট্রিক আয়' : 'Weekly Streak Rewards'}
-            </p>
+        {/* Big Centered Title */}
+        <h2 className={`text-[24px] font-black tracking-tight leading-tight mt-0.5 ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
+          {streakCount} {lang === 'bn' ? 'দিনের স্ট্রিক' : (streakCount === 1 ? 'Day Streak' : 'Days Streak')}
+        </h2>
 
-            {/* Exact HomePage Typography */}
-            <div className="flex items-baseline leading-none tracking-tight mt-0.5">
-              <span className={`text-[22px] font-semibold mr-1 ${darkMode ? 'text-violet-300' : 'text-[#7C3AED]'}`}>৳</span>
-              <span className={`text-[38px] font-bold tabular-nums ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>{earnedInt}</span>
-              <span className={`text-[20px] font-semibold tabular-nums ${darkMode ? 'text-white/40' : 'text-[#1E1B4B]/35'}`}>.{earnedDec}</span>
-              <span className="ml-2 text-[12px] font-semibold font-mono text-slate-400">
-                / ৳{weeklyMax.toFixed(2)}
-              </span>
-            </div>
+        <p className={`text-[11.5px] font-semibold mt-1 ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+          {statusData.weekCompleted
+            ? (lang === 'bn' ? 'সাপ্তাহিক ৭ দিনের জ্যাকপট সম্পন্ন!' : 'Weekly 7-day jackpot completed!')
+            : statusData.claimedToday
+              ? (lang === 'bn' ? `পরবর্তী চেক-ইন বাকি ${formatHMS(nextDaySec)}` : `Next check-in unlocks in ${formatHMS(nextDaySec)}`)
+              : (lang === 'bn' ? 'আজকের চেক-ইন করে আপনার স্ট্রিক জ্বালিয়ে রাখুন!' : 'Tap below to keep your flame alive today!')}
+        </p>
 
-            <p className={`text-[11px] font-semibold mt-1.5 ${darkMode ? 'text-violet-300/90' : 'text-[#7C3AED]'}`}>
-              {statusData.weekCompleted
-                ? (lang === 'bn' ? 'সাপ্তাহিক ৭ দিন সম্পন্ন! নতুন সপ্তাহে আবার চালু হবে' : '7-day weekly streak completed!')
-                : statusData.claimedToday
-                  ? (lang === 'bn' ? `পরবর্তী চেক-ইন: ${formatHMS(nextDaySec)}` : `Next check-in in ${formatHMS(nextDaySec)}`)
-                  : (lang === 'bn' ? `দিন ${nextUpcomingDay} বোনাস রেডি • ৭ম দিনে ৳${day7Reward.toFixed(0)} জ্যাকপট` : `Day ${nextUpcomingDay} ready · Day 7 Jackpot ৳${day7Reward.toFixed(0)}`)}
-            </p>
+        {/* Clean 3 Inline Metrics (No Heavy Boxes!) */}
+        <div className={`mt-4 w-full grid grid-cols-3 divide-x ${
+          darkMode ? 'divide-white/[0.08]' : 'divide-violet-200/70'
+        }`}>
+          <div className="px-2">
+            <span className="text-[15px] font-black font-mono text-emerald-500 block leading-none">
+              ৳{weekEarned.toFixed(2)}
+            </span>
+            <span className="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 mt-1 block">
+              {lang === 'bn' ? 'এই সপ্তাহে' : 'This Week'}
+            </span>
           </div>
-
-          {/* Glassmorphic Orbital Streak Dial (Matches TasksPage Signature!) */}
-          <div className="relative w-[88px] h-[88px] shrink-0 flex items-center justify-center">
-            <svg width="88" height="88" viewBox="0 0 90 90" className="absolute inset-0 -rotate-90">
-              <defs>
-                <linearGradient id="tpStreakDialGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#F59E0B" />
-                  <stop offset="50%" stopColor="#8B5CF6" />
-                  <stop offset="100%" stopColor="#D946EF" />
-                </linearGradient>
-              </defs>
-              <circle
-                cx="45" cy="45" r="42" fill="none"
-                stroke={darkMode ? 'rgba(167,139,250,0.22)' : 'rgba(124,58,237,0.18)'}
-                strokeWidth="1" strokeDasharray="3 4"
-              />
-              <circle
-                cx="45" cy="45" r={ringRadius}
-                fill={darkMode ? 'rgba(13, 19, 34, 0.78)' : 'rgba(255, 255, 255, 0.94)'}
-                stroke={darkMode ? 'rgba(148, 163, 184, 0.16)' : 'rgba(237, 233, 254, 1)'}
-                strokeWidth="3.5"
-              />
-              <circle
-                cx="45" cy="45" r={ringRadius} fill="none"
-                stroke="url(#tpStreakDialGrad)" strokeWidth="3.5" strokeLinecap="round"
-                strokeDasharray={ringCirc} strokeDashoffset={ringOffset}
-                style={{ transition: 'stroke-dashoffset 0.7s cubic-bezier(0.22, 1, 0.36, 1)' }}
-              />
-            </svg>
-            <div className="tp-db-orbit pointer-events-none absolute inset-0">
-              <span
-                className="absolute top-0.5 left-1/2 -translate-x-1/2 w-2 h-2 rounded-full"
-                style={{ background: 'linear-gradient(135deg, #F59E0B, #EC4899)', boxShadow: '0 0 8px rgba(245,158,11,0.7)' }}
-              />
-            </div>
-            <div
-              className="relative z-10 w-[52px] h-[52px] rounded-full flex flex-col items-center justify-center text-white border border-white/35 shadow-[0_10px_22px_-6px_rgba(139,92,246,0.55)]"
-              style={{
-                background: streakCount > 0
-                  ? 'linear-gradient(135deg, #F59E0B 0%, #EC4899 55%, #7C3AED 100%)'
-                  : brandGrad
-              }}
-            >
-              <Flame size={20} strokeWidth={2.4} className="text-white" />
-              <span className="text-[9.5px] font-black font-mono leading-none mt-0.5">{streakCount}/7</span>
-            </div>
+          <div className="px-2">
+            <span className={`text-[15px] font-black font-mono block leading-none ${darkMode ? 'text-amber-300' : 'text-amber-600'}`}>
+              {statusData.longestStreak || 0}d
+            </span>
+            <span className="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 mt-1 block">
+              {lang === 'bn' ? 'সেরা স্ট্রিক' : 'Best Run'}
+            </span>
           </div>
-        </div>
-
-        {/* ===================================================================
-            2. SINGLE-LINE CONNECTED 7-DAY STREAK PATH (Day 1 -> Day 7 in ONE LINE!)
-           =================================================================== */}
-        <div className="relative z-10 mt-6 px-0.5">
-          <div className="relative flex items-center justify-between">
-            {/* Base Connecting Track */}
-            <div className={`absolute left-4 right-4 top-1/2 -translate-y-1/2 h-[3px] rounded-full ${
-              darkMode ? 'bg-white/[0.09]' : 'bg-violet-100'
-            }`} />
-            {/* Active Glowing Progress Track */}
-            <div
-              className="absolute left-4 top-1/2 -translate-y-1/2 h-[3px] rounded-full transition-all duration-700"
-              style={{
-                width: `calc((100% - 32px) * ${trailPct / 100})`,
-                background: 'linear-gradient(90deg, #7C3AED 0%, #9333EA 52%, #EC4899 100%)',
-                boxShadow: '0 0 10px rgba(217, 70, 239, 0.45)'
-              }}
-            />
-
-            {days.map((item) => {
-              const isClaimed = item.status === 'claimed';
-              const isAvail = item.status === 'available';
-              const isRebuild = item.status === 'rebuild';
-              const isJackpot = item.day === 7;
-
-              return (
-                <div key={item.day} className="relative z-10 flex flex-col items-center">
-                  <div
-                    style={
-                      isClaimed
-                        ? { background: 'linear-gradient(135deg, #EC4899 0%, #D946EF 50%, #9333EA 100%)' }
-                        : isAvail
-                          ? { background: 'linear-gradient(135deg, #6366F1 0%, #7C3AED 55%, #D946EF 100%)' }
-                          : isJackpot
-                            ? (darkMode
-                                ? { background: 'linear-gradient(135deg, rgba(245,158,11,0.22), rgba(217,70,239,0.25))' }
-                                : { background: 'linear-gradient(135deg, #FEF3C7, #FAE8FF)' })
-                            : undefined
-                    }
-                    className={`w-[36px] h-[36px] rounded-full flex items-center justify-center transition-all duration-500 ${
-                      isClaimed
-                        ? 'text-white shadow-[0_6px_14px_rgba(217,70,239,0.42)] border-2 border-white dark:border-[#070B14]'
-                        : isAvail
-                          ? 'tp-db-pulse text-white shadow-[0_8px_18px_rgba(124,58,237,0.5)] border-2 border-white dark:border-[#070B14] scale-110'
-                          : isRebuild
-                            ? 'bg-amber-500/20 border-2 border-amber-400 text-amber-400 scale-105'
-                            : isJackpot
-                              ? (darkMode
-                                  ? 'border-[1.5px] border-amber-400/55 text-amber-300'
-                                  : 'border-[1.5px] border-amber-300 text-amber-600 shadow-2xs')
-                              : (darkMode
-                                  ? 'bg-[#0D1322] border-[1.5px] border-white/12 text-slate-300'
-                                  : 'bg-white border-[1.5px] border-violet-200/80 text-slate-500 shadow-2xs')
-                    }`}
-                  >
-                    {isClaimed ? (
-                      <Check size={14} strokeWidth={3} />
-                    ) : isJackpot ? (
-                      <Crown size={15} strokeWidth={2.3} />
-                    ) : isAvail ? (
-                      <Sparkles size={14} strokeWidth={2.4} />
-                    ) : isRebuild ? (
-                      <RotateCcw size={13} />
-                    ) : (
-                      <span className="text-[11px] font-black font-mono">{item.day}</span>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
+          <div className="px-2">
+            <span className="text-[15px] font-black font-mono text-fuchsia-400 block leading-none">
+              ৳{day7Reward.toFixed(0)}
+            </span>
+            <span className="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 mt-1 block">
+              {lang === 'bn' ? 'দিন ৭ বোনাস' : 'Day 7 Prize'}
+            </span>
           </div>
-
-          {/* Crisp Single-Line Labels (D1..D7 + Reward Amount Underneath) */}
-          <div className="flex items-start justify-between mt-2">
-            {days.map((item) => {
-              const isClaimed = item.status === 'claimed';
-              const isAvail = item.status === 'available';
-              const isJackpot = item.day === 7;
-              const isClaimedEarlier = item.status === 'claimed_earlier';
-              const amtShort = Number(item.rewardBdt || 0) >= 1
-                ? `৳${Number(item.rewardBdt).toFixed(Number(item.rewardBdt) % 1 === 0 ? 0 : 2)}`
-                : `৳${Number(item.rewardBdt).toFixed(2).replace(/^0/, '')}`;
-
-              return (
-                <div key={item.day} className="w-[36px] flex flex-col items-center text-center">
-                  <span className={`text-[9px] font-extrabold uppercase leading-none ${
-                    isAvail
-                      ? (darkMode ? 'text-violet-300' : 'text-[#6D28D9]')
-                      : isClaimed
-                        ? (darkMode ? 'text-fuchsia-300' : 'text-fuchsia-600')
-                        : isJackpot
-                          ? 'text-amber-400'
-                          : (darkMode ? 'text-slate-500' : 'text-slate-400')
-                  }`}>
-                    D{item.day}
-                  </span>
-                  <span className={`text-[9.5px] font-black font-mono mt-1 leading-none ${
-                    isClaimed || isClaimedEarlier
-                      ? 'text-slate-500 line-through opacity-65'
-                      : isJackpot
-                        ? (darkMode ? 'text-amber-300' : 'text-amber-600')
-                        : isAvail
-                          ? (darkMode ? 'text-white' : 'text-[#1E1B4B]')
-                          : (darkMode ? 'text-slate-300' : 'text-slate-600')
-                  }`}>
-                    {amtShort}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* ===================================================================
-            3. SIGNATURE TRUSTPAY FULL-PILL CLAIM / COUNTDOWN CTA
-           =================================================================== */}
-        <div className="relative z-10 mt-5">
-          {!statusData.enabled ? (
-            <div className={`h-[52px] rounded-full flex items-center justify-center gap-2 text-[12.5px] font-black ${
-              darkMode ? 'bg-white/[0.06] text-slate-400' : 'bg-slate-200 text-slate-500'
-            }`}>
-              <Lock size={15} />
-              <span>{lang === 'bn' ? 'ডেইলি বোনাস সাময়িকভাবে বন্ধ' : 'Daily Bonus Temporarily Paused'}</span>
-            </div>
-          ) : statusData.canClaimToday ? (
-            <div className="relative">
-              <ButtonSnowCap variant="pill" />
-              <button
-                type="button"
-                disabled={claiming}
-                onClick={handleClaim}
-                style={{
-                  background: brandGrad,
-                  boxShadow: darkMode
-                    ? '0 14px 28px -8px rgba(139, 92, 246, 0.58), inset 0 1px 0 rgba(255,255,255,0.42)'
-                    : '0 14px 26px -8px rgba(124, 58, 237, 0.45), inset 0 1px 0 rgba(255,255,255,0.55)'
-                }}
-                className="group relative overflow-hidden w-full h-[52px] px-2.5 rounded-full text-white flex items-center justify-between gap-2 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-60"
-              >
-                <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/20 to-transparent rounded-t-full" />
-                <span className="relative z-10 w-9 h-9 rounded-full bg-white/18 backdrop-blur-md border border-white/25 flex items-center justify-center shrink-0">
-                  {claiming ? <Loader2 size={16} className="animate-spin text-white" /> : <Flame size={17} strokeWidth={2.3} className="text-white" />}
-                </span>
-                <span className="relative z-10 flex-1 text-center text-[13px] font-black tracking-wide whitespace-nowrap">
-                  {claiming
-                    ? (lang === 'bn' ? 'ক্লেইম হচ্ছে...' : 'Claiming...')
-                    : statusData.alreadyRewardedTodaySlot
-                      ? (lang === 'bn' ? `দিন ${statusData.nextDay} চেক-ইন (রিবিল্ড)` : `Check In Day ${statusData.nextDay} (Rebuild)`)
-                      : (lang === 'bn' ? `দিন ${statusData.nextDay} বোনাস (+৳${Number(statusData.todayRewardBdt || 0).toFixed(2)})` : `Claim Day ${statusData.nextDay} (+৳${Number(statusData.todayRewardBdt || 0).toFixed(2)})`)}
-                </span>
-                <span className="relative z-10 w-9 h-9 rounded-full bg-white/20 backdrop-blur-md border border-white/25 flex items-center justify-center shrink-0 group-hover:translate-x-0.5 transition-transform">
-                  <ArrowRight size={15} strokeWidth={2.6} />
-                </span>
-              </button>
-            </div>
-          ) : (
-            <div className="relative">
-              <ButtonSnowCap variant="pill" />
-              <div
-                style={{
-                  background: brandGrad,
-                  boxShadow: darkMode
-                    ? '0 14px 28px -8px rgba(139, 92, 246, 0.48), inset 0 1px 0 rgba(255,255,255,0.38)'
-                    : '0 14px 26px -8px rgba(124, 58, 237, 0.38), inset 0 1px 0 rgba(255,255,255,0.5)'
-                }}
-                className="relative overflow-hidden w-full h-[52px] px-2.5 rounded-full text-white flex items-center justify-between gap-2 select-none"
-              >
-                <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/20 to-transparent rounded-t-full" />
-                <span className="relative z-10 w-9 h-9 rounded-full bg-white/18 backdrop-blur-md border border-white/25 flex items-center justify-center shrink-0">
-                  <Clock size={16} className="text-white" />
-                </span>
-                <span className="relative z-10 text-[13px] font-black tracking-tight text-white truncate">
-                  {statusData.weekCompleted
-                    ? (lang === 'bn' ? 'সাপ্তাহিক বোনাস সম্পন্ন!' : 'Weekly Bonus Done!')
-                    : (lang === 'bn' ? 'আজকের চেক-ইন সম্পন্ন' : 'Checked In Today')}
-                </span>
-                <span className="relative z-10 px-3 py-1.5 rounded-full bg-white/20 backdrop-blur-md border border-white/30 font-mono text-[12px] font-black tracking-[0.05em] tabular-nums text-white shrink-0">
-                  {formatHMS(nextDaySec)}
-                </span>
-              </div>
-            </div>
-          )}
         </div>
       </section>
 
-      {/* Streak Broken / Success / Error Inline Feedback (No Heavy Stack) */}
+      {/* =====================================================================
+          2. INTERACTIVE 1-LINE 7-DAY CAPSULE STRIP (Day 1 -> Day 7 in ONE LINE!)
+         ===================================================================== */}
+      <div className={`rounded-[26px] p-2 border ${
+        darkMode
+          ? 'bg-[#0D1322]/92 border-white/[0.08] shadow-[0_14px_34px_-16px_rgba(0,0,0,0.7)]'
+          : 'bg-white/95 border-violet-200/75 shadow-[0_12px_28px_-14px_rgba(109,40,217,0.16)]'
+      }`}>
+        <div className="grid grid-cols-7 gap-1">
+          {days.map((item) => {
+            const isClaimed = item.status === 'claimed';
+            const isAvail = item.status === 'available';
+            const isRebuild = item.status === 'rebuild';
+            const isJackpot = item.day === 7;
+            const isSelected = selectedDayNum === item.day;
+            const amtShort = Number(item.rewardBdt || 0) >= 1
+              ? `৳${Number(item.rewardBdt).toFixed(Number(item.rewardBdt) % 1 === 0 ? 0 : 1)}`
+              : `.${String(Math.round(Number(item.rewardBdt) * 100)).padStart(2, '0')}`;
+
+            return (
+              <button
+                key={item.day}
+                type="button"
+                onClick={() => {
+                  playSound('tap');
+                  setSelectedDayNum(item.day);
+                }}
+                style={
+                  isAvail
+                    ? { background: fieryGrad, boxShadow: '0 8px 18px -6px rgba(236,72,153,0.65)' }
+                    : isJackpot && !isClaimed
+                      ? (darkMode
+                          ? { background: 'linear-gradient(180deg, rgba(245,158,11,0.18), rgba(217,70,239,0.14))' }
+                          : { background: 'linear-gradient(180deg, #FEF3C7, #FAE8FF)' })
+                      : undefined
+                }
+                className={`py-2 px-0.5 rounded-[18px] flex flex-col items-center justify-between gap-1.5 transition-all cursor-pointer active:scale-92 border ${
+                  isAvail
+                    ? 'border-white/35 text-white scale-[1.03]'
+                    : isClaimed
+                      ? (darkMode
+                          ? 'bg-emerald-500/12 border-emerald-400/30 text-emerald-300'
+                          : 'bg-emerald-50 border-emerald-200 text-emerald-700')
+                      : isRebuild
+                        ? (darkMode
+                            ? 'bg-amber-500/14 border-amber-400/40 text-amber-300'
+                            : 'bg-amber-50 border-amber-300 text-amber-700')
+                        : isJackpot
+                          ? (darkMode ? 'border-amber-400/45 text-amber-300' : 'border-amber-300 text-amber-700')
+                          : isSelected
+                            ? (darkMode ? 'bg-white/[0.08] border-violet-400/45 text-white' : 'bg-violet-50 border-violet-300 text-[#1E1B4B]')
+                            : (darkMode ? 'bg-white/[0.02] border-transparent text-slate-400' : 'bg-slate-50/70 border-transparent text-slate-500')
+                }`}
+              >
+                <span className={`text-[9px] font-black uppercase leading-none ${
+                  isAvail ? 'text-white/90' : ''
+                }`}>
+                  D{item.day}
+                </span>
+
+                <span className={`w-7 h-7 rounded-full flex items-center justify-center ${
+                  isClaimed
+                    ? 'bg-emerald-500 text-white shadow-xs'
+                    : isAvail
+                      ? 'bg-white/22 text-white'
+                      : isJackpot
+                        ? (darkMode ? 'bg-amber-400/20 text-amber-300' : 'bg-amber-100 text-amber-600')
+                        : isRebuild
+                          ? 'bg-amber-500/20 text-amber-400'
+                          : (darkMode ? 'bg-white/[0.06] text-slate-400' : 'bg-white text-slate-400 shadow-2xs')
+                }`}>
+                  {isClaimed ? (
+                    <Check size={13} strokeWidth={3} />
+                  ) : isJackpot ? (
+                    <Crown size={13.5} strokeWidth={2.4} />
+                  ) : isAvail ? (
+                    <Flame size={14} strokeWidth={2.4} />
+                  ) : isRebuild ? (
+                    <RotateCcw size={12} />
+                  ) : (
+                    <Lock size={11} />
+                  )}
+                </span>
+
+                <span className={`text-[9.5px] font-black font-mono leading-none ${
+                  isAvail ? 'text-white' : (isClaimed ? 'opacity-70 line-through' : '')
+                }`}>
+                  {amtShort}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Selected Day Micro Detail Bar */}
+        {inspectedDay && (
+          <div className={`mt-2 pt-2 px-2 border-t flex items-center justify-between text-[11px] ${
+            darkMode ? 'border-white/[0.06]' : 'border-violet-100/80'
+          }`}>
+            <span className={`font-bold flex items-center gap-1.5 ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
+              {inspectedDay.day === 7 ? <Crown size={12.5} className="text-amber-400" /> : <Sparkles size={12} className="text-violet-400" />}
+              <span>
+                {lang === 'bn' ? `দিন ${inspectedDay.day}` : `Day ${inspectedDay.day}`}
+                {inspectedDay.day === 7 ? (lang === 'bn' ? ' (মেগা জ্যাকপট)' : ' (Jackpot)') : ''}
+              </span>
+            </span>
+            <span className={`font-mono font-black ${
+              inspectedDay.status === 'claimed'
+                ? 'text-emerald-500'
+                : inspectedDay.day === 7
+                  ? 'text-amber-400'
+                  : (darkMode ? 'text-violet-300' : 'text-[#6D28D9]')
+            }`}>
+              +৳{Number(inspectedDay.rewardBdt || 0).toFixed(2)} •{' '}
+              {inspectedDay.status === 'claimed'
+                ? (lang === 'bn' ? 'নেওয়া হয়েছে' : 'Claimed')
+                : inspectedDay.status === 'available'
+                  ? (lang === 'bn' ? 'রেডি' : 'Ready')
+                  : inspectedDay.status === 'rebuild'
+                    ? (lang === 'bn' ? 'রিবিল্ড' : 'Rebuild')
+                    : (lang === 'bn' ? 'লকড' : 'Locked')}
+            </span>
+          </div>
+        )}
+      </div>
+
+      {/* Inline Feedback / Streak Broken Notice */}
       {statusData.streakBroken && !statusData.claimedToday && (
-        <div className={`px-3.5 py-2.5 rounded-2xl border text-[11px] font-bold flex items-start gap-2 ${
+        <div className={`px-3.5 py-2 rounded-2xl border text-[11px] font-bold flex items-start gap-2 ${
           darkMode ? 'bg-amber-500/12 border-amber-400/25 text-amber-200' : 'bg-amber-50 border-amber-200 text-amber-900'
         }`}>
-          <RotateCcw size={13.5} className="shrink-0 mt-0.5 text-amber-500" />
+          <RotateCcw size={13} className="shrink-0 mt-0.5 text-amber-500" />
           <span className="leading-snug">
             {lang === 'bn'
-              ? 'একদিন মিস করায় স্ট্রিক Day 1-এ রিসেট হয়েছে। এই সপ্তাহে আগে নেওয়া দিনের বোনাস দ্বিতীয়বার পাওয়া যাবে না।'
+              ? 'একদিন মিস করায় স্ট্রিক Day 1-এ ফিরেছে। এই সপ্তাহে আগে নেওয়া দিনের বোনাস দ্বিতীয়বার পাওয়া যাবে না।'
               : 'Missed a day — streak reset to Day 1. Days already claimed this week won’t pay twice.'}
           </span>
         </div>
       )}
 
       {claimNotice && (
-        <div className={`px-3.5 py-2.5 rounded-2xl border text-[11.5px] font-bold flex items-center gap-2 animate-in fade-in duration-150 ${
+        <div className={`px-3.5 py-2 rounded-2xl border text-[11.5px] font-bold flex items-center gap-2 animate-in fade-in duration-150 ${
           claimNotice.type === 'success'
             ? (darkMode ? 'bg-emerald-500/14 border-emerald-400/30 text-emerald-200' : 'bg-emerald-50 border-emerald-200 text-emerald-800')
             : (darkMode ? 'bg-violet-500/14 border-violet-400/30 text-violet-200' : 'bg-violet-50 border-violet-200 text-[#6D28D9]')
         }`}>
-          <CheckCircle2 size={15} className="shrink-0 text-emerald-500" />
+          <CheckCircle2 size={14.5} className="shrink-0 text-emerald-500" />
           <span className="leading-snug">{claimNotice.text}</span>
         </div>
       )}
 
       {claimError && (
-        <div className={`px-3.5 py-2.5 rounded-2xl border text-[11.5px] font-bold flex items-center gap-2 ${
+        <div className={`px-3.5 py-2 rounded-2xl border text-[11.5px] font-bold flex items-center gap-2 ${
           darkMode ? 'bg-rose-500/15 border-rose-500/30 text-rose-300' : 'bg-rose-50 border-rose-200 text-rose-700'
         }`}>
-          <AlertCircle size={15} className="shrink-0" />
+          <AlertCircle size={14.5} className="shrink-0" />
           <span>{claimError}</span>
         </div>
       )}
 
       {/* =====================================================================
-          4. SINGLE CLEAN AIRY SUMMARY SHEET (Hairline Dividers — ZERO Nested Boxes!)
+          3. BOLD FIERY CENTERED CLAIM CTA (Unique Warm Streak Palette!)
          ===================================================================== */}
-      <div className={`rounded-[26px] border divide-y overflow-hidden ${
-        darkMode
-          ? 'bg-[#0D1322]/92 border-white/[0.07] divide-white/[0.06]'
-          : 'bg-white/95 border-violet-100/90 divide-violet-100/70 shadow-[0_12px_28px_-14px_rgba(109,40,217,0.14)]'
-      }`}>
-        {/* Row 1: Day 7 Grand Jackpot */}
-        <div className="px-4 py-3 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <span className={`w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 ${
-              darkMode ? 'bg-amber-500/15 text-amber-300' : 'bg-amber-50 text-amber-600'
-            }`}>
-              <Crown size={17} strokeWidth={2.3} />
+      {!statusData.enabled ? (
+        <div className={`h-[50px] rounded-full flex items-center justify-center gap-2 text-[12.5px] font-black ${
+          darkMode ? 'bg-white/[0.06] text-slate-400' : 'bg-slate-200 text-slate-500'
+        }`}>
+          <Lock size={15} />
+          <span>{lang === 'bn' ? 'ডেইলি বোনাস সাময়িকভাবে বন্ধ' : 'Daily Bonus Paused'}</span>
+        </div>
+      ) : statusData.canClaimToday ? (
+        <button
+          type="button"
+          disabled={claiming}
+          onClick={handleClaim}
+          style={{
+            background: fieryGrad,
+            boxShadow: '0 14px 28px -10px rgba(236, 72, 153, 0.58), inset 0 1px 0 rgba(255,255,255,0.42)'
+          }}
+          className="w-full h-[52px] rounded-full text-white text-[14px] font-black flex items-center justify-center gap-2 transition active:scale-[0.98] disabled:opacity-60 cursor-pointer"
+        >
+          {claiming ? (
+            <>
+              <Loader2 size={17} className="animate-spin" />
+              <span>{lang === 'bn' ? 'ক্লেইম হচ্ছে...' : 'Claiming...'}</span>
+            </>
+          ) : statusData.alreadyRewardedTodaySlot ? (
+            <>
+              <RotateCcw size={15} />
+              <span>{lang === 'bn' ? `দিন ${statusData.nextDay} চেক-ইন (রিবিল্ড)` : `Check In Day ${statusData.nextDay} (Rebuild)`}</span>
+            </>
+          ) : (
+            <>
+              <Flame size={17} strokeWidth={2.5} />
+              <span>
+                {lang === 'bn'
+                  ? `দিন ${statusData.nextDay} বোনাস নিন (+৳${Number(statusData.todayRewardBdt || 0).toFixed(2)})`
+                  : `Claim Day ${statusData.nextDay} (+৳${Number(statusData.todayRewardBdt || 0).toFixed(2)})`}
+              </span>
+            </>
+          )}
+        </button>
+      ) : (
+        <div className={`w-full h-[50px] px-4 rounded-full border flex items-center justify-between gap-2 select-none ${
+          darkMode
+            ? 'bg-white/[0.05] border-white/[0.1] text-slate-200'
+            : 'bg-white border-violet-200 text-[#1E1B4B] shadow-2xs'
+        }`}>
+          <span className="flex items-center gap-2 text-[12.5px] font-black">
+            <CheckCircle2 size={16} className="text-emerald-500" />
+            <span>
+              {statusData.weekCompleted
+                ? (lang === 'bn' ? 'সাপ্তাহিক ৭ দিন সম্পন্ন!' : 'Weekly Streak Done!')
+                : (lang === 'bn' ? 'আজকের চেক-ইন সম্পন্ন' : 'Checked In Today')}
             </span>
-            <div className="min-w-0">
-              <p className={`text-[12.5px] font-black leading-tight ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
-                {lang === 'bn' ? 'দিন ৭ মেগা জ্যাকপট' : 'Day 7 Grand Jackpot'}
-              </p>
-              <p className={`text-[10.5px] font-semibold mt-0.5 ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                {daysLeftForJackpot === 0
-                  ? (lang === 'bn' ? 'আনলক সম্পন্ন!' : 'Jackpot unlocked!')
-                  : (lang === 'bn' ? `আর মাত্র ${daysLeftForJackpot} দিন বাকি` : `${daysLeftForJackpot} more day${daysLeftForJackpot > 1 ? 's' : ''} to unlock`)}
-              </p>
-            </div>
-          </div>
-          <span className="font-mono font-black text-[14.5px] text-amber-400 shrink-0">
-            +৳{day7Reward.toFixed(2)}
+          </span>
+          <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-mono text-[11.5px] font-black tabular-nums ${
+            darkMode ? 'bg-amber-500/15 text-amber-300' : 'bg-amber-50 text-amber-700'
+          }`}>
+            <Clock size={11.5} />
+            <span>{formatHMS(nextDaySec)}</span>
           </span>
         </div>
+      )}
 
-        {/* Row 2: Next Milestone */}
-        <div className="px-4 py-3 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <span className={`w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 ${
-              darkMode ? 'bg-violet-500/15 text-violet-300' : 'bg-violet-50 text-[#6D28D9]'
-            }`}>
-              <Gift size={16.5} strokeWidth={2.3} />
+      {/* =====================================================================
+          4. MINIMAL DAY-7 JACKPOT PROGRESS BAR (Clean, Airy, Single Strip!)
+         ===================================================================== */}
+      <div className="px-1 pt-0.5 space-y-1.5">
+        <div className="flex items-center justify-between text-[11px]">
+          <span className={`font-bold flex items-center gap-1.5 ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
+            <Crown size={13} className="text-amber-400" />
+            <span>
+              {daysLeftForJackpot === 0
+                ? (lang === 'bn' ? 'দিন ৭ জ্যাকপট আনলক সম্পন্ন!' : 'Day 7 Jackpot Unlocked!')
+                : (lang === 'bn' ? `৳${day7Reward.toFixed(0)} জ্যাকপটের আর ${daysLeftForJackpot} দিন বাকি` : `${daysLeftForJackpot} day${daysLeftForJackpot > 1 ? 's' : ''} left to ৳${day7Reward.toFixed(0)} Jackpot`)}
             </span>
-            <div className="min-w-0">
-              <p className={`text-[12.5px] font-black leading-tight ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
-                {statusData.claimedToday
-                  ? (lang === 'bn' ? `আগামীকাল (দিন ${nextUpcomingDay})` : `Tomorrow (Day ${nextUpcomingDay})`)
-                  : (lang === 'bn' ? `আজকের বোনাস (দিন ${nextUpcomingDay})` : `Today's Reward (Day ${nextUpcomingDay})`)}
-              </p>
-              <p className={`text-[10.5px] font-semibold mt-0.5 ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                {lang === 'bn' ? 'প্রতিদিন লগইন করলেই ইনস্ট্যান্ট বোনাস' : 'Instant BDT straight to wallet'}
-              </p>
-            </div>
-          </div>
-          <span className={`font-mono font-black text-[13.5px] shrink-0 ${darkMode ? 'text-emerald-400' : 'text-emerald-600'}`}>
-            +৳{nextUpcomingAmt.toFixed(2)}
           </span>
+          <span className="font-mono font-black text-amber-400">{jackpotPct}%</span>
         </div>
-
-        {/* Row 3: Personal Record */}
-        <div className="px-4 py-3 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <span className={`w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 ${
-              darkMode ? 'bg-fuchsia-500/15 text-fuchsia-300' : 'bg-fuchsia-50 text-fuchsia-600'
-            }`}>
-              <Trophy size={16.5} strokeWidth={2.3} />
-            </span>
-            <div className="min-w-0">
-              <p className={`text-[12.5px] font-black leading-tight ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
-                {lang === 'bn' ? 'সর্বোচ্চ স্ট্রিক ও মোট আয়' : 'Best Streak & Total Earned'}
-              </p>
-              <p className={`text-[10.5px] font-semibold mt-0.5 ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                {lang === 'bn' ? `সর্বমোট আয় ৳${Number(statusData.totalEarnedBdt || 0).toFixed(2)}` : `Lifetime earned ৳${Number(statusData.totalEarnedBdt || 0).toFixed(2)}`}
-              </p>
-            </div>
-          </div>
-          <span className={`font-mono font-black text-[13.5px] shrink-0 ${darkMode ? 'text-violet-300' : 'text-[#6D28D9]'}`}>
-            {statusData.longestStreak || 0} {lang === 'bn' ? 'দিন' : 'Days'}
-          </span>
+        <div className={`h-2 rounded-full overflow-hidden ${darkMode ? 'bg-white/[0.08]' : 'bg-violet-100'}`}>
+          <div
+            className="h-full rounded-full transition-all duration-700"
+            style={{ width: `${jackpotPct}%`, background: fieryGrad }}
+          />
         </div>
       </div>
 
@@ -657,7 +618,7 @@ export default function DailyBonusPage({
           }`}>
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <span className="w-8 h-8 rounded-xl flex items-center justify-center text-white" style={{ background: brandGrad }}>
+                <span className="w-8 h-8 rounded-xl flex items-center justify-center text-white" style={{ background: fieryGrad }}>
                   <Flame size={16} />
                 </span>
                 <h3 className="text-[14.5px] font-black">
