@@ -17,6 +17,7 @@ import {
 import lottie from 'lottie-web/build/player/lottie_light';
 import { fetchDailyBonusStatus, claimDailyBonus } from '../api';
 import { SnowClaimCelebration } from './TrustPayWinter';
+import { isSoundEnabled } from '../utils/appPreferences';
 import googleFireLottie from '../assets/google-fire-lottie.json';
 
 function playSound(type) {
@@ -31,9 +32,7 @@ function playSound(type) {
 function playStreakFireSound() {
   try {
     if (typeof window === 'undefined') return;
-    try {
-      if (localStorage.getItem('tp_sound_muted') === '1') return;
-    } catch (_) {}
+    if (!isSoundEnabled()) return;
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) {
       playSound('success');
@@ -168,6 +167,8 @@ export function getStreakFireTheme(streakCount = 0) {
   let hueShift = 0;
   let sat = 1.15;
   let bright = 1.04;
+  let sepiaAmt = 0;
+  let contrastAmt = 1;
   let tier = 1;
   let nameEn = 'Classic Flame';
   let nameBn = 'ক্লাসিক ফায়ার';
@@ -200,23 +201,41 @@ export function getStreakFireTheme(streakCount = 0) {
     nameEn = n === 14 ? 'Blue Fire' : `Blue → Purple · ${n}/28`;
     nameBn = n === 14 ? 'ব্লু ফায়ার' : `বেগুনি ইভলুশন · ${n}/২৮`;
   } else if (n < 48) {
-    // Day 28 (Pure Purple/Beguni) -> Day 47: Gradually transforming toward Pure Crimson Red (336° = -24°)
+    // Day 28 (Pure Purple/Beguni) -> Day 47: Smoothly morphing into Pure Ruby-Crimson Red!
     const t = (n - 28) / 20;
-    hueShift = lerp(258, 336, t);
-    sat = lerp(1.46, 1.54, t);
-    bright = lerp(1.06, 1.05, t);
+    sepiaAmt = lerp(0, 1, t);
+    hueShift = lerp(258, 306, t);
+    sat = lerp(1.46, 6.5, t);
+    bright = lerp(1.06, 0.62, t);
+    contrastAmt = lerp(1, 1.45, t);
     tier = 28;
     nameEn = n === 28 ? 'Purple Fire' : `Purple → Red · ${n}/48`;
     nameBn = n === 28 ? 'বেগুনি ফায়ার' : `রেড ইভলুশন · ${n}/৪৮`;
   } else {
-    // Day 48 (Pure Red) -> Day 99: Blazing Crimson Red intensifying toward Day 100 Mythic!
+    // Day 48 (PURE RUBY-CRIMSON RED, zero orange/yellow!) -> Day 99 intensifying toward Mythic!
     const t = (n - 48) / 52;
-    hueShift = lerp(336, 344, t);
-    sat = lerp(1.54, 1.7, t);
-    bright = lerp(1.05, 1.12, t);
-    tier = 48;
-    nameEn = n === 48 ? 'Red Fire' : `Red → Mythic · ${n}/100`;
-    nameBn = n === 48 ? 'রেড ফায়ার' : `মিথিক ইভলুশন · ${n}/১০০`;
+    const redSat = lerp(6.5, 7.4, t);
+    const redBright = lerp(0.62, 0.58, t);
+    const redContrast = lerp(1.45, 1.54, t);
+    const redHue = lerp(306, 308, t);
+    const shadow = 'rgba(225, 10, 46, 0.78)';
+    return {
+      tier: 48,
+      style: 'evolving',
+      isMythic: false,
+      nameEn: n === 48 ? 'Crimson Red Fire' : `Crimson → Mythic · ${n}/100`,
+      nameBn: n === 48 ? 'ক্রিমসন রেড ফায়ার' : `মিথিক ইভলুশন · ${n}/১০০`,
+      halo: 'radial-gradient(circle, rgba(255,15,52,0.62) 0%, rgba(190,18,60,0.34) 48%, transparent 78%)',
+      overlayGlow: 'radial-gradient(circle, rgba(225,10,46,0.58) 0%, rgba(136,19,55,0.34) 44%, rgba(7,6,14,0.95) 76%)',
+      shadow,
+      embers: ['#FF4D6D', '#FF0A3C', '#FB7185'],
+      ringColor: 'rgba(255, 45, 85, 0.85)',
+      ctaGrad: 'linear-gradient(100deg, #9F1239 0%, #E11D48 50%, #FF0A3C 100%)',
+      badgeText: '#FDA4AF',
+      badgeLightText: '#BE123C',
+      accentHex: '#E11D48',
+      fireFilter: `sepia(1) hue-rotate(${redHue.toFixed(1)}deg) saturate(${redSat.toFixed(2)}) brightness(${redBright.toFixed(2)}) contrast(${redContrast.toFixed(2)}) drop-shadow(0 14px 26px ${shadow})`
+    };
   }
 
   // Natural Google Fire Lottie orange sits at ~26° on HSL wheel
@@ -224,6 +243,8 @@ export function getStreakFireTheme(streakCount = 0) {
   const hslHue2 = Math.round((hslHue + 22) % 360);
   const hslHue3 = Math.round((hslHue + 340) % 360);
   const shadow = `hsla(${hslHue}, 92%, 52%, 0.56)`;
+  const sepiaPart = sepiaAmt > 0.01 ? `sepia(${sepiaAmt.toFixed(2)}) ` : '';
+  const contrastPart = contrastAmt > 1.01 ? ` contrast(${contrastAmt.toFixed(2)})` : '';
 
   return {
     tier,
@@ -244,7 +265,7 @@ export function getStreakFireTheme(streakCount = 0) {
     badgeText: `hsl(${hslHue}, 95%, 76%)`,
     badgeLightText: `hsl(${hslHue}, 82%, 38%)`,
     accentHex: `hsl(${hslHue}, 90%, 52%)`,
-    fireFilter: `hue-rotate(${hueShift.toFixed(1)}deg) saturate(${sat.toFixed(2)}) brightness(${bright.toFixed(2)}) drop-shadow(0 14px 22px ${shadow})`
+    fireFilter: `${sepiaPart}hue-rotate(${hueShift.toFixed(1)}deg) saturate(${sat.toFixed(2)}) brightness(${bright.toFixed(2)})${contrastPart} drop-shadow(0 14px 22px ${shadow})`
   };
 }
 

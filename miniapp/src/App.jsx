@@ -14,6 +14,8 @@ import UsdtBep20SellPage from './components/UsdtBep20SellPage';
 import GiftHubPage from './components/GiftHubPage';
 import StandaloneGiftClaimPage from './components/StandaloneGiftClaimPage';
 import DailyBonusPage from './components/DailyBonusPage';
+import SettingsPage from './components/SettingsPage';
+import { isHapticEnabled, isSoundEnabled, installGlobalHapticGuard } from './utils/appPreferences';
 import splashBrandIcon from './assets/trustpay-splash-icon.jpg';
 import lotusLineArt from './assets/lotus-line-art.webp';
 import roseBranchArt from './assets/rose-branch-art.webp';
@@ -166,7 +168,7 @@ function playAppSound(type = 'success') {
     lastSuccessSoundTime = nowMs;
   }
   try {
-    if (window.Telegram?.WebApp?.HapticFeedback) {
+    if (isHapticEnabled() && window.Telegram?.WebApp?.HapticFeedback) {
       if (type === 'success' || type === 'copy') {
         window.Telegram.WebApp.HapticFeedback.notificationOccurred('success');
       } else if (type === 'error') {
@@ -178,6 +180,8 @@ function playAppSound(type = 'success') {
       }
     }
   } catch (_) {}
+
+  if (!isSoundEnabled()) return;
 
   try {
     const ctx = getAppAudioContext();
@@ -308,9 +312,12 @@ function playAppSound(type = 'success') {
 }
 
 if (typeof window !== 'undefined') {
+  installGlobalHapticGuard();
   window.playAppSound = playAppSound;
   const unlockAudio = () => {
     try {
+      installGlobalHapticGuard();
+      if (!isSoundEnabled()) return;
       const ctx = getAppAudioContext();
       if (ctx && ctx.state === 'suspended') {
         ctx.resume().catch(() => {});
@@ -7786,7 +7793,9 @@ export default function App() {
                                          ? (lang === 'bn' ? 'সিকিউরিটি ও স্বচ্ছতা' : 'Security & Proof')
                                          : activeTab === 'support'
                                            ? (lang === 'bn' ? 'কাস্টমার সাপোর্ট' : 'Customer Support')
-                                           : t.appName}
+                                           : activeTab === 'settings'
+                                             ? (lang === 'bn' ? 'সেটিংস' : 'Settings')
+                                             : t.appName}
                    </h1>
                  </div>
                )}
@@ -7959,6 +7968,7 @@ export default function App() {
                   twoStepEnabled={twoStepEnabled}
                   twoStepLength={twoStepLength}
                   onGoToTwoStep={() => setActiveTab('two-step')}
+                  onGoToSettings={() => { playAppSound('tap'); setActiveTab('settings'); }}
                   onGoToSupport={() => setActiveTab('support')}
                   onGoToTransfer={() => setActiveTab('transfer')}
                   onGoToWithdraw={() => setActiveTab('withdraw')} 
@@ -8199,6 +8209,12 @@ export default function App() {
                   onBack={() => setActiveTab('profile')}
                   darkMode={darkMode}
                   lang={lang}
+              />
+          )}
+          {activeTab === 'settings' && (
+              <SettingsPage
+                  lang={lang}
+                  darkMode={darkMode}
               />
           )}
           {activeTab === 'notifications' && (
@@ -16219,7 +16235,7 @@ function HistoryPage({ user, lang = 'en', darkMode = false, t, onBack }) {
     );
 }
 
-function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'en', t, onSetLang, darkMode = false, onToggleDarkMode, snowfallEnabled = true, onToggleSnowfall, fiatWallet, fiatWithdrawPending, withdrawConfig, twoStepEnabled = false, twoStepLength = 4, onGoToTwoStep, onGoToSupport, onGoToTransfer, onGoToWithdraw, onGoToHistory, onGoToReferral, onOpenTrustPage, setFiatWallet, setIsModalOpen, reloadData }) {
+function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'en', t, onSetLang, darkMode = false, onToggleDarkMode, snowfallEnabled = true, onToggleSnowfall, fiatWallet, fiatWithdrawPending, withdrawConfig, twoStepEnabled = false, twoStepLength = 4, onGoToTwoStep, onGoToSettings, onGoToSupport, onGoToTransfer, onGoToWithdraw, onGoToHistory, onGoToReferral, onOpenTrustPage, setFiatWallet, setIsModalOpen, reloadData }) {
   const [withdrawing, setWithdrawing] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
   const [showLanguageModal, setShowLanguageModal] = useState(false);
@@ -16631,6 +16647,31 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'en', t, 
         />
 
         <div className={`relative z-10 divide-y ${darkMode ? 'divide-white/[0.05]' : 'divide-slate-100'}`}>
+          {/* Settings (Haptic, Sound & Apps Shortcut) */}
+          <div
+            onClick={onGoToSettings}
+            className="p-3 rounded-2xl hover:bg-violet-50/50 dark:hover:bg-white/[0.04] flex items-center justify-between cursor-pointer active:scale-[0.99] transition-all group"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${
+                darkMode ? 'bg-violet-500/15 border-violet-400/30 text-violet-300' : 'bg-violet-50 border-violet-200/80 text-violet-600'
+              }`}>
+                <Settings size={16} strokeWidth={2.2} />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 flex-nowrap">
+                  <span className="font-extrabold text-slate-900 dark:text-white text-[12.5px] leading-tight truncate">
+                    {lang === 'bn' ? 'সেটিংস' : 'Settings'}
+                  </span>
+                </div>
+                <span className="text-[10.5px] text-slate-400 dark:text-slate-500 font-medium block truncate mt-0.5">
+                  {lang === 'bn' ? 'হ্যাপটিক, সাউন্ড ও হোম স্ক্রিন অ্যাপ' : 'Haptic, Sound & Apps shortcut'}
+                </span>
+              </div>
+            </div>
+            <ChevronRight size={15} className="text-slate-400 group-hover:text-violet-500 transition-colors shrink-0" />
+          </div>
+
           {/* 0. Snowfall Effect ON/OFF Toggle */}
           <div
             onClick={onToggleSnowfall}
