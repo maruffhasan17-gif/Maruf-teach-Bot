@@ -622,7 +622,7 @@ export default function DailyBonusPage({
             const k = Date.now();
             setSnowEvent({
               key: k,
-              palette: 'pink',
+              palette: 'green',
               rewardBdt: paid,
               title: dayNum === 7
                 ? (lang === 'bn' ? '৭ম দিনের মেগা জ্যাকপট!' : 'Day 7 Jackpot!')

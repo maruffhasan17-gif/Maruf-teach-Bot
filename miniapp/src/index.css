@@ -959,7 +959,7 @@ html.tp-theme-switching *::after {
   z-index: 95;
   will-change: transform, opacity;
   animation: tpPinkSnowBurst var(--tp-dur, 1.9s) cubic-bezier(0.22, 1, 0.36, 1) var(--tp-delay, 0ms) forwards;
-  filter: drop-shadow(0 0 8px rgba(236, 72, 153, 0.55));
+  filter: drop-shadow(0 0 8px rgba(16, 185, 129, 0.58));
 }
 
 /* Luxury Content-Matched Skeleton Shimmer (Zero Flash, Dark & Light Native) */

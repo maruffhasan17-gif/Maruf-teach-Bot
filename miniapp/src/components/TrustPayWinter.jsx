@@ -725,14 +725,14 @@ export function SnowClaimCelebration({ event, darkMode = false, lang = 'bn' }) {
       const cy = s / 2;
       const r = s * 0.42;
 
-      const rad = gctx.createRadialGradient(cx, cy, 1, cx, cy, r * 1.15);
+      const rad = gctx.createRadialGradient(cx, cy, 1, cx, cy, r * 1.26);
       rad.addColorStop(0, 'rgba(255, 255, 255, 0.98)');
-      rad.addColorStop(0.36, `rgba(${glowRgb}, ${darkMode ? 0.62 : 0.48})`);
-      rad.addColorStop(0.74, `rgba(${glowRgb}, ${darkMode ? 0.20 : 0.16})`);
+      rad.addColorStop(0.38, `rgba(${glowRgb}, ${darkMode ? 0.72 : 0.58})`);
+      rad.addColorStop(0.74, `rgba(${glowRgb}, ${darkMode ? 0.28 : 0.22})`);
       rad.addColorStop(1, `rgba(${glowRgb}, 0)`);
       gctx.fillStyle = rad;
       gctx.beginPath();
-      gctx.arc(cx, cy, r * 1.15, 0, Math.PI * 2);
+      gctx.arc(cx, cy, r * 1.26, 0, Math.PI * 2);
       gctx.fill();
 
       if (isCrystal) {
@@ -765,30 +765,14 @@ export function SnowClaimCelebration({ event, darkMode = false, lang = 'bn' }) {
       return c;
     };
 
-    const isGreen = event?.palette === 'green';
-    const isPink = event?.palette === 'pink';
-
-    const sprites = isGreen ? [
-      makeCrystalSprite('110, 231, 183', '52, 211, 153', true),   // Light Emerald crystal (#6EE7B7 / #34D399)
-      makeCrystalSprite('167, 243, 208', '16, 185, 129', true),   // Soft Mint crystal (#A7F3D0 / #10B981)
+    // Unified Soft Luminous Emerald-Green Glow Snow Celebration across ALL TrustPay pages (A to Z)
+    const sprites = [
+      makeCrystalSprite('110, 231, 183', '52, 211, 153', true),   // Luminous Emerald crystal (#6EE7B7 / #34D399)
+      makeCrystalSprite('167, 243, 208', '16, 185, 129', true),   // Soft Mint-Emerald crystal (#A7F3D0 / #10B981)
       makeCrystalSprite('94, 234, 212', '20, 184, 166', true),    // Soft Jade-Teal crystal (#5EEAD4 / #14B8A6)
-      makeCrystalSprite('167, 243, 208', '110, 231, 183', false), // Light Emerald glowing snow orb
-      makeCrystalSprite('209, 250, 229', '52, 211, 153', false),  // Soft Mint glowing snow orb
-      makeCrystalSprite('236, 253, 245', '110, 231, 183', true)   // Pure Frost-White Mint crystal
-    ] : isPink ? [
-      makeCrystalSprite('244, 114, 182', '236, 72, 153', true),   // Soft Rose-Pink crystal (#F472B6 / #EC4899)
-      makeCrystalSprite('240, 171, 252', '217, 70, 239', true),   // Soft Fuchsia-Orchid crystal (#F0ABFC / #D946EF)
-      makeCrystalSprite('249, 168, 212', '244, 114, 182', true),  // Pastel Pink crystal (#F9A8D4 / #F472B6)
-      makeCrystalSprite('251, 207, 232', '244, 114, 182', false), // Soft Pink glowing snow orb
-      makeCrystalSprite('245, 208, 254', '232, 121, 249', false), // Soft Fuchsia glowing snow orb
-      makeCrystalSprite('253, 242, 248', '244, 114, 182', true)   // Pure Frost-White Pink crystal
-    ] : [
-      makeCrystalSprite('196, 181, 253', '167, 139, 250', true),  // Light Royal Violet crystal (#C4B5FD / #A78BFA)
-      makeCrystalSprite('240, 171, 252', '232, 121, 249', true),  // Light Fuchsia-Orchid crystal (#F0ABFC / #E879F9)
-      makeCrystalSprite('221, 214, 254', '139, 92, 246', true),   // Soft Lavender crystal (#DDD6FE / #8B5CF6)
-      makeCrystalSprite('221, 214, 254', '196, 181, 253', false), // Light Lavender glowing snow orb
-      makeCrystalSprite('245, 208, 254', '240, 171, 252', false), // Light Fuchsia glowing snow orb
-      makeCrystalSprite('243, 232, 255', '196, 181, 253', true)   // Pure Frost-White Lavender crystal
+      makeCrystalSprite('110, 231, 183', '52, 211, 153', false),  // Soft Green glowing snow orb
+      makeCrystalSprite('167, 243, 208', '16, 185, 129', false),  // Soft Mint glowing snow orb
+      makeCrystalSprite('236, 253, 245', '52, 211, 153', true)    // Frost-White Green-glow crystal
     ];
 
     const rand = (min, max) => min + Math.random() * (max - min);
@@ -862,10 +846,10 @@ export function SnowClaimCelebration({ event, darkMode = false, lang = 'bn' }) {
         : Math.max(0, 1 - (elapsed - 0.09) / 0.58);
 
       if (gustEnv > 0.01) {
-        const leftRgb1 = isGreen ? '52, 211, 153' : isPink ? '244, 114, 182' : '167, 139, 250';
-        const leftRgb2 = isGreen ? '110, 231, 183' : isPink ? '249, 168, 212' : '196, 181, 253';
-        const rightRgb1 = isGreen ? '16, 185, 129' : isPink ? '217, 70, 239' : '232, 121, 249';
-        const rightRgb2 = isGreen ? '167, 243, 208' : isPink ? '240, 171, 252' : '240, 171, 252';
+        const leftRgb1 = '52, 211, 153';
+        const leftRgb2 = '110, 231, 183';
+        const rightRgb1 = '16, 185, 129';
+        const rightRgb2 = '167, 243, 208';
 
         const gLeft = ctx.createRadialGradient(0, height * 0.62, 6, 0, height * 0.62, width * 0.58);
         gLeft.addColorStop(0, `rgba(${leftRgb1}, ${(darkMode ? 0.34 : 0.24) * gustEnv})`);
@@ -944,9 +928,6 @@ export function SnowClaimCelebration({ event, darkMode = false, lang = 'bn' }) {
 
   if (!event || typeof document === 'undefined') return null;
 
-  const isGreen = event?.palette === 'green';
-  const isPink = event?.palette === 'pink';
-
   return createPortal(
     <div key={event.key} className="fixed inset-0 z-[999999] pointer-events-none overflow-hidden">
       <style>{`
@@ -962,34 +943,23 @@ export function SnowClaimCelebration({ event, darkMode = false, lang = 'bn' }) {
         }
       `}</style>
 
-      {/* Full-Screen Twin-Side High-Speed Burst -> Gentle Downward Snowfall Canvas */}
+      {/* Full-Screen Twin-Side High-Speed Burst -> Gentle Downward Soft-Green Glow Snowfall Canvas */}
       <canvas ref={canvasRef} className="absolute inset-0 pointer-events-none" />
 
-      {/* Featherlight Floating Reward / Success Pill at Top */}
+      {/* Featherlight Floating Emerald-Glow Reward / Success Pill at Top */}
       <div
         className={`tp-snow-top-pill fixed top-[68px] left-1/2 z-10 px-4 py-2 rounded-full border flex items-center gap-2 whitespace-nowrap ${
-          isGreen
-            ? (darkMode
-                ? 'bg-[#081F1A]/94 border-emerald-400/45 text-white shadow-[0_14px_34px_-8px_rgba(16,185,129,0.52)]'
-                : 'bg-white/96 border-emerald-200 text-slate-900 shadow-[0_14px_34px_-10px_rgba(16,185,129,0.34)]')
-            : isPink
-              ? (darkMode
-                  ? 'bg-[#220B1A]/94 border-pink-400/45 text-white shadow-[0_14px_34px_-8px_rgba(236,72,153,0.52)]'
-                  : 'bg-white/96 border-pink-200/95 text-slate-900 shadow-[0_14px_34px_-10px_rgba(236,72,153,0.34)]')
-              : (darkMode
-                  ? 'bg-[#120F26]/92 border-violet-400/40 text-white shadow-[0_14px_34px_-8px_rgba(167,139,250,0.50)]'
-                  : 'bg-white/95 border-violet-200/95 text-slate-900 shadow-[0_14px_34px_-10px_rgba(139,92,246,0.32)]')
+          darkMode
+            ? 'bg-[#081F1A]/94 border-emerald-400/50 text-white shadow-[0_14px_34px_-6px_rgba(16,185,129,0.58)]'
+            : 'bg-white/96 border-emerald-200 text-slate-900 shadow-[0_14px_34px_-8px_rgba(16,185,129,0.38)]'
         }`}
         style={{ backdropFilter: 'blur(16px)', WebkitBackdropFilter: 'blur(16px)' }}
       >
         <span
-          className="w-6 h-6 rounded-full text-white flex items-center justify-center shrink-0 shadow-sm"
+          className="w-6 h-6 rounded-full text-white flex items-center justify-center shrink-0"
           style={{
-            background: isGreen
-              ? 'linear-gradient(135deg, #10B981 0%, #34D399 55%, #14B8A6 100%)'
-              : isPink
-                ? 'linear-gradient(135deg, #EC4899 0%, #F472B6 55%, #E879F9 100%)'
-                : 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)'
+            background: 'linear-gradient(135deg, #10B981 0%, #34D399 55%, #14B8A6 100%)',
+            boxShadow: '0 0 12px rgba(52, 211, 153, 0.65)'
           }}
         >
           <SnowflakeIcon size={13} />
@@ -998,13 +968,7 @@ export function SnowClaimCelebration({ event, darkMode = false, lang = 'bn' }) {
           <>
             <span className="text-[12px] font-black tracking-tight">{event.badgeText}</span>
             {event.subText && (
-              <span className={`text-[11px] font-bold ${
-                isGreen
-                  ? (darkMode ? 'text-emerald-300' : 'text-emerald-600')
-                  : isPink
-                    ? (darkMode ? 'text-pink-300' : 'text-pink-600')
-                    : (darkMode ? 'text-fuchsia-300' : 'text-violet-600')
-              }`}>
+              <span className={`text-[11px] font-bold ${darkMode ? 'text-emerald-300' : 'text-emerald-600'}`}>
                 · {event.subText}
               </span>
             )}
@@ -1014,11 +978,7 @@ export function SnowClaimCelebration({ event, darkMode = false, lang = 'bn' }) {
             <span className="text-[12px] font-black tracking-tight">
               +৳{Number(event.rewardBdt || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}
             </span>
-            <span className={`text-[11px] font-bold ${
-              isPink
-                ? (darkMode ? 'text-pink-300' : 'text-pink-600')
-                : (darkMode ? 'text-fuchsia-300' : 'text-violet-600')
-            }`}>
+            <span className={`text-[11px] font-bold ${darkMode ? 'text-emerald-300' : 'text-emerald-600'}`}>
               · {event.title || (lang === 'bn' ? 'ক্লেইম সম্পন্ন!' : 'Claimed!')}
             </span>
           </>

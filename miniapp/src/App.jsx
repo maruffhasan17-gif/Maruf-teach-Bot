@@ -10103,7 +10103,7 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
           }
         } catch (_) {}
         const evtKey = Date.now();
-        setSnowClaimEvent({ key: evtKey, rewardBdt: res.rewardBdt, title: task.title });
+        setSnowClaimEvent({ key: evtKey, palette: 'green', rewardBdt: res.rewardBdt, title: task.title });
         setTimeout(() => {
           setSnowClaimEvent(prev => (prev && prev.key === evtKey ? null : prev));
         }, 3650);
@@ -10211,12 +10211,12 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
           };
         });
         setCooldownSec(5);
-        // Trigger the exact same Task SnowClaimCelebration in soft Pink right after WebView settles!
+        // Trigger unified soft Emerald-Green Glow SnowClaimCelebration right after WebView settles!
         const adEvtKey = Date.now();
         setTimeout(() => {
           setSnowClaimEvent({
             key: adEvtKey,
-            palette: 'pink',
+            palette: 'green',
             rewardBdt: claimRes.rewardBdt || adsConfig.rewardBdt,
             title: lang === 'bn' ? 'অ্যাড রিওয়ার্ড' : 'Ad Reward'
           });

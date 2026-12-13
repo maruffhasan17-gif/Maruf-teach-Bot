@@ -149,7 +149,7 @@ export default function GiftHubPage({
 
   const triggerSnow = (rewardBdt, title) => {
     const k = Date.now();
-    setSnowEvent({ key: k, palette: 'pink', rewardBdt, title });
+    setSnowEvent({ key: k, palette: 'green', rewardBdt, title });
     setTimeout(() => setSnowEvent((prev) => (prev && prev.key === k ? null : prev)), 3650);
   };
 

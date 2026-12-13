@@ -470,7 +470,7 @@ export default function StandaloneGiftClaimPage({
       const k = Date.now();
       setSnowEvent({
         key: k,
-        palette: 'pink',
+        palette: 'green',
         rewardBdt: claimSuccess.amount,
         title: lang === 'bn' ? 'গিফট আনলক সফল!' : 'Gift Opened!'
       });
