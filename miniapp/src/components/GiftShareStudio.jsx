@@ -308,7 +308,7 @@ export default function GiftShareStudio({
         <div className="flex items-center gap-2.5">
           <button
             type="button"
-            onClick={() => setMode('choose')}
+            onClick={() => !sharing && onClose()}
             className={`w-9 h-9 rounded-full border flex items-center justify-center cursor-pointer active:scale-90 ${
               darkMode ? 'bg-white/[0.06] border-white/10 text-white' : 'bg-violet-50 border-violet-200 text-[#6D28D9]'
             }`}
