@@ -23,6 +23,8 @@ import {
 import { SnowClaimCelebration } from './TrustPayWinter';
 import brandLogo from '../assets/trustpaylogo.webp?inline';
 import lotusLineArt from '../assets/lotus-line-art.webp';
+import giftBox3dClosed from '../assets/gift-box-3d-closed.webp';
+import giftBox3dOpen from '../assets/gift-box-3d-open.webp';
 
 function playSound(type) {
   try {
@@ -134,46 +136,46 @@ function AnimatedGiftBox({
   const isOpened = mode === 'opened';
   const isOpenOrOpening = isOpening || isOpened;
 
-  const wrapCls = compact ? 'w-[104px] h-[104px]' : 'w-[190px] h-[196px]';
-  const svgCls = compact ? 'w-[104px] h-[104px]' : 'w-[186px] h-[186px]';
+  const wrapCls = compact ? 'w-[120px] h-[120px]' : 'w-[206px] h-[212px]';
+  const imgCls = compact ? 'w-[116px] h-[116px]' : 'w-[196px] h-[196px]';
 
   const content = (
     <div className={`relative ${wrapCls} mx-auto flex items-center justify-center select-none`}>
-      {/* Soft Ambient Aura Halo */}
+      {/* Soft Ambient Aura Halo (Lavender + Warm Metallic Orange glow matching 3D box!) */}
       <div
         className={`pointer-events-none absolute inset-2 rounded-full blur-2xl transition-all duration-700 ${
           isOpenOrOpening ? 'scale-125 opacity-95' : isReady ? 'scale-115 opacity-95' : 'scale-100 opacity-80'
         }`}
         style={{
           background: isOpenOrOpening
-            ? 'radial-gradient(circle, rgba(253,224,71,0.56) 0%, rgba(217,70,239,0.36) 48%, rgba(16,185,129,0.22) 72%, transparent 82%)'
+            ? 'radial-gradient(circle, rgba(253,224,71,0.58) 0%, rgba(255,143,41,0.42) 48%, rgba(16,185,129,0.22) 74%, transparent 84%)'
             : isReady
-              ? 'radial-gradient(circle, rgba(250,204,21,0.44) 0%, rgba(217,70,239,0.48) 52%, transparent 78%)'
-              : 'radial-gradient(circle, rgba(217,70,239,0.46) 0%, rgba(124,58,237,0.28) 54%, transparent 76%)'
+              ? 'radial-gradient(circle, rgba(255,143,41,0.48) 0%, rgba(168,85,247,0.42) 52%, transparent 78%)'
+              : 'radial-gradient(circle, rgba(167,139,250,0.44) 0%, rgba(255,128,0,0.26) 54%, transparent 76%)'
         }}
       />
 
       {/* Interactive Pulsing Rings When Waiting for User "Tap to Open" */}
       {isReady && (
         <>
-          <span className="tp-tap-ring-1 pointer-events-none absolute inset-5 rounded-full border-2 border-fuchsia-400/55" />
-          <span className="tp-tap-ring-2 pointer-events-none absolute inset-5 rounded-full border border-amber-300/45" />
+          <span className="tp-tap-ring-1 pointer-events-none absolute inset-5 rounded-full border-2 border-amber-400/60" />
+          <span className="tp-tap-ring-2 pointer-events-none absolute inset-5 rounded-full border border-violet-300/50" />
         </>
       )}
 
-      {/* Volumetric Golden Light Cone Rising Out of Open Box */}
+      {/* Volumetric Golden Light Cone Rising Out of Open 3D Box */}
       {isOpenOrOpening && (
         <div
-          className="tp-light-cone pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-[170px] h-[126px] blur-xl"
+          className="tp-light-cone pointer-events-none absolute -top-2 left-1/2 -translate-x-1/2 w-[180px] h-[132px] blur-xl"
           style={{
-            background: 'conic-gradient(from 180deg at 50% 100%, transparent 118deg, rgba(254,240,138,0.62) 162deg, rgba(244,114,182,0.48) 198deg, transparent 242deg)'
+            background: 'conic-gradient(from 180deg at 50% 100%, transparent 118deg, rgba(254,240,138,0.68) 162deg, rgba(255,143,41,0.48) 198deg, transparent 242deg)'
           }}
         />
       )}
 
-      {/* Money Floating UP Directly Out of the Open Gift Box! */}
+      {/* Money Floating UP Directly Out of the Open 3D Gift Box! */}
       {isOpenOrOpening && revealedAmount !== null && (
-        <div className="tp-money-float-out pointer-events-none absolute -top-5 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center whitespace-nowrap">
+        <div className="tp-money-float-out pointer-events-none absolute -top-6 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center whitespace-nowrap">
           <div
             className="px-4 py-1.5 rounded-full border border-amber-200/55 flex items-baseline gap-1 shadow-[0_12px_32px_-4px_rgba(250,204,21,0.65)]"
             style={{
@@ -193,11 +195,11 @@ function AnimatedGiftBox({
         <>
           {[
             { tx: '-64px', ty: '-82px', d: '0.05s', c: '#FEF08A', s: 7 },
-            { tx: '66px', ty: '-78px', d: '0.14s', c: '#F472B6', s: 7 },
+            { tx: '66px', ty: '-78px', d: '0.14s', c: '#FB923C', s: 7 },
             { tx: '-30px', ty: '-102px', d: '0.22s', c: '#6EE7B7', s: 6 },
             { tx: '34px', ty: '-98px', d: '0.1s', c: '#FDE047', s: 6 },
             { tx: '0px', ty: '-112px', d: '0.28s', c: '#FFFFFF', s: 5 },
-            { tx: '-76px', ty: '-42px', d: '0.2s', c: '#C084FC', s: 5 },
+            { tx: '-76px', ty: '-42px', d: '0.2s', c: '#D5D4FF', s: 5 },
             { tx: '78px', ty: '-44px', d: '0.3s', c: '#FDBA74', s: 5 }
           ].map((sp, idx) => (
             <span
@@ -217,16 +219,14 @@ function AnimatedGiftBox({
         </>
       ) : (
         <>
-          <span className="tp-gift-spark-1 pointer-events-none absolute top-3 left-5 w-1.5 h-1.5 rounded-full bg-fuchsia-300" />
-          <span className="tp-gift-spark-2 pointer-events-none absolute top-4 right-5 w-1.5 h-1.5 rounded-full bg-amber-300" />
+          <span className="tp-gift-spark-1 pointer-events-none absolute top-3 left-5 w-1.5 h-1.5 rounded-full bg-amber-300" />
+          <span className="tp-gift-spark-2 pointer-events-none absolute top-4 right-5 w-1.5 h-1.5 rounded-full bg-violet-300" />
         </>
       )}
 
-      {/* Multi-Layer 3D Gift Box SVG — Generous ViewBox + overflow="visible" so Lid NEVER Clips! */}
-      <svg
-        viewBox="-26 -42 172 178"
-        overflow="visible"
-        className={`relative z-10 ${svgCls} ${
+      {/* Custom 3D Gift Box (Converted from Boss's .blend 3D Icon — Preloaded Closed + Open Layers!) */}
+      <div
+        className={`relative z-10 ${imgCls} flex items-center justify-center ${
           isOpening
             ? 'tp-box-unbox-body'
             : isOpened
@@ -235,63 +235,35 @@ function AnimatedGiftBox({
                 ? 'tp-box-ready-wiggle'
                 : 'tp-gift-float'
         }`}
-        style={{ filter: 'drop-shadow(0 16px 26px rgba(168,85,247,0.48))' }}
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
+        style={{
+          filter: isOpenOrOpening
+            ? 'drop-shadow(0 18px 30px rgba(255,143,41,0.45))'
+            : 'drop-shadow(0 18px 28px rgba(139,92,246,0.42))'
+        }}
       >
-        <defs>
-          <linearGradient id="tpGBody" x1="20" y1="54" x2="100" y2="114" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#8B5CF6" />
-            <stop offset="55%" stopColor="#7C3AED" />
-            <stop offset="100%" stopColor="#4C1D95" />
-          </linearGradient>
-          <linearGradient id="tpGLid" x1="14" y1="36" x2="106" y2="62" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#F0ABFC" />
-            <stop offset="48%" stopColor="#D946EF" />
-            <stop offset="100%" stopColor="#9333EA" />
-          </linearGradient>
-          <linearGradient id="tpGRibbon" x1="60" y1="16" x2="60" y2="112" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#FDE047" />
-            <stop offset="52%" stopColor="#FB923C" />
-            <stop offset="100%" stopColor="#F43F5E" />
-          </linearGradient>
-          <radialGradient id="tpGInnerGlow" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.96" />
-            <stop offset="55%" stopColor="#FEF08A" stopOpacity="0.78" />
-            <stop offset="100%" stopColor="#F472B6" stopOpacity="0" />
-          </radialGradient>
-        </defs>
-
-        {/* Inner Radiant Glow Visible When Lid Opens */}
-        {isOpenOrOpening && (
-          <ellipse cx="60" cy="58" rx="36" ry="16" fill="url(#tpGInnerGlow)" />
-        )}
-
-        {/* Gift Box Base */}
-        <rect x="20" y="58" width="80" height="54" rx="16" fill="url(#tpGBody)" />
-        <rect x="20" y="58" width="80" height="7" fill="rgba(0,0,0,0.2)" />
-        {/* Base Vertical Ribbon */}
-        <rect x="52" y="58" width="16" height="54" rx="3" fill="url(#tpGRibbon)" />
-
-        {/* Animated Lid + Ribbon Bow Group (Never Clipped!) */}
-        <g
-          className={isOpening ? 'tp-lid-open' : isOpened ? 'tp-lid-rest-open' : ''}
-          style={{ transformOrigin: '24px 52px' }}
-        >
-          <path
-            d="M58 42C45 42 30 38 30 28C30 20.5 38 17 45.5 20.5C53 24 57 34 58 42Z"
-            fill="url(#tpGRibbon)"
-          />
-          <path
-            d="M62 42C75 42 90 38 90 28C90 20.5 82 17 74.5 20.5C67 24 63 34 62 42Z"
-            fill="url(#tpGRibbon)"
-          />
-          <rect x="14" y="40" width="92" height="22" rx="10" fill="url(#tpGLid)" />
-          <rect x="22" y="44" width="76" height="4.5" rx="2.25" fill="rgba(255,255,255,0.34)" />
-          <rect x="52" y="40" width="16" height="22" rx="3" fill="url(#tpGRibbon)" />
-          <circle cx="60" cy="41" r="7.5" fill="#FEF08A" />
-        </g>
-      </svg>
+        <img
+          src={giftBox3dClosed}
+          alt="3D Mystery Gift Box"
+          draggable={false}
+          decoding="async"
+          className={`absolute inset-0 w-full h-full object-contain pointer-events-none transition-all duration-300 ${
+            isOpenOrOpening
+              ? 'opacity-0 scale-110 -translate-y-1'
+              : 'opacity-100 scale-100'
+          }`}
+        />
+        <img
+          src={giftBox3dOpen}
+          alt="3D Open Gift Box"
+          draggable={false}
+          decoding="async"
+          className={`absolute inset-0 w-full h-full object-contain pointer-events-none transition-all duration-500 ${
+            isOpenOrOpening
+              ? 'opacity-100 scale-[1.06] -translate-y-1'
+              : 'opacity-0 scale-90 translate-y-2'
+          }`}
+        />
+      </div>
     </div>
   );
 
