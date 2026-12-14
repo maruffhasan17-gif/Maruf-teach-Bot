@@ -105,6 +105,7 @@ export default function GiftShareStudio({
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const fileInputRef = useRef(null);
+  const studioScrollRef = useRef(null);
 
   useEffect(() => {
     if (gift) {
@@ -113,6 +114,18 @@ export default function GiftShareStudio({
       setUploadError('');
     }
   }, [gift?.code]);
+
+  // One-time smooth auto-scroll to the editor section at the bottom when user opens Custom Card Studio
+  useEffect(() => {
+    if (mode !== 'studio') return;
+    const timer = setTimeout(() => {
+      const el = studioScrollRef.current;
+      if (el) {
+        el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+      }
+    }, 180);
+    return () => clearTimeout(timer);
+  }, [mode]);
 
   if (!gift) return null;
 
@@ -223,11 +236,11 @@ export default function GiftShareStudio({
                 {sharing ? <Loader2 size={18} className="animate-spin" /> : <Sparkles size={18} />}
               </span>
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5">
-                  <p className="text-[13.5px] font-black leading-tight">
+                <div className="flex items-center gap-1.5 flex-nowrap">
+                  <p className="text-[13px] font-black leading-tight whitespace-nowrap truncate">
                     {lang === 'bn' ? 'ডিফল্ট কার্ড শেয়ার' : 'Default Quick Share'}
                   </p>
-                  <span className="px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase bg-emerald-500/15 text-emerald-500">
+                  <span className="px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase bg-emerald-500/15 text-emerald-500 whitespace-nowrap shrink-0">
                     {lang === 'bn' ? '১ ট্যাপ' : '1-Tap'}
                   </span>
                 </div>
@@ -254,12 +267,12 @@ export default function GiftShareStudio({
                 <Palette size={18} />
               </span>
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5">
-                  <p className="text-[13.5px] font-black leading-tight">
-                    {lang === 'bn' ? 'কাস্টম কার্ড ডিজাইন' : 'Customize Share Card'}
+                <div className="flex items-center gap-1.5 flex-nowrap">
+                  <p className="text-[13px] font-black leading-tight whitespace-nowrap truncate">
+                    {lang === 'bn' ? 'কাস্টম কার্ড ডিজাইন' : 'Customize Card'}
                   </p>
-                  <span className="px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase bg-amber-500/15 text-amber-500">
-                    {lang === 'bn' ? 'লাইভ প্রিভিউ' : 'Live Studio'}
+                  <span className="px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase bg-amber-500/15 text-amber-500 whitespace-nowrap shrink-0">
+                    {lang === 'bn' ? 'স্টুডিও' : 'Studio'}
                   </span>
                 </div>
                 <p className={`text-[11px] font-medium mt-0.5 leading-snug ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
@@ -329,7 +342,7 @@ export default function GiftShareStudio({
       </div>
 
       {/* Scrollable Studio Body */}
-      <div className="flex-1 overflow-y-auto px-4 py-3.5 space-y-4 max-w-md w-full mx-auto">
+      <div ref={studioScrollRef} className="flex-1 overflow-y-auto px-4 py-3.5 space-y-4 max-w-md w-full mx-auto">
         {/* LIVE TELEGRAM MESSAGE PREVIEW */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between px-1">
