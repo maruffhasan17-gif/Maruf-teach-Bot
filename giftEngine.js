@@ -379,25 +379,102 @@ function registerGiftEngine({
         }
     }
 
-    async function verifyUserJoinedChatStrict(chatId, numericUid) {
+    async function verifyUserJoinedChatStrict(taskOrChatId, numericUid) {
         if (!bot || typeof bot.getChatMember !== 'function') {
-            return { joined: false, error: 'Bot unavailable' };
+            return { joined: false, reason: 'api_error', error: 'Bot unavailable' };
         }
+        const rawChatId = typeof taskOrChatId === 'object' && taskOrChatId !== null
+            ? String(taskOrChatId.chatId || '').trim()
+            : String(taskOrChatId || '').trim();
+        const rawUsername = typeof taskOrChatId === 'object' && taskOrChatId !== null
+            ? String(taskOrChatId.username || '').replace(/^@/, '').trim()
+            : '';
+        const targets = [];
+        if (rawChatId) targets.push(rawChatId);
+        if (rawUsername) {
+            const atRef = `@${rawUsername}`;
+            if (!targets.includes(atRef)) targets.push(atRef);
+        }
+        if (targets.length === 0) {
+            return { joined: false, reason: 'api_error', error: 'Missing channel reference' };
+        }
+
         const isActive = (info) => {
             const st = String(info?.status || '').toLowerCase();
-            return ['creator', 'administrator', 'member'].includes(st) || (st === 'restricted' && info?.is_member === true);
+            return ['creator', 'administrator', 'member'].includes(st) || (st === 'restricted' && info?.is_member !== false);
         };
-        try {
-            const info = await bot.getChatMember(chatId, numericUid);
-            if (isActive(info)) return { joined: true };
-            // 700ms retry for Telegram DC sync right after user clicks Join
-            await new Promise((r) => setTimeout(r, 700));
-            const infoRetry = await bot.getChatMember(chatId, numericUid);
-            return { joined: isActive(infoRetry) };
-        } catch (err) {
-            console.warn(`[GiftEngine] Strict join check failed (${chatId}, uid=${numericUid}):`, err?.message || err);
-            return { joined: false, error: err?.message || 'Verification failed' };
+
+        const queryOne = async (chatRef) => {
+            try {
+                const info = await bot.getChatMember(chatRef, numericUid);
+                return { ok: true, info };
+            } catch (err1) {
+                const desc1 = String(err1?.response?.body?.description || err1?.message || '');
+                // Fallback to direct Telegram HTTPS API in case node-telegram-bot-api socket had a hiccup
+                if (axios && botToken && !/member list is inaccessible|chat_admin_required|user_not_participant|bot was kicked/i.test(desc1)) {
+                    try {
+                        const r = await axios.get(`https://api.telegram.org/bot${botToken}/getChatMember`, {
+                            params: { chat_id: chatRef, user_id: numericUid },
+                            timeout: 6000
+                        });
+                        if (r.data?.ok && r.data?.result) {
+                            return { ok: true, info: r.data.result };
+                        }
+                    } catch (err2) {
+                        const desc2 = String(err2?.response?.data?.description || err2?.message || desc1);
+                        return { ok: false, error: desc2 };
+                    }
+                }
+                return { ok: false, error: desc1 };
+            }
+        };
+
+        // Up to 3 progressive attempts (0ms, +900ms, +1500ms) alternating chatId & @username to defeat Telegram DC sync lag!
+        const retryDelays = [0, 900, 1500];
+        let lastError = '';
+        let lastStatus = '';
+
+        for (let attempt = 0; attempt < retryDelays.length; attempt++) {
+            if (retryDelays[attempt] > 0) {
+                await new Promise((r) => setTimeout(r, retryDelays[attempt]));
+            }
+            const ref = targets[attempt % targets.length];
+            const res = await queryOne(ref);
+            if (res.ok && res.info) {
+                lastStatus = String(res.info.status || '').toLowerCase();
+                if (isActive(res.info)) {
+                    return { joined: true, status: lastStatus };
+                }
+                // If user is explicitly kicked/banned, no need to keep retrying
+                if (lastStatus === 'kicked') {
+                    return { joined: false, reason: 'not_joined', status: lastStatus };
+                }
+            } else if (res.error) {
+                lastError = res.error;
+                const low = lastError.toLowerCase();
+                if (low.includes('user_not_participant') || low.includes('user not found')) {
+                    lastStatus = 'left';
+                    continue;
+                }
+                // Try alternate target immediately if first target failed with chat/admin error
+                if (targets.length > 1 && attempt === 0) {
+                    const altRes = await queryOne(targets[1]);
+                    if (altRes.ok && altRes.info && isActive(altRes.info)) {
+                        return { joined: true, status: String(altRes.info.status || '').toLowerCase() };
+                    }
+                }
+                if (low.includes('member list is inaccessible') || low.includes('chat_admin_required') || low.includes('bot was kicked') || low.includes('not enough rights')) {
+                    console.warn(`[GiftEngine] Bot lacks admin rights in ${ref} (uid=${numericUid}): ${lastError}`);
+                    return { joined: false, reason: 'bot_not_admin', error: lastError };
+                }
+            }
         }
+
+        console.warn(`[GiftEngine] Strict join check returned not joined (chat=${targets[0]}, uid=${numericUid}, status=${lastStatus || 'none'}, err=${lastError || 'none'})`);
+        if (lastError && !lastStatus) {
+            return { joined: false, reason: 'api_error', error: lastError };
+        }
+        return { joined: false, reason: 'not_joined', status: lastStatus };
     }
 
     function buildGiftLinks(code) {
@@ -781,8 +858,32 @@ function registerGiftEngine({
             if (!task || !task.chatId) {
                 return res.status(400).json({ success: false, error: tMsg(lang, 'Task not found.', 'টাস্কটি পাওয়া যায়নি।') });
             }
-            const check = await verifyUserJoinedChatStrict(task.chatId, Number(strUid));
+            const check = await verifyUserJoinedChatStrict(task, Number(strUid));
             if (!check.joined) {
+                if (check.reason === 'bot_not_admin') {
+                    const botUname = typeof getBotUsername === 'function' ? getBotUsername() : 'TrustPay_app';
+                    return res.status(400).json({
+                        success: false,
+                        botNotAdmin: true,
+                        taskIndex: idx,
+                        error: tMsg(
+                            lang,
+                            `@${botUname} is currently not an Admin in "${task.title || 'this channel'}". Ask the channel owner to re-add @${botUname} as Admin.`,
+                            `"${task.title || 'এই চ্যানেলে'}" @${botUname} বটটি এখন Admin নেই। চ্যানেল অ্যাডমিনকে @${botUname} কে আবার Admin বানাতে বলুন।`
+                        )
+                    });
+                }
+                if (check.reason === 'api_error') {
+                    return res.status(503).json({
+                        success: false,
+                        taskIndex: idx,
+                        error: tMsg(
+                            lang,
+                            'Telegram verification timed out. Please tap Done again in 2 seconds.',
+                            'টেলিগ্রাম ভেরিফিকেশনে সাময়িক সমস্যা হয়েছে। ২ সেকেন্ড পর আবার Done চাপুন।'
+                        )
+                    });
+                }
                 return res.status(400).json({
                     success: false,
                     notJoined: true,
@@ -861,20 +962,27 @@ function registerGiftEngine({
             if (giftTasks.length > 0) {
                 const taskResults = await Promise.all(
                     giftTasks.map((t, idx) =>
-                        verifyUserJoinedChatStrict(t.chatId, Number(strUid)).then((r) => ({ idx, task: t, joined: r.joined }))
+                        verifyUserJoinedChatStrict(t, Number(strUid)).then((r) => ({ idx, task: t, joined: r.joined, reason: r.reason }))
                     )
                 );
                 const failedTask = taskResults.find((r) => !r.joined);
                 if (failedTask) {
+                    const botUname = typeof getBotUsername === 'function' ? getBotUsername() : 'TrustPay_app';
                     return res.status(400).json({
                         success: false,
                         incompleteTasks: true,
                         failedTaskIndex: failedTask.idx,
-                        error: tMsg(
-                            lang,
-                            `Please join "${failedTask.task.title || 'the channel'}" first, then tap Activate.`,
-                            `আগে "${failedTask.task.title || 'চ্যানেলে'}" জয়েন করুন, তারপর Activate চাপুন।`
-                        )
+                        error: failedTask.reason === 'bot_not_admin'
+                            ? tMsg(
+                                lang,
+                                `@${botUname} is not an Admin in "${failedTask.task.title || 'the channel'}" right now.`,
+                                `"${failedTask.task.title || 'চ্যানেলে'}" @${botUname} বটটি এখন Admin নেই।`
+                            )
+                            : tMsg(
+                                lang,
+                                `Please join "${failedTask.task.title || 'the channel'}" first, then tap Activate.`,
+                                `আগে "${failedTask.task.title || 'চ্যানেলে'}" জয়েন করুন, তারপর Activate চাপুন।`
+                            )
                     });
                 }
             }
