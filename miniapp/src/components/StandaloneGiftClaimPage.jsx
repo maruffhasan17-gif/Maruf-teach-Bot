@@ -166,28 +166,11 @@ function AnimatedGiftBox({
       {/* Volumetric Golden Light Cone Rising Out of Open 3D Box */}
       {isOpenOrOpening && (
         <div
-          className="tp-light-cone pointer-events-none absolute -top-2 left-1/2 -translate-x-1/2 w-[180px] h-[132px] blur-xl"
+          className="tp-light-cone pointer-events-none absolute -top-2 left-1/2 w-[180px] h-[132px] blur-xl"
           style={{
             background: 'conic-gradient(from 180deg at 50% 100%, transparent 118deg, rgba(254,240,138,0.68) 162deg, rgba(255,143,41,0.48) 198deg, transparent 242deg)'
           }}
         />
-      )}
-
-      {/* Money Floating UP Directly Out of the Open 3D Gift Box! */}
-      {isOpenOrOpening && revealedAmount !== null && (
-        <div className="tp-money-float-out pointer-events-none absolute -top-6 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center whitespace-nowrap">
-          <div
-            className="px-4 py-1.5 rounded-full border border-amber-200/55 flex items-baseline gap-1 shadow-[0_12px_32px_-4px_rgba(250,204,21,0.65)]"
-            style={{
-              background: 'linear-gradient(110deg, rgba(16,185,129,0.95) 0%, rgba(5,150,105,0.96) 55%, rgba(13,148,136,0.96) 100%)'
-            }}
-          >
-            <span className="text-[28px] font-black font-mono tracking-tight text-white leading-none drop-shadow-[0_2px_6px_rgba(0,0,0,0.35)]">
-              +৳{Number(revealedAmount).toFixed(2)}
-            </span>
-            <span className="text-[11px] font-black text-amber-200 uppercase">BDT</span>
-          </div>
-        </div>
       )}
 
       {/* Sparkles */}
@@ -514,10 +497,10 @@ export default function StandaloneGiftClaimPage({
           100% { transform: translate(var(--tx), var(--ty)) scale(1.15); opacity: 0; }
         }
         @keyframes tpMoneyFloatOut {
-          0% { transform: translate(-50%, 62px) scale(0.28); opacity: 0; }
-          35% { opacity: 0; }
-          75% { transform: translate(-50%, -8px) scale(1.08); opacity: 1; }
-          100% { transform: translate(-50%, 0px) scale(1); opacity: 1; }
+          0% { transform: translateY(72px) scale(0.45); opacity: 0; }
+          30% { opacity: 0; }
+          74% { transform: translateY(-6px) scale(1.06); opacity: 1; }
+          100% { transform: translateY(0px) scale(1); opacity: 1; }
         }
         @keyframes tpRewardDetailsIn {
           0% { transform: translateY(18px); opacity: 0; }
@@ -655,54 +638,91 @@ export default function StandaloneGiftClaimPage({
         )}
 
         {/* =================================================================
-            STATE 2B: BOX OPENS + MONEY FLOATS UP OUT OF THE BOX (ZERO REDIRECT!)
+            STATE 2B: BOX OPENS + LUXURY CENTERED REWARD REVEAL (ZERO REDIRECT!)
            ================================================================= */}
         {!loading && claimSuccess && (unboxPhase === 'opening' || unboxPhase === 'revealed') && (
-          <div className="flex-1 flex flex-col items-center justify-center text-center py-6 space-y-5">
-            <div className="pt-6">
+          <div className="flex-1 flex flex-col items-center justify-center text-center py-4 space-y-4">
+            {/* Centered Luxury Gradient Reward Typography Floating Above the Open 3D Box (Zero Overlap!) */}
+            <div className="tp-money-float-out relative flex flex-col items-center">
+              <div
+                className="pointer-events-none absolute -inset-x-10 -inset-y-4 rounded-full blur-2xl opacity-55"
+                style={{
+                  background: 'radial-gradient(circle, rgba(253,224,71,0.42) 0%, rgba(16,185,129,0.28) 55%, transparent 78%)'
+                }}
+              />
+              <span className="relative inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-amber-400/12 border border-amber-300/30 text-[10px] font-black uppercase tracking-[0.18em] text-amber-200 mb-2">
+                <Sparkles size={11} className="text-amber-300" />
+                <span>{lang === 'bn' ? 'আপনি পেয়েছেন' : 'You Received'}</span>
+              </span>
+              <div className="relative flex items-baseline justify-center gap-2">
+                <span
+                  className="text-[46px] font-black font-mono tracking-tight leading-none"
+                  style={{
+                    background: 'linear-gradient(180deg, #FFFFFF 0%, #FEF08A 46%, #34D399 100%)',
+                    WebkitBackgroundClip: 'text',
+                    WebkitTextFillColor: 'transparent',
+                    filter: 'drop-shadow(0 6px 20px rgba(250,204,21,0.38))'
+                  }}
+                >
+                  +৳{Number(claimSuccess.amount).toFixed(2)}
+                </span>
+                <span className="px-2 py-0.5 rounded-lg bg-emerald-400/15 border border-emerald-300/30 text-[11px] font-black tracking-wider text-emerald-300 uppercase">
+                  BDT
+                </span>
+              </div>
+            </div>
+
+            {/* Unobstructed Open 3D Gift Box Stage */}
+            <div className="py-1">
               <AnimatedGiftBox
                 mode={unboxPhase === 'opening' ? 'opening' : 'opened'}
                 compact={false}
-                revealedAmount={claimSuccess.amount}
               />
             </div>
 
-            <div className="tp-reward-details space-y-1.5">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/14 border border-emerald-400/30 text-[10.5px] font-black uppercase tracking-[0.14em] text-emerald-300">
-                <ShieldCheck size={12.5} />
-                <span>{lang === 'bn' ? 'গিফট ওপেন সফল!' : 'Gift Opened Successfully!'}</span>
+            {/* Luxury Frosted Glass Reward Summary Card */}
+            <div
+              className="tp-reward-details w-full rounded-[24px] border border-white/[0.1] p-4 space-y-3.5"
+              style={{
+                background: 'linear-gradient(180deg, rgba(255,255,255,0.06) 0%, rgba(255,255,255,0.025) 100%)',
+                boxShadow: '0 20px 44px -20px rgba(0,0,0,0.8), inset 0 1px 0 rgba(255,255,255,0.12)'
+              }}
+            >
+              <div className="space-y-1.5">
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-[10.5px] font-black uppercase tracking-[0.14em] text-emerald-300">
+                  <ShieldCheck size={13} />
+                  <span>{lang === 'bn' ? 'গিফট ওপেন সফল!' : 'Gift Opened Successfully!'}</span>
+                </div>
+                <p className="text-[12px] font-semibold text-slate-300/85 max-w-[260px] mx-auto leading-relaxed">
+                  {lang === 'bn'
+                    ? 'টাকা সরাসরি আপনার Trust Pay ব্যালেন্সে যোগ হয়ে গেছে।'
+                    : 'Instantly credited to your Trust Pay balance.'}
+                </p>
               </div>
 
-              <p className="text-[12.5px] font-semibold text-slate-400 max-w-[270px] mx-auto pt-1">
-                {lang === 'bn'
-                  ? 'টাকা সরাসরি আপনার Trust Pay ব্যালেন্সে যোগ হয়ে গেছে।'
-                  : 'Instantly credited to your Trust Pay balance.'}
-              </p>
-            </div>
+              {claimSuccess.note && (
+                <p className="px-3.5 py-2 rounded-2xl bg-white/[0.04] border border-white/[0.07] text-[11.5px] italic text-slate-300">
+                  “{claimSuccess.note}”
+                </p>
+              )}
 
-            {claimSuccess.note && (
-              <p className="tp-reward-details px-4 py-2 rounded-2xl bg-white/[0.04] border border-white/[0.07] text-[12px] italic text-slate-300 max-w-full">
-                “{claimSuccess.note}”
-              </p>
-            )}
-
-            {/* Clean Inline Hairline Metrics */}
-            <div className="tp-reward-details w-full grid grid-cols-2 divide-x divide-white/[0.09] pt-3 border-t border-white/[0.07]">
-              <div className="px-3">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                  {lang === 'bn' ? 'প্রেরক' : 'Gift From'}
-                </span>
-                <span className="text-[13.5px] font-black text-white block mt-1 truncate">
-                  {claimSuccess.creatorName}
-                </span>
-              </div>
-              <div className="px-3">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                  {lang === 'bn' ? 'নতুন ব্যালেন্স' : 'New Balance'}
-                </span>
-                <span className="text-[14.5px] font-black font-mono text-emerald-400 block mt-1">
-                  ৳{claimSuccess.newBalance.toFixed(2)}
-                </span>
+              <div className="grid grid-cols-2 gap-2.5 pt-1">
+                <div className="rounded-2xl bg-black/25 border border-white/[0.07] px-3 py-2.5">
+                  <span className="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 block">
+                    {lang === 'bn' ? 'প্রেরক' : 'Gift From'}
+                  </span>
+                  <span className="text-[13px] font-black text-white block mt-1 truncate">
+                    {claimSuccess.creatorName}
+                  </span>
+                </div>
+                <div className="rounded-2xl bg-emerald-500/[0.08] border border-emerald-400/20 px-3 py-2.5">
+                  <span className="text-[9.5px] font-bold uppercase tracking-wider text-emerald-300/75 block">
+                    {lang === 'bn' ? 'নতুন ব্যালেন্স' : 'New Balance'}
+                  </span>
+                  <span className="text-[14px] font-black font-mono text-emerald-300 block mt-1">
+                    ৳{claimSuccess.newBalance.toFixed(2)}
+                  </span>
+                </div>
               </div>
             </div>
           </div>
