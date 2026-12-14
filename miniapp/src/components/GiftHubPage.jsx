@@ -35,9 +35,11 @@ import {
   claimGiftCheque,
   fetchMyGiftCheques,
   cancelGiftCheque,
+  deleteGiftChequeHistory,
   prepareGiftShare
 } from '../api';
 import { SnowClaimCelebration } from './TrustPayWinter';
+import GiftShareStudio from './GiftShareStudio';
 import wisteriaCascadeArt from '../assets/wisteria-cascade-art.webp';
 import lotusLineArt from '../assets/lotus-line-art.webp';
 
@@ -139,7 +141,10 @@ export default function GiftHubPage({
   const [mineLoadedOnce, setMineLoadedOnce] = useState(false);
   const [cancellingCode, setCancellingCode] = useState('');
   const [confirmCancelCode, setConfirmCancelCode] = useState('');
+  const [deletingCode, setDeletingCode] = useState('');
+  const [confirmDeleteCode, setConfirmDeleteCode] = useState('');
   const [sharingCode, setSharingCode] = useState('');
+  const [shareStudioGift, setShareStudioGift] = useState(null);
 
   const markCopied = (key, value) => {
     copyToClipboard(value);
@@ -431,7 +436,7 @@ export default function GiftHubPage({
     }
   };
 
-  const handleShareGiftTelegram = async (gift) => {
+  const executeGiftShare = async (gift, customPayload = null) => {
     if (!gift || !gift.code || sharingCode) return;
     playSound('tap');
     if (window.Telegram?.WebApp?.HapticFeedback) {
@@ -439,28 +444,46 @@ export default function GiftHubPage({
     }
     setSharingCode(gift.code);
     try {
-      const res = await prepareGiftShare(uid, gift.code);
+      const res = await prepareGiftShare(uid, gift.code, customPayload);
       const tg = window.Telegram?.WebApp;
-      // Native Telegram Inline Card Share (Photo Banner + Giveaway Caption + "🎁 Claim Bonus" URL Button!)
+      // Native Telegram Inline Card Share (Default OR Custom Photo + Caption + URL Button!)
       if (res?.preparedMessageId && typeof tg?.shareMessage === 'function') {
+        setShareStudioGift(null);
         tg.shareMessage(res.preparedMessageId, () => {});
         return;
       }
       if (res?.telegramShareUrl) {
+        setShareStudioGift(null);
         openTelegramTarget(res.telegramShareUrl);
         return;
       }
-    } catch (_) {}
-    finally {
+    } catch (err) {
+      playSound('error');
+      if (window.Telegram?.WebApp?.showAlert) {
+        window.Telegram.WebApp.showAlert(err.message || (lang === 'bn' ? 'শেয়ার কার্ড তৈরি করা যায়নি।' : 'Could not prepare share card.'));
+      }
+      return;
+    } finally {
       setSharingCode('');
     }
     const fallbackText =
-      `🎁 Trust Pay — Mystery Giveaway!\n` +
-      `✨ সবার জন্য সারপ্রাইজ গিভঅ্যাওয়ে (${gift.maxUsers} spots)` +
-      (gift.note ? `\n💬 "${gift.note}"` : '') +
-      `\n\n👇 Claim Bonus করতে লিংকে ক্লিক করুন:`;
+      (customPayload?.title ? `${customPayload.title}\n` : `🎁 Trust Pay — Mystery Giveaway!\n`) +
+      (customPayload?.body
+        ? `${customPayload.body}\n`
+        : `✨ সবার জন্য সারপ্রাইজ গিভঅ্যাওয়ে (${gift.maxUsers} spots)\n${gift.note ? `💬 "${gift.note}"\n` : ''}`) +
+      `\n👇 Claim Bonus:`;
     const fallbackUrl = `https://t.me/share/url?url=${encodeURIComponent(gift.miniAppLink)}&text=${encodeURIComponent(fallbackText)}`;
+    setShareStudioGift(null);
     openTelegramTarget(fallbackUrl);
+  };
+
+  const handleShareGiftTelegram = (gift) => {
+    if (!gift || !gift.code) return;
+    playSound('tap');
+    if (window.Telegram?.WebApp?.HapticFeedback) {
+      window.Telegram.WebApp.HapticFeedback.impactOccurred('light');
+    }
+    setShareStudioGift(gift);
   };
 
   const handleCancelMyGift = async (code) => {
@@ -480,6 +503,24 @@ export default function GiftHubPage({
       if (window.Telegram?.WebApp?.showAlert) window.Telegram.WebApp.showAlert(err.message || 'Cancel failed');
     } finally {
       setCancellingCode('');
+    }
+  };
+
+  const handleDeleteMyGiftHistory = async (code) => {
+    if (!code || deletingCode) return;
+    setDeletingCode(code);
+    try {
+      const res = await deleteGiftChequeHistory(uid, code);
+      if (res?.success) {
+        playSound('success');
+        setConfirmDeleteCode('');
+        setMyGifts((prev) => prev.filter((item) => item.code !== code));
+      }
+    } catch (err) {
+      playSound('error');
+      if (window.Telegram?.WebApp?.showAlert) window.Telegram.WebApp.showAlert(err.message || 'Delete failed');
+    } finally {
+      setDeletingCode('');
     }
   };
 
@@ -1433,6 +1474,8 @@ export default function GiftHubPage({
             myGifts.map((g) => {
               const pct = Math.min(100, Math.round(((g.claimedCount || 0) / Math.max(1, g.maxUsers || 1)) * 100));
               const isConfirming = confirmCancelCode === g.code;
+              const isConfirmingDelete = confirmDeleteCode === g.code;
+              const canPermanentDelete = g.status === 'completed' || g.status === 'cancelled';
               return (
                 <div key={g.code} className={`rounded-[22px] border p-3.5 space-y-2.5 animate-in fade-in duration-150 ${cardSurface}`}>
                   <div className="flex items-start justify-between gap-2">
@@ -1460,16 +1503,68 @@ export default function GiftHubPage({
                       </div>
                     </div>
 
-                    <span className={`px-2 py-0.5 rounded-full text-[9.5px] font-black uppercase border ${
-                      g.status === 'active'
-                        ? (darkMode ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-700')
-                        : g.status === 'cancelled'
-                          ? (darkMode ? 'bg-rose-500/15 border-rose-400/30 text-rose-300' : 'bg-rose-50 border-rose-200 text-rose-600')
-                          : (darkMode ? 'bg-violet-500/15 border-violet-400/30 text-violet-300' : 'bg-violet-50 border-violet-200 text-violet-700')
-                    }`}>
-                      {g.status}
-                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className={`px-2 py-0.5 rounded-full text-[9.5px] font-black uppercase border ${
+                        g.status === 'active'
+                          ? (darkMode ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-700')
+                          : g.status === 'cancelled'
+                            ? (darkMode ? 'bg-rose-500/15 border-rose-400/30 text-rose-300' : 'bg-rose-50 border-rose-200 text-rose-600')
+                            : (darkMode ? 'bg-violet-500/15 border-violet-400/30 text-violet-300' : 'bg-violet-50 border-violet-200 text-violet-700')
+                      }`}>
+                        {g.status}
+                      </span>
+
+                      {canPermanentDelete && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            playSound('tap');
+                            setConfirmDeleteCode(isConfirmingDelete ? '' : g.code);
+                          }}
+                          aria-label={lang === 'bn' ? 'স্থায়ীভাবে ডিলিট করুন' : 'Delete permanently'}
+                          className={`w-7 h-7 rounded-full border flex items-center justify-center cursor-pointer active:scale-90 transition ${
+                            isConfirmingDelete
+                              ? 'bg-rose-600 border-rose-500 text-white shadow-sm'
+                              : (darkMode ? 'bg-rose-500/12 border-rose-500/25 text-rose-300 hover:bg-rose-500/20' : 'bg-rose-50 border-rose-200 text-rose-500 hover:bg-rose-100')
+                          }`}
+                        >
+                          <Trash2 size={12.5} />
+                        </button>
+                      )}
+                    </div>
                   </div>
+
+                  {canPermanentDelete && isConfirmingDelete && (
+                    <div className={`p-2 rounded-xl border flex items-center justify-between gap-2 animate-in fade-in duration-150 ${
+                      darkMode ? 'bg-rose-950/40 border-rose-500/35' : 'bg-rose-50 border-rose-200'
+                    }`}>
+                      <span className={`text-[10.5px] font-bold leading-tight ${darkMode ? 'text-rose-200' : 'text-rose-800'}`}>
+                        {lang === 'bn'
+                          ? 'স্থায়ীভাবে ডিলিট করবেন? আর ফিরিয়ে আনা যাবে না।'
+                          : 'Delete permanently? Cannot be undone.'}
+                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => { playSound('tap'); setConfirmDeleteCode(''); }}
+                          className={`px-2.5 h-7 rounded-full text-[10px] font-bold cursor-pointer ${
+                            darkMode ? 'bg-white/10 text-slate-300' : 'bg-white text-slate-600 border border-slate-200'
+                          }`}
+                        >
+                          {lang === 'bn' ? 'না' : 'No'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={deletingCode === g.code}
+                          onClick={() => handleDeleteMyGiftHistory(g.code)}
+                          className="px-3 h-7 rounded-full bg-rose-600 text-white text-[10.5px] font-black flex items-center gap-1 cursor-pointer active:scale-95 disabled:opacity-60"
+                        >
+                          {deletingCode === g.code ? <Loader2 size={11} className="animate-spin" /> : <Trash2 size={11} />}
+                          <span>{lang === 'bn' ? 'ডিলিট' : 'Delete'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
 
                   <div>
                     <div className="flex items-center justify-between text-[10.5px] font-bold mb-1">
@@ -1550,6 +1645,19 @@ export default function GiftHubPage({
           )}
         </div>
       )}
+
+      {/* =====================================================================
+          2-OPTION SHARE PICKER + FULL-SCREEN CUSTOM CARD DESIGNER STUDIO
+         ===================================================================== */}
+      <GiftShareStudio
+        gift={shareStudioGift}
+        darkMode={darkMode}
+        lang={lang}
+        sharing={Boolean(sharingCode)}
+        onClose={() => setShareStudioGift(null)}
+        onShareDefault={(g) => executeGiftShare(g, null)}
+        onShareCustom={(g, customPayload) => executeGiftShare(g, customPayload)}
+      />
 
       {/* =====================================================================
           DETAILS / HOW-TO-USE GUIDE POPUP MODAL

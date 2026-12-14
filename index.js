@@ -17158,15 +17158,23 @@ try {
         getBotUsername: () => BOT_USERNAME,
         getWebAppUrl: () => WEB_APP_URL,
         getClientIp,
-        getInternalGroupIds: () => [
-            DATA_GROUP_ID,
-            typeof ADMIN_GROUP_ID !== 'undefined' ? ADMIN_GROUP_ID : '',
-            typeof PAYOUT_CHANNEL_ID !== 'undefined' ? PAYOUT_CHANNEL_ID : '',
-            process.env.DATA_GROUP_ID,
-            process.env.ADMIN_GROUP_ID,
-            process.env.LOG_GROUP_ID,
-            process.env.WITHDRAW_GROUP_ID
-        ].filter(Boolean).map(String)
+        getInternalGroupIds: () => {
+            try {
+                return [
+                    typeof dataGroupId !== 'undefined' ? dataGroupId : '',
+                    typeof adminGroupId !== 'undefined' ? adminGroupId : '',
+                    typeof logGroupId !== 'undefined' ? logGroupId : '',
+                    typeof withdrawGroupId !== 'undefined' ? withdrawGroupId : '',
+                    typeof PAYOUT_CHANNEL_ID !== 'undefined' ? PAYOUT_CHANNEL_ID : '',
+                    process.env.DATA_GROUP_ID,
+                    process.env.ADMIN_GROUP_ID,
+                    process.env.LOG_GROUP_ID,
+                    process.env.WITHDRAW_GROUP_ID
+                ].filter(Boolean).map(String);
+            } catch (_) {
+                return [];
+            }
+        }
     });
 
     // Mount Zero-Trust Daily Bonus & 7-Day Weekly Streak Engine (Admin-Configurable!)

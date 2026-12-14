@@ -65,6 +65,9 @@ axios.interceptors.request.use((config) => {
         if (fp?.hwHash) config.headers['X-TP-Device-Fp'] = fp.hwHash;
         if (fp?.deviceUid) config.headers['X-TP-Device-Uid'] = fp.deviceUid;
         config.headers['X-TP-Client-Ts'] = Date.now().toString();
+        try {
+            config.headers['X-TP-Lang'] = localStorage.getItem('app_lang') || 'en';
+        } catch (_) {}
     } catch (_) {}
     return config;
 });
@@ -82,6 +85,11 @@ if (typeof window !== 'undefined' && !window.__tpMiniappFetchWrapped) {
                     if (!headers.has('X-Telegram-Init-Data')) {
                         headers.set('X-Telegram-Init-Data', initData);
                     }
+                    try {
+                        if (!headers.has('X-TP-Lang')) {
+                            headers.set('X-TP-Lang', localStorage.getItem('app_lang') || 'en');
+                        }
+                    } catch (_) {}
                     init = { ...init, headers };
                 }
             }
@@ -981,12 +989,26 @@ export const cancelGiftCheque = async (userId, code) => {
     }
 };
 
-export const prepareGiftShare = async (userId, code) => {
+export const deleteGiftChequeHistory = async (userId, code) => {
+    try {
+        const res = await axios.post(`${API_URL}/api/miniapp/gifts/delete`, {
+            userId,
+            code
+        }, { timeout: 15000 });
+        return res.data;
+    } catch (e) {
+        const data = e.response?.data || {};
+        throw new Error(data.error || e.message || 'Failed to delete gift history');
+    }
+};
+
+export const prepareGiftShare = async (userId, code, custom = null) => {
     try {
         const res = await axios.post(`${API_URL}/api/miniapp/gifts/prepare-share`, {
             userId,
-            code
-        }, { timeout: 12000 });
+            code,
+            ...(custom ? { custom } : {})
+        }, { timeout: custom?.customImageDataUrl ? 22000 : 12000 });
         return res.data;
     } catch (e) {
         const data = e.response?.data || {};

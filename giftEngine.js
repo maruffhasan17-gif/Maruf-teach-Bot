@@ -95,19 +95,41 @@ function extractGiftCodeFromInput(raw) {
     return '';
 }
 
-function normalizeChannelInput(raw) {
+function getReqLang(req) {
+    const raw = String(req?.headers?.['x-tp-lang'] || req?.body?.lang || req?.query?.lang || 'en').trim().toLowerCase();
+    return raw === 'bn' ? 'bn' : 'en';
+}
+
+function tMsg(lang, en, bn) {
+    return lang === 'bn' ? bn : en;
+}
+
+function normalizeChannelInput(raw, lang = 'en') {
     const s = String(raw || '').trim();
-    if (!s) return { ok: false, error: 'চ্যানেল বা গ্রুপের @username অথবা লিংক দিন।' };
+    if (!s) {
+        return {
+            ok: false,
+            error: tMsg(lang, 'Please enter a channel/group @username or link.', 'চ্যানেল বা গ্রুপের @username অথবা লিংক দিন।')
+        };
+    }
     if (/t\.me\/(\+|joinchat\/)/i.test(s)) {
         return {
             ok: false,
-            error: 'প্রাইভেট ইনভাইট লিংক কাজ করবে না। পাবলিক চ্যানেল/গ্রুপের @username (যেমন: @MyChannel) অথবা চ্যানেল ID (-100...) দিন।'
+            error: tMsg(
+                lang,
+                'Private invite links are not supported. Please enter a public @username (e.g. @MyChannel).',
+                'প্রাইভেট ইনভাইট লিংক কাজ করবে না। পাবলিক চ্যানেল/গ্রুপের @username (যেমন: @MyChannel) দিন।'
+            )
         };
     }
     if (/^-100\d{6,16}$/.test(s)) {
         return {
             ok: false,
-            error: 'নিরাপত্তার স্বার্থে প্রাইভেট চ্যানেল ID (-100...) গ্রহণযোগ্য নয়। পাবলিক চ্যানেল/গ্রুপের @username দিন।'
+            error: tMsg(
+                lang,
+                'Private channel IDs (-100...) are not accepted for security. Please enter a public @username.',
+                'নিরাপত্তার স্বার্থে প্রাইভেট চ্যানেল ID (-100...) গ্রহণযোগ্য নয়। পাবলিক চ্যানেল/গ্রুপের @username দিন।'
+            )
         };
     }
     // Extract username from https://t.me/username or @username or username
@@ -116,7 +138,11 @@ function normalizeChannelInput(raw) {
     if (!/^[a-zA-Z][a-zA-Z0-9_]{3,34}$/.test(uname)) {
         return {
             ok: false,
-            error: 'সঠিক টেলিগ্রাম চ্যানেল বা গ্রুপের @username দিন (যেমন: @TrustPay_official)।'
+            error: tMsg(
+                lang,
+                'Please enter a valid Telegram channel/group @username (e.g. @TrustPay_official).',
+                'সঠিক টেলিগ্রাম চ্যানেল বা গ্রুপের @username দিন (যেমন: @TrustPay_official)।'
+            )
         };
     }
     return { ok: true, ref: `@${uname}`, username: uname, isNumericId: false };
@@ -171,6 +197,60 @@ function registerGiftEngine({
     };
     let cachedBotId = null;
 
+    // Zero-Trust LRU store for custom user-uploaded Share Card banners (validated binary JPEG/PNG/WebP only, max 650KB, 6h TTL)
+    const customShareBanners = new Map();
+    const MAX_CUSTOM_BANNERS = 80;
+    const CUSTOM_BANNER_TTL_MS = 6 * 60 * 60 * 1000;
+
+    function pruneCustomShareBanners() {
+        const now = Date.now();
+        for (const [id, entry] of customShareBanners.entries()) {
+            if (!entry || now - entry.ts > CUSTOM_BANNER_TTL_MS) {
+                customShareBanners.delete(id);
+            }
+        }
+        while (customShareBanners.size > MAX_CUSTOM_BANNERS) {
+            const oldestKey = customShareBanners.keys().next().value;
+            if (!oldestKey) break;
+            customShareBanners.delete(oldestKey);
+        }
+    }
+
+    function validateCustomBannerDataUrl(rawDataUrl) {
+        const s = String(rawDataUrl || '').trim();
+        const m = s.match(/^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=\r\n]+)$/i);
+        if (!m) return null;
+        const buf = Buffer.from(m[2].replace(/\s+/g, ''), 'base64');
+        if (buf.length < 256 || buf.length > 650 * 1024) return null;
+        // Verify true binary magic bytes (blocks SVG / HTML / script polyglots 100%)
+        let mime = null;
+        if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+            mime = 'image/jpeg';
+        } else if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
+            mime = 'image/png';
+        } else if (buf.slice(0, 4).toString('ascii') === 'RIFF' && buf.slice(8, 12).toString('ascii') === 'WEBP') {
+            mime = 'image/webp';
+        }
+        if (!mime) return null;
+        return { buf, mime };
+    }
+
+    app.get('/api/miniapp/gifts/share-banner/:bannerId', (req, res) => {
+        const bid = String(req.params.bannerId || '').trim();
+        if (!/^gb_[a-f0-9]{24}$/.test(bid)) return res.status(400).end();
+        const entry = customShareBanners.get(bid);
+        if (!entry || (Date.now() - entry.ts > CUSTOM_BANNER_TTL_MS)) {
+            customShareBanners.delete(bid);
+            return res.status(404).end();
+        }
+        res.setHeader('Content-Type', entry.mime);
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Content-Disposition', 'inline');
+        res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+        res.setHeader('Cache-Control', 'public, max-age=21600');
+        return res.send(entry.buf);
+    });
+
     async function resolveBotId() {
         if (cachedBotId) return cachedBotId;
         if (bot && typeof bot.getMe === 'function') {
@@ -183,39 +263,46 @@ function registerGiftEngine({
         return null;
     }
 
-    async function verifyBotIsChannelAdmin(rawChannel, requesterUid = '') {
-        const parsed = normalizeChannelInput(rawChannel);
+    async function verifyBotIsChannelAdmin(rawChannel, requesterUid = '', lang = 'en') {
+        const parsed = normalizeChannelInput(rawChannel, lang);
         if (!parsed.ok) return parsed;
         if (!bot || typeof bot.getChat !== 'function') {
-            return { ok: false, error: 'টেলিগ্রাম বট সার্ভিস সাময়িকভাবে পাওয়া যাচ্ছে না।' };
+            return { ok: false, error: tMsg(lang, 'Telegram bot service is temporarily unavailable.', 'টেলিগ্রাম বট সার্ভিস সাময়িকভাবে পাওয়া যাচ্ছে না।') };
         }
         try {
             const botId = await resolveBotId();
             const botUname = typeof getBotUsername === 'function' ? getBotUsername() : 'TrustPay_app';
             if (!botId) {
-                return { ok: false, error: 'বট আইডি ভেরিফাই করা যায়নি, আবার চেষ্টা করুন।' };
+                return { ok: false, error: tMsg(lang, 'Could not verify bot ID. Please try again.', 'বট আইডি ভেরিফাই করা যায়নি, আবার চেষ্টা করুন।') };
             }
             const chat = await bot.getChat(parsed.ref);
             if (!chat || !chat.id) {
-                return { ok: false, error: 'চ্যানেল বা গ্রুপটি খুঁজে পাওয়া যায়নি।' };
+                return { ok: false, error: tMsg(lang, 'Channel or group not found.', 'চ্যানেল বা গ্রুপটি খুঁজে পাওয়া যায়নি।') };
             }
             // ZERO-TRUST: Never allow internal TrustPay admin/data/log groups to be probed or attached
-            const internalIds = typeof getInternalGroupIds === 'function'
-                ? new Set((getInternalGroupIds() || []).map(String))
-                : new Set();
+            let internalIds = new Set();
+            try {
+                if (typeof getInternalGroupIds === 'function') {
+                    internalIds = new Set((getInternalGroupIds() || []).map(String));
+                }
+            } catch (_) {}
             if (internalIds.has(String(chat.id))) {
-                return { ok: false, error: 'এই চ্যানেল/গ্রুপটি টাস্ক হিসেবে যুক্ত করা যাবে না।' };
+                return { ok: false, error: tMsg(lang, 'This channel/group cannot be attached as a task.', 'এই চ্যানেল/গ্রুপটি টাস্ক হিসেবে যুক্ত করা যাবে না।') };
             }
             const chatType = String(chat.type || '').toLowerCase();
             if (!['channel', 'supergroup', 'group'].includes(chatType)) {
-                return { ok: false, error: 'শুধুমাত্র টেলিগ্রাম চ্যানেল বা গ্রুপ যুক্ত করা যাবে।' };
+                return { ok: false, error: tMsg(lang, 'Only Telegram channels or groups can be added.', 'শুধুমাত্র টেলিগ্রাম চ্যানেল বা গ্রুপ যুক্ত করা যাবে।') };
             }
             // ZERO-TRUST: Require public username — NEVER leak chat.invite_link of private chats!
             const uname = String(chat.username || '').trim();
             if (!uname) {
                 return {
                     ok: false,
-                    error: 'এই চ্যানেল/গ্রুপটির কোনো পাবলিক @username নেই। নিরাপত্তার স্বার্থে শুধু পাবলিক চ্যানেল/গ্রুপ ব্যবহার করুন।'
+                    error: tMsg(
+                        lang,
+                        'This channel/group has no public @username. Please use a public channel/group.',
+                        'এই চ্যানেল/গ্রুপটির কোনো পাবলিক @username নেই। নিরাপত্তার স্বার্থে শুধু পাবলিক চ্যানেল/গ্রুপ ব্যবহার করুন।'
+                    )
                 };
             }
             let memberInfo = null;
@@ -229,7 +316,11 @@ function registerGiftEngine({
                 return {
                     ok: false,
                     notAdmin: true,
-                    error: `আগে @${botUname} বটকে "${chat.title || parsed.ref}" চ্যানেল/গ্রুপের Admin বানান, তারপর আবার ভেরিফাই করুন।`
+                    error: tMsg(
+                        lang,
+                        `Make @${botUname} an Admin in "${chat.title || parsed.ref}" first, then verify again.`,
+                        `আগে @${botUname} বটকে "${chat.title || parsed.ref}" চ্যানেল/গ্রুপের Admin বানান, তারপর আবার ভেরিফাই করুন।`
+                    )
                 };
             }
             // ZERO-TRUST: Verify requester is ALSO an admin/creator of the target channel (prevents hijacking other people's channels)
@@ -245,7 +336,11 @@ function registerGiftEngine({
                     return {
                         ok: false,
                         notAdmin: true,
-                        error: `আপনি নিজেই "@${uname}" চ্যানেল/গ্রুপের Admin নন। শুধুমাত্র নিজের Admin থাকা চ্যানেল যুক্ত করতে পারবেন।`
+                        error: tMsg(
+                            lang,
+                            `You are not an Admin of "@${uname}". You can only attach channels where you are an Admin.`,
+                            `আপনি নিজেই "@${uname}" চ্যানেল/গ্রুপের Admin নন। শুধুমাত্র নিজের Admin থাকা চ্যানেল যুক্ত করতে পারবেন।`
+                        )
                     };
                 }
             }
@@ -261,16 +356,25 @@ function registerGiftEngine({
         } catch (err) {
             const botUname = typeof getBotUsername === 'function' ? getBotUsername() : 'TrustPay_app';
             const msg = String(err?.message || err?.response?.body?.description || '').toLowerCase();
+            console.warn('[GiftEngine] verifyBotIsChannelAdmin error:', err?.message || err);
             if (msg.includes('chat not found')) {
                 return {
                     ok: false,
-                    error: `চ্যানেলটি পাওয়া যায়নি! সঠিক @username দিন এবং আগে @${botUname} কে Admin বানান।`
+                    error: tMsg(
+                        lang,
+                        `Channel not found! Enter a valid @username and make @${botUname} an Admin first.`,
+                        `চ্যানেলটি পাওয়া যায়নি! সঠিক @username দিন এবং আগে @${botUname} কে Admin বানান।`
+                    )
                 };
             }
             return {
                 ok: false,
                 notAdmin: true,
-                error: `চ্যানেল ভেরিফাই করা যায়নি। আগে @${botUname} কে চ্যানেলের Admin বানিয়ে আবার চেষ্টা করুন।`
+                error: tMsg(
+                    lang,
+                    `Could not verify channel. Make @${botUname} an Admin in the channel and try again.`,
+                    `চ্যানেল ভেরিফাই করা যায়নি। আগে @${botUname} কে চ্যানেলের Admin বানিয়ে আবার চেষ্টা করুন।`
+                )
             };
         }
     }
@@ -351,18 +455,19 @@ function registerGiftEngine({
 
     // 1. LIVE CHANNEL BOT-ADMIN VERIFICATION (Before Gift Creation)
     app.post('/api/miniapp/gifts/verify-channel', async (req, res) => {
+        const lang = getReqLang(req);
         const { userId, channel } = req.body || {};
         const strUid = String(userId || '').trim();
         if (!strUid || !/^\d+$/.test(strUid)) {
-            return res.status(400).json({ success: false, error: 'অবৈধ ইউজার আইডি।' });
+            return res.status(400).json({ success: false, error: tMsg(lang, 'Invalid user ID.', 'অবৈধ ইউজার আইডি।') });
         }
         if (!checkRateLimit(`gift_vchan_${strUid}`, 20, 60000)) {
-            return res.status(429).json({ success: false, error: 'অনেকবার চেষ্টা করা হয়েছে। একটু অপেক্ষা করুন।' });
+            return res.status(429).json({ success: false, error: tMsg(lang, 'Too many attempts. Please wait a moment.', 'অনেকবার চেষ্টা করা হয়েছে। একটু অপেক্ষা করুন।') });
         }
         if (!verifyRequestCallerIdentity(req, strUid)) {
-            return res.status(403).json({ success: false, error: 'অননুমোদিত রিকোয়েস্ট।' });
+            return res.status(403).json({ success: false, error: tMsg(lang, 'Unauthorized request.', 'অননুমোদিত রিকোয়েস্ট।') });
         }
-        const result = await verifyBotIsChannelAdmin(channel, strUid);
+        const result = await verifyBotIsChannelAdmin(channel, strUid, lang);
         if (!result.ok) {
             return res.status(400).json({ success: false, notAdmin: Boolean(result.notAdmin), error: result.error });
         }
@@ -380,16 +485,17 @@ function registerGiftEngine({
 
     // 2. CREATE MULTI-USER GIFT / CHEQUE (Atomic Deduction + Zero-Trust Admin Verification)
     app.post('/api/miniapp/gifts/create', async (req, res) => {
+        const lang = getReqLang(req);
         const { userId, totalAmount, maxUsers, password, note, tasks } = req.body || {};
         const strUid = String(userId || '').trim();
         if (!strUid || !/^\d+$/.test(strUid)) {
-            return res.status(400).json({ success: false, error: 'অবৈধ ইউজার আইডি।' });
+            return res.status(400).json({ success: false, error: tMsg(lang, 'Invalid user ID.', 'অবৈধ ইউজার আইডি।') });
         }
         if (!checkRateLimit(`gift_create_${strUid}`, 8, 60000)) {
-            return res.status(429).json({ success: false, error: 'অল্প সময়ে অনেক গিফট তৈরি করেছেন। ১ মিনিট পর চেষ্টা করুন।' });
+            return res.status(429).json({ success: false, error: tMsg(lang, 'Too many gifts created. Please try again in 1 minute.', 'অল্প সময়ে অনেক গিফট তৈরি করেছেন। ১ মিনিট পর চেষ্টা করুন।') });
         }
         if (!verifyRequestCallerIdentity(req, strUid)) {
-            return res.status(403).json({ success: false, error: 'অননুমোদিত রিকোয়েস্ট (Identity verification failed)।' });
+            return res.status(403).json({ success: false, error: tMsg(lang, 'Unauthorized request (Identity verification failed).', 'অননুমোদিত রিকোয়েস্ট (Identity verification failed)।') });
         }
 
         const activeCheck = await checkUserAccountActive(strUid);
@@ -402,13 +508,21 @@ function registerGiftEngine({
         if (!Number.isFinite(parsedTotal) || parsedTotal < MIN_TOTAL_POOL_BDT || parsedTotal > MAX_TOTAL_POOL_BDT) {
             return res.status(400).json({
                 success: false,
-                error: `মোট গিফট অ্যামাউন্ট ৳${MIN_TOTAL_POOL_BDT} থেকে ৳${MAX_TOTAL_POOL_BDT.toLocaleString()} এর মধ্যে হতে হবে।`
+                error: tMsg(
+                    lang,
+                    `Total gift amount must be between ৳${MIN_TOTAL_POOL_BDT} and ৳${MAX_TOTAL_POOL_BDT.toLocaleString()}.`,
+                    `মোট গিফট অ্যামাউন্ট ৳${MIN_TOTAL_POOL_BDT} থেকে ৳${MAX_TOTAL_POOL_BDT.toLocaleString()} এর মধ্যে হতে হবে।`
+                )
             });
         }
         if (!Number.isInteger(parsedUsers) || parsedUsers < MIN_USERS || parsedUsers > MAX_USERS) {
             return res.status(400).json({
                 success: false,
-                error: `ইউজার সংখ্যা ${MIN_USERS} থেকে ${MAX_USERS} এর মধ্যে হতে হবে।`
+                error: tMsg(
+                    lang,
+                    `Number of users must be between ${MIN_USERS} and ${MAX_USERS}.`,
+                    `ইউজার সংখ্যা ${MIN_USERS} থেকে ${MAX_USERS} এর মধ্যে হতে হবে।`
+                )
             });
         }
 
@@ -416,7 +530,11 @@ function registerGiftEngine({
         if (perUserBdt < MIN_PER_USER_BDT) {
             return res.status(400).json({
                 success: false,
-                error: `প্রত্যেক ইউজারের ভাগে কমপক্ষে ৳${MIN_PER_USER_BDT.toFixed(2)} পড়তে হবে। অ্যামাউন্ট বাড়ান বা ইউজার সংখ্যা কমান।`
+                error: tMsg(
+                    lang,
+                    `Each user must receive at least ৳${MIN_PER_USER_BDT.toFixed(2)}. Increase amount or reduce users.`,
+                    `প্রত্যেক ইউজারের ভাগে কমপক্ষে ৳${MIN_PER_USER_BDT.toFixed(2)} পড়তে হবে। অ্যামাউন্ট বাড়ান বা ইউজার সংখ্যা কমান।`
+                )
             });
         }
         const effectivePoolBdt = round2(perUserBdt * parsedUsers);
@@ -425,7 +543,7 @@ function registerGiftEngine({
         if (cleanPassword && (cleanPassword.length < 2 || cleanPassword.length > 32)) {
             return res.status(400).json({
                 success: false,
-                error: 'পাসওয়ার্ড ২ থেকে ৩২ অক্ষরের মধ্যে হতে হবে।'
+                error: tMsg(lang, 'Password must be between 2 and 32 characters.', 'পাসওয়ার্ড ২ থেকে ৩২ অক্ষরের মধ্যে হতে হবে।')
             });
         }
         const cleanNote = sanitizeText(note, 90);
@@ -434,7 +552,7 @@ function registerGiftEngine({
         if (rawTasks.length > MAX_TASKS) {
             return res.status(400).json({
                 success: false,
-                error: `সর্বোচ্চ ${MAX_TASKS}টি চ্যানেল/গ্রুপ টাস্ক যুক্ত করা যাবে।`
+                error: tMsg(lang, `You can add up to ${MAX_TASKS} channel/group tasks.`, `সর্বোচ্চ ${MAX_TASKS}টি চ্যানেল/গ্রুপ টাস্ক যুক্ত করা যাবে।`)
             });
         }
 
@@ -450,17 +568,25 @@ function registerGiftEngine({
             if (rawTasks.length > 0 && preBal < TASK_CREATOR_MIN_BALANCE_BDT) {
                 return res.status(400).json({
                     success: false,
-                    error: `টাস্কসহ গিফট বানাতে আপনার একাউন্টে কমপক্ষে ৳${TASK_CREATOR_MIN_BALANCE_BDT} ব্যালেন্স থাকতে হবে।`
+                    error: tMsg(
+                        lang,
+                        `You need at least ৳${TASK_CREATOR_MIN_BALANCE_BDT} balance to create a gift with channel tasks.`,
+                        `টাস্কসহ গিফট বানাতে আপনার একাউন্টে কমপক্ষে ৳${TASK_CREATOR_MIN_BALANCE_BDT} ব্যালেন্স থাকতে হবে।`
+                    )
                 });
             }
             if (preBal < totalCostBdt) {
                 return res.status(400).json({
                     success: false,
-                    error: `অপর্যাপ্ত ব্যালেন্স! মোট প্রয়োজন ৳${totalCostBdt.toFixed(2)} (গিফট ৳${effectivePoolBdt.toFixed(2)}${taskFeeBdt > 0 ? ` + টাস্ক ফি ৳${taskFeeBdt.toFixed(2)}` : ''})।`
+                    error: tMsg(
+                        lang,
+                        `Insufficient balance! Total needed: ৳${totalCostBdt.toFixed(2)} (Gift ৳${effectivePoolBdt.toFixed(2)}${taskFeeBdt > 0 ? ` + Task fee ৳${taskFeeBdt.toFixed(2)}` : ''}).`,
+                        `অপর্যাপ্ত ব্যালেন্স! মোট প্রয়োজন ৳${totalCostBdt.toFixed(2)} (গিফট ৳${effectivePoolBdt.toFixed(2)}${taskFeeBdt > 0 ? ` + টাস্ক ফি ৳${taskFeeBdt.toFixed(2)}` : ''})।`
+                    )
                 });
             }
         } catch (_) {
-            return res.status(500).json({ success: false, error: 'ইউজার ডাটা যাচাই করা যায়নি।' });
+            return res.status(500).json({ success: false, error: tMsg(lang, 'Could not verify user balance.', 'ইউজার ডাটা যাচাই করা যায়নি।') });
         }
 
         // Strictly verify every task channel/group on Telegram (Bot AND Creator MUST be Admin!) outside the financial lock
@@ -470,19 +596,19 @@ function registerGiftEngine({
             const rawRef = typeof rawTasks[i] === 'string'
                 ? rawTasks[i]
                 : (rawTasks[i].channel || rawTasks[i].username || rawTasks[i].url || rawTasks[i].chatId || '');
-            const check = await verifyBotIsChannelAdmin(rawRef, strUid);
+            const check = await verifyBotIsChannelAdmin(rawRef, strUid, lang);
             if (!check.ok) {
                 return res.status(400).json({
                     success: false,
                     failedTaskIndex: i,
                     notAdmin: Boolean(check.notAdmin),
-                    error: `টাস্ক #${i + 1}: ${check.error}`
+                    error: tMsg(lang, `Task #${i + 1}: ${check.error}`, `টাস্ক #${i + 1}: ${check.error}`)
                 });
             }
             if (seenChatIds.has(check.chatId)) {
                 return res.status(400).json({
                     success: false,
-                    error: 'একই চ্যানেল/গ্রুপ দুইবার যুক্ত করা যাবে না।'
+                    error: tMsg(lang, 'The same channel/group cannot be added twice.', 'একই চ্যানেল/গ্রুপ দুইবার যুক্ত করা যাবে না।')
                 });
             }
             seenChatIds.add(check.chatId);
@@ -594,28 +720,29 @@ function registerGiftEngine({
 
     // 3. INSPECT GIFT DETAILS BY CODE OR LINK (Zero-Trust Identity-Verified Inspection)
     app.post('/api/miniapp/gifts/inspect', async (req, res) => {
+        const lang = getReqLang(req);
         const { userId, code } = req.body || {};
         const strUid = String(userId || '').trim();
         const giftCode = extractGiftCodeFromInput(code);
         if (!giftCode) {
-            return res.status(400).json({ success: false, error: 'সঠিক গিফট কোড বা লিংক দিন।' });
+            return res.status(400).json({ success: false, error: tMsg(lang, 'Please enter a valid gift code or link.', 'সঠিক গিফট কোড বা লিংক দিন।') });
         }
         const clientIp = typeof getClientIp === 'function' ? getClientIp(req) : (req.ip || 'unknown');
         if (!checkRateLimit(`gift_inspect_${clientIp}`, 30, 60000)) {
-            return res.status(429).json({ success: false, error: 'অনেকবার চেষ্টা করা হয়েছে। একটু অপেক্ষা করুন।' });
+            return res.status(429).json({ success: false, error: tMsg(lang, 'Too many attempts. Please wait a moment.', 'অনেকবার চেষ্টা করা হয়েছে। একটু অপেক্ষা করুন।') });
         }
         // ZERO-TRUST: Never trust body.userId for creator/claimer amount reveal without cryptographic Telegram initData proof!
         let effectiveUid = '';
         if (strUid && /^\d+$/.test(strUid)) {
             if (!verifyRequestCallerIdentity(req, strUid)) {
-                return res.status(403).json({ success: false, error: 'অননুমোদিত রিকোয়েস্ট (Identity verification failed)।' });
+                return res.status(403).json({ success: false, error: tMsg(lang, 'Unauthorized request (Identity verification failed).', 'অননুমোদিত রিকোয়েস্ট (Identity verification failed)।') });
             }
             effectiveUid = strUid;
         }
         try {
             const snap = await db.collection('tp_gifts').doc(giftCode).get();
             if (!snap.exists) {
-                return res.status(404).json({ success: false, error: 'এই কোড বা লিংকের কোনো গিফট পাওয়া যায়নি!' });
+                return res.status(404).json({ success: false, error: tMsg(lang, 'No gift found for this code or link!', 'এই কোড বা লিংকের কোনো গিফট পাওয়া যায়নি!') });
             }
             const gData = snap.data() || {};
             return res.json({
@@ -623,35 +750,36 @@ function registerGiftEngine({
                 gift: sanitizeGiftForClient({ ...gData, code: snap.id }, effectiveUid)
             });
         } catch (err) {
-            return res.status(500).json({ success: false, error: 'গিফট লোড করা যায়নি।' });
+            return res.status(500).json({ success: false, error: tMsg(lang, 'Could not load gift details.', 'গিফট লোড করা যায়নি।') });
         }
     });
 
     // 4. VERIFY SINGLE GIFT TASK (Real-time Telegram Channel Membership Check)
     app.post('/api/miniapp/gifts/verify-task', async (req, res) => {
+        const lang = getReqLang(req);
         const { userId, code, taskIndex } = req.body || {};
         const strUid = String(userId || '').trim();
         const giftCode = extractGiftCodeFromInput(code);
         const idx = Number(taskIndex);
         if (!strUid || !/^\d+$/.test(strUid) || !giftCode || !Number.isInteger(idx) || idx < 0) {
-            return res.status(400).json({ success: false, error: 'অবৈধ রিকোয়েস্ট।' });
+            return res.status(400).json({ success: false, error: tMsg(lang, 'Invalid request.', 'অবৈধ রিকোয়েস্ট।') });
         }
         if (!checkRateLimit(`gift_vtask_${strUid}`, 25, 60000)) {
-            return res.status(429).json({ success: false, error: 'একটু অপেক্ষা করে আবার চেষ্টা করুন।' });
+            return res.status(429).json({ success: false, error: tMsg(lang, 'Please wait a moment and try again.', 'একটু অপেক্ষা করে আবার চেষ্টা করুন।') });
         }
         if (!verifyRequestCallerIdentity(req, strUid)) {
-            return res.status(403).json({ success: false, error: 'অননুমোদিত রিকোয়েস্ট।' });
+            return res.status(403).json({ success: false, error: tMsg(lang, 'Unauthorized request.', 'অননুমোদিত রিকোয়েস্ট।') });
         }
         try {
             const snap = await db.collection('tp_gifts').doc(giftCode).get();
             if (!snap.exists) {
-                return res.status(404).json({ success: false, error: 'গিফট পাওয়া যায়নি।' });
+                return res.status(404).json({ success: false, error: tMsg(lang, 'Gift not found.', 'গিফট পাওয়া যায়নি।') });
             }
             const gData = snap.data() || {};
             const tasks = Array.isArray(gData.tasks) ? gData.tasks : [];
             const task = tasks[idx];
             if (!task || !task.chatId) {
-                return res.status(400).json({ success: false, error: 'টাস্কটি পাওয়া যায়নি।' });
+                return res.status(400).json({ success: false, error: tMsg(lang, 'Task not found.', 'টাস্কটি পাওয়া যায়নি।') });
             }
             const check = await verifyUserJoinedChatStrict(task.chatId, Number(strUid));
             if (!check.joined) {
@@ -659,28 +787,33 @@ function registerGiftEngine({
                     success: false,
                     notJoined: true,
                     taskIndex: idx,
-                    error: `আপনি এখনো "${task.title || 'চ্যানেলে'}" জয়েন করেননি! আগে জয়েন করে আবার Done চাপুন।`
+                    error: tMsg(
+                        lang,
+                        `You haven't joined "${task.title || 'the channel'}" yet! Join first, then tap Done.`,
+                        `আপনি এখনো "${task.title || 'চ্যানেলে'}" জয়েন করেননি! আগে জয়েন করে আবার Done চাপুন।`
+                    )
                 });
             }
             return res.json({ success: true, verified: true, taskIndex: idx });
         } catch (err) {
-            return res.status(500).json({ success: false, error: 'ভেরিফাই করা যায়নি, আবার চেষ্টা করুন।' });
+            return res.status(500).json({ success: false, error: tMsg(lang, 'Could not verify membership. Please try again.', 'ভেরিফাই করা যায়নি, আবার চেষ্টা করুন।') });
         }
     });
 
     // 5. CLAIM GIFT (Zero-Trust Full Task Re-Verification + Password Check + Atomic Split Credit + Bot Notify)
     app.post('/api/miniapp/gifts/claim', async (req, res) => {
+        const lang = getReqLang(req);
         const { userId, code, password } = req.body || {};
         const strUid = String(userId || '').trim();
         const giftCode = extractGiftCodeFromInput(code);
         if (!strUid || !/^\d+$/.test(strUid) || !giftCode) {
-            return res.status(400).json({ success: false, error: 'অবৈধ গিফট কোড বা ইউজার।' });
+            return res.status(400).json({ success: false, error: tMsg(lang, 'Invalid gift code or user.', 'অবৈধ গিফট কোড বা ইউজার।') });
         }
         if (!checkRateLimit(`gift_claim_${strUid}`, 15, 60000)) {
-            return res.status(429).json({ success: false, error: 'অনেকবার চেষ্টা করা হয়েছে। একটু পর আবার চেষ্টা করুন।' });
+            return res.status(429).json({ success: false, error: tMsg(lang, 'Too many attempts. Please try again shortly.', 'অনেকবার চেষ্টা করা হয়েছে। একটু পর আবার চেষ্টা করুন।') });
         }
         if (!verifyRequestCallerIdentity(req, strUid)) {
-            return res.status(403).json({ success: false, error: 'অননুমোদিত রিকোয়েস্ট (Identity verification failed)।' });
+            return res.status(403).json({ success: false, error: tMsg(lang, 'Unauthorized request (Identity verification failed).', 'অননুমোদিত রিকোয়েস্ট (Identity verification failed)।') });
         }
 
         const activeCheck = await checkUserAccountActive(strUid);
@@ -689,33 +822,37 @@ function registerGiftEngine({
         }
 
         if (!acquireUserFinancialLock(strUid, 15000)) {
-            return res.status(429).json({ success: false, error: 'আপনার আগের ক্লেইম প্রক্রিয়াধীন আছে। ২ সেকেন্ড পর চেষ্টা করুন।' });
+            return res.status(429).json({ success: false, error: tMsg(lang, 'Your previous claim is still processing. Retry in 2 seconds.', 'আপনার আগের ক্লেইম প্রক্রিয়াধীন আছে। ২ সেকেন্ড পর চেষ্টা করুন।') });
         }
 
         try {
             const preSnap = await db.collection('tp_gifts').doc(giftCode).get();
             if (!preSnap.exists) {
-                return res.status(404).json({ success: false, error: 'এই গিফটটি খুঁজে পাওয়া যায়নি!' });
+                return res.status(404).json({ success: false, error: tMsg(lang, 'This gift could not be found!', 'এই গিফটটি খুঁজে পাওয়া যায়নি!') });
             }
             const preGift = preSnap.data() || {};
 
             if (preGift.status === 'cancelled') {
-                return res.status(400).json({ success: false, error: 'এই গিফটটি ক্রিয়েটর বাতিল করেছেন।' });
+                return res.status(400).json({ success: false, error: tMsg(lang, 'This gift was cancelled by its creator.', 'এই গিফটটি ক্রিয়েটর বাতিল করেছেন।') });
             }
             if (preGift.status === 'completed' || Number(preGift.claimedCount || 0) >= Number(preGift.maxUsers || 1)) {
-                return res.status(400).json({ success: false, fullyClaimed: true, error: 'দুঃখিত! এই গিফটের সব ক্লেইম শেষ হয়ে গেছে।' });
+                return res.status(400).json({ success: false, fullyClaimed: true, error: tMsg(lang, 'Sorry! All spots for this gift have been claimed.', 'দুঃখিত! এই গিফটের সব ক্লেইম শেষ হয়ে গেছে।') });
             }
             if (String(preGift.creatorId) === strUid) {
                 return res.status(400).json({
                     success: false,
-                    error: 'নিজের তৈরি গিফট নিজে ক্লেইম করা যাবে না। অবশিষ্ট টাকা ফেরত নিতে My Gifts থেকে Cancel করুন।'
+                    error: tMsg(
+                        lang,
+                        'You cannot claim your own gift. Cancel it from My Gifts to refund remaining funds.',
+                        'নিজের তৈরি গিফট নিজে ক্লেইম করা যাবে না। অবশিষ্ট টাকা ফেরত নিতে My Gifts থেকে Cancel করুন।'
+                    )
                 });
             }
             if (preGift.claimedUsers && preGift.claimedUsers[strUid]) {
                 return res.status(400).json({
                     success: false,
                     alreadyClaimed: true,
-                    error: 'আপনি ইতিমধ্যেই এই গিফটটি ক্লেইম করে ফেলেছেন!'
+                    error: tMsg(lang, 'You have already claimed this gift!', 'আপনি ইতিমধ্যেই এই গিফটটি ক্লেইম করে ফেলেছেন!')
                 });
             }
 
@@ -733,19 +870,23 @@ function registerGiftEngine({
                         success: false,
                         incompleteTasks: true,
                         failedTaskIndex: failedTask.idx,
-                        error: `আগে "${failedTask.task.title || 'চ্যানেলে'}" জয়েন করুন, তারপর Activate চাপুন।`
+                        error: tMsg(
+                            lang,
+                            `Please join "${failedTask.task.title || 'the channel'}" first, then tap Activate.`,
+                            `আগে "${failedTask.task.title || 'চ্যানেলে'}" জয়েন করুন, তারপর Activate চাপুন।`
+                        )
                     });
                 }
             }
 
-            // ZERO-TRUST: Password verification with brute-force lockout & constant-time HMAC check
+            // ZERO-TRUST: Password verification with brute-force lockout & constant-time check
             if (preGift.hasPassword) {
                 const suppliedPw = String(password || '').trim();
                 if (!suppliedPw) {
                     return res.status(400).json({
                         success: false,
                         needsPassword: true,
-                        error: 'এই গিফটটি ক্লেইম করতে পাসওয়ার্ড দিন।'
+                        error: tMsg(lang, 'Please enter the password to claim this gift.', 'এই গিফটটি ক্লেইম করতে পাসওয়ার্ড দিন।')
                     });
                 }
                 if (!checkRateLimit(`gift_pw_${giftCode}_${strUid}`, 5, 5 * 60000) ||
@@ -753,7 +894,7 @@ function registerGiftEngine({
                     return res.status(429).json({
                         success: false,
                         wrongPassword: true,
-                        error: 'অনেকবার ভুল পাসওয়ার্ড চেষ্টা করা হয়েছে! কিছুক্ষণ পর আবার চেষ্টা করুন।'
+                        error: tMsg(lang, 'Too many wrong password attempts! Please try again later.', 'অনেকবার ভুল পাসওয়ার্ড চেষ্টা করা হয়েছে! কিছুক্ষণ পর আবার চেষ্টা করুন।')
                     });
                 }
                 const pwOk = verifyGiftPasswordSafe(suppliedPw, preGift.passwordSalt, preGift.passwordHash);
@@ -761,7 +902,7 @@ function registerGiftEngine({
                     return res.status(400).json({
                         success: false,
                         wrongPassword: true,
-                        error: 'পাসওয়ার্ড ভুল হয়েছে! সঠিক পাসওয়ার্ড দিন।'
+                        error: tMsg(lang, 'Incorrect password! Please enter the right password.', 'পাসওয়ার্ড ভুল হয়েছে! সঠিক পাসওয়ার্ড দিন।')
                     });
                 }
             }
@@ -1016,50 +1157,157 @@ function registerGiftEngine({
         }
     });
 
-    // 8. PREPARE TELEGRAM NATIVE PHOTO + CAPTION + "Claim Bonus" BUTTON SHARE CARD (For Channels, Groups & Chats!)
-    app.post('/api/miniapp/gifts/prepare-share', async (req, res) => {
+    // 7B. PERMANENTLY DELETE COMPLETED OR CANCELLED GIFT HISTORY CARD (Creator-only, Irreversible!)
+    app.post('/api/miniapp/gifts/delete', async (req, res) => {
+        const lang = getReqLang(req);
         const { userId, code } = req.body || {};
+        const strUid = String(userId || '').trim();
+        const giftCode = extractGiftCodeFromInput(code);
+        if (!strUid || !/^\d+$/.test(strUid) || !giftCode) {
+            return res.status(400).json({ success: false, error: tMsg(lang, 'Invalid request.', 'অবৈধ রিকোয়েস্ট।') });
+        }
+        if (!checkRateLimit(`gift_del_${strUid}`, 20, 60000)) {
+            return res.status(429).json({ success: false, error: tMsg(lang, 'Too many requests. Please wait a moment.', 'অনেকবার চেষ্টা করা হয়েছে। একটু অপেক্ষা করুন।') });
+        }
+        if (!verifyRequestCallerIdentity(req, strUid)) {
+            return res.status(403).json({ success: false, error: tMsg(lang, 'Unauthorized request.', 'অননুমোদিত রিকোয়েস্ট।') });
+        }
+        if (!acquireUserFinancialLock(strUid, 10000)) {
+            return res.status(429).json({ success: false, error: tMsg(lang, 'Another action is in progress. Please wait.', 'আগের কাজ প্রক্রিয়াধীন আছে। একটু অপেক্ষা করুন।') });
+        }
+        try {
+            await db.runTransaction(async (tx) => {
+                const gRef = db.collection('tp_gifts').doc(giftCode);
+                const gSnap = await tx.get(gRef);
+                if (!gSnap.exists) {
+                    throw new Error(tMsg(lang, 'Gift record not found.', 'গিফটটি পাওয়া যায়নি।'));
+                }
+                const g = gSnap.data() || {};
+                if (String(g.creatorId) !== strUid) {
+                    throw new Error(tMsg(lang, 'Only the gift creator can permanently delete this record.', 'শুধুমাত্র গিফট ক্রিয়েটর এটি ডিলিট করতে পারবেন।'));
+                }
+                if (g.status === 'active') {
+                    throw new Error(tMsg(lang, 'Active gifts cannot be deleted. Refund & cancel it first.', 'অ্যাক্টিভ গিফট ডিলিট করা যাবে না। আগে Refund করে বন্ধ করুন।'));
+                }
+                tx.delete(gRef);
+            }, `gift_${giftCode}`);
+
+            return res.json({ success: true, deletedCode: giftCode });
+        } catch (err) {
+            return res.status(400).json({
+                success: false,
+                error: err?.message || tMsg(lang, 'Could not delete gift history.', 'গিফট হিস্টোরি ডিলিট করা যায়নি।')
+            });
+        } finally {
+            releaseUserFinancialLock(strUid);
+        }
+    });
+
+    // 8. PREPARE TELEGRAM NATIVE PHOTO + CAPTION + BUTTON SHARE CARD (Default OR Custom Designer!)
+    app.post('/api/miniapp/gifts/prepare-share', async (req, res) => {
+        const lang = getReqLang(req);
+        const { userId, code, custom } = req.body || {};
         const strUid = String(userId || '').trim();
         const numericUid = Number(strUid);
         const giftCode = extractGiftCodeFromInput(code);
 
         if (!strUid || !/^\d+$/.test(strUid) || !numericUid || strUid === '123456789') {
-            return res.status(400).json({ success: false, error: 'অবৈধ ইউজার আইডি।' });
+            return res.status(400).json({ success: false, error: tMsg(lang, 'Invalid user ID.', 'অবৈধ ইউজার আইডি।') });
         }
         if (!giftCode) {
-            return res.status(400).json({ success: false, error: 'সঠিক গিফট কোড দিন।' });
+            return res.status(400).json({ success: false, error: tMsg(lang, 'Invalid gift code.', 'সঠিক গিফট কোড দিন।') });
         }
         if (!checkRateLimit(`gift_prep_share_${strUid}`, 20, 60000)) {
-            return res.status(429).json({ success: false, error: 'একটু অপেক্ষা করে আবার চেষ্টা করুন।' });
+            return res.status(429).json({ success: false, error: tMsg(lang, 'Too many requests. Please wait a moment.', 'একটু অপেক্ষা করে আবার চেষ্টা করুন।') });
         }
         if (!verifyRequestCallerIdentity(req, strUid)) {
-            return res.status(403).json({ success: false, error: 'অননুমোদিত রিকোয়েস্ট।' });
+            return res.status(403).json({ success: false, error: tMsg(lang, 'Unauthorized request.', 'অননুমোদিত রিকোয়েস্ট।') });
         }
 
         try {
             const snap = await db.collection('tp_gifts').doc(giftCode).get();
             if (!snap.exists) {
-                return res.status(404).json({ success: false, error: 'গিফট পাওয়া যায়নি।' });
+                return res.status(404).json({ success: false, error: tMsg(lang, 'Gift not found.', 'গিফট পাওয়া যায়নি।') });
             }
             const g = snap.data() || {};
             if (g.status !== 'active') {
-                return res.status(400).json({ success: false, error: 'শুধুমাত্র অ্যাক্টিভ গিফট শেয়ার করা যাবে।' });
+                return res.status(400).json({ success: false, error: tMsg(lang, 'Only active gifts can be shared.', 'শুধুমাত্র অ্যাক্টিভ গিফট শেয়ার করা যাবে।') });
             }
             const links = buildGiftLinks(giftCode);
-            const bannerUrl = 'https://trustpay-bot.com/app/trustpay-gift-giveaway-banner.jpg?v=1';
+            const publicBase = String(process.env.PUBLIC_URL || 'https://trustpay-bot.com').replace(/\/+$/, '');
+            const PRESET_BANNERS = {
+                giveaway: `${publicBase}/app/trustpay-gift-giveaway-banner.jpg?v=1`,
+                redeem: `${publicBase}/app/trustpay-redeem-drop-banner.jpg?v=1`
+            };
+
             const maxUsers = Number(g.maxUsers || 1);
             const cleanNote = g.note ? escapeHtml(String(g.note).trim()) : '';
 
-            const captionLines = [
-                `🎁 <b>Trust Pay — Mystery Giveaway!</b>`,
-                ``,
-                `✨ সবার জন্য স্পেশাল সারপ্রাইজ গিভঅ্যাওয়ে গিফট বক্স!`,
-                `👥 <b>Total Spots:</b> <code>${maxUsers} Users</code>`,
-                cleanNote ? `💬 <i>“${cleanNote}”</i>` : null,
-                g.hasPassword ? `🔐 <b>Password Protected</b>` : null,
-                ``,
-                `👇 <b>নিচের Claim Bonus বাটনে ক্লিক করে এখনই আপনার বোনাস ক্লেইম করুন!</b>`
-            ].filter((x) => x !== null).join('\n');
+            let bannerUrl = PRESET_BANNERS.giveaway;
+            let buttonLabel = '🎁 Claim Bonus';
+            let captionLines = '';
+            let plainText = '';
+
+            if (custom && typeof custom === 'object') {
+                // Validate custom uploaded image or preset banner
+                if (custom.customImageDataUrl) {
+                    const validatedImg = validateCustomBannerDataUrl(custom.customImageDataUrl);
+                    if (!validatedImg) {
+                        return res.status(400).json({
+                            success: false,
+                            error: tMsg(lang, 'Invalid image format or size (use JPG/PNG/WebP under 650KB).', 'ছবির ফরম্যাট বা সাইজ সঠিক নয় (৬৫০ KB এর নিচে JPG/PNG/WebP দিন)।')
+                        });
+                    }
+                    pruneCustomShareBanners();
+                    const bid = `gb_${crypto.randomBytes(12).toString('hex')}`;
+                    customShareBanners.set(bid, { buf: validatedImg.buf, mime: validatedImg.mime, ts: Date.now() });
+                    bannerUrl = `${publicBase}/api/miniapp/gifts/share-banner/${bid}`;
+                } else if (custom.presetBanner && PRESET_BANNERS[custom.presetBanner]) {
+                    bannerUrl = PRESET_BANNERS[custom.presetBanner];
+                }
+
+                const rawTitle = String(custom.title || '').replace(/\r/g, '').trim().slice(0, 90);
+                const rawBody = String(custom.body || '').replace(/\r/g, '').trim().slice(0, 520);
+                const rawBtn = String(custom.buttonText || '').replace(/[\r\n]/g, ' ').trim().slice(0, 36);
+                const showSpots = custom.showSpots !== false;
+                const showPwBadge = custom.showPasswordBadge !== false && Boolean(g.hasPassword);
+
+                const safeTitle = escapeHtml(rawTitle || '🎁 Trust Pay — Mystery Giveaway!');
+                const safeBody = rawBody ? escapeHtml(rawBody) : '';
+                buttonLabel = rawBtn || '🎁 Claim Bonus';
+
+                const parts = [
+                    `<b>${safeTitle}</b>`,
+                    safeBody ? `\n${safeBody}` : null,
+                    (showSpots || showPwBadge) ? '' : null,
+                    showSpots ? `👥 <b>Total Spots:</b> <code>${maxUsers} Users</code>` : null,
+                    showPwBadge ? `🔐 <b>Password Protected</b>` : null
+                ].filter((x) => x !== null);
+                captionLines = parts.join('\n').slice(0, 1000);
+
+                plainText = [
+                    rawTitle || '🎁 Trust Pay — Mystery Giveaway!',
+                    rawBody || '',
+                    showSpots ? `👥 Total Spots: ${maxUsers} Users` : ''
+                ].filter(Boolean).join('\n');
+            } else {
+                captionLines = [
+                    `🎁 <b>Trust Pay — Mystery Giveaway!</b>`,
+                    ``,
+                    `✨ সবার জন্য স্পেশাল সারপ্রাইজ গিভঅ্যাওয়ে গিফট বক্স!`,
+                    `👥 <b>Total Spots:</b> <code>${maxUsers} Users</code>`,
+                    cleanNote ? `💬 <i>“${cleanNote}”</i>` : null,
+                    g.hasPassword ? `🔐 <b>Password Protected</b>` : null,
+                    ``,
+                    `👇 <b>নিচের Claim Bonus বাটনে ক্লিক করে এখনই আপনার বোনাস ক্লেইম করুন!</b>`
+                ].filter((x) => x !== null).join('\n');
+
+                plainText =
+                    `🎁 Trust Pay — Mystery Giveaway!\n` +
+                    `✨ সবার জন্য সারপ্রাইজ গিভঅ্যাওয়ে (${maxUsers} spots)\n` +
+                    (g.note ? `💬 "${g.note}"\n` : '') +
+                    `👇 Claim Bonus করতে লিংকে ক্লিক করুন:`;
+            }
 
             let preparedMessageId = null;
             if (axios && botToken) {
@@ -1076,12 +1324,12 @@ function registerGiftEngine({
                                 photo_width: 1280,
                                 photo_height: 720,
                                 title: 'Trust Pay — Mystery Giveaway',
-                                description: 'Tap Claim Bonus to open your surprise BDT gift box!',
+                                description: 'Tap to open your surprise BDT gift box!',
                                 caption: captionLines,
                                 parse_mode: 'HTML',
                                 reply_markup: {
                                     inline_keyboard: [
-                                        [{ text: '🎁 Claim Bonus', url: links.miniAppLink }]
+                                        [{ text: buttonLabel, url: links.miniAppLink }]
                                     ]
                                 }
                             },
@@ -1090,7 +1338,7 @@ function registerGiftEngine({
                             allow_group_chats: true,
                             allow_channel_chats: true
                         },
-                        { timeout: 8000 }
+                        { timeout: 10000 }
                     );
                     if (prepRes.data && prepRes.data.ok && prepRes.data.result?.id) {
                         preparedMessageId = prepRes.data.result.id;
@@ -1100,11 +1348,6 @@ function registerGiftEngine({
                 }
             }
 
-            const plainText =
-                `🎁 Trust Pay — Mystery Giveaway!\n` +
-                `✨ সবার জন্য সারপ্রাইজ গিভঅ্যাওয়ে (${maxUsers} spots)\n` +
-                (g.note ? `💬 "${g.note}"\n` : '') +
-                `👇 Claim Bonus করতে লিংকে ক্লিক করুন:`;
             const telegramShareUrl = `https://t.me/share/url?url=${encodeURIComponent(links.miniAppLink)}&text=${encodeURIComponent(plainText)}`;
 
             return res.json({
@@ -1115,7 +1358,7 @@ function registerGiftEngine({
                 bannerUrl
             });
         } catch (err) {
-            return res.status(500).json({ success: false, error: err?.message || 'শেয়ার কার্ড তৈরি করা যায়নি।' });
+            return res.status(500).json({ success: false, error: err?.message || tMsg(lang, 'Could not prepare share card.', 'শেয়ার কার্ড তৈরি করা যায়নি।') });
         }
     });
 
