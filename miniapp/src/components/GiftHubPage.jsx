@@ -143,6 +143,7 @@ export default function GiftHubPage({
   const [confirmCancelCode, setConfirmCancelCode] = useState('');
   const [deletingCode, setDeletingCode] = useState('');
   const [confirmDeleteCode, setConfirmDeleteCode] = useState('');
+  const [revealedPwCode, setRevealedPwCode] = useState('');
   const [sharingCode, setSharingCode] = useState('');
   const [shareStudioGift, setShareStudioGift] = useState(null);
 
@@ -452,8 +453,10 @@ export default function GiftHubPage({
       const tg = window.Telegram?.WebApp;
       // Native Telegram Inline Card Share (Default OR Custom Photo + Caption + URL Button!)
       if (res?.preparedMessageId && typeof tg?.shareMessage === 'function') {
-        setShareStudioGift(null);
-        tg.shareMessage(res.preparedMessageId, () => {});
+        tg.shareMessage(res.preparedMessageId, () => {
+          setShareStudioGift(null);
+        });
+        setTimeout(() => setShareStudioGift(null), 400);
         return;
       }
       if (res?.telegramShareUrl) {
@@ -1586,7 +1589,7 @@ export default function GiftHubPage({
 
                   {g.status === 'active' && (
                     <div className="space-y-2">
-                      <div className="grid grid-cols-3 gap-1.5">
+                      <div className={`grid gap-1.5 ${g.hasPassword ? 'grid-cols-4' : 'grid-cols-3'}`}>
                         <button
                           type="button"
                           onClick={() => markCopied(`my_${g.code}`, g.miniAppLink)}
@@ -1608,6 +1611,23 @@ export default function GiftHubPage({
                           <Share2 size={11.5} />
                           <span>{lang === 'bn' ? 'শেয়ার' : 'Share'}</span>
                         </button>
+                        {g.hasPassword && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              playSound('tap');
+                              setRevealedPwCode((prev) => (prev === g.code ? '' : g.code));
+                            }}
+                            className={`h-8 rounded-full text-[10px] font-extrabold flex items-center justify-center gap-1 border cursor-pointer active:scale-95 ${
+                              revealedPwCode === g.code
+                                ? 'bg-amber-500 border-amber-400 text-white shadow-xs'
+                                : (darkMode ? 'bg-amber-500/12 border-amber-400/30 text-amber-300' : 'bg-amber-50 border-amber-200 text-amber-700')
+                            }`}
+                          >
+                            <KeyRound size={11} />
+                            <span>{lang === 'bn' ? 'পাস' : 'Pass'}</span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => { playSound('tap'); setConfirmCancelCode(isConfirming ? '' : g.code); }}
@@ -1619,6 +1639,40 @@ export default function GiftHubPage({
                           <span>{lang === 'bn' ? 'রিফান্ড' : 'Refund'}</span>
                         </button>
                       </div>
+
+                      {g.hasPassword && revealedPwCode === g.code && (
+                        <div className={`px-3 py-2 rounded-xl border flex items-center justify-between gap-2 animate-in fade-in duration-150 ${
+                          darkMode ? 'bg-amber-500/10 border-amber-400/30' : 'bg-amber-50/90 border-amber-200'
+                        }`}>
+                          <div className="min-w-0 flex items-center gap-2">
+                            <KeyRound size={13} className="text-amber-500 shrink-0" />
+                            <div className="min-w-0">
+                              <span className={`text-[9.5px] font-extrabold uppercase tracking-wider block leading-none ${darkMode ? 'text-amber-300/80' : 'text-amber-700/80'}`}>
+                                {lang === 'bn' ? 'গিফট পাসওয়ার্ড' : 'Gift Password'}
+                              </span>
+                              <span className={`text-[12.5px] font-black font-mono block mt-0.5 truncate ${darkMode ? 'text-white' : 'text-amber-950'}`}>
+                                {g.creatorPassword
+                                  ? g.creatorPassword
+                                  : (lang === 'bn' ? 'আপডেটের আগে তৈরি গিফট' : 'Set before password viewer')}
+                              </span>
+                            </div>
+                          </div>
+                          {g.creatorPassword && (
+                            <button
+                              type="button"
+                              onClick={() => markCopied(`pw_${g.code}`, g.creatorPassword)}
+                              className={`h-7 px-2.5 rounded-full text-[10px] font-black flex items-center gap-1 shrink-0 cursor-pointer active:scale-95 ${
+                                copiedKey === `pw_${g.code}`
+                                  ? 'bg-emerald-500 text-white'
+                                  : 'bg-amber-500 text-white'
+                              }`}
+                            >
+                              {copiedKey === `pw_${g.code}` ? <Check size={11} /> : <Copy size={11} />}
+                              <span>{copiedKey === `pw_${g.code}` ? 'OK' : (lang === 'bn' ? 'কপি' : 'Copy')}</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
 
                       {isConfirming && (
                         <div className={`p-2 rounded-xl border flex items-center justify-between gap-2 animate-in fade-in duration-150 ${

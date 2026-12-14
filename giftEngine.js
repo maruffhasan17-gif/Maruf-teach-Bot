@@ -35,6 +35,57 @@ function getPasswordPepper() {
     );
 }
 
+let cachedGiftPwEncKey = null;
+function getGiftPasswordEncKey() {
+    if (cachedGiftPwEncKey) return cachedGiftPwEncKey;
+    const seed = String(
+        process.env.TP_API_MASTER_KEY ||
+        process.env.BOT_EVM_PRIVATE_KEY ||
+        process.env.ADMIN_TOKEN_SECRET ||
+        process.env.BOT_TOKEN ||
+        'tp_gift_enc_fallback_v1'
+    ).trim();
+    cachedGiftPwEncKey = crypto.hkdfSync(
+        'sha256',
+        Buffer.from(seed, 'utf8'),
+        Buffer.from('trustpay-gift-creator-pw-salt-v1', 'utf8'),
+        Buffer.from('gift-creator-pw-aes-256-gcm', 'utf8'),
+        32
+    );
+    return cachedGiftPwEncKey;
+}
+
+function encryptGiftCreatorPassword(plainPassword, giftCode, creatorId) {
+    if (!plainPassword) return '';
+    try {
+        const key = getGiftPasswordEncKey();
+        const iv = crypto.randomBytes(12);
+        const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+        cipher.setAAD(Buffer.from(`gift_pw:${giftCode}:${creatorId}`, 'utf8'));
+        const ct = Buffer.concat([cipher.update(String(plainPassword), 'utf8'), cipher.final()]);
+        const tag = cipher.getAuthTag();
+        return `v1:${iv.toString('hex')}:${tag.toString('hex')}:${ct.toString('hex')}`;
+    } catch (_) {
+        return '';
+    }
+}
+
+function decryptGiftCreatorPassword(encPayload, giftCode, creatorId) {
+    if (!encPayload || typeof encPayload !== 'string' || !encPayload.startsWith('v1:')) return null;
+    try {
+        const parts = encPayload.split(':');
+        if (parts.length !== 4) return null;
+        const key = getGiftPasswordEncKey();
+        const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(parts[1], 'hex'));
+        decipher.setAAD(Buffer.from(`gift_pw:${giftCode}:${creatorId}`, 'utf8'));
+        decipher.setAuthTag(Buffer.from(parts[2], 'hex'));
+        const pt = Buffer.concat([decipher.update(Buffer.from(parts[3], 'hex')), decipher.final()]);
+        return pt.toString('utf8');
+    } catch (_) {
+        return null;
+    }
+}
+
 function hashGiftPassword(password, salt) {
     // Salted scrypt KDF (resistant to offline brute-force if DB is leaked)
     const derived = crypto.scryptSync(
@@ -235,17 +286,19 @@ function registerGiftEngine({
         return { buf, mime };
     }
 
-    app.get('/api/miniapp/gifts/share-banner/:bannerId', (req, res) => {
-        const bid = String(req.params.bannerId || '').trim();
-        if (!/^gb_[a-f0-9]{24}$/.test(bid)) return res.status(400).end();
-        const entry = customShareBanners.get(bid);
+    // Serve validated custom Share Card JPEG/PNG/WebP banners (supports both /:bannerId.jpg and /:bannerId so Telegram Bot API accepts the photo URL!)
+    app.get(['/api/miniapp/gifts/share-banner/:bannerId.jpg', '/api/miniapp/gifts/share-banner/:bannerId'], (req, res) => {
+        const rawBid = String(req.params.bannerId || '').trim().replace(/\.(jpg|jpeg|png|webp)$/i, '');
+        if (!/^gb_[a-f0-9]{24}$/.test(rawBid)) return res.status(400).end();
+        const entry = customShareBanners.get(rawBid);
         if (!entry || (Date.now() - entry.ts > CUSTOM_BANNER_TTL_MS)) {
-            customShareBanners.delete(bid);
+            customShareBanners.delete(rawBid);
             return res.status(404).end();
         }
-        res.setHeader('Content-Type', entry.mime);
+        res.setHeader('Content-Type', entry.mime || 'image/jpeg');
+        res.setHeader('Content-Length', String(entry.buf.length));
         res.setHeader('X-Content-Type-Options', 'nosniff');
-        res.setHeader('Content-Disposition', 'inline');
+        res.setHeader('Content-Disposition', 'inline; filename="banner.jpg"');
         res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
         res.setHeader('Cache-Control', 'public, max-age=21600');
         return res.send(entry.buf);
@@ -496,6 +549,9 @@ function registerGiftEngine({
         const isCreator = Boolean(uid && String(g.creatorId) === uid);
         const alreadyClaimedByMe = Boolean(myClaim);
         const revealAmounts = isCreator || alreadyClaimedByMe;
+        const creatorPassword = (isCreator && g.hasPassword && g.passwordEnc)
+            ? decryptGiftCreatorPassword(g.passwordEnc, g.code || g.id, String(g.creatorId || ''))
+            : null;
         return {
             code: g.code || g.id,
             creatorId: isCreator ? String(g.creatorId || '') : '',
@@ -511,6 +567,7 @@ function registerGiftEngine({
             claimedCount,
             remainingClaims: Math.max(0, maxUsers - claimedCount),
             hasPassword: Boolean(g.hasPassword),
+            creatorPassword,
             tasks: Array.isArray(g.tasks)
                 ? g.tasks.map((t, idx) => ({
                     index: idx,
@@ -706,6 +763,7 @@ function registerGiftEngine({
             const giftCode = generateGiftCode();
             const passwordSalt = cleanPassword ? crypto.randomBytes(16).toString('hex') : '';
             const passwordHash = cleanPassword ? hashGiftPassword(cleanPassword, passwordSalt) : '';
+            const passwordEnc = cleanPassword ? encryptGiftCreatorPassword(cleanPassword, giftCode, strUid) : '';
             const creatorName = sanitizeText(
                 preUser.firstName || preUser.name || preUser.username || `User ${strUid.slice(-4)}`,
                 40
@@ -729,6 +787,7 @@ function registerGiftEngine({
                 hasPassword: Boolean(cleanPassword),
                 passwordSalt,
                 passwordHash,
+                passwordEnc,
                 tasks: verifiedTasks,
                 createdAt: nowMs,
                 updatedAt: nowMs
@@ -1342,16 +1401,26 @@ function registerGiftEngine({
                 return res.status(400).json({ success: false, error: tMsg(lang, 'Only active gifts can be shared.', 'শুধুমাত্র অ্যাক্টিভ গিফট শেয়ার করা যাবে।') });
             }
             const links = buildGiftLinks(giftCode);
+            // Use direct Render origin first for dynamic custom banners so Cloudflare Bot Fight Mode NEVER blocks Telegram's image fetcher!
+            const directOrigin = String(
+                process.env.RENDER_EXTERNAL_URL ||
+                'https://maruf-teach-bot.onrender.com'
+            ).replace(/\/+$/, '');
             const publicBase = String(process.env.PUBLIC_URL || 'https://trustpay-bot.com').replace(/\/+$/, '');
             const PRESET_BANNERS = {
                 giveaway: `${publicBase}/app/trustpay-gift-giveaway-banner.jpg?v=1`,
                 redeem: `${publicBase}/app/trustpay-redeem-drop-banner.jpg?v=1`
+            };
+            const DIRECT_PRESET_BANNERS = {
+                giveaway: `${directOrigin}/app/trustpay-gift-giveaway-banner.jpg?v=1`,
+                redeem: `${directOrigin}/app/trustpay-redeem-drop-banner.jpg?v=1`
             };
 
             const maxUsers = Number(g.maxUsers || 1);
             const cleanNote = g.note ? escapeHtml(String(g.note).trim()) : '';
 
             let bannerUrl = PRESET_BANNERS.giveaway;
+            let fallbackBannerUrl = DIRECT_PRESET_BANNERS.giveaway;
             let buttonLabel = '🎁 Claim Bonus';
             let captionLines = '';
             let plainText = '';
@@ -1369,9 +1438,11 @@ function registerGiftEngine({
                     pruneCustomShareBanners();
                     const bid = `gb_${crypto.randomBytes(12).toString('hex')}`;
                     customShareBanners.set(bid, { buf: validatedImg.buf, mime: validatedImg.mime, ts: Date.now() });
-                    bannerUrl = `${publicBase}/api/miniapp/gifts/share-banner/${bid}`;
+                    bannerUrl = `${directOrigin}/api/miniapp/gifts/share-banner/${bid}.jpg`;
+                    fallbackBannerUrl = `${publicBase}/api/miniapp/gifts/share-banner/${bid}.jpg`;
                 } else if (custom.presetBanner && PRESET_BANNERS[custom.presetBanner]) {
                     bannerUrl = PRESET_BANNERS[custom.presetBanner];
+                    fallbackBannerUrl = DIRECT_PRESET_BANNERS[custom.presetBanner];
                 }
 
                 const rawTitle = String(custom.title || '').replace(/\r/g, '').trim().slice(0, 90);
@@ -1419,16 +1490,17 @@ function registerGiftEngine({
 
             let preparedMessageId = null;
             if (axios && botToken) {
-                try {
+                const trySavePrepared = async (photoUrlCandidate) => {
                     const prepRes = await axios.post(
                         `https://api.telegram.org/bot${botToken}/savePreparedInlineMessage`,
                         {
                             user_id: numericUid,
                             result: {
                                 type: 'photo',
-                                id: `gift_${giftCode}_${Date.now()}`,
-                                photo_url: bannerUrl,
-                                thumb_url: bannerUrl,
+                                id: `gift_${giftCode}_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
+                                photo_url: photoUrlCandidate,
+                                thumbnail_url: photoUrlCandidate,
+                                thumb_url: photoUrlCandidate,
                                 photo_width: 1280,
                                 photo_height: 720,
                                 title: 'Trust Pay — Mystery Giveaway',
@@ -1446,13 +1518,23 @@ function registerGiftEngine({
                             allow_group_chats: true,
                             allow_channel_chats: true
                         },
-                        { timeout: 10000 }
+                        { timeout: 12000 }
                     );
-                    if (prepRes.data && prepRes.data.ok && prepRes.data.result?.id) {
-                        preparedMessageId = prepRes.data.result.id;
+                    return prepRes.data?.ok ? (prepRes.data.result?.id || null) : null;
+                };
+
+                const candidates = Array.from(new Set([bannerUrl, fallbackBannerUrl, PRESET_BANNERS.giveaway].filter(Boolean)));
+                for (const urlCandidate of candidates) {
+                    try {
+                        const pid = await trySavePrepared(urlCandidate);
+                        if (pid) {
+                            preparedMessageId = pid;
+                            bannerUrl = urlCandidate;
+                            break;
+                        }
+                    } catch (prepErr) {
+                        console.warn(`[GiftEngine] savePreparedInlineMessage retry (${urlCandidate}):`, prepErr?.response?.data?.description || prepErr?.message || prepErr);
                     }
-                } catch (prepErr) {
-                    console.warn('[GiftEngine] savePreparedInlineMessage fallback:', prepErr?.response?.data?.description || prepErr?.message || prepErr);
                 }
             }
 
