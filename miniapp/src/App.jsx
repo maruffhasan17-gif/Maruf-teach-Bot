@@ -9029,15 +9029,48 @@ function HomePage({
   lang = 'en', 
   t = {} 
 }) {
-  const [homePayouts, setHomePayouts] = useState([]);
-  const [homePayoutChannelUrl, setHomePayoutChannelUrl] = useState('https://t.me/TrustPay_payout');
+  const [homePayouts, setHomePayouts] = useState(() => {
+    try {
+      if (typeof window !== 'undefined' && Array.isArray(window.__tpHomePayoutsCache) && window.__tpHomePayoutsCache.length > 0) {
+        return window.__tpHomePayoutsCache;
+      }
+      const raw = localStorage.getItem('tp_home_payouts_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          if (typeof window !== 'undefined') window.__tpHomePayoutsCache = parsed.slice(0, 3);
+          return parsed.slice(0, 3);
+        }
+      }
+    } catch (_) {}
+    return [];
+  });
+  const [homePayoutsLoaded, setHomePayoutsLoaded] = useState(() => homePayouts.length > 0);
+  const [homePayoutChannelUrl, setHomePayoutChannelUrl] = useState(() => {
+    try {
+      return localStorage.getItem('tp_home_payout_url_v1') || 'https://t.me/TrustPay_payout';
+    } catch (_) {
+      return 'https://t.me/TrustPay_payout';
+    }
+  });
   useEffect(() => {
     let mounted = true;
     fetchPublicPayouts().then((res) => {
       if (!mounted || !res) return;
-      if (res.payoutChannelUrl) setHomePayoutChannelUrl(res.payoutChannelUrl);
-      if (Array.isArray(res.payouts)) setHomePayouts(res.payouts.slice(0, 3));
-    }).catch(() => {});
+      if (res.payoutChannelUrl) {
+        setHomePayoutChannelUrl(res.payoutChannelUrl);
+        try { localStorage.setItem('tp_home_payout_url_v1', res.payoutChannelUrl); } catch (_) {}
+      }
+      if (Array.isArray(res.payouts)) {
+        const top3 = res.payouts.slice(0, 3);
+        setHomePayouts(top3);
+        if (typeof window !== 'undefined') window.__tpHomePayoutsCache = top3;
+        try { localStorage.setItem('tp_home_payouts_v1', JSON.stringify(top3)); } catch (_) {}
+      }
+      setHomePayoutsLoaded(true);
+    }).catch(() => {
+      if (mounted) setHomePayoutsLoaded(true);
+    });
     // Silently warm & cache Tasks + inline channel logos in background so Tasks tab opens with instant 0ms logos
     const warmUid = user?.id || '123456789';
     fetchMiniappTasks(warmUid).then((res) => {
@@ -9648,45 +9681,62 @@ function HomePage({
           </button>
         </div>
 
-        {homePayouts.length > 0 && (
+        {(homePayouts.length > 0 || !homePayoutsLoaded) && (
           <div className={`rounded-[18px] border divide-y overflow-hidden ${
             darkMode ? 'bg-white/[0.03] border-white/[0.06] divide-white/[0.06]' : 'bg-violet-50/35 border-violet-100 divide-violet-100/80'
           }`}>
-            {homePayouts.slice(0, 3).map((p) => (
-              <div key={`hp-${p.id}`} className="flex items-center justify-between gap-2 px-3 py-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <CheckCircle2 size={13} className="text-emerald-500 shrink-0" />
-                  <span className={`text-[12px] font-black shrink-0 ${darkMode ? 'text-violet-300' : 'text-[#6D28D9]'}`}>
-                    {p.assetText || `${Number(p.gramAmount || 0).toFixed(2)} GRAM`}
-                  </span>
-                  <span className="text-[10.5px] font-semibold text-slate-400 truncate">
-                    · ID {p.maskedUser}
-                  </span>
+            {homePayouts.length > 0 ? (
+              homePayouts.slice(0, 3).map((p) => (
+                <div key={`hp-${p.id}`} className="flex items-center justify-between gap-2 px-3 py-2 min-h-[38px]">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <CheckCircle2 size={13} className="text-emerald-500 shrink-0" />
+                    <span className={`text-[12px] font-black shrink-0 ${darkMode ? 'text-violet-300' : 'text-[#6D28D9]'}`}>
+                      {p.assetText || `${Number(p.gramAmount || 0).toFixed(2)} GRAM`}
+                    </span>
+                    <span className="text-[10.5px] font-semibold text-slate-400 truncate">
+                      · ID {p.maskedUser}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="text-[11px] font-extrabold text-emerald-500 tabular-nums">
+                      ৳{Number(p.amountBdt || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = String(p.explorerUrl || homePayoutChannelUrl || '').trim();
+                        if (!/^https?:\/\//i.test(target)) return;
+                        if (window.Telegram?.WebApp?.openLink && !target.includes('t.me/')) {
+                          window.Telegram.WebApp.openLink(target);
+                        } else {
+                          window.open(target, '_blank', 'noopener,noreferrer');
+                        }
+                      }}
+                      className={`px-2 py-0.5 rounded-md text-[9.5px] font-black flex items-center gap-0.5 border cursor-pointer ${
+                        darkMode ? 'bg-violet-500/20 border-violet-400/35 text-violet-200' : 'bg-white border-violet-200 text-violet-700'
+                      }`}
+                    >
+                      <span>TX</span>
+                      <ExternalLink size={9} />
+                    </button>
+                  </div>
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <span className="text-[11px] font-extrabold text-emerald-500 tabular-nums">
-                    ৳{Number(p.amountBdt || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const target = p.explorerUrl || homePayoutChannelUrl;
-                      if (window.Telegram?.WebApp?.openLink && !target.includes('t.me/')) {
-                        window.Telegram.WebApp.openLink(target);
-                      } else {
-                        window.open(target, '_blank', 'noopener,noreferrer');
-                      }
-                    }}
-                    className={`px-2 py-0.5 rounded-md text-[9.5px] font-black flex items-center gap-0.5 border cursor-pointer ${
-                      darkMode ? 'bg-violet-500/20 border-violet-400/35 text-violet-200' : 'bg-white border-violet-200 text-violet-700'
-                    }`}
-                  >
-                    <span>TX</span>
-                    <ExternalLink size={9} />
-                  </button>
+              ))
+            ) : (
+              [0, 1, 2].map((sk) => (
+                <div key={`hp-sk-${sk}`} className="flex items-center justify-between gap-2 px-3 py-2 min-h-[38px] animate-pulse">
+                  <div className="flex items-center gap-2">
+                    <div className={`w-3.5 h-3.5 rounded-full ${darkMode ? 'bg-white/10' : 'bg-violet-200/70'}`} />
+                    <div className={`h-3 w-20 rounded-full ${darkMode ? 'bg-white/10' : 'bg-violet-200/70'}`} />
+                    <div className={`h-2.5 w-16 rounded-full ${darkMode ? 'bg-white/[0.06]' : 'bg-violet-100'}`} />
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <div className={`h-3 w-9 rounded-full ${darkMode ? 'bg-emerald-500/15' : 'bg-emerald-100'}`} />
+                    <div className={`h-4.5 w-9 rounded-md ${darkMode ? 'bg-white/10' : 'bg-violet-200/60'}`} />
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         )}
       </div>
