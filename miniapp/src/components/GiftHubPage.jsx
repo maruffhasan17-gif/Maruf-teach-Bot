@@ -415,7 +415,11 @@ export default function GiftHubPage({
         maxUsers: parsedUsers,
         password: finalUsePw ? createPassword.trim() : '',
         note: giftNote.trim(),
-        tasks: finalTasks.map((r) => ({ channel: r.verifiedChannel?.chatId || r.input.trim() }))
+        tasks: finalTasks.map((r) => ({
+          channel: r.verifiedChannel?.username
+            ? `@${r.verifiedChannel.username}`
+            : (r.verifiedChannel?.url || r.input.trim())
+        }))
       });
       if (res?.success && res?.gift) {
         playSound('success');
