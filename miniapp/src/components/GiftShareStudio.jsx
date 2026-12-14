@@ -107,13 +107,15 @@ export default function GiftShareStudio({
   const fileInputRef = useRef(null);
   const studioScrollRef = useRef(null);
 
+  // Lock underlying page scroll while Share Picker or Custom Card Studio is open (zero scroll bleed / rubber-band flicker)
   useEffect(() => {
-    if (gift) {
-      setMode('choose');
-      setForm(buildDefaults(gift, lang));
-      setUploadError('');
-    }
-  }, [gift?.code]);
+    if (!gift) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [Boolean(gift)]);
 
   // One-time smooth auto-scroll to the editor section at the bottom when user opens Custom Card Studio
   useEffect(() => {
@@ -123,7 +125,7 @@ export default function GiftShareStudio({
       if (el) {
         el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
       }
-    }, 180);
+    }, 200);
     return () => clearTimeout(timer);
   }, [mode]);
 
@@ -177,15 +179,28 @@ export default function GiftShareStudio({
         aria-modal="true"
         data-tp-no-roller="1"
         className="fixed inset-0 z-[130] flex items-end sm:items-center justify-center p-3.5"
+        style={{ WebkitTapHighlightColor: 'transparent' }}
       >
+        <style>{`
+          @keyframes tpSheetPopIn {
+            0% { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.985); }
+            100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+          }
+          .tp-sheet-pop {
+            animation: tpSheetPopIn 180ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+            will-change: transform, opacity;
+            backface-visibility: hidden;
+          }
+        `}</style>
+        {/* Solid translucent scrim without backdrop-filter (eliminates Android WebView strobe/lighting glitch over animated snowfall!) */}
         <div
-          className="fixed inset-0 bg-slate-950/65 backdrop-blur-xs animate-in fade-in duration-150"
+          className="fixed inset-0 bg-slate-950/65"
           onClick={() => !sharing && onClose()}
         />
         <div
-          className={`relative z-10 w-full max-w-sm rounded-[28px] border p-5 space-y-3.5 animate-in slide-in-from-bottom-4 sm:zoom-in-95 duration-200 ${
+          className={`tp-sheet-pop relative z-10 w-full max-w-sm rounded-[28px] border p-5 space-y-3.5 ${
             darkMode
-              ? 'bg-[#0E1528]/98 border-violet-400/25 text-white shadow-[0_24px_60px_rgba(0,0,0,0.78)]'
+              ? 'bg-[#0E1528] border-violet-400/25 text-white shadow-[0_24px_60px_rgba(0,0,0,0.78)]'
               : 'bg-white border-violet-200 text-[#1E1B4B] shadow-[0_24px_60px_rgba(109,40,217,0.22)]'
           }`}
         >
@@ -295,7 +310,8 @@ export default function GiftShareStudio({
       role="dialog"
       aria-modal="true"
       data-tp-no-roller="1"
-      className={`fixed inset-0 z-[140] flex flex-col overflow-hidden animate-in fade-in duration-150 ${
+      style={{ WebkitTapHighlightColor: 'transparent' }}
+      className={`fixed inset-0 z-[140] flex flex-col overflow-hidden ${
         darkMode ? 'bg-[#070B16] text-white' : 'bg-[#F6F5FF] text-[#1E1B4B]'
       }`}
     >

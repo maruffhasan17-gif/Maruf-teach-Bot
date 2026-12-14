@@ -1601,12 +1601,11 @@ export default function GiftHubPage({
                         </button>
                         <button
                           type="button"
-                          disabled={sharingCode === g.code}
                           onClick={() => handleShareGiftTelegram(g)}
-                          style={{ background: brandGrad }}
-                          className="h-8 rounded-full text-[10.5px] font-black text-white flex items-center justify-center gap-1 cursor-pointer active:scale-95 disabled:opacity-70"
+                          style={{ background: brandGrad, WebkitTapHighlightColor: 'transparent' }}
+                          className="h-8 rounded-full text-[10.5px] font-black text-white flex items-center justify-center gap-1 cursor-pointer active:scale-95 touch-manipulation"
                         >
-                          {sharingCode === g.code ? <Loader2 size={11.5} className="animate-spin" /> : <Share2 size={11.5} />}
+                          <Share2 size={11.5} />
                           <span>{lang === 'bn' ? 'শেয়ার' : 'Share'}</span>
                         </button>
                         <button
@@ -1652,16 +1651,20 @@ export default function GiftHubPage({
 
       {/* =====================================================================
           2-OPTION SHARE PICKER + FULL-SCREEN CUSTOM CARD DESIGNER STUDIO
+          Mounted conditionally so mode ALWAYS initializes synchronously to 'choose' (zero 1-frame Studio flash!)
          ===================================================================== */}
-      <GiftShareStudio
-        gift={shareStudioGift}
-        darkMode={darkMode}
-        lang={lang}
-        sharing={Boolean(sharingCode)}
-        onClose={() => setShareStudioGift(null)}
-        onShareDefault={(g) => executeGiftShare(g, null)}
-        onShareCustom={(g, customPayload) => executeGiftShare(g, customPayload)}
-      />
+      {shareStudioGift && (
+        <GiftShareStudio
+          key={shareStudioGift.code}
+          gift={shareStudioGift}
+          darkMode={darkMode}
+          lang={lang}
+          sharing={Boolean(sharingCode)}
+          onClose={() => setShareStudioGift(null)}
+          onShareDefault={(g) => executeGiftShare(g, null)}
+          onShareCustom={(g, customPayload) => executeGiftShare(g, customPayload)}
+        />
+      )}
 
       {/* =====================================================================
           DETAILS / HOW-TO-USE GUIDE POPUP MODAL
