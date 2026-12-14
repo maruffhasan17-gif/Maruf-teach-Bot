@@ -17,10 +17,70 @@
  */
 
 const crypto = require('crypto');
+const dns = require('dns').promises;
+const net = require('net');
 const axios = require('axios');
 const { ethers } = require('ethers');
 const { mnemonicNew, mnemonicToPrivateKey } = require('@ton/crypto');
 const { WalletContractV4, TonClient, internal, SendMode, toNano, beginCell, Address } = require('@ton/ton');
+
+// Canonical Tether USD (USDT) Jetton Master on TON mainnet (raw workchain:hex)
+const TON_USDT_MASTER_RAW = Address.parse('EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs').toRawString().toLowerCase();
+
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function getVerifiedClientIp(req) {
+  const cfIp = String(req.headers['cf-connecting-ip'] || '').trim().replace(/^::ffff:/, '');
+  const xff = String(req.headers['x-forwarded-for'] || '').trim();
+  if (xff) {
+    const hops = xff.split(',').map(s => s.trim().replace(/^::ffff:/, '')).filter(Boolean);
+    if (hops.length >= 2 && cfIp && hops[hops.length - 2] === cfIp) return cfIp;
+    if (hops.length > 0) return hops[hops.length - 1];
+  }
+  return String(req.ip || req.socket?.remoteAddress || 'unknown').replace(/^::ffff:/, '');
+}
+
+function isPrivateOrReservedIp(ip) {
+  const clean = String(ip || '').trim().toLowerCase().replace(/^::ffff:/, '');
+  if (!clean) return true;
+  if (net.isIPv4(clean)) {
+    const parts = clean.split('.').map(Number);
+    if (parts.length !== 4 || parts.some(n => !Number.isInteger(n) || n < 0 || n > 255)) return true;
+    const [a, b] = parts;
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 169 && b === 254) return true; // AWS/GCP/Azure metadata & link-local
+    if (a === 172 && b >= 16 && b <= 31) return true; // RFC1918
+    if (a === 192 && b === 168) return true; // RFC1918
+    if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT / Tailscale
+    if (a >= 224) return true; // multicast / reserved
+    return false;
+  }
+  if (net.isIPv6(clean)) {
+    if (clean === '::1' || clean === '::') return true;
+    if (clean.startsWith('fc') || clean.startsWith('fd')) return true; // ULA fc00::/7
+    if (clean.startsWith('fe8') || clean.startsWith('fe9') || clean.startsWith('fea') || clean.startsWith('feb')) return true; // fe80::/10
+    if (clean.startsWith('ff')) return true; // multicast
+    return false;
+  }
+  return true;
+}
+
+function isCanonicalTonUsdtJetton(jettonObj) {
+  const rawAddr = String(jettonObj?.address || '').trim();
+  if (!rawAddr) return false;
+  try {
+    return Address.parse(rawAddr).toRawString().toLowerCase() === TON_USDT_MASTER_RAW;
+  } catch (_) {
+    return rawAddr.toLowerCase() === TON_USDT_MASTER_RAW;
+  }
+}
 
 // ==================== SUPPORTED NETWORK & ASSET CATALOG ====================
 const API_VAULT_CATALOG = [
@@ -170,6 +230,9 @@ const CATALOG_MAP = new Map(API_VAULT_CATALOG.map(c => [c.vaultKey, c]));
 const BASE58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 const API_KEY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
+let _cachedMasterEncSeed = '';
+let _cachedMasterEncKey = null;
+
 function getMasterEncryptionKey() {
   const seed = String(
     process.env.TP_API_MASTER_KEY ||
@@ -181,7 +244,12 @@ function getMasterEncryptionKey() {
   if (!seed) {
     throw new Error('SECURITY_FATAL: Missing master encryption seed (set TP_API_MASTER_KEY or BOT_EVM_PRIVATE_KEY).');
   }
-  return crypto.scryptSync(seed, 'trustpay-zero-trust-vault-v1', 32);
+  if (_cachedMasterEncKey && _cachedMasterEncSeed === seed) {
+    return _cachedMasterEncKey;
+  }
+  _cachedMasterEncSeed = seed;
+  _cachedMasterEncKey = crypto.scryptSync(seed, 'trustpay-zero-trust-vault-v1', 32);
+  return _cachedMasterEncKey;
 }
 
 function encryptSecret(plainText) {
@@ -390,11 +458,8 @@ async function fetchVaultLiveBalances(catalogItem, vaultAddress) {
         try {
           const jRes = await axios.get(`https://tonapi.io/v2/accounts/${encodeURIComponent(vaultAddress)}/jettons`, { timeout: 4500 });
           const list = jRes.data?.balances || [];
-          const usdtEntry = list.find(b =>
-            String(b.jetton?.symbol || '').toUpperCase() === 'USD₮' ||
-            String(b.jetton?.symbol || '').toUpperCase() === 'USDT' ||
-            String(b.jetton?.address || '').toLowerCase().includes('b113a994b5024a16719f69139328eb759596c38a25f59028b146fecdc3621dfe')
-          );
+          // ZERO-TRUST: Match ONLY canonical Tether USDT Jetton master contract (blocks spoofed fake "USDT" jettons!)
+          const usdtEntry = list.find(b => isCanonicalTonUsdtJetton(b?.jetton));
           if (usdtEntry) {
             usdtBal = Number(usdtEntry.balance || 0) / Math.pow(10, Number(usdtEntry.jetton?.decimals || 6));
           }
@@ -492,7 +557,13 @@ async function broadcastVaultPayout(catalogItem, vaultDoc, destination, amountNu
     );
     const units = ethers.parseUnits(Number(amountNum).toFixed(Math.min(6, catalogItem.decimals)), catalogItem.decimals);
     const tx = await token.transfer(destination, units);
-    const receipt = await tx.wait(1);
+    const receipt = await Promise.race([
+      tx.wait(1),
+      new Promise((_, rej) => setTimeout(() => rej(new Error(`EVM payout confirmation timeout (${tx.hash})`)), 45000))
+    ]);
+    if (!receipt || Number(receipt.status) !== 1) {
+      throw new Error(`EVM payout reverted on-chain (${tx.hash})`);
+    }
     return {
       txHash: tx.hash,
       blockNumber: receipt?.blockNumber || null,
@@ -531,13 +602,11 @@ async function broadcastVaultPayout(catalogItem, vaultDoc, destination, amountNu
   }
 
   if (catalogItem.family === 'TON') {
-    // Jetton USDT on TON using vault's own USDT Jetton wallet
+    // Jetton USDT on TON using vault's own canonical Tether USDT Jetton wallet
     const jRes = await axios.get(`https://tonapi.io/v2/accounts/${encodeURIComponent(vaultDoc.walletAddress)}/jettons`, { timeout: 5000 });
     const list = jRes.data?.balances || [];
-    const usdtEntry = list.find(b =>
-      String(b.jetton?.symbol || '').toUpperCase() === 'USD₮' ||
-      String(b.jetton?.symbol || '').toUpperCase() === 'USDT'
-    );
+    // ZERO-TRUST: Match strictly by canonical Tether USDT master contract ONLY (never by spoofable symbol!)
+    const usdtEntry = list.find(b => isCanonicalTonUsdtJetton(b?.jetton));
     if (!usdtEntry?.wallet_address?.address) {
       const err = new Error('Vault TON USDT Jetton wallet not initialized yet. Deposit USDT on TON first.');
       err.code = 'AWAITING_FUNDS';
@@ -553,7 +622,7 @@ async function broadcastVaultPayout(catalogItem, vaultDoc, destination, amountNu
     });
     const contract = client.open(wallet);
     const seqno = await contract.getSeqno();
-    const jettonAmount = BigInt(Math.round(Number(amountNum) * 1e6));
+    const jettonAmount = ethers.parseUnits(Number(amountNum).toFixed(6), 6);
     const destAddr = Address.parse(destination);
     const forwardPayload = beginCell().storeUint(0, 32).storeStringTail('TrustPay Auto-Payout').endCell();
     const body = beginCell()
@@ -646,16 +715,16 @@ function registerApiPayoutEngine({ app, db, requireAdminAuth, notifyAdminTelegra
     } catch (_) {}
   }
 
-  // Strict SSRF Firewall for outbound webhooks (HTTPS only, blocks localhost / RFC1918 / link-local / cloud metadata)
+  // Strict SSRF Firewall for outbound webhooks (HTTPS only + DNS resolution check against private/loopback/metadata IPs + zero redirects)
   function isSafePublicHttpsUrl(rawUrl) {
     try {
       const u = new URL(String(rawUrl || '').trim());
       if (u.protocol !== 'https:') return false;
-      const host = String(u.hostname || '').toLowerCase();
-      if (!host || host === 'localhost' || host === '0.0.0.0' || host === '::1' || host.startsWith('[::1]')) return false;
+      if (u.username || u.password) return false;
+      const host = String(u.hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+      if (!host || host === 'localhost' || host === '0.0.0.0' || host === '::1') return false;
       if (host.endsWith('.local') || host.endsWith('.internal') || host.endsWith('.localhost')) return false;
-      if (/^(127\.|10\.|192\.168\.|169\.254\.|0\.)/.test(host)) return false;
-      if (/^172\.(1[6-9]|2\d|3[0-1])\./.test(host)) return false;
+      if (net.isIP(host)) return !isPrivateOrReservedIp(host);
       if (!host.includes('.')) return false;
       return true;
     } catch (_) {
@@ -663,9 +732,26 @@ function registerApiPayoutEngine({ app, db, requireAdminAuth, notifyAdminTelegra
     }
   }
 
+  async function verifyPublicHttpsDns(rawUrl) {
+    if (!isSafePublicHttpsUrl(rawUrl)) return false;
+    try {
+      const u = new URL(String(rawUrl).trim());
+      const host = String(u.hostname || '').replace(/^\[|\]$/g, '');
+      if (net.isIP(host)) return !isPrivateOrReservedIp(host);
+      const records = await Promise.race([
+        dns.lookup(host, { all: true }),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('DNS timeout')), 3000))
+      ]);
+      if (!Array.isArray(records) || records.length === 0) return false;
+      return records.every(r => r && r.address && !isPrivateOrReservedIp(r.address));
+    } catch (_) {
+      return false;
+    }
+  }
+
   async function sendSignedWebhook(vaultDoc, payoutDoc, eventName) {
     const targetUrl = String(payoutDoc.webhookUrl || vaultDoc.webhookUrl || '').trim();
-    if (!targetUrl || !isSafePublicHttpsUrl(targetUrl)) return;
+    if (!targetUrl || !(await verifyPublicHttpsDns(targetUrl))) return;
 
     let hmacSecret = '';
     try {
@@ -701,6 +787,7 @@ function registerApiPayoutEngine({ app, db, requireAdminAuth, notifyAdminTelegra
       try {
         await axios.post(targetUrl, rawBody, {
           timeout: 7000,
+          maxRedirects: 0,
           headers: {
             'Content-Type': 'application/json',
             'X-TP-EVENT': eventName,
@@ -817,9 +904,9 @@ function registerApiPayoutEngine({ app, db, requireAdminAuth, notifyAdminTelegra
 
           if (typeof notifyAdminTelegram === 'function') {
             notifyAdminTelegram(
-              `⚠️ <b>TrustPay API Vault Alert (${catalogItem.label})</b>\n` +
-              `Payout <code>${job.id}</code> ($${Number(job.amount).toFixed(3)} ${catalogItem.asset}) paused.\n` +
-              `Reason: ${err.message}`
+              `⚠️ <b>TrustPay API Vault Alert (${escapeHtml(catalogItem.label)})</b>\n` +
+              `Payout <code>${escapeHtml(job.id)}</code> ($${Number(job.amount).toFixed(3)} ${escapeHtml(catalogItem.asset)}) paused.\n` +
+              `Reason: ${escapeHtml(err.message)}`
             ).catch(() => {});
           }
 
@@ -838,6 +925,12 @@ function registerApiPayoutEngine({ app, db, requireAdminAuth, notifyAdminTelegra
   // ==================== ZERO-TRUST PUBLIC PAYOUT API MIDDLEWARE ====================
   async function authenticateZeroTrustApi(req, res, next) {
     try {
+      const clientIp = getVerifiedClientIp(req);
+      // Pre-auth IP rate limit BEFORE any DB scan (blocks unauthenticated DB flood!)
+      if (!checkApiRate(`ip:${clientIp}`, 90, 60000)) {
+        return res.status(429).json({ success: false, code: 'RATE_LIMITED', error: 'Zero-Trust IP rate limit exceeded.' });
+      }
+
       const apiKey = String(req.headers['x-tp-api-key'] || '').trim();
       const timestamp = String(req.headers['x-tp-timestamp'] || '').trim();
       const nonce = String(req.headers['x-tp-nonce'] || '').trim();
@@ -890,12 +983,13 @@ function registerApiPayoutEngine({ app, db, requireAdminAuth, notifyAdminTelegra
       const expectedSig = crypto.createHmac('sha256', hmacSecret).update(`${timestamp}.${nonce}.${rawBody}`).digest('hex');
 
       if (!timingSafeHexEqual(expectedSig, signature)) {
-        await logAudit(matchedVault.vaultKey, 'BAD_SIGNATURE_BLOCKED', { ip: req.ip });
+        await logAudit(matchedVault.vaultKey, 'BAD_SIGNATURE_BLOCKED', { ip: clientIp });
         return res.status(401).json({ success: false, code: 'BAD_SIGNATURE', error: 'Zero-Trust HMAC signature mismatch.' });
       }
 
       // Consume nonce ONLY after valid auth
       seenNonces.set(nonceKey, Date.now());
+      req.tpClientIp = clientIp;
       req.tpVault = matchedVault;
       req.tpCatalog = CATALOG_MAP.get(matchedVault.vaultKey);
       req.tpRawBody = rawBody;
@@ -944,7 +1038,7 @@ function registerApiPayoutEngine({ app, db, requireAdminAuth, notifyAdminTelegra
       const botUsername = String(req.body?.botUsername || '').replace(/^@/, '').slice(0, 64);
       const webhookUrl = String(req.body?.webhookUrl || '').trim().slice(0, 300);
       const botTokenHash = String(req.body?.botTokenHash || '').trim().toLowerCase();
-      const clientIp = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown').split(',')[0].trim();
+      const clientIp = req.tpClientIp || getVerifiedClientIp(req);
 
       // Case A: Vault ALREADY has an approved bound bot — verify cryptographic proof!
       if (vault.boundBotApproved && vault.boundBotTokenEnc) {
@@ -966,8 +1060,8 @@ function registerApiPayoutEngine({ app, db, requireAdminAuth, notifyAdminTelegra
         if (typeof notifyAdminTelegram === 'function') {
           notifyAdminTelegram(
             `🚨 <b>TrustPay Zero-Trust Alert: Fake Bot Blocked!</b>\n` +
-            `Vault: <b>${catalog.label}</b>\n` +
-            `Unauthorized handshake attempt from IP <code>${clientIp}</code> (${botName}). Blocked immediately.`
+            `Vault: <b>${escapeHtml(catalog.label)}</b>\n` +
+            `Unauthorized handshake attempt from IP <code>${escapeHtml(clientIp)}</code> (${escapeHtml(botName)}). Blocked immediately.`
           ).catch(() => {});
         }
         return res.status(403).json({
@@ -1013,10 +1107,10 @@ function registerApiPayoutEngine({ app, db, requireAdminAuth, notifyAdminTelegra
       if (!existingReq.exists && typeof notifyAdminTelegram === 'function') {
         notifyAdminTelegram(
           `🔔 <b>New TrustPay Auto-Payout Bot Request!</b>\n` +
-          `Vault: <b>${catalog.label}</b>\n` +
-          `Bot: <b>${botName}</b> (@${botUsername || 'unknown'})\n` +
-          `Webhook: <code>${webhookUrl || 'N/A'}</code>\n` +
-          `Open TrustPay Admin → Wallet → API → <b>Bot Requests</b> to Accept & bind its BOT_TOKEN.`
+          `Vault: <b>${escapeHtml(catalog.label)}</b>\n` +
+          `Bot: <b>${escapeHtml(botName)}</b> (@${escapeHtml(botUsername || 'unknown')})\n` +
+          `Webhook: <code>${escapeHtml(webhookUrl || 'N/A')}</code>\n` +
+          `Open TrustPay Admin → Wallet → API → <b>Bot Requests</b> to Accept &amp; bind its BOT_TOKEN.`
         ).catch(() => {});
       }
 
@@ -1057,18 +1151,19 @@ function registerApiPayoutEngine({ app, db, requireAdminAuth, notifyAdminTelegra
       const catalog = req.tpCatalog;
 
       // LAYER 8: STRICT CRYPTOGRAPHIC BOUND BOT TOKEN PROOF (Blocks ALL fake/public API calls!)
+      const clientIp = req.tpClientIp || getVerifiedClientIp(req);
       const botProof = verifyBoundBotProof(vault, req);
       if (!botProof.ok) {
         await logAudit(vault.vaultKey, botProof.code, {
-          ip: req.ip,
+          ip: clientIp,
           address: req.body?.address || '',
           amount: req.body?.amount || 0
         });
         if (typeof notifyAdminTelegram === 'function') {
           notifyAdminTelegram(
-            `🚨 <b>FAKE API PAYOUT BLOCKED (${catalog.label})</b>\n` +
-            `Reason: ${botProof.error}\n` +
-            `Attacker IP: <code>${req.ip}</code> · Target: <code>${req.body?.address || 'N/A'}</code>`
+            `🚨 <b>FAKE API PAYOUT BLOCKED (${escapeHtml(catalog.label)})</b>\n` +
+            `Reason: ${escapeHtml(botProof.error)}\n` +
+            `Attacker IP: <code>${escapeHtml(clientIp)}</code> · Target: <code>${escapeHtml(req.body?.address || 'N/A')}</code>`
           ).catch(() => {});
         }
         return res.status(403).json({ success: false, code: botProof.code, error: botProof.error });
@@ -1140,48 +1235,18 @@ function registerApiPayoutEngine({ app, db, requireAdminAuth, notifyAdminTelegra
         return res.status(400).json({ success: false, code: 'INVALID_ADDRESS', error: addrCheck.reason });
       }
 
-      const vaultRef = db.collection(VAULTS_COL).doc(vault.vaultKey);
-      const limitCheck = await db.runTransaction(async (t) => {
-        const vSnap = await t.get(vaultRef);
-        const curV = vSnap.data() || {};
-        if (!curV.enabled) return { disabled: true };
-        const freshDailyUsed = curV.dailyResetDate === todayStr ? Number(curV.dailyUsed || 0) : 0;
-        if (freshDailyUsed + amountNum > dailyLimit) {
-          return { exceeded: true, dailyUsed: freshDailyUsed };
-        }
-        t.set(vaultRef, {
-          dailyResetDate: todayStr,
-          dailyUsed: Number((freshDailyUsed + amountNum).toFixed(6))
-        }, { merge: true });
-        return { ok: true };
-      }, `payout_vault:${vault.vaultKey}`);
-
-      if (limitCheck.disabled) {
-        return res.status(403).json({ success: false, code: 'API_DISABLED', error: 'API is disabled.' });
-      }
-      if (limitCheck.exceeded) {
-        await logAudit(vault.vaultKey, 'EXCEEDED_DAILY_LIMIT', { dailyUsed: limitCheck.dailyUsed, amountNum, dailyLimit });
-        return res.status(403).json({
-          success: false,
-          code: 'DAILY_LIMIT_EXCEEDED',
-          error: 'API vault daily payout limit reached.'
-        });
-      }
-
-      // DUPLICATE-ADDRESS FAIRNESS CHECK:
-      // Has this exact destination address already received a payout before?
+      // DUPLICATE-ADDRESS FAIRNESS CHECK (read before atomic idempotency + daily-limit transaction)
       const addrDocId = `${catalog.network}_${sha256Hex(addrCheck.lookupKey).slice(0, 24)}`;
-      const paidAddrSnap = await db.collection(PAID_ADDR_COL).doc(addrDocId).get();
+      const [paidAddrSnap, activeSameSnap] = await Promise.all([
+        db.collection(PAID_ADDR_COL).doc(addrDocId).get(),
+        db.collection(QUEUE_COL).where('addressLookupKey', '==', addrCheck.lookupKey).get()
+      ]);
       const alreadyPaidBefore = paidAddrSnap.exists && Number(paidAddrSnap.data()?.paidCount || 0) > 0;
-
-      // Also check if another active queued/processing payout exists for the same address right now!
-      const activeSameSnap = await db.collection(QUEUE_COL).where('addressLookupKey', '==', addrCheck.lookupKey).get();
       let hasInFlightSameAddr = false;
       activeSameSnap.forEach(d => {
         const v = d.data();
         if (v && (v.status === 'queued' || v.status === 'processing')) hasInFlightSameAddr = true;
       });
-
       const shouldHoldDuplicate = (vault.duplicateHoldEnabled !== false) && (alreadyPaidBefore || hasInFlightSameAddr);
 
       const payoutDoc = {
@@ -1210,7 +1275,56 @@ function registerApiPayoutEngine({ app, db, requireAdminAuth, notifyAdminTelegra
         createdAtMs: Date.now()
       };
 
-      await db.collection(QUEUE_COL).doc(idempId).set(payoutDoc);
+      // ZERO-TRUST ATOMIC TRANSACTION: Idempotency check + Queue insert + Daily limit reservation in ONE serialized lock!
+      const vaultRef = db.collection(VAULTS_COL).doc(vault.vaultKey);
+      const queueDocRef = db.collection(QUEUE_COL).doc(idempId);
+      const txOutcome = await db.runTransaction(async (t) => {
+        const [vSnap, qSnap] = await Promise.all([t.get(vaultRef), t.get(queueDocRef)]);
+        if (qSnap.exists) {
+          return { replay: qSnap.data() };
+        }
+        const curV = vSnap.data() || {};
+        if (!curV.enabled) return { disabled: true };
+        const freshDailyUsed = curV.dailyResetDate === todayStr ? Number(curV.dailyUsed || 0) : 0;
+        if (freshDailyUsed + amountNum > dailyLimit) {
+          return { exceeded: true, dailyUsed: freshDailyUsed };
+        }
+        t.set(vaultRef, {
+          dailyResetDate: todayStr,
+          dailyUsed: Number((freshDailyUsed + amountNum).toFixed(6))
+        }, { merge: true });
+        t.set(queueDocRef, payoutDoc);
+        return { ok: true };
+      }, `payout_vault:${vault.vaultKey}`);
+
+      if (txOutcome.replay) {
+        const ex = txOutcome.replay;
+        return res.json({
+          success: true,
+          idempotentReplay: true,
+          payout: {
+            payoutId: ex.id,
+            status: ex.status,
+            priority: ex.priority,
+            isDuplicateAddress: Boolean(ex.isDuplicateAddress),
+            holdReason: ex.holdReason || '',
+            txHash: ex.txHash || '',
+            explorerUrl: ex.explorerUrl || ''
+          }
+        });
+      }
+      if (txOutcome.disabled) {
+        return res.status(403).json({ success: false, code: 'API_DISABLED', error: 'API is disabled.' });
+      }
+      if (txOutcome.exceeded) {
+        await logAudit(vault.vaultKey, 'EXCEEDED_DAILY_LIMIT', { dailyUsed: txOutcome.dailyUsed, amountNum, dailyLimit });
+        return res.status(403).json({
+          success: false,
+          code: 'DAILY_LIMIT_EXCEEDED',
+          error: 'API vault daily payout limit reached.'
+        });
+      }
+
       await logAudit(vault.vaultKey, shouldHoldDuplicate ? 'HELD_DUPLICATE_ADDRESS' : 'QUEUED_FIRST_TIME_PRIORITY', {
         payoutId: idempId,
         address: addrCheck.normalized,
@@ -1222,9 +1336,9 @@ function registerApiPayoutEngine({ app, db, requireAdminAuth, notifyAdminTelegra
         if (typeof notifyAdminTelegram === 'function') {
           notifyAdminTelegram(
             `🛡️ <b>TrustPay API Hold (Duplicate Address)</b>\n` +
-            `Bot: <b>${sourceBot}</b> · User: <code>${externalUserId}</code>\n` +
-            `Amount: <b>${payoutDoc.amount} ${catalog.asset} (${catalog.shortLabel})</b>\n` +
-            `Address: <code>${addrCheck.normalized}</code>\n` +
+            `Bot: <b>${escapeHtml(sourceBot)}</b> · User: <code>${escapeHtml(externalUserId)}</code>\n` +
+            `Amount: <b>${payoutDoc.amount} ${escapeHtml(catalog.asset)} (${escapeHtml(catalog.shortLabel)})</b>\n` +
+            `Address: <code>${escapeHtml(addrCheck.normalized)}</code>\n` +
             `Status: Held cleanly so first-time users are paid first. Open API Management to release or reject.`
           ).catch(() => {});
         }
@@ -1491,7 +1605,13 @@ function registerApiPayoutEngine({ app, db, requireAdminAuth, notifyAdminTelegra
       if (typeof body.duplicateHoldEnabled === 'boolean') patch.duplicateHoldEnabled = body.duplicateHoldEnabled;
       if (body.maxPerTx !== undefined) patch.maxPerTx = Math.max(0.1, Number(body.maxPerTx) || 25);
       if (body.dailyLimit !== undefined) patch.dailyLimit = Math.max(1, Number(body.dailyLimit) || 500);
-      if (typeof body.webhookUrl === 'string') patch.webhookUrl = body.webhookUrl.trim();
+      if (typeof body.webhookUrl === 'string') {
+        const cleanWh = body.webhookUrl.trim();
+        if (cleanWh && !isSafePublicHttpsUrl(cleanWh)) {
+          return res.status(400).json({ success: false, error: 'Webhook URL must be a valid public HTTPS URL.' });
+        }
+        patch.webhookUrl = cleanWh;
+      }
 
       await db.collection(VAULTS_COL).doc(vaultKey).set(patch, { merge: true });
       await logAudit(vaultKey, 'VAULT_CONFIG_UPDATED', patch);
@@ -1532,7 +1652,7 @@ function registerApiPayoutEngine({ app, db, requireAdminAuth, notifyAdminTelegra
       }
 
       const tokenHash = sha256Hex(botToken);
-      if (rDoc.botTokenHash && rDoc.botTokenHash !== tokenHash) {
+      if (rDoc.botTokenHash && !timingSafeHexEqual(rDoc.botTokenHash, tokenHash)) {
         return res.status(400).json({
           success: false,
           error: `BOT_TOKEN mismatch! The token you entered (@${tgBotInfo.username}) does NOT match the bot that sent this request.`

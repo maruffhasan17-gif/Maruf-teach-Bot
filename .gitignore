@@ -11,3 +11,9 @@ admin/node_modules/
 all_users_backup.json
 firebase_full_backup.json
 *firebase-adminsdk*.json
+*.txt
+*.log
+*.bak
+*backup*
+old_*
+msg_logic*

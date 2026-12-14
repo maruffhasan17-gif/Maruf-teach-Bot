@@ -36,6 +36,17 @@ function getPasswordPepper() {
 }
 
 function hashGiftPassword(password, salt) {
+    // Salted scrypt KDF (resistant to offline brute-force if DB is leaked)
+    const derived = crypto.scryptSync(
+        `${String(password || '')}:${getPasswordPepper()}`,
+        String(salt || ''),
+        32,
+        { N: 16384, r: 8, p: 1 }
+    );
+    return `scrypt$${derived.toString('hex')}`;
+}
+
+function hashGiftPasswordLegacyHmac(password, salt) {
     return crypto
         .createHmac('sha256', `${salt}:${getPasswordPepper()}`)
         .update(String(password || ''))
@@ -45,9 +56,19 @@ function hashGiftPassword(password, salt) {
 function verifyGiftPasswordSafe(inputPassword, salt, storedHash) {
     if (!salt || !storedHash) return false;
     try {
-        const computed = hashGiftPassword(inputPassword, salt);
+        const storedStr = String(storedHash);
+        if (storedStr.startsWith('scrypt$')) {
+            const expectedHex = storedStr.slice('scrypt$'.length);
+            const computedHex = hashGiftPassword(inputPassword, salt).slice('scrypt$'.length);
+            const a = Buffer.from(computedHex, 'hex');
+            const b = Buffer.from(expectedHex, 'hex');
+            if (a.length !== b.length || a.length === 0) return false;
+            return crypto.timingSafeEqual(a, b);
+        }
+        // Backward-compatible verification for pre-upgrade active gifts
+        const computed = hashGiftPasswordLegacyHmac(inputPassword, salt);
         const a = Buffer.from(computed, 'hex');
-        const b = Buffer.from(String(storedHash), 'hex');
+        const b = Buffer.from(storedStr, 'hex');
         if (a.length !== b.length || a.length === 0) return false;
         return crypto.timingSafeEqual(a, b);
     } catch (_) {
@@ -56,8 +77,8 @@ function verifyGiftPasswordSafe(inputPassword, salt, storedHash) {
 }
 
 function generateGiftCode() {
-    // Cryptographically random, URL-safe, unguessable 12-char code prefixed with TPG
-    const raw = crypto.randomBytes(8).toString('hex').toUpperCase().slice(0, 10);
+    // 64-bit cryptographically random unguessable 19-char code prefixed with TPG
+    const raw = crypto.randomBytes(8).toString('hex').toUpperCase();
     return `TPG${raw}`;
 }
 
@@ -84,7 +105,10 @@ function normalizeChannelInput(raw) {
         };
     }
     if (/^-100\d{6,16}$/.test(s)) {
-        return { ok: true, ref: s, isNumericId: true };
+        return {
+            ok: false,
+            error: 'নিরাপত্তার স্বার্থে প্রাইভেট চ্যানেল ID (-100...) গ্রহণযোগ্য নয়। পাবলিক চ্যানেল/গ্রুপের @username দিন।'
+        };
     }
     // Extract username from https://t.me/username or @username or username
     const urlMatch = s.match(/(?:https?:\/\/)?(?:t\.me|telegram\.me)\/([a-zA-Z0-9_]{4,35})(?:[/?#].*)?$/i);
@@ -110,7 +134,9 @@ function escapeHtml(str) {
     return String(str || '')
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
 }
 
 function registerGiftEngine({
@@ -128,7 +154,9 @@ function registerGiftEngine({
     checkUserAccountActive,
     saveUserMasterData,
     getBotUsername,
-    getWebAppUrl
+    getWebAppUrl,
+    getClientIp,
+    getInternalGroupIds
 }) {
     const E = {
         gift: PE.gift || '<tg-emoji emoji-id="5199749070830197566">🎁</tg-emoji>',
@@ -155,7 +183,7 @@ function registerGiftEngine({
         return null;
     }
 
-    async function verifyBotIsChannelAdmin(rawChannel) {
+    async function verifyBotIsChannelAdmin(rawChannel, requesterUid = '') {
         const parsed = normalizeChannelInput(rawChannel);
         if (!parsed.ok) return parsed;
         if (!bot || typeof bot.getChat !== 'function') {
@@ -171,9 +199,24 @@ function registerGiftEngine({
             if (!chat || !chat.id) {
                 return { ok: false, error: 'চ্যানেল বা গ্রুপটি খুঁজে পাওয়া যায়নি।' };
             }
+            // ZERO-TRUST: Never allow internal TrustPay admin/data/log groups to be probed or attached
+            const internalIds = typeof getInternalGroupIds === 'function'
+                ? new Set((getInternalGroupIds() || []).map(String))
+                : new Set();
+            if (internalIds.has(String(chat.id))) {
+                return { ok: false, error: 'এই চ্যানেল/গ্রুপটি টাস্ক হিসেবে যুক্ত করা যাবে না।' };
+            }
             const chatType = String(chat.type || '').toLowerCase();
             if (!['channel', 'supergroup', 'group'].includes(chatType)) {
                 return { ok: false, error: 'শুধুমাত্র টেলিগ্রাম চ্যানেল বা গ্রুপ যুক্ত করা যাবে।' };
+            }
+            // ZERO-TRUST: Require public username — NEVER leak chat.invite_link of private chats!
+            const uname = String(chat.username || '').trim();
+            if (!uname) {
+                return {
+                    ok: false,
+                    error: 'এই চ্যানেল/গ্রুপটির কোনো পাবলিক @username নেই। নিরাপত্তার স্বার্থে শুধু পাবলিক চ্যানেল/গ্রুপ ব্যবহার করুন।'
+                };
             }
             let memberInfo = null;
             try {
@@ -189,16 +232,24 @@ function registerGiftEngine({
                     error: `আগে @${botUname} বটকে "${chat.title || parsed.ref}" চ্যানেল/গ্রুপের Admin বানান, তারপর আবার ভেরিফাই করুন।`
                 };
             }
-            const uname = chat.username || parsed.username || '';
-            const inviteUrl = uname
-                ? `https://t.me/${uname}`
-                : (chat.invite_link || '');
-            if (!inviteUrl) {
-                return {
-                    ok: false,
-                    error: 'এই চ্যানেল/গ্রুপের পাবলিক @username অথবা Invite Link নেই। পাবলিক চ্যানেল ব্যবহার করুন।'
-                };
+            // ZERO-TRUST: Verify requester is ALSO an admin/creator of the target channel (prevents hijacking other people's channels)
+            if (requesterUid && /^\d+$/.test(String(requesterUid))) {
+                let reqMember = null;
+                try {
+                    reqMember = await bot.getChatMember(chat.id, Number(requesterUid));
+                } catch (_) {
+                    reqMember = null;
+                }
+                const reqStatus = String(reqMember?.status || '').toLowerCase();
+                if (reqStatus !== 'administrator' && reqStatus !== 'creator') {
+                    return {
+                        ok: false,
+                        notAdmin: true,
+                        error: `আপনি নিজেই "@${uname}" চ্যানেল/গ্রুপের Admin নন। শুধুমাত্র নিজের Admin থাকা চ্যানেল যুক্ত করতে পারবেন।`
+                    };
+                }
             }
+            const inviteUrl = `https://t.me/${uname}`;
             return {
                 ok: true,
                 chatId: String(chat.id),
@@ -266,7 +317,7 @@ function registerGiftEngine({
         const revealAmounts = isCreator || alreadyClaimedByMe;
         return {
             code: g.code || g.id,
-            creatorId: String(g.creatorId || ''),
+            creatorId: isCreator ? String(g.creatorId || '') : '',
             creatorName: g.creatorName || 'TrustPay User',
             note: g.note || '',
             status: g.status || 'active',
@@ -311,7 +362,7 @@ function registerGiftEngine({
         if (!verifyRequestCallerIdentity(req, strUid)) {
             return res.status(403).json({ success: false, error: 'অননুমোদিত রিকোয়েস্ট।' });
         }
-        const result = await verifyBotIsChannelAdmin(channel);
+        const result = await verifyBotIsChannelAdmin(channel, strUid);
         if (!result.ok) {
             return res.status(400).json({ success: false, notAdmin: Boolean(result.notAdmin), error: result.error });
         }
@@ -387,19 +438,15 @@ function registerGiftEngine({
             });
         }
 
-        // Pre-verify creator balance BEFORE calling Telegram API if tasks are attached
+        // Pre-verify creator balance and Telegram channel admin status BEFORE holding the financial mutex
         const taskFeeBdt = round2(rawTasks.length * TASK_FEE_BDT);
         const totalCostBdt = round2(effectivePoolBdt + taskFeeBdt);
 
-        if (!acquireUserFinancialLock(strUid, 15000)) {
-            return res.status(429).json({ success: false, error: 'আপনার আগের লেনদেন প্রক্রিয়াধীন আছে। ২ সেকেন্ড পর চেষ্টা করুন।' });
-        }
-
+        let preUser = {};
         try {
             const preUserSnap = await db.collection('users').doc(strUid).get();
-            const preUser = preUserSnap.exists ? (preUserSnap.data() || {}) : {};
+            preUser = preUserSnap.exists ? (preUserSnap.data() || {}) : {};
             const preBal = round2(preUser.balance || 0);
-
             if (rawTasks.length > 0 && preBal < TASK_CREATOR_MIN_BALANCE_BDT) {
                 return res.status(400).json({
                     success: false,
@@ -412,39 +459,47 @@ function registerGiftEngine({
                     error: `অপর্যাপ্ত ব্যালেন্স! মোট প্রয়োজন ৳${totalCostBdt.toFixed(2)} (গিফট ৳${effectivePoolBdt.toFixed(2)}${taskFeeBdt > 0 ? ` + টাস্ক ফি ৳${taskFeeBdt.toFixed(2)}` : ''})।`
                 });
             }
+        } catch (_) {
+            return res.status(500).json({ success: false, error: 'ইউজার ডাটা যাচাই করা যায়নি।' });
+        }
 
-            // Strictly verify every task channel/group on Telegram (Bot MUST be Admin!)
-            const verifiedTasks = [];
-            const seenChatIds = new Set();
-            for (let i = 0; i < rawTasks.length; i++) {
-                const rawRef = typeof rawTasks[i] === 'string'
-                    ? rawTasks[i]
-                    : (rawTasks[i].channel || rawTasks[i].username || rawTasks[i].url || rawTasks[i].chatId || '');
-                const check = await verifyBotIsChannelAdmin(rawRef);
-                if (!check.ok) {
-                    return res.status(400).json({
-                        success: false,
-                        failedTaskIndex: i,
-                        notAdmin: Boolean(check.notAdmin),
-                        error: `টাস্ক #${i + 1}: ${check.error}`
-                    });
-                }
-                if (seenChatIds.has(check.chatId)) {
-                    return res.status(400).json({
-                        success: false,
-                        error: 'একই চ্যানেল/গ্রুপ দুইবার যুক্ত করা যাবে না।'
-                    });
-                }
-                seenChatIds.add(check.chatId);
-                verifiedTasks.push({
-                    chatId: check.chatId,
-                    title: check.title,
-                    username: check.username,
-                    url: check.url,
-                    chatType: check.chatType
+        // Strictly verify every task channel/group on Telegram (Bot AND Creator MUST be Admin!) outside the financial lock
+        const verifiedTasks = [];
+        const seenChatIds = new Set();
+        for (let i = 0; i < rawTasks.length; i++) {
+            const rawRef = typeof rawTasks[i] === 'string'
+                ? rawTasks[i]
+                : (rawTasks[i].channel || rawTasks[i].username || rawTasks[i].url || rawTasks[i].chatId || '');
+            const check = await verifyBotIsChannelAdmin(rawRef, strUid);
+            if (!check.ok) {
+                return res.status(400).json({
+                    success: false,
+                    failedTaskIndex: i,
+                    notAdmin: Boolean(check.notAdmin),
+                    error: `টাস্ক #${i + 1}: ${check.error}`
                 });
             }
+            if (seenChatIds.has(check.chatId)) {
+                return res.status(400).json({
+                    success: false,
+                    error: 'একই চ্যানেল/গ্রুপ দুইবার যুক্ত করা যাবে না।'
+                });
+            }
+            seenChatIds.add(check.chatId);
+            verifiedTasks.push({
+                chatId: check.chatId,
+                title: check.title,
+                username: check.username,
+                url: check.url,
+                chatType: check.chatType
+            });
+        }
 
+        if (!acquireUserFinancialLock(strUid, 15000)) {
+            return res.status(429).json({ success: false, error: 'আপনার আগের লেনদেন প্রক্রিয়াধীন আছে। ২ সেকেন্ড পর চেষ্টা করুন।' });
+        }
+
+        try {
             const giftCode = generateGiftCode();
             const passwordSalt = cleanPassword ? crypto.randomBytes(16).toString('hex') : '';
             const passwordHash = cleanPassword ? hashGiftPassword(cleanPassword, passwordSalt) : '';
@@ -479,7 +534,11 @@ function registerGiftEngine({
             let newBalance = 0;
             await db.runTransaction(async (tx) => {
                 const userRef = db.collection('users').doc(strUid);
-                const uSnap = await tx.get(userRef);
+                const giftRef = db.collection('tp_gifts').doc(giftCode);
+                const [uSnap, existingGiftSnap] = await Promise.all([tx.get(userRef), tx.get(giftRef)]);
+                if (existingGiftSnap.exists) {
+                    throw new Error('কোড কনফ্লিক্ট হয়েছে, অনুগ্রহ করে আবার চেষ্টা করুন।');
+                }
                 const uData = uSnap.exists ? (uSnap.data() || {}) : {};
                 const curBal = round2(uData.balance || 0);
 
@@ -496,7 +555,6 @@ function registerGiftEngine({
                     updatedAt: nowMs
                 }, { merge: true });
 
-                const giftRef = db.collection('tp_gifts').doc(giftCode);
                 tx.set(giftRef, giftDocData);
 
                 const txRef = db.collection('transactions').doc(`gift_create_${giftCode}`);
@@ -534,7 +592,7 @@ function registerGiftEngine({
         }
     });
 
-    // 3. INSPECT GIFT DETAILS BY CODE OR LINK
+    // 3. INSPECT GIFT DETAILS BY CODE OR LINK (Zero-Trust Identity-Verified Inspection)
     app.post('/api/miniapp/gifts/inspect', async (req, res) => {
         const { userId, code } = req.body || {};
         const strUid = String(userId || '').trim();
@@ -542,8 +600,17 @@ function registerGiftEngine({
         if (!giftCode) {
             return res.status(400).json({ success: false, error: 'সঠিক গিফট কোড বা লিংক দিন।' });
         }
-        if (!checkRateLimit(`gift_inspect_${strUid || req.ip}`, 30, 60000)) {
+        const clientIp = typeof getClientIp === 'function' ? getClientIp(req) : (req.ip || 'unknown');
+        if (!checkRateLimit(`gift_inspect_${clientIp}`, 30, 60000)) {
             return res.status(429).json({ success: false, error: 'অনেকবার চেষ্টা করা হয়েছে। একটু অপেক্ষা করুন।' });
+        }
+        // ZERO-TRUST: Never trust body.userId for creator/claimer amount reveal without cryptographic Telegram initData proof!
+        let effectiveUid = '';
+        if (strUid && /^\d+$/.test(strUid)) {
+            if (!verifyRequestCallerIdentity(req, strUid)) {
+                return res.status(403).json({ success: false, error: 'অননুমোদিত রিকোয়েস্ট (Identity verification failed)।' });
+            }
+            effectiveUid = strUid;
         }
         try {
             const snap = await db.collection('tp_gifts').doc(giftCode).get();
@@ -553,7 +620,7 @@ function registerGiftEngine({
             const gData = snap.data() || {};
             return res.json({
                 success: true,
-                gift: sanitizeGiftForClient({ ...gData, code: snap.id }, strUid)
+                gift: sanitizeGiftForClient({ ...gData, code: snap.id }, effectiveUid)
             });
         } catch (err) {
             return res.status(500).json({ success: false, error: 'গিফট লোড করা যায়নি।' });
@@ -681,11 +748,12 @@ function registerGiftEngine({
                         error: 'এই গিফটটি ক্লেইম করতে পাসওয়ার্ড দিন।'
                     });
                 }
-                if (!checkRateLimit(`gift_pw_${giftCode}_${strUid}`, 5, 5 * 60000)) {
+                if (!checkRateLimit(`gift_pw_${giftCode}_${strUid}`, 5, 5 * 60000) ||
+                    !checkRateLimit(`gift_pw_global_${giftCode}`, 20, 10 * 60000)) {
                     return res.status(429).json({
                         success: false,
                         wrongPassword: true,
-                        error: 'অনেকবার ভুল পাসওয়ার্ড দিয়েছেন! ৫ মিনিট পর আবার চেষ্টা করুন।'
+                        error: 'অনেকবার ভুল পাসওয়ার্ড চেষ্টা করা হয়েছে! কিছুক্ষণ পর আবার চেষ্টা করুন।'
                     });
                 }
                 const pwOk = verifyGiftPasswordSafe(suppliedPw, preGift.passwordSalt, preGift.passwordHash);
@@ -849,6 +917,9 @@ function registerGiftEngine({
         if (!strUid || !/^\d+$/.test(strUid)) {
             return res.status(400).json({ success: false, error: 'অবৈধ ইউজার আইডি।' });
         }
+        if (!checkRateLimit(`gift_my_${strUid}`, 15, 60000)) {
+            return res.status(429).json({ success: false, error: 'অনেকবার রিকোয়েস্ট পাঠানো হয়েছে। একটু অপেক্ষা করুন।' });
+        }
         if (!verifyRequestCallerIdentity(req, strUid)) {
             return res.status(403).json({ success: false, error: 'অননুমোদিত রিকোয়েস্ট।' });
         }
@@ -873,8 +944,15 @@ function registerGiftEngine({
         if (!strUid || !/^\d+$/.test(strUid) || !giftCode) {
             return res.status(400).json({ success: false, error: 'অবৈধ রিকোয়েস্ট।' });
         }
+        if (!checkRateLimit(`gift_cancel_${strUid}`, 10, 60000)) {
+            return res.status(429).json({ success: false, error: 'অনেকবার চেষ্টা করা হয়েছে। একটু অপেক্ষা করুন।' });
+        }
         if (!verifyRequestCallerIdentity(req, strUid)) {
             return res.status(403).json({ success: false, error: 'অননুমোদিত রিকোয়েস্ট।' });
+        }
+        const activeCheck = await checkUserAccountActive(strUid);
+        if (!activeCheck.ok) {
+            return res.status(403).json({ success: false, error: activeCheck.error });
         }
         if (!acquireUserFinancialLock(strUid, 15000)) {
             return res.status(429).json({ success: false, error: 'আগের লেনদেন চলছে। একটু অপেক্ষা করুন।' });
@@ -964,6 +1042,9 @@ function registerGiftEngine({
                 return res.status(404).json({ success: false, error: 'গিফট পাওয়া যায়নি।' });
             }
             const g = snap.data() || {};
+            if (g.status !== 'active') {
+                return res.status(400).json({ success: false, error: 'শুধুমাত্র অ্যাক্টিভ গিফট শেয়ার করা যাবে।' });
+            }
             const links = buildGiftLinks(giftCode);
             const bannerUrl = 'https://trustpay-bot.com/app/trustpay-gift-giveaway-banner.jpg?v=1';
             const maxUsers = Number(g.maxUsers || 1);
@@ -1037,93 +1118,6 @@ function registerGiftEngine({
             return res.status(500).json({ success: false, error: err?.message || 'শেয়ার কার্ড তৈরি করা যায়নি।' });
         }
     });
-
-    // One-Time Official Channel Redeem Code Drop: TRUSTPAY5X20 (Max 20 users x ৳5 = ৳100 Pool -> @TrustPay_official)
-    setTimeout(async () => {
-        const DROP_CODE = 'TRUSTPAY5X20';
-        const FLAG_DOC = 'official_redeem_drop_TRUSTPAY5X20_v1';
-        try {
-            const flagRef = db.collection('settings').doc(FLAG_DOC);
-            const flagSnap = await flagRef.get().catch(() => null);
-            if (flagSnap && flagSnap.exists && flagSnap.data()?.done) return;
-
-            const nowMs = Date.now();
-            // 1. Create the real live Redeem Code in tp_gifts (Max 20 claims, ৳5.00 BDT each)
-            await db.collection('tp_gifts').doc(DROP_CODE).set({
-                code: DROP_CODE,
-                creatorId: '8799135330',
-                creatorName: 'Trust Pay Official',
-                note: 'Official Community Redeem Drop — Enjoy your ৳5 Instant Bonus!',
-                status: 'active',
-                totalPoolBdt: 100,
-                remainingPoolBdt: 100,
-                perUserBdt: 5,
-                taskFeeBdt: 0,
-                totalCostBdt: 100,
-                maxUsers: 20,
-                claimedCount: 0,
-                claimedUsers: {},
-                hasPassword: false,
-                passwordSalt: '',
-                passwordHash: '',
-                tasks: [],
-                isOfficialDrop: true,
-                createdAt: nowMs,
-                updatedAt: nowMs
-            }, { merge: true });
-
-            // Mark flag done BEFORE sending so a crash/restart can never double-post
-            await flagRef.set({ done: true, code: DROP_CODE, at: nowMs });
-
-            // 2. Post luxury banner + English spoiler/mono Redeem Code announcement to @TrustPay_official
-            if (bot && typeof bot.sendPhoto === 'function') {
-                const botUname = typeof getBotUsername === 'function' ? getBotUsername() : 'TrustPay_app';
-                const redeemTabLink = `https://t.me/${botUname}/app?startapp=gift`;
-                const bannerPath = path.join(__dirname, 'miniapp', 'public', 'trustpay-redeem-drop-banner.jpg');
-                const photoSource = fs.existsSync(bannerPath)
-                    ? fs.createReadStream(bannerPath)
-                    : 'https://trustpay-bot.com/app/trustpay-redeem-drop-banner.jpg?v=1';
-
-                const caption =
-                    `<b>${E.gift} Official Redeem Code Drop — Trust Pay!</b> ${E.sparkles}\n\n` +
-                    `A surprise community bonus is now live! Tap the hidden code below to reveal &amp; copy, then redeem it inside Trust Pay for an instant balance credit.\n\n` +
-                    `<blockquote>${E.flyingCash} <b>Reward:</b> <b>৳5.00 BDT</b> per user\n` +
-                    `${E.user} <b>Limit:</b> First <code>20 Users</code> only\n` +
-                    `${E.sparkles} <b>Redeem Code:</b> <tg-spoiler><code>${DROP_CODE}</code></tg-spoiler>\n` +
-                    `${E.globe} <b>How to Claim:</b> Open Trust Pay → Gift → Redeem</blockquote>\n\n` +
-                    `${E.party} <i>Hurry up — first come, first served!</i>`;
-
-                try {
-                    await bot.sendPhoto('@TrustPay_official', photoSource, {
-                        caption,
-                        parse_mode: 'HTML',
-                        reply_markup: {
-                            inline_keyboard: [
-                                [{ text: '🎁 Redeem Now (Trust Pay)', url: redeemTabLink }]
-                            ]
-                        }
-                    });
-                } catch (photoErr) {
-                    const plainCaption = caption.replace(/<tg-emoji[^>]*>(.*?)<\/tg-emoji>/g, '$1');
-                    const retrySource = fs.existsSync(bannerPath)
-                        ? fs.createReadStream(bannerPath)
-                        : 'https://trustpay-bot.com/app/trustpay-redeem-drop-banner.jpg?v=1';
-                    await bot.sendPhoto('@TrustPay_official', retrySource, {
-                        caption: plainCaption,
-                        parse_mode: 'HTML',
-                        reply_markup: {
-                            inline_keyboard: [
-                                [{ text: '🎁 Redeem Now (Trust Pay)', url: redeemTabLink }]
-                            ]
-                        }
-                    });
-                }
-                console.log(`[GiftEngine] 🎁 Posted Official Redeem Code Drop (${DROP_CODE}) to @TrustPay_official!`);
-            }
-        } catch (err) {
-            console.error('[GiftEngine] Official Redeem Drop dispatch error:', err?.message || err);
-        }
-    }, 5500);
 
     console.log('[GiftEngine] 🎁 Zero-Trust Multi-Cheque & Task Giveaway Engine active.');
     return {

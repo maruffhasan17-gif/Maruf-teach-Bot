@@ -4,7 +4,11 @@ const path = require('path');
 const { initializeApp, cert } = require('firebase-admin/app');
 const { getFirestore } = require('firebase-admin/firestore');
 
-const token = '8686002539:AAEefk3EZSCWQJbRTGit8ElvDqIxQVB0xR4';
+require('dotenv').config();
+const token = String(process.env.BOT_TOKEN || '').trim();
+if (!token) {
+    throw new Error('SECURITY_FATAL: Missing BOT_TOKEN in environment variables.');
+}
 const TELEGRAM_API = `https://api.telegram.org/bot${token}`;
 
 const messageText = `🎁 <b>৫০,০০০ টাকার মেগা গিভওয়ে শুরু হয়েছে! (TrustPay Mega Giveaway)</b>

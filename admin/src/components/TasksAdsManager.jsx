@@ -642,7 +642,7 @@ export default function TasksAdsManager({ useThemeHook, apiBase }) {
 
                           <div className="flex items-center gap-2 mt-1.5 flex-wrap">
                             <a
-                              href={task.url}
+                              href={/^https?:\/\//i.test(String(task.url || '').trim()) ? String(task.url).trim() : '#'}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="text-[11px] font-mono text-violet-500 hover:underline inline-flex items-center gap-1 truncate max-w-[260px]"

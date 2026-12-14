@@ -40,9 +40,23 @@ function getCurrentInitData() {
     return initData;
 }
 
-// Automatically attach Telegram WebApp cryptographic initData + Zero-Trust Device Fingerprint headers to every outgoing API request
+function isTrustedTrustPayApiUrl(rawUrl) {
+    if (typeof window === 'undefined') return false;
+    try {
+        const parsed = new URL(String(rawUrl || ''), window.location.origin);
+        const apiOrigin = new URL(API_URL, window.location.origin).origin;
+        const allowedOrigin = parsed.origin === window.location.origin || parsed.origin === apiOrigin;
+        return allowedOrigin && parsed.pathname.startsWith('/api/');
+    } catch (_) {
+        return false;
+    }
+}
+
+// Automatically attach Telegram WebApp cryptographic initData + Zero-Trust Device Fingerprint headers ONLY to trusted TrustPay API endpoints
 axios.interceptors.request.use((config) => {
     try {
+        const targetUrl = config.baseURL ? `${String(config.baseURL).replace(/\/$/, '')}/${String(config.url || '').replace(/^\//, '')}` : (config.url || '');
+        if (!isTrustedTrustPayApiUrl(targetUrl)) return config;
         const initData = getCurrentInitData();
         if (initData) {
             config.headers['X-Telegram-Init-Data'] = initData;
@@ -61,7 +75,7 @@ if (typeof window !== 'undefined' && !window.__tpMiniappFetchWrapped) {
     window.fetch = async (input, init = {}) => {
         try {
             const urlStr = typeof input === 'string' ? input : (input?.url || '');
-            if (urlStr.includes('/api/')) {
+            if (isTrustedTrustPayApiUrl(urlStr)) {
                 const initData = getCurrentInitData();
                 if (initData) {
                     const headers = new Headers(init.headers || (typeof input !== 'string' ? input?.headers : undefined) || {});

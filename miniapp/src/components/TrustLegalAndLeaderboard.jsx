@@ -172,18 +172,19 @@ function getComplementaryStreakPillStyle(streakCount, darkMode) {
 }
 
 function openExternalSafe(url) {
-  if (!url) return;
+  const clean = String(url || '').trim();
+  if (!clean || !/^https?:\/\//i.test(clean)) return;
   try {
-    if (window.Telegram?.WebApp?.openTelegramLink && url.includes('t.me/')) {
-      window.Telegram.WebApp.openTelegramLink(url);
+    if (window.Telegram?.WebApp?.openTelegramLink && /^https?:\/\/(t\.me|telegram\.me)\//i.test(clean)) {
+      window.Telegram.WebApp.openTelegramLink(clean);
       return;
     }
     if (window.Telegram?.WebApp?.openLink) {
-      window.Telegram.WebApp.openLink(url);
+      window.Telegram.WebApp.openLink(clean);
       return;
     }
   } catch (_) {}
-  window.open(url, '_blank', 'noopener,noreferrer');
+  window.open(clean, '_blank', 'noopener,noreferrer');
 }
 
 function LeaderboardAvatar({ row, size = 44, ringClass = '', badgeText = null, badgeClass = '', darkMode = false }) {

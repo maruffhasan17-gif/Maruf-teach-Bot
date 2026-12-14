@@ -47,6 +47,9 @@ const EXPIRY_PLANS = {
 };
 
 // ==================== ZERO-TRUST CRYPTO HELPERS ====================
+let _cachedMerchantEncSeed = '';
+let _cachedMerchantEncKey = null;
+
 function getMasterEncryptionKey() {
   const seed = String(
     process.env.TP_API_MASTER_KEY ||
@@ -58,7 +61,21 @@ function getMasterEncryptionKey() {
   if (!seed) {
     throw new Error('SECURITY_FATAL: Missing master encryption seed (TP_API_MASTER_KEY / BOT_EVM_PRIVATE_KEY / BOT_TOKEN).');
   }
-  return crypto.scryptSync(seed, 'trustpay-merchant-api-vault-v2', 32);
+  if (_cachedMerchantEncKey && _cachedMerchantEncSeed === seed) {
+    return _cachedMerchantEncKey;
+  }
+  _cachedMerchantEncSeed = seed;
+  _cachedMerchantEncKey = crypto.scryptSync(seed, 'trustpay-merchant-api-vault-v2', 32);
+  return _cachedMerchantEncKey;
+}
+
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function encryptSecret(plainText) {
@@ -132,8 +149,15 @@ function maskPortalSecret(raw) {
 }
 
 function getClientIp(req) {
-  const xf = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
-  return (xf || req.ip || req.socket?.remoteAddress || 'Unknown').replace(/^::ffff:/, '');
+  // ZERO-TRUST: Never trust leftmost spoofable X-Forwarded-For! Use verified proxy-appended rightmost IP.
+  const cfIp = String(req.headers['cf-connecting-ip'] || '').trim().replace(/^::ffff:/, '');
+  const xff = String(req.headers['x-forwarded-for'] || '').trim();
+  if (xff) {
+    const hops = xff.split(',').map(s => s.trim().replace(/^::ffff:/, '')).filter(Boolean);
+    if (hops.length >= 2 && cfIp && hops[hops.length - 2] === cfIp) return cfIp;
+    if (hops.length > 0) return hops[hops.length - 1];
+  }
+  return String(req.ip || req.socket?.remoteAddress || 'Unknown').replace(/^::ffff:/, '');
 }
 
 async function lookupGeoIp(ip) {
@@ -169,8 +193,8 @@ function verifyTelegramWebAppInitData(initData, botToken) {
     const secretKey = crypto.createHmac('sha256', 'WebAppData').update(String(botToken)).digest();
     const expectedHash = crypto.createHmac('sha256', secretKey).update(dataCheckString).digest('hex');
     if (!safeEqualHex(hash, expectedHash)) return null;
-    const authDate = Number(params.get('auth_date') || 0);
-    if (authDate && Math.abs(Math.floor(Date.now() / 1000) - authDate) > 86400) return null;
+    const authDate = Number(params.get('auth_date'));
+    if (!Number.isFinite(authDate) || authDate <= 0 || Math.abs(Math.floor(Date.now() / 1000) - authDate) > 86400) return null;
     const userStr = params.get('user');
     const user = userStr ? JSON.parse(userStr) : null;
     if (!user || !user.id) return null;
@@ -403,6 +427,13 @@ async function sendGramFromIsolatedWallet(gramSecretEnc, toAddress, amountGram, 
 
 async function sendUsdtBep20FromIsolatedWallet(usdtSecretEnc, toAddress, amountUsdt) {
   if (!ethers.isAddress(toAddress)) throw new Error('Invalid BEP20 address');
+  const normTo = toAddress.toLowerCase();
+  if (
+    normTo === '0x0000000000000000000000000000000000000000' ||
+    normTo === '0x000000000000000000000000000000000000dead'
+  ) {
+    throw new Error('Burn / zero BEP20 address rejected.');
+  }
   const privateKey = decryptSecret(usdtSecretEnc);
   const provider = await getWorkingBscProvider();
   const signer = new ethers.Wallet(privateKey, provider);
@@ -425,7 +456,26 @@ async function sendUsdtBep20FromIsolatedWallet(usdtSecretEnc, toAddress, amountU
     throw err;
   }
 
-  const tx = await contract.transfer(toAddress, amountWei);
+  const tx = await contract.transfer(ethers.getAddress(toAddress), amountWei);
+  let receipt = null;
+  try {
+    receipt = await Promise.race([
+      tx.wait(1),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('CONFIRMATION_TIMEOUT')), 45000))
+    ]);
+  } catch (waitErr) {
+    const err = new Error(`BEP20 transfer broadcasted (${tx.hash}) — awaiting confirmation.`);
+    err.code = 'TX_PENDING_CONFIRMATION';
+    err.broadcasted = true;
+    err.txHash = tx.hash;
+    err.explorerUrl = `https://bscscan.com/tx/${tx.hash}`;
+    throw err;
+  }
+  if (!receipt || Number(receipt.status) !== 1) {
+    const err = new Error(`BEP20 transfer reverted on-chain (${tx.hash}).`);
+    err.code = 'TX_REVERTED';
+    throw err;
+  }
   return {
     txHash: tx.hash,
     explorerUrl: `https://bscscan.com/tx/${tx.hash}`
@@ -499,7 +549,7 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
       allowed_updates: ['message'],
       drop_pending_updates: false
     }, { timeout: 8000 }).then(() => {
-      console.log('🤖 TrustPay Secret Merchant Portal Bot webhook active ->', webhookUrl);
+      console.log('🤖 TrustPay Secret Merchant Portal Bot webhook active -> /api/portal/bot-webhook/[REDACTED]');
     }).catch((e) => {
       console.warn('[Merchant Portal Bot setWebhook warning]:', e.message);
     });
@@ -577,7 +627,7 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
       if (fresh.length) apiKeyAuthFails.set(k, fresh); else apiKeyAuthFails.delete(k);
     }
     for (const [k, ts] of seenMerchantSigs.entries()) {
-      if (now - ts > 180000) seenMerchantSigs.delete(k);
+      if (now - ts > 300000) seenMerchantSigs.delete(k);
     }
     for (const [k, ts] of lastApiWithdrawAt.entries()) {
       if (now - ts > 60000) lastApiWithdrawAt.delete(k);
@@ -676,27 +726,33 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
         return res.status(429).json({ success: false, code: 'RATE_LIMITED', error: 'Too many requests. Max 120 req/min per API key.' });
       }
 
-      // HMAC-SHA256 verification with replay-attack protection when client sends X-Signature
+      // ZERO-TRUST MANDATORY HMAC-SHA256 verification + anti-replay protection on EVERY Merchant API call!
       const sigHeader = String(req.headers['x-signature'] || '').trim();
       const tsHeader = String(req.headers['x-timestamp'] || '').trim();
-      if (sigHeader) {
-        const tsNum = Number(tsHeader || 0);
-        if (!tsNum || Math.abs(Date.now() - tsNum) > 120000) {
-          return res.status(401).json({ success: false, code: 'STALE_TIMESTAMP', error: 'X-Timestamp must be within ±120 seconds.' });
-        }
-        const sigReplayKey = `${merchant.apiId}:${sigHeader}`;
-        if (seenMerchantSigs.has(sigReplayKey)) {
-          return res.status(409).json({ success: false, code: 'REPLAY_BLOCKED', error: 'Duplicate signed request replay blocked.' });
-        }
-        const secret = decryptSecret(merchant.webhookSecretEnc);
-        const bodyStr = typeof req.rawBody === 'string' && req.rawBody.length > 0 ? req.rawBody : JSON.stringify(req.body || {});
-        const expectedSig = crypto.createHmac('sha256', secret).update(`${tsHeader}.${bodyStr}`).digest('hex');
-        if (!safeEqualHex(sigHeader, expectedSig)) {
-          recordApiAuthFail(clientIp, 'BAD_HMAC_SIGNATURE');
-          return res.status(401).json({ success: false, code: 'INVALID_SIGNATURE', error: 'HMAC-SHA256 signature mismatch.' });
-        }
-        seenMerchantSigs.set(sigReplayKey, Date.now());
+      if (!sigHeader || !tsHeader) {
+        recordApiAuthFail(clientIp, 'MISSING_HMAC_SIGNATURE');
+        return res.status(401).json({
+          success: false,
+          code: 'MISSING_SIGNATURE',
+          error: 'Zero-Trust Firewall: X-Signature and X-Timestamp headers are mandatory on all Merchant API requests.'
+        });
       }
+      const tsNum = Number(tsHeader);
+      if (!Number.isFinite(tsNum) || Math.abs(Date.now() - tsNum) > 120000) {
+        return res.status(401).json({ success: false, code: 'STALE_TIMESTAMP', error: 'X-Timestamp must be within ±120 seconds.' });
+      }
+      const sigReplayKey = `${merchant.apiId}:${sigHeader}`;
+      if (seenMerchantSigs.has(sigReplayKey)) {
+        return res.status(409).json({ success: false, code: 'REPLAY_BLOCKED', error: 'Duplicate signed request replay blocked.' });
+      }
+      const secret = decryptSecret(merchant.webhookSecretEnc);
+      const bodyStr = typeof req.rawBody === 'string' && req.rawBody.length > 0 ? req.rawBody : (req.method === 'GET' ? '' : JSON.stringify(req.body || {}));
+      const expectedSig = crypto.createHmac('sha256', secret).update(`${tsHeader}.${bodyStr}`).digest('hex');
+      if (!safeEqualHex(sigHeader, expectedSig)) {
+        recordApiAuthFail(clientIp, 'BAD_HMAC_SIGNATURE');
+        return res.status(401).json({ success: false, code: 'INVALID_SIGNATURE', error: 'HMAC-SHA256 signature mismatch.' });
+      }
+      seenMerchantSigs.set(sigReplayKey, Date.now());
 
       req.merchant = { ...merchant, apiId: merchant.apiId || doc.id };
       req.merchantRef = db.collection(MERCHANTS_COL).doc(req.merchant.apiId);
@@ -1158,7 +1214,11 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
         return res.status(400).json({ success: false, code: 'EXCEEDS_MAX_TX', error: `Exceeds max per-TX limit (${m.maxWithdrawGram} GRAM).` });
       }
     } else {
-      if (!ethers.isAddress(toAddress) || toAddress.toLowerCase() === '0x0000000000000000000000000000000000000000') {
+      if (
+        !ethers.isAddress(toAddress) ||
+        toAddress.toLowerCase() === '0x0000000000000000000000000000000000000000' ||
+        toAddress.toLowerCase() === '0x000000000000000000000000000000000000dead'
+      ) {
         return res.status(400).json({ success: false, code: 'INVALID_BEP20_ADDRESS', error: 'Invalid BEP20 destination address.' });
       }
       if (toAddress.toLowerCase() === String(m.usdtWalletAddress || '').toLowerCase()) {
@@ -1285,7 +1345,7 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
             explorerUrl: sent.explorerUrl,
             completedAt: Date.now()
           }, { merge: true });
-        });
+        }, `merchant:${m.apiId}`);
 
         return res.json({
           success: true,
@@ -1300,6 +1360,24 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
           remainingBalance: deductRes.nextBal
         });
       } catch (broadcastErr) {
+        // ZERO-TRUST: If TX was already broadcasted on-chain and timed out confirming, NEVER auto-refund!
+        if (broadcastErr.broadcasted && broadcastErr.txHash) {
+          await txRef.set({
+            status: 'pending_confirmation',
+            txHash: broadcastErr.txHash,
+            explorerUrl: broadcastErr.explorerUrl || '',
+            error: broadcastErr.message,
+            updatedAt: Date.now()
+          }, { merge: true }).catch(() => {});
+          return res.status(202).json({
+            success: true,
+            pendingConfirmation: true,
+            withdrawId: txDocId,
+            status: 'pending_confirmation',
+            txHash: broadcastErr.txHash,
+            explorerUrl: broadcastErr.explorerUrl || ''
+          });
+        }
         // 3. Automatic Atomic Refund to THIS API's isolated balance & daily cap on failure!
         await db.runTransaction(async (t) => {
           const mSnap = await t.get(req.merchantRef);
@@ -1444,10 +1522,10 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
       if (typeof notifyAdminTelegram === 'function') {
         notifyAdminTelegram(
           `🔑 <b>New TrustPay Merchant API Created</b>\n` +
-          `• Name: <b>${name}</b>\n` +
-          `• Plan: <code>${plan.label}</code>\n` +
-          `• GRAM Wallet: <code>${wallets.gramWalletAddress}</code>\n` +
-          `• BEP20 Wallet: <code>${wallets.usdtWalletAddress}</code>`
+          `• Name: <b>${escapeHtml(name)}</b>\n` +
+          `• Plan: <code>${escapeHtml(plan.label)}</code>\n` +
+          `• GRAM Wallet: <code>${escapeHtml(wallets.gramWalletAddress)}</code>\n` +
+          `• BEP20 Wallet: <code>${escapeHtml(wallets.usdtWalletAddress)}</code>`
         ).catch(() => {});
       }
 
@@ -1507,13 +1585,8 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
         .sort((a, b) => Number(b.requestedAt || 0) - Number(a.requestedAt || 0))
         .slice(0, 50);
 
-      let decryptedApiKey = null;
-      let decryptedWebhookSecret = null;
-      let decryptedPortalSecret = null;
-      try { if (d.apiKeyEnc) decryptedApiKey = decryptSecret(d.apiKeyEnc); } catch (_) {}
-      try { if (d.webhookSecretEnc) decryptedWebhookSecret = decryptSecret(d.webhookSecretEnc); } catch (_) {}
-      try { if (d.portalSecretEnc) decryptedPortalSecret = decryptSecret(d.portalSecretEnc); } catch (_) {}
-
+      // ZERO-TRUST: Never decrypt & return raw API keys, webhook secrets, or portal secrets on routine GET /details!
+      // Raw secrets are revealed ONLY once at creation or explicit key rotation.
       const now = Date.now();
       const expired = Boolean(d.expiresAt && now > Number(d.expiresAt));
 
@@ -1523,10 +1596,12 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
           apiId,
           name: d.name,
           keyMasked: d.keyMasked,
-          apiKey: decryptedApiKey,
-          webhookSecret: decryptedWebhookSecret,
-          portalSecretKey: decryptedPortalSecret,
+          apiKey: null,
+          webhookSecret: null,
+          hasWebhookSecret: Boolean(d.webhookSecretEnc),
+          portalSecretKey: null,
           portalSecretMasked: d.portalSecretMasked || null,
+          hasPortalSecret: Boolean(d.portalSecretHash),
           status: expired && d.status === 'active' ? 'expired' : (d.status || 'active'),
           rawStatus: d.status || 'active',
           expiryPlan: d.expiryPlan || 'never',
@@ -1676,12 +1751,14 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
       const approved = sessions.find(s => s.status === 'approved');
       if (approved) {
         const mSnap = await db.collection(MERCHANTS_COL).doc(approved.apiId).get();
-        if (mSnap.exists && mSnap.data()?.status === 'active') {
+        const mData = mSnap.exists ? (mSnap.data() || {}) : null;
+        const notExpired = !(mData?.expiresAt && Date.now() > Number(mData.expiresAt));
+        if (mData && mData.status === 'active' && notExpired) {
           return res.json({
             success: true,
             state: 'approved',
             apiId: approved.apiId,
-            apiName: mSnap.data()?.name || approved.apiName,
+            apiName: mData.name || approved.apiName,
             user: req.portalTgUser
           });
         }
@@ -1708,25 +1785,30 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
   app.post('/api/portal/login', requirePortalTelegramUser, async (req, res) => {
     try {
       const ip = getClientIp(req);
-      const bruteKey = `${req.portalTgUser.id}_${ip}`;
-      if (!checkPortalBruteForce(bruteKey)) {
+      const uidKey = `uid:${req.portalTgUser.id}`;
+      const ipKey = `ip:${ip}`;
+      if (!checkPortalBruteForce(uidKey) || !checkPortalBruteForce(ipKey)) {
         return res.status(429).json({ success: false, error: 'Too many failed attempts. Locked for 15 minutes for security.' });
       }
+      const recordBothPortalFails = () => {
+        recordPortalFail(uidKey);
+        recordPortalFail(ipKey);
+      };
       const rawSecret = String(req.body?.secretKey || '').trim();
       if (rawSecret.length < 32 || rawSecret.length > 64) {
-        recordPortalFail(bruteKey);
+        recordBothPortalFails();
         return res.status(400).json({ success: false, error: 'Invalid Secret Key format (must be 32–64 characters).' });
       }
       const incomingHash = sha256Hex(rawSecret);
       const snap = await db.collection(MERCHANTS_COL).where('portalSecretHash', '==', incomingHash).limit(1).get();
       if (!snap || snap.empty) {
-        recordPortalFail(bruteKey);
+        recordBothPortalFails();
         return res.status(401).json({ success: false, error: 'Invalid or expired Secret Key.' });
       }
       const doc = snap.docs[0];
       const merchant = doc.data() || {};
       if (!safeEqualHex(merchant.portalSecretHash, incomingHash)) {
-        recordPortalFail(bruteKey);
+        recordBothPortalFails();
         return res.status(401).json({ success: false, error: 'Invalid Secret Key.' });
       }
       if (merchant.status !== 'active') {
@@ -1816,6 +1898,9 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
         return res.status(403).json({ success: false, error: 'Merchant API is inactive or paused.' });
       }
       const m = mSnap.data();
+      if (m.expiresAt && Date.now() > Number(m.expiresAt)) {
+        return res.status(401).json({ success: false, error: 'This API plan has expired. Contact TrustPay Admin.' });
+      }
       const [live, txSnap] = await Promise.all([
         fetchLiveWalletBalances(m.gramWalletAddress, m.usdtWalletAddress),
         db.collection(TXS_COL).where('apiId', '==', session.apiId).get()
@@ -1897,7 +1982,11 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
         return res.status(400).json({ success: false, error: `Max per-TX limit is ${m.maxWithdrawGram} GRAM.` });
       }
     } else {
-      if (!ethers.isAddress(toAddress) || toAddress.toLowerCase() === '0x0000000000000000000000000000000000000000') {
+      if (
+        !ethers.isAddress(toAddress) ||
+        toAddress.toLowerCase() === '0x0000000000000000000000000000000000000000' ||
+        toAddress.toLowerCase() === '0x000000000000000000000000000000000000dead'
+      ) {
         return res.status(400).json({ success: false, error: 'Invalid BEP20 address.' });
       }
       if (toAddress.toLowerCase() === String(m.usdtWalletAddress || '').toLowerCase()) {
@@ -1926,6 +2015,9 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
     const txRef = db.collection(TXS_COL).doc(txDocId);
     const balField = asset === 'GRAM' ? 'balanceGram' : 'balanceUsdt';
     const wdField = asset === 'GRAM' ? 'totalWithdrawnGram' : 'totalWithdrawnUsdt';
+    const dailyUsedField = asset === 'GRAM' ? 'dailyWithdrawnGram' : 'dailyWithdrawnUsdt';
+    const dailyCapField = asset === 'GRAM' ? 'dailyLimitGram' : 'dailyLimitUsdt';
+    const todayKey = new Date().toISOString().slice(0, 10);
 
     try {
       const live = await fetchLiveWalletBalances(m.gramWalletAddress, m.usdtWalletAddress);
@@ -1934,12 +2026,23 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
         const snap = await t.get(mRef);
         const curM = snap.data() || {};
         if (curM.status !== 'active') return { paused: true };
+        if (curM.expiresAt && Date.now() > Number(curM.expiresAt)) return { expired: true };
         const curLedger = Number(curM[balField] || 0);
-        // Zero-Trust: NEVER allow withdrawing more than real confirmed on-chain funds in THIS API's wallet
-        const spendable = availableOnChain;
+        const dailyCap = Number(curM[dailyCapField] || 5000);
+        const curDailyUsed = curM.dailyResetDate === todayKey ? Number(curM[dailyUsedField] || 0) : 0;
+        if (curDailyUsed + amount > dailyCap) {
+          return { dailyExceeded: true, dailyCap, dailyUsed: roundCrypto(curDailyUsed, 6) };
+        }
+        // Zero-Trust: NEVER allow withdrawing more than BOTH confirmed ledger AND confirmed on-chain funds
+        const spendable = Math.min(curLedger, availableOnChain);
         if (spendable < amount) return { insufficient: true, available: roundCrypto(spendable, 6) };
         const nextLedger = roundCrypto(Math.max(0, curLedger - amount), 6);
-        t.set(mRef, { [balField]: nextLedger, lastActivityAt: Date.now() }, { merge: true });
+        t.set(mRef, {
+          [balField]: nextLedger,
+          dailyResetDate: todayKey,
+          [dailyUsedField]: roundCrypto(curDailyUsed + amount, 6),
+          lastActivityAt: Date.now()
+        }, { merge: true });
         t.set(txRef, {
           id: txDocId,
           apiId: session.apiId,
@@ -1953,14 +2056,20 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
           status: 'processing',
           createdAt: Date.now()
         });
-        return { ok: true, prevLedger: curLedger };
+        return { ok: true };
       }, `merchant:${session.apiId}`);
 
       if (deductRes.paused) {
         return res.status(403).json({ success: false, error: 'Merchant API is paused or inactive.' });
       }
+      if (deductRes.expired) {
+        return res.status(401).json({ success: false, error: 'This API plan has expired. Contact TrustPay Admin.' });
+      }
+      if (deductRes.dailyExceeded) {
+        return res.status(403).json({ success: false, error: `Daily ${asset} withdrawal cap reached (${deductRes.dailyUsed}/${deductRes.dailyCap}).` });
+      }
       if (deductRes.insufficient) {
-        return res.status(400).json({ success: false, error: `Insufficient on-chain ${asset} balance (Available: ${deductRes.available}).` });
+        return res.status(400).json({ success: false, error: `Insufficient verified ${asset} balance (Available: ${deductRes.available}).` });
       }
 
       try {
@@ -1977,14 +2086,38 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
             lastActivityAt: Date.now()
           }, { merge: true });
           t.set(txRef, { status: 'completed', txHash: sent.txHash, explorerUrl: sent.explorerUrl, completedAt: Date.now() }, { merge: true });
-        });
+        }, `merchant:${session.apiId}`);
 
         return res.json({ success: true, txHash: sent.txHash, explorerUrl: sent.explorerUrl, amount, asset });
       } catch (broadcastErr) {
+        if (broadcastErr.broadcasted && broadcastErr.txHash) {
+          await txRef.set({
+            status: 'pending_confirmation',
+            txHash: broadcastErr.txHash,
+            explorerUrl: broadcastErr.explorerUrl || '',
+            error: broadcastErr.message,
+            updatedAt: Date.now()
+          }, { merge: true }).catch(() => {});
+          return res.status(202).json({
+            success: true,
+            pendingConfirmation: true,
+            txHash: broadcastErr.txHash,
+            explorerUrl: broadcastErr.explorerUrl || '',
+            amount,
+            asset
+          });
+        }
+        // ZERO-TRUST: Additive refund (+ amount) under merchant lock — NEVER overwrite with stale prevLedger!
         await db.runTransaction(async (t) => {
-          t.set(mRef, { [balField]: deductRes.prevLedger }, { merge: true });
+          const snap = await t.get(mRef);
+          const curM = snap.data() || {};
+          const curDaily = curM.dailyResetDate === todayKey ? Number(curM[dailyUsedField] || 0) : 0;
+          t.set(mRef, {
+            [balField]: roundCrypto(Number(curM[balField] || 0) + amount, 6),
+            [dailyUsedField]: roundCrypto(Math.max(0, curDaily - amount), 6)
+          }, { merge: true });
           t.set(txRef, { status: 'failed_refunded', error: broadcastErr.message, failedAt: Date.now() }, { merge: true });
-        });
+        }, `merchant:${session.apiId}`);
         return res.status(400).json({ success: false, error: broadcastErr.message });
       }
     } finally {
@@ -2027,7 +2160,7 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
       await sendPortalBotMessage(
         s.telegramUserId,
         `✅ <b>অ্যাক্সেস অ্যাপ্রুভ হয়েছে!</b>\n\n` +
-        `আপনার <b>${s.apiName}</b> মার্চেন্ট পোর্টাল লগইন অ্যাডমিন কনফার্ম করেছেন। এখন নিচের বাটনে ক্লিক করে আপনার লাইভ রিয়েল-টাইম ড্যাশবোর্ড অ্যাক্সেস করতে পারবেন! 🚀`,
+        `আপনার <b>${escapeHtml(s.apiName)}</b> মার্চেন্ট পোর্টাল লগইন অ্যাডমিন কনফার্ম করেছেন। এখন নিচের বাটনে ক্লিক করে আপনার লাইভ রিয়েল-টাইম ড্যাশবোর্ড অ্যাক্সেস করতে পারবেন! 🚀`,
         true
       );
 
@@ -2047,19 +2180,25 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
       const s = snap.data();
 
       const newPortalSecret = generatePortalSecretKey();
+      const nowMs = Date.now();
+      // ZERO-TRUST: Revoke all existing approved sessions for this API whenever the portal secret is rotated!
+      const allSessionsSnap = await db.collection(PORTAL_SESSIONS_COL).where('apiId', '==', s.apiId).get().catch(() => ({ docs: [] }));
       await Promise.all([
-        ref.set({ status: 'rejected', rejectedAt: Date.now() }, { merge: true }),
+        ref.set({ status: 'rejected', rejectedAt: nowMs }, { merge: true }),
+        ...(allSessionsSnap?.docs || [])
+          .filter(d => d.id !== reqId && d.data()?.status === 'approved')
+          .map(d => db.collection(PORTAL_SESSIONS_COL).doc(d.id).set({ status: 'revoked', revokedAt: nowMs }, { merge: true })),
         db.collection(MERCHANTS_COL).doc(s.apiId).set({
           portalSecretHash: sha256Hex(newPortalSecret),
           portalSecretEnc: encryptSecret(newPortalSecret),
           portalSecretMasked: maskPortalSecret(newPortalSecret),
-          portalSecretRotatedAt: Date.now()
+          portalSecretRotatedAt: nowMs
         }, { merge: true })
       ]);
 
       await sendPortalBotMessage(
         s.telegramUserId,
-        `❌ <b>লগইন রিকোয়েস্ট বাতিল করা হয়েছে</b>\n\nনিরাপত্তার স্বার্থে আপনার <b>${s.apiName}</b> লগইন অনুরোধটি অ্যাডমিন রিজেক্ট করেছেন এবং পুরোনো সিক্রেট কী বাতিল করা হয়েছে।`,
+        `❌ <b>লগইন রিকোয়েস্ট বাতিল করা হয়েছে</b>\n\nনিরাপত্তার স্বার্থে আপনার <b>${escapeHtml(s.apiName)}</b> লগইন অনুরোধটি অ্যাডমিন রিজেক্ট করেছেন এবং পুরোনো সিক্রেট কী বাতিল করা হয়েছে।`,
         false
       );
 
@@ -2074,7 +2213,7 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
     }
   });
 
-  // Admin Manually Generate / Rotate 32–64 Char Portal Secret Key
+  // Admin Manually Generate / Rotate 32–64 Char Portal Secret Key (Immediately revokes all existing sessions!)
   app.post('/api/admin/merchant-api/:apiId/rotate-portal-secret', requireAdminAuth, async (req, res) => {
     try {
       const apiId = String(req.params.apiId || '').trim();
@@ -2082,12 +2221,19 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
       const snap = await ref.get();
       if (!snap.exists) return res.status(404).json({ success: false, error: 'API not found.' });
       const newSecret = generatePortalSecretKey();
-      await ref.set({
-        portalSecretHash: sha256Hex(newSecret),
-        portalSecretEnc: encryptSecret(newSecret),
-        portalSecretMasked: maskPortalSecret(newSecret),
-        portalSecretRotatedAt: Date.now()
-      }, { merge: true });
+      const nowMs = Date.now();
+      const allSessionsSnap = await db.collection(PORTAL_SESSIONS_COL).where('apiId', '==', apiId).get().catch(() => ({ docs: [] }));
+      await Promise.all([
+        ref.set({
+          portalSecretHash: sha256Hex(newSecret),
+          portalSecretEnc: encryptSecret(newSecret),
+          portalSecretMasked: maskPortalSecret(newSecret),
+          portalSecretRotatedAt: nowMs
+        }, { merge: true }),
+        ...(allSessionsSnap?.docs || [])
+          .filter(d => d.data()?.status === 'approved' || d.data()?.status === 'pending')
+          .map(d => db.collection(PORTAL_SESSIONS_COL).doc(d.id).set({ status: 'revoked', revokedAt: nowMs }, { merge: true }))
+      ]);
       return res.json({
         success: true,
         portalSecretKey: newSecret,

@@ -88,11 +88,11 @@ function normalizeRewardsArray(raw) {
         return [...DEFAULT_DAILY_REWARDS];
     }
     return raw.map((val, idx) => {
-        const num = round2(parseFloat(val));
-        if (!Number.isFinite(num) || num < 0 || num > 500) {
+        const parsed = Number(val);
+        if (!Number.isFinite(parsed) || parsed < 0 || parsed > 500) {
             return DEFAULT_DAILY_REWARDS[idx];
         }
-        return num;
+        return round2(parsed);
     });
 }
 
@@ -145,14 +145,17 @@ function registerDailyBonusEngine({
                 configCache = { ts: Date.now(), data: normalized };
                 return normalized;
             }
+            const defaults = { enabled: true, rewards: [...DEFAULT_DAILY_REWARDS], updatedAt: 0 };
+            configCache = { ts: Date.now(), data: defaults };
+            return defaults;
         } catch (err) {
-            console.warn('[DailyBonus] Config load fallback:', err?.message || err);
+            console.warn('[DailyBonus] Config load failed (fail-closed):', err?.message || err);
+            // ZERO-TRUST: Never fail-open to enabled:true defaults when DB read fails!
+            if (configCache.ts > 0 && configCache.data) {
+                return configCache.data;
+            }
+            throw new Error('ডেইলি বোনাস কনফিগারেশন লোড করা যাচ্ছে না। একটু পর চেষ্টা করুন।');
         }
-        configCache = {
-            ts: Date.now(),
-            data: { enabled: true, rewards: [...DEFAULT_DAILY_REWARDS], updatedAt: 0 }
-        };
-        return configCache.data;
     }
 
     function computeUserStreakState(rawDoc, cfg, cal) {
@@ -485,11 +488,15 @@ function registerDailyBonusEngine({
             }
             const cleanRewards = [];
             for (let i = 0; i < 7; i++) {
-                const v = round2(parseFloat(rewards[i]));
-                if (!Number.isFinite(v) || v < 0 || v > 500) {
-                    return res.status(400).json({ success: false, error: `Day ${i + 1} এর অ্যামাউন্ট ৳0 থেকে ৳500 এর মধ্যে হতে হবে।` });
+                const rawVal = rewards[i];
+                if (rawVal === '' || rawVal === null || rawVal === undefined) {
+                    return res.status(400).json({ success: false, error: `Day ${i + 1} এর অ্যামাউন্ট খালি রাখা যাবে না।` });
                 }
-                cleanRewards.push(v);
+                const rawNum = Number(rawVal);
+                if (!Number.isFinite(rawNum) || rawNum < 0 || rawNum > 500) {
+                    return res.status(400).json({ success: false, error: `Day ${i + 1} এর অ্যামাউন্ট ৳0 থেকে ৳500 এর মধ্যে সঠিক সংখ্যা হতে হবে।` });
+                }
+                cleanRewards.push(round2(rawNum));
             }
             const nextCfg = {
                 enabled: enabled !== false,
@@ -504,37 +511,40 @@ function registerDailyBonusEngine({
         }
     });
 
-    // 5. OWNER-ONLY TELEGRAM COMMAND: /setstreak <days> [userId] (Master Admin 8799135330 only!)
+    // 5. OWNER-ONLY TELEGRAM COMMAND: /setstreak <days> [userId] (Master Admin 8799135330 private chat only!)
     const OWNER_UID = '8799135330';
     if (bot && typeof bot.onText === 'function') {
         bot.onText(/^\/setstreak(?:\s+(\d+))?(?:\s+(\d+))?$/i, async (msg, match) => {
             const senderId = String(msg?.from?.id || '');
-            if (senderId !== OWNER_UID) return;
+            if (senderId !== OWNER_UID || String(msg?.chat?.type || '') !== 'private') return;
             const daysVal = Math.max(0, Math.min(9999, parseInt(match?.[1] || '100', 10) || 0));
             const targetUid = String(match?.[2] || OWNER_UID).trim();
+            if (!/^\d+$/.test(targetUid)) return;
             try {
                 const nowMs = Date.now();
                 const cal = getBdCalendarInfo(nowMs);
-                const sRef = db.collection('tp_daily_streaks').doc(targetUid);
-                const sSnap = await sRef.get();
-                const existing = sSnap.exists ? (sSnap.data() || {}) : {};
-                const wStreak = daysVal <= 0 ? 0 : Math.max(1, Math.min(7, Number(existing.weekStreak || existing.currentStreak || 1)));
-                const claimedInWk = Array.isArray(existing.claimedDaysInWeek) && existing.claimedDaysInWeek.length > 0
-                    ? existing.claimedDaysInWeek
-                    : (daysVal > 0 ? [1] : []);
+                await db.runTransaction(async (tx) => {
+                    const sRef = db.collection('tp_daily_streaks').doc(targetUid);
+                    const sSnap = await tx.get(sRef);
+                    const existing = sSnap.exists ? (sSnap.data() || {}) : {};
+                    const wStreak = daysVal <= 0 ? 0 : Math.max(1, Math.min(7, Number(existing.weekStreak || existing.currentStreak || 1)));
+                    const claimedInWk = Array.isArray(existing.claimedDaysInWeek) && existing.claimedDaysInWeek.length > 0
+                        ? existing.claimedDaysInWeek
+                        : (daysVal > 0 ? [1] : []);
 
-                await sRef.set({
-                    userId: targetUid,
-                    weekKey: cal.weekKey,
-                    cycleStartDate: daysVal > 0 ? (existing.cycleStartDate || shiftDateKey(cal.todayKey, -(wStreak - 1))) : cal.todayKey,
-                    lastClaimDate: daysVal > 0 ? cal.todayKey : '',
-                    currentStreak: daysVal,
-                    weekStreak: wStreak,
-                    longestStreak: daysVal,
-                    claimedDaysInWeek: claimedInWk,
-                    totalClaims: daysVal,
-                    updatedAt: nowMs
-                }, { merge: true });
+                    tx.set(sRef, {
+                        userId: targetUid,
+                        weekKey: cal.weekKey,
+                        cycleStartDate: daysVal > 0 ? (existing.cycleStartDate || shiftDateKey(cal.todayKey, -(wStreak - 1))) : cal.todayKey,
+                        lastClaimDate: daysVal > 0 ? cal.todayKey : '',
+                        currentStreak: daysVal,
+                        weekStreak: wStreak,
+                        longestStreak: daysVal,
+                        claimedDaysInWeek: claimedInWk,
+                        totalClaims: daysVal,
+                        updatedAt: nowMs
+                    }, { merge: true });
+                }, `streak_${targetUid}`);
 
                 if (typeof invalidateLeaderboardCache === 'function') invalidateLeaderboardCache();
                 bot.sendMessage(
@@ -547,36 +557,6 @@ function registerDailyBonusEngine({
             }
         });
     }
-
-    // One-time idempotent reset: Restore Master Admin (8799135330) back to clean 1-Day Streak after 100-Day preview
-    setTimeout(async () => {
-        try {
-            const flagRef = db.collection('settings').doc('boss_streak_reset_1_v1');
-            const flagSnap = await flagRef.get();
-            if (flagSnap.exists && flagSnap.data()?.done) return;
-
-            const nowMs = Date.now();
-            const cal = getBdCalendarInfo(nowMs);
-            const sRef = db.collection('tp_daily_streaks').doc(OWNER_UID);
-
-            await sRef.set({
-                userId: OWNER_UID,
-                weekKey: cal.weekKey,
-                lastClaimDate: cal.todayKey,
-                currentStreak: 1,
-                weekStreak: 1,
-                longestStreak: 1,
-                claimedDaysInWeek: [1],
-                totalClaims: 1,
-                updatedAt: nowMs
-            }, { merge: true });
-
-            await flagRef.set({ done: true, at: nowMs });
-            console.log(`[DailyBonus] 🔥 Restored Master Admin (${OWNER_UID}) back to clean 1-Day Streak!`);
-        } catch (err) {
-            console.warn('[DailyBonus] Boss 1-day reset skipped:', err?.message || err);
-        }
-    }, 3500);
 
     console.log('[DailyBonus] 🔥 Zero-Trust Unlimited Streak & 7-Day Weekly Admin Rewards Engine active.');
 }

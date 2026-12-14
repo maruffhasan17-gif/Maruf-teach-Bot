@@ -329,11 +329,8 @@ function createSupabaseFirestore(options = {}) {
 
   async function persistDocToSupabase(colName, docId, finalData) {
     const strId = String(docId);
-    const colMap = getColMap(colName);
-    colMap.set(strId, finalData);
-    docFetchTs.set(`${colName}/${strId}`, Date.now());
-    notifyWatchers(colName, strId);
 
+    // Zero-Trust: Persist to Supabase FIRST before mutating RAM mirror cache (prevents phantom balances on DB write error!)
     const { error } = await supabase
       .from(TABLE_NAME)
       .upsert({
@@ -347,6 +344,11 @@ function createSupabaseFirestore(options = {}) {
       console.error(`[SupabaseEngine] Write error on ${colName}/${strId}:`, error.message);
       throw new Error(error.message);
     }
+
+    const colMap = getColMap(colName);
+    colMap.set(strId, finalData);
+    docFetchTs.set(`${colName}/${strId}`, Date.now());
+    notifyWatchers(colName, strId);
   }
 
   function createDocRef(colName, docId) {
@@ -415,15 +417,24 @@ function createSupabaseFirestore(options = {}) {
       return colMap;
     }
     try {
-      const { data, error } = await supabase
-        .from(TABLE_NAME)
-        .select('doc_id, data')
-        .eq('collection', colName);
-      if (error) throw error;
       const freshMap = new Map();
-      for (const row of (data || [])) {
-        freshMap.set(String(row.doc_id), row.data || {});
-        docFetchTs.set(`${colName}/${row.doc_id}`, Date.now());
+      let from = 0;
+      const step = 1000;
+      const fetchTs = Date.now();
+      while (true) {
+        const { data, error } = await supabase
+          .from(TABLE_NAME)
+          .select('doc_id, data')
+          .eq('collection', colName)
+          .range(from, from + step - 1);
+        if (error) throw error;
+        if (!data || data.length === 0) break;
+        for (const row of data) {
+          freshMap.set(String(row.doc_id), row.data || {});
+          docFetchTs.set(`${colName}/${row.doc_id}`, fetchTs);
+        }
+        if (data.length < step) break;
+        from += step;
       }
       memStore.set(colName, freshMap);
       colFetchTs.set(colName, Date.now());

@@ -10075,7 +10075,7 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
 
   const openTaskLink = (url) => {
     const cleanUrl = String(url || '').trim();
-    if (!cleanUrl) return;
+    if (!cleanUrl || !/^https?:\/\//i.test(cleanUrl)) return;
     const isTg = /^https?:\/\/(t\.me|telegram\.me)\//i.test(cleanUrl);
     try {
       if (isTg && window.Telegram?.WebApp?.openTelegramLink) {

@@ -94,14 +94,22 @@ export function isMobileDevice() {
   return false;
 }
 
-// Automatically attach Admin Bearer Token to all backend API requests
+// Automatically attach Admin Bearer Token ONLY to trusted same-origin / API_BASE backend requests
 if (typeof window !== 'undefined' && !window.__trustpayFetchWrapped) {
   window.__trustpayFetchWrapped = true;
   const originalFetch = window.fetch.bind(window);
+  const trustedOrigins = new Set([window.location.origin]);
+  try { trustedOrigins.add(new URL(API_BASE, window.location.origin).origin); } catch (_) {}
   window.fetch = async (input, init = {}) => {
     const urlStr = typeof input === 'string' ? input : (input?.url || '');
-    const isApiCall = urlStr.startsWith(API_BASE) || urlStr.includes('/api/');
-    if (isApiCall) {
+    let isTrustedApiCall = false;
+    try {
+      const parsed = new URL(urlStr, window.location.origin);
+      isTrustedApiCall = trustedOrigins.has(parsed.origin) && parsed.pathname.startsWith('/api/');
+    } catch (_) {
+      isTrustedApiCall = false;
+    }
+    if (isTrustedApiCall) {
       const token = localStorage.getItem(ADMIN_TOKEN_KEY);
       const headers = new Headers(init.headers || (typeof input !== 'string' ? input?.headers : undefined) || {});
       if (token && !headers.has('Authorization')) {
@@ -110,12 +118,67 @@ if (typeof window !== 'undefined' && !window.__trustpayFetchWrapped) {
       init = { ...init, headers };
     }
     const response = await originalFetch(input, init);
-    if (isApiCall && response.status === 401 && !urlStr.includes('/api/admin/login')) {
+    if (isTrustedApiCall && response.status === 401 && !urlStr.includes('/api/admin/login')) {
       localStorage.removeItem(ADMIN_TOKEN_KEY);
       window.dispatchEvent(new CustomEvent('trustpay-admin-unauth'));
     }
     return response;
   };
+}
+
+// Strict DOMParser allowlist sanitizer for Telegram HTML Broadcast Preview (zero XSS bypass!)
+function sanitizeTelegramPreviewHtml(rawHtml) {
+  const str = String(rawHtml || '');
+  if (typeof window === 'undefined' || typeof DOMParser === 'undefined') {
+    return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+  const ALLOWED_TAGS = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'S', 'DEL', 'CODE', 'PRE', 'BLOCKQUOTE', 'A', 'BR', 'SPAN', 'TG-SPOILER']);
+  const doc = new DOMParser().parseFromString(str, 'text/html');
+  const walk = (node) => {
+    if (node.nodeType === 3) {
+      return document.createTextNode(node.nodeValue || '');
+    }
+    if (node.nodeType !== 1) return null;
+    const tag = node.tagName.toUpperCase();
+    if (!ALLOWED_TAGS.has(tag)) {
+      if (['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'SVG', 'MATH', 'TEMPLATE', 'NOSCRIPT'].includes(tag)) {
+        return null;
+      }
+      const frag = document.createDocumentFragment();
+      for (const child of Array.from(node.childNodes)) {
+        const cleanChild = walk(child);
+        if (cleanChild) frag.appendChild(cleanChild);
+      }
+      return frag;
+    }
+    const safeTag = tag === 'TG-SPOILER' ? 'span' : tag.toLowerCase();
+    const el = document.createElement(safeTag);
+    if (tag === 'TG-SPOILER') {
+      el.className = 'bg-slate-600/80 text-transparent hover:text-white rounded px-1 transition';
+    }
+    if (tag === 'A') {
+      const rawHref = String(node.getAttribute('href') || '').trim();
+      try {
+        const u = new URL(rawHref);
+        if (u.protocol === 'https:' || u.protocol === 'http:') {
+          el.setAttribute('href', u.href);
+          el.setAttribute('target', '_blank');
+          el.setAttribute('rel', 'noopener noreferrer');
+        }
+      } catch (_) {}
+    }
+    for (const child of Array.from(node.childNodes)) {
+      const cleanChild = walk(child);
+      if (cleanChild) el.appendChild(cleanChild);
+    }
+    return el;
+  };
+  const container = document.createElement('div');
+  for (const child of Array.from(doc.body.childNodes)) {
+    const cleanChild = walk(child);
+    if (cleanChild) container.appendChild(cleanChild);
+  }
+  return container.innerHTML;
 }
 
 // Theme Context for Light / Dark Mode
@@ -7466,11 +7529,7 @@ function BroadcastCenter() {
                 <div
                   className="tg-preview-bubble p-3.5 text-xs leading-relaxed whitespace-pre-wrap break-words text-slate-100"
                   dangerouslySetInnerHTML={{
-                    __html: String(editorMessage || '')
-                      .replace(/<\s*(script|style|iframe|object|embed|svg|math|form|input|button)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '')
-                      .replace(/<\s*(script|style|iframe|object|embed|svg|math|form|input|button)[^>]*\/?>/gi, '')
-                      .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-                      .replace(/(href|src)\s*=\s*(['"]?)\s*(?:javascript|vbscript|data):/gi, '$1=$2#blocked:')
+                    __html: sanitizeTelegramPreviewHtml(editorMessage || '')
                   }}
                 />
               </div>

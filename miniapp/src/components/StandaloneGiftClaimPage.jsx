@@ -34,7 +34,7 @@ function playSound(type) {
 
 function openTelegramTarget(url) {
   const clean = String(url || '').trim();
-  if (!clean) return;
+  if (!clean || !/^https?:\/\//i.test(clean)) return;
   try {
     if (/^https?:\/\/(t\.me|telegram\.me)\//i.test(clean) && window.Telegram?.WebApp?.openTelegramLink) {
       window.Telegram.WebApp.openTelegramLink(clean);
