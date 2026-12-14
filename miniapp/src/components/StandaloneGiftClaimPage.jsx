@@ -284,8 +284,9 @@ export default function StandaloneGiftClaimPage({
   const [claimPassword, setClaimPassword] = useState('');
   const [showClaimPw, setShowClaimPw] = useState(false);
   const [claiming, setClaiming] = useState(false);
+  const [openingTap, setOpeningTap] = useState(false);
   const [claimError, setClaimError] = useState('');
-  // 'idle' -> 'ready' (Tap to Open!) -> 'opening' (Box Opens + Money Floats Out!) -> 'revealed' (Stays here, ZERO redirect!)
+  // 'idle' -> 'ready' (Unlocked! Tap 3D Box to actually claim!) -> 'opening' (Box Opens + Money Floats Out!) -> 'revealed'
   const [unboxPhase, setUnboxPhase] = useState('idle');
   const [claimSuccess, setClaimSuccess] = useState(null);
   const [snowEvent, setSnowEvent] = useState(null);
@@ -363,7 +364,7 @@ export default function StandaloneGiftClaimPage({
     }
   };
 
-  // Step 1: Activate (verifies tasks + password & locks reward, then shows interactive "Tap to Open" Gift Box!)
+  // Step 1: Activate (verifies ALL tasks + password WITHOUT crediting or sending bot spoiler yet!)
   const handleClaim = async () => {
     if (!activeGift || claiming) return;
     setClaimError('');
@@ -374,7 +375,38 @@ export default function StandaloneGiftClaimPage({
     }
     setClaiming(true);
     try {
-      const res = await claimGiftCheque(uid, activeGift.code, claimPassword.trim());
+      const res = await claimGiftCheque(uid, activeGift.code, claimPassword.trim(), true);
+      if (res?.success && res?.verifiedToOpen) {
+        // Show glowing interactive "Tap to Open" 3D Gift Box stage — NO money credited or bot message sent until user taps!
+        setUnboxPhase('ready');
+        playSound('tap');
+        if (window.Telegram?.WebApp?.HapticFeedback) {
+          window.Telegram.WebApp.HapticFeedback.impactOccurred('light');
+        }
+      }
+    } catch (err) {
+      playSound('error');
+      if (err?.incompleteTasks && typeof err.failedTaskIndex === 'number') {
+        setVerifiedTaskMap((prev) => ({ ...prev, [err.failedTaskIndex]: false }));
+      }
+      setClaimError(err?.message || (lang === 'bn' ? 'ভেরিফাই ব্যর্থ হয়েছে।' : 'Could not unlock gift.'));
+    } finally {
+      setClaiming(false);
+    }
+  };
+
+  // Step 2: User PHYSICALLY Taps the 3D Gift Box -> Real Atomic Claim + Bot Notify + 3D Lid Pops Open!
+  const handleTapToOpenBox = async () => {
+    if (unboxPhase !== 'ready' || openingTap || !activeGift) return;
+    setOpeningTap(true);
+    setClaimError('');
+    playSound('tap');
+    if (window.Telegram?.WebApp?.HapticFeedback) {
+      window.Telegram.WebApp.HapticFeedback.impactOccurred('medium');
+    }
+
+    try {
+      const res = await claimGiftCheque(uid, activeGift.code, claimPassword.trim(), false);
       if (res?.success) {
         const amt = Number(res.claimedAmount || 0);
         setClaimSuccess({
@@ -383,13 +415,6 @@ export default function StandaloneGiftClaimPage({
           creatorName: activeGift.creatorName || 'Trust Pay User',
           note: activeGift.note || ''
         });
-        // Do NOT auto-open! Show glowing interactive "Tap to Open" Gift Box stage!
-        setUnboxPhase('ready');
-        playSound('tap');
-        if (window.Telegram?.WebApp?.HapticFeedback) {
-          window.Telegram.WebApp.HapticFeedback.impactOccurred('light');
-        }
-
         setActiveGift((prev) => prev ? {
           ...prev,
           alreadyClaimedByMe: true,
@@ -398,46 +423,40 @@ export default function StandaloneGiftClaimPage({
           remainingClaims: Math.max(0, (prev.maxUsers || 1) - Number(res.claimedCount ?? (prev.claimedCount + 1)))
         } : prev);
 
+        setUnboxPhase('opening');
+        playSound('success');
+
         if (typeof reloadData === 'function') reloadData();
         if (typeof window.reloadGlobalData === 'function') window.reloadGlobalData();
+
+        setTimeout(() => {
+          const k = Date.now();
+          setSnowEvent({
+            key: k,
+            palette: 'green',
+            rewardBdt: amt,
+            title: lang === 'bn' ? 'গিফট আনলক সফল!' : 'Gift Opened!'
+          });
+          setTimeout(() => setSnowEvent((prev) => (prev && prev.key === k ? null : prev)), 3650);
+          if (window.Telegram?.WebApp?.HapticFeedback) {
+            window.Telegram.WebApp.HapticFeedback.notificationOccurred('success');
+          }
+        }, 360);
+
+        setTimeout(() => {
+          setUnboxPhase('revealed');
+        }, 1200);
       }
     } catch (err) {
       playSound('error');
+      setUnboxPhase('idle');
       if (err?.incompleteTasks && typeof err.failedTaskIndex === 'number') {
         setVerifiedTaskMap((prev) => ({ ...prev, [err.failedTaskIndex]: false }));
       }
-      setClaimError(err?.message || (lang === 'bn' ? 'ক্লেইম ব্যর্থ হয়েছে।' : 'Could not unlock gift.'));
+      setClaimError(err?.message || (lang === 'bn' ? 'ক্লেইম ব্যর্থ হয়েছে।' : 'Could not claim gift.'));
     } finally {
-      setClaiming(false);
+      setOpeningTap(false);
     }
-  };
-
-  // Step 2: User Taps the Gift Box -> Lid Opens + Money Floats UP Out of the Box!
-  const handleTapToOpenBox = () => {
-    if (unboxPhase !== 'ready' || !claimSuccess) return;
-    setUnboxPhase('opening');
-    playSound('success');
-    if (window.Telegram?.WebApp?.HapticFeedback) {
-      window.Telegram.WebApp.HapticFeedback.impactOccurred('medium');
-    }
-
-    setTimeout(() => {
-      const k = Date.now();
-      setSnowEvent({
-        key: k,
-        palette: 'green',
-        rewardBdt: claimSuccess.amount,
-        title: lang === 'bn' ? 'গিফট আনলক সফল!' : 'Gift Opened!'
-      });
-      setTimeout(() => setSnowEvent((prev) => (prev && prev.key === k ? null : prev)), 3650);
-      if (window.Telegram?.WebApp?.HapticFeedback) {
-        window.Telegram.WebApp.HapticFeedback.notificationOccurred('success');
-      }
-    }, 360);
-
-    setTimeout(() => {
-      setUnboxPhase('revealed');
-    }, 1200);
   };
 
   const tasks = Array.isArray(activeGift?.tasks) ? activeGift.tasks : [];
@@ -602,8 +621,9 @@ export default function StandaloneGiftClaimPage({
 
         {/* =================================================================
             STATE 2A: UNLOCKED — INTERACTIVE "TAP TO OPEN" GIFT BOX!
+            (Zero money credited or bot notification sent until user taps!)
            ================================================================= */}
-        {!loading && claimSuccess && unboxPhase === 'ready' && (
+        {!loading && activeGift && unboxPhase === 'ready' && (
           <div className="flex-1 flex flex-col items-center justify-center text-center py-6 space-y-5 animate-in fade-in zoom-in-95 duration-300">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-fuchsia-500/15 border border-fuchsia-400/30 text-[10.5px] font-black uppercase tracking-[0.14em] text-fuchsia-300">
               <Sparkles size={12.5} />
@@ -618,15 +638,20 @@ export default function StandaloneGiftClaimPage({
 
             <button
               type="button"
+              disabled={openingTap}
               onClick={handleTapToOpenBox}
               style={{
                 background: brandGrad,
                 boxShadow: '0 14px 32px -8px rgba(217,70,239,0.72), inset 0 1px 0 rgba(255,255,255,0.35)'
               }}
-              className="px-7 h-12 rounded-full text-white text-[14px] font-black inline-flex items-center gap-2 cursor-pointer active:scale-95 transition animate-pulse"
+              className="px-7 h-12 rounded-full text-white text-[14px] font-black inline-flex items-center gap-2 cursor-pointer active:scale-95 transition animate-pulse disabled:opacity-75"
             >
-              <Hand size={16} />
-              <span>{lang === 'bn' ? 'বক্স খুলতে ট্যাপ করুন' : 'Tap to Open'}</span>
+              {openingTap ? <Loader2 size={16} className="animate-spin" /> : <Hand size={16} />}
+              <span>
+                {openingTap
+                  ? (lang === 'bn' ? 'খোলা হচ্ছে...' : 'Opening...')
+                  : (lang === 'bn' ? 'বক্স খুলতে ট্যাপ করুন' : 'Tap to Open')}
+              </span>
             </button>
 
             <p className="text-[12px] font-semibold text-slate-400">
@@ -751,7 +776,7 @@ export default function StandaloneGiftClaimPage({
             STATE 4: SMART-CENTERED MYSTERY GIFT PAGE
             (Centered naturally when 0-1 tasks; expands downward smoothly for 2-3 tasks!)
            ================================================================= */}
-        {!loading && !claimSuccess && activeGift && (
+        {!loading && !claimSuccess && activeGift && unboxPhase === 'idle' && (
           <div className="flex-1 flex flex-col justify-center py-3 space-y-3.5 animate-in fade-in duration-300">
             {/* Compact Mystery Hero Stage */}
             <section className="text-center flex flex-col items-center">

@@ -960,10 +960,11 @@ function registerGiftEngine({
         }
     });
 
-    // 5. CLAIM GIFT (Zero-Trust Full Task Re-Verification + Password Check + Atomic Split Credit + Bot Notify)
+    // 5. CLAIM GIFT (Zero-Trust Full Task Re-Verification + Password Check + Optional verifyOnly Pre-Unlock + Atomic Split Credit + Bot Notify)
     app.post('/api/miniapp/gifts/claim', async (req, res) => {
         const lang = getReqLang(req);
-        const { userId, code, password } = req.body || {};
+        const { userId, code, password, verifyOnly } = req.body || {};
+        const isVerifyOnly = Boolean(verifyOnly);
         const strUid = String(userId || '').trim();
         const giftCode = extractGiftCodeFromInput(code);
         if (!strUid || !/^\d+$/.test(strUid) || !giftCode) {
@@ -1072,6 +1073,16 @@ function registerGiftEngine({
                         error: tMsg(lang, 'Incorrect password! Please enter the right password.', 'পাসওয়ার্ড ভুল হয়েছে! সঠিক পাসওয়ার্ড দিন।')
                     });
                 }
+            }
+
+            // PRE-UNLOCK MODE: All tasks & password verified! Let the user physically tap the 3D Gift Box
+            // BEFORE crediting BDT or sending the Telegram Bot notification (zero spoiler!)
+            if (isVerifyOnly) {
+                return res.json({
+                    success: true,
+                    verifiedToOpen: true,
+                    giftCode
+                });
             }
 
             // Fetch claimer name for ledger

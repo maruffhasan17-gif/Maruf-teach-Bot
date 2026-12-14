@@ -943,12 +943,13 @@ export const verifyGiftTaskJoin = async (userId, code, taskIndex) => {
     }
 };
 
-export const claimGiftCheque = async (userId, code, password = '') => {
+export const claimGiftCheque = async (userId, code, password = '', verifyOnly = false) => {
     try {
         const res = await axios.post(`${API_URL}/api/miniapp/gifts/claim`, {
             userId,
             code,
-            password: password || undefined
+            password: password || undefined,
+            ...(verifyOnly ? { verifyOnly: true } : {})
         }, { timeout: 20000 });
         return res.data;
     } catch (e) {
