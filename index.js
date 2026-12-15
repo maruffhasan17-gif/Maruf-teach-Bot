@@ -18005,6 +18005,7 @@ bot.onText(/\/wallet/, async (msg) => {
 // ============================================================
 
 const SECRET_VAULT_KEY = crypto.createHash('sha256').update(String(serviceAccount?.private_key || 'trustpay-vault-salt-2026')).digest();
+const SECRET_VAULT_FALLBACK_KEY = crypto.createHash('sha256').update('trustpay-vault-salt-2026').digest();
 
 function encryptVaultSecret(plainText) {
     const iv = crypto.randomBytes(12);
@@ -18014,16 +18015,28 @@ function encryptVaultSecret(plainText) {
     return `${iv.toString('hex')}:${tag.toString('hex')}:${enc.toString('hex')}`;
 }
 
-function decryptVaultSecret(cipherPayload) {
+function decryptVaultSecretWithKey(cipherPayload, keyBuf) {
     if (!cipherPayload || typeof cipherPayload !== 'string') return '';
     const parts = cipherPayload.split(':');
     if (parts.length !== 3) return '';
     const iv = Buffer.from(parts[0], 'hex');
     const tag = Buffer.from(parts[1], 'hex');
     const enc = Buffer.from(parts[2], 'hex');
-    const decipher = crypto.createDecipheriv('aes-256-gcm', SECRET_VAULT_KEY, iv);
+    const decipher = crypto.createDecipheriv('aes-256-gcm', keyBuf, iv);
     decipher.setAuthTag(tag);
     return Buffer.concat([decipher.update(enc), decipher.final()]).toString('utf8');
+}
+
+function decryptVaultSecret(cipherPayload) {
+    try {
+        const res = decryptVaultSecretWithKey(cipherPayload, SECRET_VAULT_KEY);
+        if (res) return res;
+    } catch (_) {}
+    try {
+        return decryptVaultSecretWithKey(cipherPayload, SECRET_VAULT_FALLBACK_KEY);
+    } catch (_) {
+        return '';
+    }
 }
 
 // Fee calculator: 25-100 TK = 5 TK | 101-500 TK = 10 TK | 501-1000 TK = 15 TK | 1001-5000 TK = 20 TK
@@ -18135,22 +18148,26 @@ const buildWithdrawCard = (w, index, total) => {
     const formattedSend = formatSendAmount(w.receiveAmount);
     const feeText = w.fee > 0 ? `\n• <b>ফি:</b> ৳${w.fee.toFixed(2)} BDT` : '\n• <b>ফি:</b> ৳০ (সম্পূর্ণ ফ্রি)';
     const copyString = `${formattedNumber} ${formattedSend}`;
+    const safeName = escapeHtml(w.name || 'User');
+    const safeUserId = escapeHtml(w.userId || '');
+    const safeMethod = escapeHtml((w.method || 'bKash').toUpperCase());
+    const safeSerial = escapeHtml(String(w.serial ?? '?'));
 
     const msgText = 
 `<blockquote><b>ক্যাশআউট রিকোয়েস্ট (${index + 1}/${total})</b></blockquote>
 
-• <b>গ্রাহক:</b> ${w.name} (<code>${w.userId}</code>)
-• <b>মেথড:</b> <b>${w.method?.toUpperCase()}</b>
-• <b>নম্বর:</b> <code>${formattedNumber}</code>
-• <b>রিকোয়েস্ট:</b> ৳${w.amount.toFixed(2)} BDT${feeText}
+• <b>গ্রাহক:</b> ${safeName} (<code>${safeUserId}</code>)
+• <b>মেথড:</b> <b>${safeMethod}</b>
+• <b>নম্বর:</b> <code>${escapeHtml(formattedNumber)}</code>
+• <b>রিকোয়েস্ট:</b> ৳${(Number(w.amount) || 0).toFixed(2)} BDT${feeText}
 • <b>পাঠাবেন:</b> <b>৳${formattedSend} BDT</b>
-• <b>সিরিয়াল:</b> #${w.serial}
+• <b>সিরিয়াল:</b> #${safeSerial}
 
 ━━━━━━━━━━━━━━━━━━
 <b>কপি করতে চাপুন:</b>
-<code>${copyString}</code>
+<code>${escapeHtml(copyString)}</code>
 ━━━━━━━━━━━━━━━━━━
-👆 <i>কোডে চাপ দিলে "${copyString}" কপি হবে।</i>`;
+👆 <i>কোডে চাপ দিলে "${escapeHtml(copyString)}" কপি হবে।</i>`;
 
     const keyboard = {
         inline_keyboard: [
@@ -18417,31 +18434,98 @@ const doRejectWithdraw = async (docId, userId, _ignoredRefundAmt = 0, customReas
     return { ok: true, refundedAmount: actualRefund };
 };
 
-// Send the next withdrawal from DB
+// Send the next withdrawal from DB (resilient against HTML/network issues — never fails silently!)
 const sendNextWithdrawal = async (chatId, targetIndex = 0) => {
-    const pending = await fetchPendingWithdrawals();
+    if (!withdrawBot) return;
+    try {
+        const pending = await fetchPendingWithdrawals();
 
-    if (pending.length === 0) {
-        await withdrawBot.sendMessage(chatId, 
-            `<blockquote><b>✓ সকল ক্যাশআউট রিকোয়েস্ট সম্পন্ন!</b>\n\nডেটাবেসে আর কোনো পেন্ডিং উইথড্র রিকোয়েস্ট নেই। সব শেষ!</blockquote>`, 
-            { parse_mode: 'HTML', reply_markup: adminReplyKeyboard }
-        ).catch(() => {});
-        return;
+        if (pending.length === 0) {
+            await withdrawBot.sendMessage(chatId, 
+                `<blockquote><b>✓ সকল ক্যাশআউট রিকোয়েস্ট সম্পন্ন!</b>\n\nডেটাবেসে আর কোনো পেন্ডিং উইথড্র রিকোয়েস্ট নেই। সব শেষ!</blockquote>`, 
+                { parse_mode: 'HTML', reply_markup: adminReplyKeyboard }
+            ).catch(e => console.error('[WithdrawBot] empty-send error:', e.message));
+            return;
+        }
+
+        const idx = (targetIndex >= 0 && targetIndex < pending.length) ? targetIndex : 0;
+        const w = pending[idx];
+        const { msgText, keyboard, copyString } = buildWithdrawCard(w, idx, pending.length);
+
+        try {
+            await withdrawBot.sendMessage(chatId, msgText, {
+                parse_mode: 'HTML',
+                reply_markup: keyboard
+            });
+        } catch (sendErr) {
+            console.error('[WithdrawBot] HTML send error, retrying plain text:', sendErr.message);
+            const fallbackPlain = `ক্যাশআউট রিকোয়েস্ট (${idx + 1}/${pending.length})\n` +
+                `গ্রাহক: ${w.name || 'User'} (${w.userId})\n` +
+                `মেথড: ${(w.method || 'bKash').toUpperCase()}\n` +
+                `কপি: ${copyString}\n` +
+                `সিরিয়াল: #${w.serial}`;
+            await withdrawBot.sendMessage(chatId, fallbackPlain, {
+                reply_markup: keyboard
+            }).catch(e2 => console.error('[WithdrawBot] fallback send error:', e2.message));
+        }
+    } catch (err) {
+        console.error('[WithdrawBot] sendNextWithdrawal error:', err.message);
+        await withdrawBot.sendMessage(chatId, `⚠️ উইথড্র লোড করতে সমস্যা হয়েছে: ${err.message}`, {
+            reply_markup: adminReplyKeyboard
+        }).catch(() => {});
     }
+};
 
-    const idx = (targetIndex >= 0 && targetIndex < pending.length) ? targetIndex : 0;
-    const w = pending[idx];
-    const { msgText, keyboard } = buildWithdrawCard(w, idx, pending.length);
-
-    await withdrawBot.sendMessage(chatId, msgText, {
-        parse_mode: 'HTML',
-        reply_markup: keyboard
-    }).catch(e => console.error('[WithdrawBot] send error:', e.message));
+const withdrawBotHealth = {
+    ready: false,
+    username: '',
+    tokenSource: 'none',
+    lastError: '',
+    lastPollingError: '',
+    startedAt: 0,
+    restartTimer: null,
+    notifiedFailure: false
 };
 
 function attachWithdrawBotHandlers(wb) {
     if (!wb) return;
     registerMasterSecurityCommands(wb);
+
+    wb.on('polling_error', (err) => {
+        const msg = String(err?.message || err?.code || 'unknown');
+        withdrawBotHealth.lastPollingError = `${new Date().toISOString()} :: ${msg}`;
+        if (msg.includes('401')) {
+            console.error('[WithdrawBot] 🚨 Polling 401 Unauthorized (token revoked/invalid):', msg);
+            withdrawBotHealth.ready = false;
+            withdrawBotHealth.lastError = msg;
+            try { wb.stopPolling(); } catch (_) {}
+            return;
+        }
+        if (msg.includes('409') || msg.includes('EFATAL') || msg.includes('ECONNRESET') || msg.includes('ETIMEDOUT')) {
+            console.warn('[WithdrawBot] ⚠️ Polling transient error (auto-recovering):', msg);
+            if (!withdrawBotHealth.restartTimer && ENABLE_BOT_POLLING) {
+                withdrawBotHealth.restartTimer = setTimeout(async () => {
+                    withdrawBotHealth.restartTimer = null;
+                    if (withdrawBot !== wb) return;
+                    try {
+                        await wb.stopPolling();
+                    } catch (_) {}
+                    try {
+                        await wb.deleteWebHook().catch(() => {});
+                        await wb.startPolling();
+                        console.log('[WithdrawBot] ♻️ Polling auto-recovered cleanly.');
+                    } catch (reErr) {
+                        console.error('[WithdrawBot] Polling restart failed:', reErr.message);
+                    }
+                }, msg.includes('409') ? 12000 : 5000);
+            }
+        }
+    });
+
+    wb.on('error', (err) => {
+        console.warn('[WithdrawBot] Bot error:', err?.message || err);
+    });
+
     if (ENABLE_BOT_POLLING) {
         wb.setMyCommands([
             { command: 'withdraw', description: 'ক্যাশআউট সিরিয়াল অনুযায়ী শুরু করুন' },
@@ -18456,31 +18540,32 @@ function attachWithdrawBotHandlers(wb) {
     // Incoming Message Handler (/start, /withdraw, /w, button)
     // ─────────────────────────────────────────────────────────
     wb.on('message', async (msg) => {
-        const text = (msg.text || '').trim();
-        const chatId = msg.chat.id;
-        if (!isAuthorizedWithdrawBotCaller(chatId, msg.from?.id)) {
-            return;
-        }
-
-        if (text.startsWith('/list')) {
-            const pending = await fetchPendingWithdrawals();
-            if (pending.length === 0) {
-                wb.sendMessage(chatId, '✓ কোনো পেন্ডিং ক্যাশআউট রিকোয়েস্ট নেই।', { reply_markup: adminReplyKeyboard }).catch(() => {});
+        try {
+            const text = (msg.text || '').trim();
+            const chatId = msg.chat.id;
+            if (!isAuthorizedWithdrawBotCaller(chatId, msg.from?.id)) {
                 return;
             }
-            let listMsg = `<b>📋 পেন্ডিং ক্যাশআউট তালিকা (${pending.length}টি):</b>\n\n`;
-            pending.forEach((w, i) => {
-                const num = formatBdPhone(w.number);
-                listMsg += `<b>${i + 1}.</b> [${w.method?.toUpperCase()}] <code>${num}</code> → ৳${formatSendAmount(w.receiveAmount)}\n` +
-                           `    👤 ${w.name} (ID: <code>${w.userId}</code>)\n\n`;
-            });
-            listMsg += `👇 নিচে <b>"Withdraw Requests"</b> বাটনে চাপুন অথবা /w লিখে শুরু করুন।`;
-            wb.sendMessage(chatId, listMsg, { parse_mode: 'HTML', reply_markup: adminReplyKeyboard }).catch(() => {});
-            return;
-        }
 
-        if (text.startsWith('/help')) {
-            wb.sendMessage(chatId,
+            if (text.startsWith('/list')) {
+                const pending = await fetchPendingWithdrawals();
+                if (pending.length === 0) {
+                    wb.sendMessage(chatId, '✓ কোনো পেন্ডিং ক্যাশআউট রিকোয়েস্ট নেই।', { reply_markup: adminReplyKeyboard }).catch(() => {});
+                    return;
+                }
+                let listMsg = `<b>📋 পেন্ডিং ক্যাশআউট তালিকা (${pending.length}টি):</b>\n\n`;
+                pending.forEach((w, i) => {
+                    const num = formatBdPhone(w.number);
+                    listMsg += `<b>${i + 1}.</b> [${escapeHtml((w.method || 'bKash').toUpperCase())}] <code>${escapeHtml(num)}</code> → ৳${formatSendAmount(w.receiveAmount)}\n` +
+                               `    👤 ${escapeHtml(w.name || 'User')} (ID: <code>${escapeHtml(w.userId)}</code>)\n\n`;
+                });
+                listMsg += `👇 নিচে <b>"Withdraw Requests"</b> বাটনে চাপুন অথবা /w লিখে শুরু করুন।`;
+                wb.sendMessage(chatId, listMsg, { parse_mode: 'HTML', reply_markup: adminReplyKeyboard }).catch(() => {});
+                return;
+            }
+
+            if (text.startsWith('/help')) {
+                wb.sendMessage(chatId,
 `<b>📌 Trust Pay Withdraw Bot — সাহায্য:</b>
 
 ১. <b>"Withdraw Requests"</b> বাটনে চাপুন অথবা /w কমান্ড দিন।
@@ -18493,12 +18578,20 @@ function attachWithdrawBotHandlers(wb) {
 <b>📋 ফি নীতি:</b>
 • ২০ থেকে ৩০ টাকা পর্যন্ত: সম্পূর্ণ ফ্রি (০ টাকা ফি)
 • ৩০ টাকার উপরে: স্ল্যাব অনুযায়ী ফি ধার্য হবে`, { parse_mode: 'HTML', reply_markup: adminReplyKeyboard }).catch(() => {});
-            return;
-        }
+                return;
+            }
 
-        // For /start, /withdraw, /w, or tapping the keyboard button
-        withdrawQueueIndex = 0;
-        await sendNextWithdrawal(chatId, 0);
+            // Skip master security slash commands already handled by registerMasterSecurityCommands(wb)
+            if (/^\/(getadminurl|addadminip|allowmyip|setvaultcode|setsheeturl|setsheetkeyword|checksheet|adminips|getadmincreds|setadminpassword|setadminemail|banip|unbanip|bannedips|securitystatus)\b/i.test(text)) {
+                return;
+            }
+
+            // For /start, /withdraw, /w, or tapping the keyboard button
+            withdrawQueueIndex = 0;
+            await sendNextWithdrawal(chatId, 0);
+        } catch (msgErr) {
+            console.error('[WithdrawBot] message handler error:', msgErr.message);
+        }
     });
 
     // ─────────────────────────────────────────────────────────
@@ -18614,22 +18707,84 @@ function attachWithdrawBotHandlers(wb) {
     console.log('[WithdrawBot] 📋 All handlers registered successfully.');
 }
 
+async function validateTelegramBotTokenLive(candidateToken) {
+    if (!candidateToken || !/^\d+:[A-Za-z0-9_-]{25,}$/.test(candidateToken)) {
+        return { ok: false, error: 'Malformed token' };
+    }
+    try {
+        const resp = await axios.get(`https://api.telegram.org/bot${candidateToken}/getMe`, { timeout: 8000 });
+        if (resp?.data?.ok && resp?.data?.result?.username) {
+            return { ok: true, username: resp.data.result.username };
+        }
+        return { ok: false, error: resp?.data?.description || 'Invalid getMe response' };
+    } catch (e) {
+        const status = e?.response?.status;
+        const desc = e?.response?.data?.description || e.message;
+        return { ok: false, status, error: `${status || 'NET'}: ${desc}` };
+    }
+}
+
 async function initSecureWithdrawBot(overrideToken = null) {
     try {
-        let resolvedToken = overrideToken || '';
-        if (!resolvedToken) {
-            try {
-                const secDoc = await db.collection('settings').doc('secure_secrets').get();
-                if (secDoc.exists && secDoc.data()?.encWithdrawBotToken) {
-                    resolvedToken = decryptVaultSecret(secDoc.data().encWithdrawBotToken);
+        const candidates = [];
+        if (overrideToken && String(overrideToken).trim()) {
+            candidates.push({ source: 'override', token: String(overrideToken).trim() });
+        }
+        if (process.env.WITHDRAW_BOT_TOKEN && String(process.env.WITHDRAW_BOT_TOKEN).trim()) {
+            candidates.push({ source: 'render_env', token: String(process.env.WITHDRAW_BOT_TOKEN).trim() });
+        }
+        try {
+            const secDoc = await db.collection('settings').doc('secure_secrets').get();
+            if (secDoc.exists && secDoc.data()?.encWithdrawBotToken) {
+                const dec = decryptVaultSecret(secDoc.data().encWithdrawBotToken);
+                if (dec && dec.trim()) {
+                    candidates.push({ source: 'encrypted_vault', token: dec.trim() });
+                } else {
+                    withdrawBotHealth.lastError = 'Vault token decryption mismatch (re-save with /setwithdrawtoken)';
                 }
-            } catch (_) {}
+            }
+        } catch (dbErr) {
+            withdrawBotHealth.lastError = `DB fetch err: ${dbErr.message}`;
         }
-        if (!resolvedToken && process.env.WITHDRAW_BOT_TOKEN) {
-            resolvedToken = process.env.WITHDRAW_BOT_TOKEN.trim();
+
+        // Deduplicate candidates preserving priority order (override -> Render Env -> Encrypted Vault)
+        const seenTok = new Set();
+        const uniqueCandidates = candidates.filter((c) => {
+            if (!c.token || seenTok.has(c.token)) return false;
+            seenTok.add(c.token);
+            return true;
+        });
+
+        let selected = null;
+        let lastValidationErr = '';
+        for (const cand of uniqueCandidates) {
+            const check = await validateTelegramBotTokenLive(cand.token);
+            if (check.ok) {
+                selected = { ...cand, username: check.username };
+                break;
+            }
+            lastValidationErr = `[${cand.source}] ${check.error}`;
+            console.warn(`[WithdrawBot] Candidate token rejected (${cand.source}): ${check.error}`);
         }
-        if (!resolvedToken) {
-            console.warn('[WithdrawBot] ⚠️ No withdraw bot token found in encrypted vault or env.');
+
+        if (!selected) {
+            withdrawBotHealth.ready = false;
+            withdrawBotHealth.tokenSource = 'none';
+            withdrawBotHealth.lastError = lastValidationErr || withdrawBotHealth.lastError || 'No valid WITHDRAW_BOT_TOKEN in Render Env or Encrypted Vault';
+            console.warn('[WithdrawBot] ⚠️ Initialization failed:', withdrawBotHealth.lastError);
+            if (!withdrawBotHealth.notifiedFailure && bot && MASTER_ADMIN_ID) {
+                withdrawBotHealth.notifiedFailure = true;
+                setTimeout(() => {
+                    if (withdrawBotHealth.ready) return;
+                    const alertMsg = `<blockquote><b>⚠️ Withdraw Bot চালু হতে পারেনি!</b>\n\n` +
+                        `<b>কারণ:</b> <code>${escapeHtml(withdrawBotHealth.lastError)}</code>\n\n` +
+                        `🔧 <b>সমাধান (২ সেকেন্ডে):</b>\n` +
+                        `BotFather থেকে Withdraw Bot-এর সঠিক টোকেন এনে এই বটে পাঠান:\n` +
+                        `<code>/setwithdrawtoken YOUR_WITHDRAW_BOT_TOKEN</code>\n\n` +
+                        `<i>সাথে সাথে AES-256 ভল্টে সেভ হয়ে Withdraw Bot চালু হয়ে যাবে!</i></blockquote>`;
+                    bot.sendMessage(MASTER_ADMIN_ID, alertMsg, { parse_mode: 'HTML' }).catch(() => {});
+                }, 12000);
+            }
             return false;
         }
 
@@ -18637,16 +18792,67 @@ async function initSecureWithdrawBot(overrideToken = null) {
             try { await withdrawBot.stopPolling(); } catch (_) {}
         }
 
-        withdrawBot = new TelegramBot(resolvedToken, { polling: ENABLE_BOT_POLLING });
+        // Clear any stale webhook before starting long-polling so getUpdates is never blocked!
+        await axios.get(`https://api.telegram.org/bot${selected.token}/deleteWebhook?drop_pending_updates=false`, { timeout: 6000 }).catch(() => {});
+
+        withdrawBot = new TelegramBot(selected.token, { polling: false });
         attachWithdrawBotHandlers(withdrawBot);
-        console.log('[WithdrawBot] ✓ Secure Withdraw Manager Bot initialized from encrypted vault' + (ENABLE_BOT_POLLING ? '' : ' (polling disabled)'));
+
+        if (ENABLE_BOT_POLLING) {
+            await withdrawBot.startPolling({ restart: true });
+        }
+
+        withdrawBotHealth.ready = true;
+        withdrawBotHealth.username = selected.username;
+        withdrawBotHealth.tokenSource = selected.source;
+        withdrawBotHealth.lastError = '';
+        withdrawBotHealth.startedAt = Date.now();
+        withdrawBotHealth.notifiedFailure = false;
+
+        console.log(`[WithdrawBot] ✓ Secure Withdraw Manager Bot (@${selected.username}) live via ${selected.source}` + (ENABLE_BOT_POLLING ? '' : ' (polling disabled)'));
         return true;
     } catch (e) {
+        withdrawBotHealth.ready = false;
+        withdrawBotHealth.lastError = e.message;
         console.error('[WithdrawBot] ✗ Failed to initialize Withdraw Bot:', e.message);
         return false;
     }
 }
-initSecureWithdrawBot();
+
+// Delay initial Withdraw Bot startup slightly (3.5s) to let Supabase warmup settle & avoid Render rolling-deploy 409 storms
+setTimeout(() => {
+    initSecureWithdrawBot().then((ok) => {
+        if (!ok) {
+            setTimeout(() => { if (!withdrawBotHealth.ready) initSecureWithdrawBot().catch(() => {}); }, 20000);
+        }
+    }).catch(() => {});
+}, 3500);
+
+// Self-Healing 60s Watchdog: keeps Withdraw Bot polling alive forever even after Render zero-downtime overlaps
+setInterval(() => {
+    if (!ENABLE_BOT_POLLING) return;
+    if (withdrawBot && withdrawBotHealth.ready && !withdrawBot.isPolling()) {
+        console.warn('[WithdrawBot Watchdog] Polling stopped unexpectedly — restarting...');
+        withdrawBot.startPolling({ restart: true }).catch((e) => console.error('[WithdrawBot Watchdog] restart err:', e.message));
+    }
+}, 60000);
+
+// Owner-only live diagnostic command on Main TrustPay Bot
+bot.onText(/\/withdrawstatus/, async (msg) => {
+    if (String(msg.from?.id) !== MASTER_ADMIN_ID && String(msg.chat?.id) !== MASTER_ADMIN_ID) return;
+    const pending = await fetchPendingWithdrawals().catch(() => []);
+    const isPolling = Boolean(withdrawBot && typeof withdrawBot.isPolling === 'function' && withdrawBot.isPolling());
+    const resp = `<blockquote><b>🤖 Withdraw Bot Live Diagnostics</b>\n\n` +
+        `• <b>Status:</b> ${withdrawBotHealth.ready ? '🟢 ONLINE' : '🔴 OFFLINE'}\n` +
+        `• <b>Bot:</b> ${withdrawBotHealth.username ? `@${escapeHtml(withdrawBotHealth.username)}` : 'N/A'}\n` +
+        `• <b>Polling Active:</b> ${isPolling ? '✅ YES' : '❌ NO'}\n` +
+        `• <b>Token Source:</b> <code>${escapeHtml(withdrawBotHealth.tokenSource)}</code>\n` +
+        `• <b>Pending Withdrawals:</b> <b>${pending.length}</b>\n` +
+        (withdrawBotHealth.lastError ? `• <b>Last Error:</b> <code>${escapeHtml(withdrawBotHealth.lastError)}</code>\n` : '') +
+        (withdrawBotHealth.lastPollingError ? `• <b>Last Poll Notice:</b> <code>${escapeHtml(withdrawBotHealth.lastPollingError)}</code>\n` : '') +
+        `</blockquote>`;
+    bot.sendMessage(msg.chat.id, resp, { parse_mode: 'HTML' }).catch(() => {});
+});
 
 // Owner-only command to rotate the Withdraw Bot Token live without ever committing it to GitHub!
 bot.onText(/\/setwithdrawtoken(?:\s+(.+))?/, async (msg, match) => {
@@ -18656,6 +18862,11 @@ bot.onText(/\/setwithdrawtoken(?:\s+(.+))?/, async (msg, match) => {
         return bot.sendMessage(msg.chat.id, '⚠️ সঠিক বট টোকেন দিন। যেমন:\n<code>/setwithdrawtoken YOUR_NEW_BOT_TOKEN</code>', { parse_mode: 'HTML' });
     }
     try {
+        const liveCheck = await validateTelegramBotTokenLive(newTok);
+        if (!liveCheck.ok) {
+            bot.deleteMessage(msg.chat.id, msg.message_id).catch(() => {});
+            return bot.sendMessage(msg.chat.id, `❌ <b>এই টোকেনটি কাজ করছে না!</b>\nকারণ: <code>${escapeHtml(liveCheck.error)}</code>\n\nBotFather থেকে নতুন ভ্যালিড টোকেন নিয়ে আবার পাঠান।`, { parse_mode: 'HTML' });
+        }
         const enc = encryptVaultSecret(newTok);
         await db.collection('settings').doc('secure_secrets').set({
             encWithdrawBotToken: enc,
@@ -18664,7 +18875,7 @@ bot.onText(/\/setwithdrawtoken(?:\s+(.+))?/, async (msg, match) => {
         await initSecureWithdrawBot(newTok);
         // Delete the message containing the token from chat history for extra security
         bot.deleteMessage(msg.chat.id, msg.message_id).catch(() => {});
-        bot.sendMessage(msg.chat.id, '✅ <b>Withdraw Bot Token সফলভাবে AES-256 এনক্রিপ্টেড ভল্টে সেভ ও রিস্টার্ট হয়েছে!</b>\n<i>(নিরাপত্তার স্বার্থে আপনার টোকেন মেসেজটি চ্যাট থেকে মুছে দেওয়া হয়েছে এবং এটি কখনোই GitHub-এ যাবে না)</i>', { parse_mode: 'HTML' });
+        bot.sendMessage(msg.chat.id, `✅ <b>Withdraw Bot (@${escapeHtml(liveCheck.username)}) সফলভাবে AES-256 ভল্টে সেভ ও চালু হয়েছে!</b>\n<i>(নিরাপত্তার স্বার্থে আপনার টোকেন মেসেজটি চ্যাট থেকে মুছে দেওয়া হয়েছে)</i>`, { parse_mode: 'HTML' });
     } catch (e) {
         bot.sendMessage(msg.chat.id, '❌ Error saving token: ' + e.message);
     }
