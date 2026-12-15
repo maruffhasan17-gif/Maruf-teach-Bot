@@ -401,16 +401,19 @@ function registerDailyBonusEngine({
                 nextState = computeUserStreakState(updatedDoc, cfg, cal);
             }, `streak_${strUid}`);
 
-            // Atomically credit BDT if paidBdt > 0
+            // Atomically credit BDT if paidBdt > 0 (including ledger provenance counter)
             let newBalance = null;
+            let nextDailyBonusTotal = 0;
             if (paidBdt > 0) {
                 await db.runTransaction(async (tx) => {
                     const uRef = db.collection('users').doc(strUid);
                     const uSnap = await tx.get(uRef);
                     const uData = uSnap.exists ? (uSnap.data() || {}) : {};
                     newBalance = round2((Number(uData.balance) || 0) + paidBdt);
+                    nextDailyBonusTotal = round2((Number(uData.totalDailyBonusBdt) || 0) + paidBdt);
                     tx.set(uRef, {
                         balance: newBalance,
+                        totalDailyBonusBdt: nextDailyBonusTotal,
                         updatedAt: nowMs
                     }, { merge: true });
 
@@ -429,7 +432,7 @@ function registerDailyBonusEngine({
                     });
                 }, `user_${strUid}`);
 
-                saveUserMasterData(strUid, { balance: newBalance });
+                saveUserMasterData(strUid, { balance: newBalance, totalDailyBonusBdt: nextDailyBonusTotal });
 
                 // Notify user on Day 7 Jackpot win with TrustPay Animated Emoji Card!
                 if (awardedDay === 7 && bot && typeof bot.sendMessage === 'function') {

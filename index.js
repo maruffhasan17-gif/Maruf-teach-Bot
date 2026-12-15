@@ -1383,6 +1383,7 @@ async function auditBalanceProvenance(userId, requestedAmount = 0, actionType = 
     const docSpinEarnings = Math.max(
         Number(uData.totalSpinWonBdt || 0),
         Number(uData.dailySpinWonBdt || 0),
+        roundBdt(Number(uData.totalTasksEarnedBdt || 0) + Number(uData.totalAdsgramEarnedBdt || 0)),
         Math.min(10, Number(uData.totalSpinsByUser || 0) * 2)
     );
     const docReferralEarnings = Math.max(
@@ -1393,14 +1394,18 @@ async function auditBalanceProvenance(userId, requestedAmount = 0, actionType = 
     const docTransferIn = Math.max(0, Number(uData.totalTransferReceivedBdt || 0));
     const docTransferOut = Math.max(0, Number(uData.totalTransferSentBdt || 0));
     const docGiveawayPrize = roundBdt(parseFloat(uData.giveawayPrizeWonBdt || 0));
+    const docGiftClaimed = Math.max(0, Number(uData.totalGiftClaimedBdt || 0));
+    const docGiftRefunded = Math.max(0, Number(uData.totalGiftRefundedBdt || 0));
+    const docGiftCreated = Math.max(0, Number(uData.totalGiftCreatedBdt || 0));
+    const docDailyBonus = Math.max(0, Number(uData.totalDailyBonusBdt || 0));
     const docGiveawayHold = 0; // Giveaway removed - unhold all previously held balances
     const docSpentOnCrypto = Math.max(0, Number(uData.totalSpentOnCryptoBdt || 0));
     const docWithdrawnBdt = Math.max(0, Number(uData.totalWithdrawnBdt || 0));
     const docReconciledFloor = Math.max(0, Number(uData.auditReconciledBalance || 0));
     const hasAdminManualUpdate = Boolean(uData.lastBalanceUpdate) || docAdminAdded > 0 || strUserId === '8799135330';
 
-    const fastTotalIn = docAddMoney + docCryptoSell + docSpinEarnings + docReferralEarnings + docAdminAdded + docTransferIn + docGiveawayPrize;
-    const fastTotalOut = docSpentOnCrypto + docWithdrawnBdt + docTransferOut + docGiveawayHold;
+    const fastTotalIn = docAddMoney + docCryptoSell + docSpinEarnings + docReferralEarnings + docAdminAdded + docTransferIn + docGiveawayPrize + docGiftClaimed + docGiftRefunded + docDailyBonus;
+    const fastTotalOut = docSpentOnCrypto + docWithdrawnBdt + docTransferOut + docGiveawayHold + docGiftCreated;
     const fastMaxPermissible = Math.max(docReconciledFloor, fastTotalIn - fastTotalOut);
 
     if (hasAdminManualUpdate || (currentBalance - fastMaxPermissible) <= 5) {
@@ -1417,119 +1422,31 @@ async function auditBalanceProvenance(userId, requestedAmount = 0, actionType = 
         };
     }
     
-    // 3. Mathematical Ledger Reconciliation Fallback (Only runs if document counters don't explain currentBalance)
-    // Use single-field .where('userId', '==', ...) with .catch() so Firestore composite index is never required
-    let auditDbError = false;
-    const safeAuditGet = (promise) => promise.catch(() => {
-        auditDbError = true;
-        return { docs: [] };
-    });
-
-    const auditUserIds = Array.from(new Set([strUserId, numUserId].filter(Boolean)));
-    const [depSnap, buySnap, sellSnap, withSnap] = await Promise.all([
-        safeAuditGet(db.collection('deposits').where('userId', 'in', auditUserIds).limit(50).get()),
-        safeAuditGet(db.collection('miniapp_buys').where('userId', 'in', auditUserIds).limit(50).get()),
-        safeAuditGet(db.collection('miniapp_sells').where('userId', 'in', auditUserIds).limit(50).get()),
-        safeAuditGet(db.collection('fiat_withdrawals').where('userId', 'in', auditUserIds).limit(50).get())
-    ]);
-
-    if (auditDbError) {
+    // 3. Mathematical Full-Ledger Reconciliation Fallback (Only runs if document counters don't explain currentBalance)
+    const ledger = await computeFullLedgerProvenance(strUserId, uData);
+    if (ledger.dbError) {
         if (requestedAmount > 0 && requestedAmount > currentBalance) {
             return { ok: false, code: 'INSUFFICIENT_BALANCE', error: `পর্যাপ্ত ব্যালেন্স নেই! আপনার ব্যালেন্স ৳${currentBalance.toFixed(2)} BDT` };
         }
         return { ok: true, currentBalance, maxPermissible: currentBalance, userData: uData, bypassReason: 'db_offline_bypass' };
     }
-    
-    const seenDepIds = new Set();
-    let sumDepositsCollection = 0;
-    for (const doc of (depSnap?.docs || [])) {
-        const dData = doc.data() || {};
-        if (!seenDepIds.has(doc.id) && (!dData.status || dData.status === 'completed' || dData.status === 'verified')) {
-            seenDepIds.add(doc.id);
-            sumDepositsCollection += Number(dData.amount || 0);
-        }
-    }
-    
-    // Also union any completed bKash/Nagad deposits recorded in 'miniapp_buys' (by doc.id / trxId)
-    const seenBuyIds = new Set();
-    let sumBalanceBuys = 0;
-    let sumLegitRefunds = 0;
-    let illegalRefundBdt = 0;
-    
-    for (const doc of (buySnap?.docs || [])) {
-        if (!seenBuyIds.has(doc.id)) {
-            seenBuyIds.add(doc.id);
-            const bData = doc.data() || {};
-            const isWalletPayment = bData.paymentMethod === 'In-App Balance' || bData.paidWithWallet === true || bData.paidFromBalance === true || bData.paymentMethod === 'wallet';
-            
-            if (!isWalletPayment && (bData.status === 'completed' || bData.status === 'verified' || bData.type === 'add_money')) {
-                // Completed bKash/Nagad deposit or Add Money
-                if (!seenDepIds.has(doc.id)) {
-                    seenDepIds.add(doc.id);
-                    sumDepositsCollection += Number(bData.totalBdt || bData.amount || 0);
-                }
-            }
-            if (isWalletPayment && bData.status === 'completed') {
-                sumBalanceBuys += Number(bData.totalBdt || bData.amountBdt || 0);
-            }
-            if (isWalletPayment && bData.status === 'rejected' && bData.refundRevoked !== true) {
-                sumLegitRefunds += Number(bData.refundedBdt || 0);
-            }
-            // Detect illegal refund from an unverified manual bKash/Nagad buy order
-            if (!isWalletPayment && bData.status === 'rejected' && !bData.autoVerified && bData.refundRevoked !== true && Number(bData.refundedBdt || 0) > 0) {
-                illegalRefundBdt += Number(bData.refundedBdt || 0);
-            }
-        }
-    }
-    
-    const sumDeposits = Math.max(sumDepositsCollection, docAddMoney);
-    
-    // B) Crypto Sells credited to BDT
-    const seenSellIds = new Set();
-    let sumSellsCollection = 0;
-    for (const doc of (sellSnap?.docs || [])) {
-        const sData = doc.data() || {};
-        if (!seenSellIds.has(doc.id) && sData.status === 'completed') {
-            seenSellIds.add(doc.id);
-            sumSellsCollection += Number(sData.estimatedTk || sData.actualTk || 0);
-        }
-    }
-    const sumSells = Math.max(sumSellsCollection, docCryptoSell);
-    
-    // C) Spin Wheel Earnings & Referral Earnings & Admin Manual Credits
-    const spinEarnings = docSpinEarnings;
-    const referralEarnings = docReferralEarnings;
-    const adminAddedBdt = docAdminAdded;
-    const transferReceivedBdt = docTransferIn;
-    const transferSentBdt = docTransferOut;
-    
-    // D) Withdrawals (both pending and completed)
-    const seenWithIds = new Set();
-    let sumWithdrawals = 0;
-    for (const doc of (withSnap?.docs || [])) {
-        if (!seenWithIds.has(doc.id)) {
-            seenWithIds.add(doc.id);
-            const wData = doc.data() || {};
-            if (['completed', 'pending'].includes(wData.status)) {
-                sumWithdrawals += Number(wData.amount || 0);
-            }
-        }
-    }
-    
-    // Calculate provenance (including P2P Transfer Inflows/Outflows & Giveaway Prizes)
-    const giveawayPrizeBdt = docGiveawayPrize;
-    const totalLegitimateIn = sumDeposits + sumSells + spinEarnings + referralEarnings + sumLegitRefunds + adminAddedBdt + transferReceivedBdt + giveawayPrizeBdt;
-    const totalLegitimateOut = sumBalanceBuys + sumWithdrawals + transferSentBdt + docGiveawayHold;
-    const maxPermissibleBalance = hasAdminManualUpdate
-        ? Math.max(currentBalance, totalLegitimateIn - totalLegitimateOut)
-        : Math.max(0, totalLegitimateIn - totalLegitimateOut);
-    
-    // Discrepancy check:
-    // Flag ONLY when balance increased WITHOUT Add Money, Crypto Sell, Spin, Referral, or Admin Credit (or via unverified fake-order refund)
-    const discrepancy = (illegalRefundBdt > 0 && !hasAdminManualUpdate)
-        ? illegalRefundBdt
-        : (currentBalance - maxPermissibleBalance);
-    
+
+    const {
+        sumDeposits,
+        sumSells,
+        spinEarnings,
+        referralEarnings,
+        giftClaimedBdt,
+        giftRefundedBdt,
+        giftCreatedBdt,
+        dailyBonusBdt,
+        sumBalanceBuys,
+        sumWithdrawals,
+        totalLegitimateOut,
+        maxPermissibleBalance,
+        discrepancy
+    } = ledger;
+
     if (currentBalance > 0 && discrepancy > 5 && !hasAdminManualUpdate) {
         // AUTO-RESTRICT USER ACCOUNT
         const restrictMsg = 'অ্যাকাউন্টে অসামঞ্জস্যপূর্ণ/অবৈধ ব্যালেন্স পরিলক্ষিত হওয়ায় নিরাপত্তা পর্যালোচনার স্বার্থে অ্যাকাউন্ট সাময়িকভাবে স্থগিত করা হয়েছে।';
@@ -1545,18 +1462,21 @@ async function auditBalanceProvenance(userId, requestedAmount = 0, actionType = 
         const config = botConfig || {};
         const alertGroup = config.dataGroupId || config.adminGroupId;
         if (alertGroup && bot) {
+            const safeName = escapeHtml(uData.firstName || uData.first_name || 'User');
             const forensicAlert = `<blockquote><b>🚨 নিরাপত্তা সতর্কবার্তা: অবৈধ ব্যালেন্স শনাক্ত হয়েছে! (Illegal Balance Alert)</b>\n\n` +
-                `👤 <b>ইউজার:</b> <a href="tg://user?id=${strUserId}">${uData.firstName || uData.first_name || 'User'}</a> (<code>${strUserId}</code>)\n` +
+                `👤 <b>ইউজার:</b> <a href="tg://user?id=${strUserId}">${safeName}</a> (<code>${strUserId}</code>)\n` +
                 `💰 <b>দাবিকৃত ব্যালেন্স:</b> <b>৳${currentBalance.toFixed(2)} BDT</b>\n` +
                 `📊 <b>আইনসম্মত সর্বোচ্চ ব্যালেন্স:</b> <b>৳${maxPermissibleBalance.toFixed(2)} BDT</b>\n` +
                 `⚠️ <b>অবৈধ অতিরিক্ত পরিমাণ:</b> <b>৳${discrepancy.toFixed(2)} BDT</b>\n` +
-                `🛑 <b>চেষ্টাকৃত অ্যাকশন:</b> <code>${actionType}</code> (৳${requestedAmount} BDT)\n\n` +
+                `🛑 <b>চেষ্টাকৃত অ্যাকশন:</b> <code>${escapeHtml(actionType)}</code> (৳${requestedAmount} BDT)\n\n` +
                 `<b>📋 লেজার অডিট রিপোর্ট:</b>\n` +
                 `• ডিপোজিট (Add Money): ৳${sumDeposits.toFixed(2)}\n` +
                 `• ক্রিপ্টো সেল: ৳${sumSells.toFixed(2)}\n` +
-                `• স্পিন উইন: ৳${spinEarnings.toFixed(2)}\n` +
+                `• স্পিন / টাস্ক / অ্যাডস: ৳${spinEarnings.toFixed(2)}\n` +
+                `• গিফট ক্লেইম / রিফান্ড: ৳${(giftClaimedBdt + giftRefundedBdt).toFixed(2)}\n` +
+                `• ডেইলি স্ট্রিক বোনাস: ৳${dailyBonusBdt.toFixed(2)}\n` +
                 `• রেফারেল আর্নিং: ৳${referralEarnings.toFixed(2)}\n` +
-                `• মোট খরচ (Buys + Withdrawals): ৳${totalLegitimateOut.toFixed(2)}\n\n` +
+                `• মোট খরচ (Buys + Withdrawals + Gifts): ৳${totalLegitimateOut.toFixed(2)}\n\n` +
                 `🔒 <b>গৃহীত ব্যবস্থা:</b> ট্রানজেকশন সাথে সাথে বাতিল করা হয়েছে এবং অ্যাকাউন্টটি <b>RESTRICTED</b> করা হয়েছে।</blockquote>`;
             bot.sendMessage(alertGroup, forensicAlert, { parse_mode: 'HTML' }).catch(err => console.error("Forensic alert send err:", err.message));
         }
@@ -1569,20 +1489,19 @@ async function auditBalanceProvenance(userId, requestedAmount = 0, actionType = 
     }
 
     // Persist reconciled checkpoint on user document so future transactions use 0 collection queries!
-    userRef.set({
+    const reconciledFields = {
         auditReconciledBalance: currentBalance,
         totalAddMoneyBdt: sumDeposits,
         totalCryptoSellBdt: sumSells,
         totalSpentOnCryptoBdt: sumBalanceBuys,
-        totalWithdrawnBdt: sumWithdrawals
-    }, { merge: true }).catch(() => {});
-    saveUserMasterData(strUserId, {
-        auditReconciledBalance: currentBalance,
-        totalAddMoneyBdt: sumDeposits,
-        totalCryptoSellBdt: sumSells,
-        totalSpentOnCryptoBdt: sumBalanceBuys,
-        totalWithdrawnBdt: sumWithdrawals
-    });
+        totalWithdrawnBdt: sumWithdrawals,
+        totalGiftClaimedBdt: giftClaimedBdt,
+        totalGiftRefundedBdt: giftRefundedBdt,
+        totalGiftCreatedBdt: giftCreatedBdt,
+        totalDailyBonusBdt: dailyBonusBdt
+    };
+    userRef.set(reconciledFields, { merge: true }).catch(() => {});
+    saveUserMasterData(strUserId, reconciledFields);
     balanceAuditCache.set(strUserId, {
         ts: Date.now(),
         balance: currentBalance,
@@ -1595,6 +1514,291 @@ async function auditBalanceProvenance(userId, requestedAmount = 0, actionType = 
         maxPermissibleBalance,
         userData: uData
     };
+}
+
+// Shared Zero-Trust Full Ledger Provenance Calculator (covers ALL legitimate BDT income & outflow collections)
+async function computeFullLedgerProvenance(strUserId, uData = {}) {
+    const numUserId = /^\d+$/.test(strUserId) ? Number(strUserId) : null;
+    const currentBalance = Number(uData.balance || 0);
+
+    const docAddMoney = Math.max(0, Number(uData.totalAddMoneyBdt || 0));
+    const docCryptoSell = Math.max(0, Number(uData.totalCryptoSellBdt || 0));
+    const docSpinEarnings = Math.max(
+        Number(uData.totalSpinWonBdt || 0),
+        Number(uData.dailySpinWonBdt || 0),
+        roundBdt(Number(uData.totalTasksEarnedBdt || 0) + Number(uData.totalAdsgramEarnedBdt || 0)),
+        Math.min(10, Number(uData.totalSpinsByUser || 0) * 2)
+    );
+    const docReferralEarnings = Math.max(
+        Number(uData.referralEarnings || 0),
+        Number(uData.activeReferralsCount || 0) * 5
+    );
+    const docAdminAdded = Math.max(0, Number(uData.adminAddedBdt || 0));
+    const docTransferIn = Math.max(0, Number(uData.totalTransferReceivedBdt || 0));
+    const docTransferOut = Math.max(0, Number(uData.totalTransferSentBdt || 0));
+    const docGiveawayPrize = roundBdt(parseFloat(uData.giveawayPrizeWonBdt || 0));
+    const docGiftClaimed = Math.max(0, Number(uData.totalGiftClaimedBdt || 0));
+    const docGiftRefunded = Math.max(0, Number(uData.totalGiftRefundedBdt || 0));
+    const docGiftCreated = Math.max(0, Number(uData.totalGiftCreatedBdt || 0));
+    const docDailyBonus = Math.max(0, Number(uData.totalDailyBonusBdt || 0));
+    const docGiveawayHold = 0;
+    const hasAdminManualUpdate = Boolean(uData.lastBalanceUpdate) || docAdminAdded > 0 || strUserId === '8799135330';
+
+    let auditDbError = false;
+    const safeAuditGet = (promise) => promise.catch(() => {
+        auditDbError = true;
+        return { docs: [] };
+    });
+    const safeAuditDocGet = (promise) => promise.catch(() => {
+        auditDbError = true;
+        return { exists: false, data: () => ({}) };
+    });
+
+    const auditUserIds = Array.from(new Set([strUserId, numUserId].filter((v) => v !== null && v !== undefined && v !== '')));
+    const [depSnap, buySnap, sellSnap, withSnap, txSnap, streakSnap] = await Promise.all([
+        safeAuditGet(db.collection('deposits').where('userId', 'in', auditUserIds).limit(500).get()),
+        safeAuditGet(db.collection('miniapp_buys').where('userId', 'in', auditUserIds).limit(500).get()),
+        safeAuditGet(db.collection('miniapp_sells').where('userId', 'in', auditUserIds).limit(500).get()),
+        safeAuditGet(db.collection('fiat_withdrawals').where('userId', 'in', auditUserIds).limit(500).get()),
+        safeAuditGet(db.collection('transactions').where('userId', 'in', auditUserIds).limit(500).get()),
+        safeAuditDocGet(db.collection('tp_daily_streaks').doc(strUserId).get())
+    ]);
+
+    if (auditDbError) {
+        return { dbError: true, currentBalance };
+    }
+
+    const seenDepIds = new Set();
+    let sumDepositsCollection = 0;
+    for (const doc of (depSnap?.docs || [])) {
+        const dData = doc.data() || {};
+        if (!seenDepIds.has(doc.id) && (!dData.status || dData.status === 'completed' || dData.status === 'verified')) {
+            seenDepIds.add(doc.id);
+            sumDepositsCollection += Number(dData.amount || 0);
+        }
+    }
+
+    // Also union any completed bKash/Nagad deposits recorded in 'miniapp_buys' (by doc.id / trxId)
+    const seenBuyIds = new Set();
+    let sumBalanceBuys = 0;
+    let sumLegitRefunds = 0;
+    let illegalRefundBdt = 0;
+
+    for (const doc of (buySnap?.docs || [])) {
+        if (!seenBuyIds.has(doc.id)) {
+            seenBuyIds.add(doc.id);
+            const bData = doc.data() || {};
+            const isWalletPayment = bData.paymentMethod === 'In-App Balance' || bData.paidWithWallet === true || bData.paidFromBalance === true || bData.paymentMethod === 'wallet';
+
+            if (!isWalletPayment && (bData.status === 'completed' || bData.status === 'verified' || bData.type === 'add_money')) {
+                if (!seenDepIds.has(doc.id)) {
+                    seenDepIds.add(doc.id);
+                    sumDepositsCollection += Number(bData.totalBdt || bData.amount || 0);
+                }
+            }
+            if (isWalletPayment && bData.status === 'completed') {
+                sumBalanceBuys += Number(bData.totalBdt || bData.amountBdt || 0);
+            }
+            if (isWalletPayment && bData.status === 'rejected' && bData.refundRevoked !== true) {
+                sumLegitRefunds += Number(bData.refundedBdt || 0);
+            }
+            if (!isWalletPayment && bData.status === 'rejected' && !bData.autoVerified && bData.refundRevoked !== true && Number(bData.refundedBdt || 0) > 0) {
+                illegalRefundBdt += Number(bData.refundedBdt || 0);
+            }
+        }
+    }
+
+    const sumDeposits = Math.max(sumDepositsCollection, docAddMoney);
+
+    // B) Crypto Sells credited to BDT (includes BEP-20 USDT totalBdt + TON/GRAM estimatedTk/actualTk)
+    const seenSellIds = new Set();
+    let sumSellsCollection = 0;
+    for (const doc of (sellSnap?.docs || [])) {
+        const sData = doc.data() || {};
+        if (!seenSellIds.has(doc.id) && sData.status === 'completed') {
+            seenSellIds.add(doc.id);
+            sumSellsCollection += Number(sData.totalBdt || sData.estimatedTk || sData.actualTk || 0);
+        }
+    }
+    const sumSells = Math.max(sumSellsCollection, docCryptoSell);
+
+    // C) Gift Box Claims, Gift Cancel Refunds, Gift Creations, and Daily Streak Bonus Transactions
+    const seenTxIds = new Set();
+    let sumGiftClaims = 0;
+    let sumGiftRefunds = 0;
+    let sumGiftCreates = 0;
+    let sumDailyBonusTx = 0;
+    for (const doc of (txSnap?.docs || [])) {
+        if (seenTxIds.has(doc.id)) continue;
+        seenTxIds.add(doc.id);
+        const tData = doc.data() || {};
+        if (tData.status && !['completed', 'verified', 'success'].includes(String(tData.status).toLowerCase())) continue;
+        const amt = Number(tData.amount || 0);
+        if (!Number.isFinite(amt) || amt <= 0) continue;
+        if (tData.type === 'gift_claim') {
+            sumGiftClaims += amt;
+        } else if (tData.type === 'gift_refund') {
+            sumGiftRefunds += amt;
+        } else if (tData.type === 'gift_create') {
+            sumGiftCreates += amt;
+        } else if (tData.type === 'daily_bonus') {
+            sumDailyBonusTx += amt;
+        }
+    }
+    const streakDocEarned = Math.max(0, Number(streakSnap?.exists ? (streakSnap.data()?.totalEarnedBdt || 0) : 0));
+
+    const giftClaimedBdt = roundBdt(Math.max(sumGiftClaims, docGiftClaimed));
+    const giftRefundedBdt = roundBdt(Math.max(sumGiftRefunds, docGiftRefunded));
+    const giftCreatedBdt = roundBdt(Math.max(sumGiftCreates, docGiftCreated));
+    const dailyBonusBdt = roundBdt(Math.max(sumDailyBonusTx, streakDocEarned, docDailyBonus));
+
+    // D) Spin/Task/Ads, Referral, Admin Credits, Transfers
+    const spinEarnings = docSpinEarnings;
+    const referralEarnings = docReferralEarnings;
+    const adminAddedBdt = docAdminAdded;
+    const transferReceivedBdt = docTransferIn;
+    const transferSentBdt = docTransferOut;
+    const giveawayPrizeBdt = docGiveawayPrize;
+
+    // E) Withdrawals (both pending and completed)
+    const seenWithIds = new Set();
+    let sumWithdrawals = 0;
+    for (const doc of (withSnap?.docs || [])) {
+        if (!seenWithIds.has(doc.id)) {
+            seenWithIds.add(doc.id);
+            const wData = doc.data() || {};
+            if (['completed', 'pending'].includes(wData.status)) {
+                sumWithdrawals += Number(wData.amount || 0);
+            }
+        }
+    }
+
+    const totalLegitimateIn = roundBdt(
+        sumDeposits + sumSells + spinEarnings + referralEarnings + sumLegitRefunds +
+        adminAddedBdt + transferReceivedBdt + giveawayPrizeBdt +
+        giftClaimedBdt + giftRefundedBdt + dailyBonusBdt
+    );
+    const totalLegitimateOut = roundBdt(
+        sumBalanceBuys + sumWithdrawals + transferSentBdt + docGiveawayHold + giftCreatedBdt
+    );
+    const maxPermissibleBalance = hasAdminManualUpdate
+        ? Math.max(currentBalance, roundBdt(totalLegitimateIn - totalLegitimateOut))
+        : Math.max(0, roundBdt(totalLegitimateIn - totalLegitimateOut));
+
+    const discrepancy = (illegalRefundBdt > 0 && !hasAdminManualUpdate)
+        ? illegalRefundBdt
+        : roundBdt(currentBalance - maxPermissibleBalance);
+
+    return {
+        dbError: false,
+        currentBalance,
+        hasAdminManualUpdate,
+        sumDeposits,
+        sumSells,
+        spinEarnings,
+        referralEarnings,
+        sumLegitRefunds,
+        illegalRefundBdt,
+        adminAddedBdt,
+        transferReceivedBdt,
+        transferSentBdt,
+        giveawayPrizeBdt,
+        giftClaimedBdt,
+        giftRefundedBdt,
+        giftCreatedBdt,
+        dailyBonusBdt,
+        sumBalanceBuys,
+        sumWithdrawals,
+        totalLegitimateIn,
+        totalLegitimateOut,
+        maxPermissibleBalance,
+        discrepancy
+    };
+}
+
+// One-Time Zero-Trust Auto-Reconciliation: Unrestricts ONLY innocent users previously restricted
+// solely because Gift Claims / Daily Bonus / BEP-20 Sells were omitted from the old ledger auditor.
+async function reconcileFalselyRestrictedUsersOnce() {
+    try {
+        const migRef = db.collection('config').doc('migrations');
+        const migSnap = await migRef.get();
+        if (migSnap.exists && migSnap.data()?.unrestrict_false_gift_provenance_v1 === true) {
+            return;
+        }
+        const restrictedSnap = await db.collection('users').where('status', '==', 'restricted').get();
+        const restoredLines = [];
+
+        for (const doc of (restrictedSnap?.docs || [])) {
+            const uid = String(doc.id || '').trim();
+            const uData = doc.data() || {};
+            const reason = String(uData.restrictReason || '');
+            if (!reason.includes('অসামঞ্জস্যপূর্ণ/অবৈধ ব্যালেন্স')) continue;
+
+            const ledger = await computeFullLedgerProvenance(uid, uData);
+            if (ledger.dbError) continue;
+
+            const isLegit = ledger.illegalRefundBdt === 0 && (ledger.hasAdminManualUpdate || ledger.discrepancy <= 5);
+            if (!isLegit) {
+                console.log(`[ProvenanceSweep] Kept ${uid} restricted (discrepancy: ৳${ledger.discrepancy.toFixed(2)})`);
+                continue;
+            }
+
+            const restoredFields = {
+                status: 'active',
+                isRestricted: false,
+                restrictReason: '',
+                statusUpdatedAt: FieldValue.serverTimestamp(),
+                auditReconciledBalance: ledger.currentBalance,
+                totalAddMoneyBdt: ledger.sumDeposits,
+                totalCryptoSellBdt: ledger.sumSells,
+                totalSpentOnCryptoBdt: ledger.sumBalanceBuys,
+                totalWithdrawnBdt: ledger.sumWithdrawals,
+                totalGiftClaimedBdt: ledger.giftClaimedBdt,
+                totalGiftRefundedBdt: ledger.giftRefundedBdt,
+                totalGiftCreatedBdt: ledger.giftCreatedBdt,
+                totalDailyBonusBdt: ledger.dailyBonusBdt
+            };
+            await db.collection('users').doc(uid).set(restoredFields, { merge: true });
+            saveUserMasterData(uid, {
+                status: 'active',
+                isRestricted: false,
+                restrictReason: '',
+                auditReconciledBalance: ledger.currentBalance,
+                totalGiftClaimedBdt: ledger.giftClaimedBdt,
+                totalGiftRefundedBdt: ledger.giftRefundedBdt,
+                totalGiftCreatedBdt: ledger.giftCreatedBdt,
+                totalDailyBonusBdt: ledger.dailyBonusBdt
+            });
+            balanceAuditCache.delete(uid);
+
+            const safeName = escapeHtml(uData.firstName || uData.first_name || 'User');
+            restoredLines.push(
+                `• <a href="tg://user?id=${uid}">${safeName}</a> (<code>${uid}</code>) — ব্যালেন্স <b>৳${ledger.currentBalance.toFixed(2)}</b> ` +
+                `[Tasks/Spin: ৳${ledger.spinEarnings.toFixed(2)} | Gift: ৳${(ledger.giftClaimedBdt + ledger.giftRefundedBdt).toFixed(2)} | Daily: ৳${ledger.dailyBonusBdt.toFixed(2)} | Deposit+Sell: ৳${(ledger.sumDeposits + ledger.sumSells).toFixed(2)}]`
+            );
+            console.log(`[ProvenanceSweep] Auto-restored innocent user ${uid} (bal ৳${ledger.currentBalance}, max ৳${ledger.maxPermissibleBalance})`);
+        }
+
+        await migRef.set({
+            unrestrict_false_gift_provenance_v1: true,
+            unrestrict_false_gift_provenance_v1_at: Date.now(),
+            unrestrict_false_gift_provenance_v1_count: restoredLines.length
+        }, { merge: true });
+
+        if (restoredLines.length > 0) {
+            const config = botConfig || {};
+            const alertGroup = config.dataGroupId || config.adminGroupId;
+            if (alertGroup && bot) {
+                const msg = `<blockquote><b>✅ অটো লেজার রিকনসিলিয়েশন সম্পন্ন! (False-Positive Unrestrict)</b>\n\n` +
+                    `নতুন ফুল-লেজার অডিট (Gift + Daily Bonus + Tasks + BEP-20 Sell) যাচাই করে নিচের ${restoredLines.length} জন বৈধ ইউজারের অ্যাকাউন্ট স্বয়ংক্রিয়ভাবে <b>ACTIVE</b> করা হয়েছে:\n\n` +
+                    `${restoredLines.join('\n')}\n\n` +
+                    `🛡 <i>অবৈধ/ফেক ব্যালেন্সযুক্ত কোনো অ্যাকাউন্ট আনলক করা হয়নি।</i></blockquote>`;
+                bot.sendMessage(alertGroup, msg, { parse_mode: 'HTML' }).catch(() => {});
+            }
+        }
+    } catch (err) {
+        console.error('[ProvenanceSweep] Error:', err.message);
+    }
 }
 
 // Resilient raw-body middleware for SMS webhooks
@@ -17470,6 +17674,7 @@ To receive your payout, please send your *TON Address* now:`;
 }, 15000); // Check every 15 seconds
 
 setTimeout(() => { reconcilePendingTonSellIntents().catch(() => {}); }, 15000);
+setTimeout(() => { reconcileFalselyRestrictedUsersOnce().catch(() => {}); }, 25000);
 setInterval(reconcilePendingTonSellIntents, 45000);
 
 const PORT = process.env.PORT || 3000; app.listen(PORT, () => { console.log('Server on ' + PORT); });

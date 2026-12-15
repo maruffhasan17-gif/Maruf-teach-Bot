@@ -812,8 +812,10 @@ function registerGiftEngine({
                 }
 
                 newBalance = round2(curBal - totalCostBdt);
+                const nextGiftCreated = round2(Number(uData.totalGiftCreatedBdt || 0) + totalCostBdt);
                 tx.set(userRef, {
                     balance: newBalance,
+                    totalGiftCreatedBdt: nextGiftCreated,
                     updatedAt: nowMs
                 }, { merge: true });
 
@@ -835,7 +837,10 @@ function registerGiftEngine({
                 });
             }, `user_${strUid}`);
 
-            saveUserMasterData(strUid, { balance: newBalance });
+            saveUserMasterData(strUid, {
+                balance: newBalance,
+                totalGiftCreatedBdt: round2(Number(preUser.totalGiftCreatedBdt || 0) + totalCostBdt)
+            });
 
             const clientGift = sanitizeGiftForClient(giftDocData, strUid);
 
@@ -1150,15 +1155,18 @@ function registerGiftEngine({
                 }, { merge: true });
             }, `gift_${giftCode}`);
 
-            // STEP B: Atomic balance credit to claimer's wallet
+            // STEP B: Atomic balance credit to claimer's wallet (including ledger provenance counter)
             let newBalance = 0;
+            let nextGiftClaimedTotal = 0;
             await db.runTransaction(async (tx) => {
                 const uRef = db.collection('users').doc(strUid);
                 const uSnap = await tx.get(uRef);
                 const uData = uSnap.exists ? (uSnap.data() || {}) : {};
                 newBalance = round2((Number(uData.balance) || 0) + claimedAmount);
+                nextGiftClaimedTotal = round2((Number(uData.totalGiftClaimedBdt) || 0) + claimedAmount);
                 tx.set(uRef, {
                     balance: newBalance,
+                    totalGiftClaimedBdt: nextGiftClaimedTotal,
                     updatedAt: nowMs
                 }, { merge: true });
 
@@ -1179,7 +1187,7 @@ function registerGiftEngine({
                 });
             }, `user_${strUid}`);
 
-            saveUserMasterData(strUid, { balance: newBalance });
+            saveUserMasterData(strUid, { balance: newBalance, totalGiftClaimedBdt: nextGiftClaimedTotal });
 
             // STEP C: Premium TrustPay Animated Telegram Bot Notifications (Claimer + Creator if 100% finished)
             if (bot && typeof bot.sendMessage === 'function') {
@@ -1298,12 +1306,18 @@ function registerGiftEngine({
             }, `gift_${giftCode}`);
 
             let newBalance = 0;
+            let nextGiftRefundedTotal = 0;
             await db.runTransaction(async (tx) => {
                 const uRef = db.collection('users').doc(strUid);
                 const uSnap = await tx.get(uRef);
                 const uData = uSnap.exists ? (uSnap.data() || {}) : {};
                 newBalance = round2((Number(uData.balance) || 0) + refundBdt);
-                tx.set(uRef, { balance: newBalance, updatedAt: nowMs }, { merge: true });
+                nextGiftRefundedTotal = round2((Number(uData.totalGiftRefundedBdt) || 0) + refundBdt);
+                tx.set(uRef, {
+                    balance: newBalance,
+                    totalGiftRefundedBdt: nextGiftRefundedTotal,
+                    updatedAt: nowMs
+                }, { merge: true });
 
                 if (refundBdt > 0) {
                     const txRef = db.collection('transactions').doc(`gift_refund_${giftCode}`);
@@ -1321,7 +1335,7 @@ function registerGiftEngine({
                 }
             }, `user_${strUid}`);
 
-            saveUserMasterData(strUid, { balance: newBalance });
+            saveUserMasterData(strUid, { balance: newBalance, totalGiftRefundedBdt: nextGiftRefundedTotal });
 
             return res.json({
                 success: true,
