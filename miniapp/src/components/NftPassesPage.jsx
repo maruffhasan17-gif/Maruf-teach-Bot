@@ -620,7 +620,7 @@ export default function NftPassesPage({
             >
               <div className="relative w-full h-full rounded-[25.5px] overflow-hidden bg-[#070512]">
                 <img
-                  src="/app/nft-pioneer-pass.jpg"
+                  src="/app/nft-pioneer-pass.jpg?v=2"
                   alt="TrustPay Pioneer Pass"
                   className="w-full h-full object-cover"
                 />
@@ -870,7 +870,7 @@ export default function NftPassesPage({
               >
                 <div className="relative w-full h-full rounded-[31px] overflow-hidden bg-[#070410]">
                   <img
-                    src={inspectPass.id === 'royal' ? '/app/nft-royal-pass.jpg' : '/app/nft-pioneer-pass.jpg'}
+                    src={inspectPass.id === 'royal' ? '/app/nft-royal-pass.jpg' : '/app/nft-pioneer-pass.jpg?v=2'}
                     alt={inspectPass.name}
                     className="w-full h-full object-cover select-none pointer-events-none"
                     draggable={false}
@@ -956,7 +956,7 @@ export default function NftPassesPage({
           >
             <div className="flex items-center gap-3">
               <img
-                src={confirmPass.id === 'royal' ? '/app/nft-royal-pass.jpg' : '/app/nft-pioneer-pass.jpg'}
+                src={confirmPass.id === 'royal' ? '/app/nft-royal-pass.jpg' : '/app/nft-pioneer-pass.jpg?v=2'}
                 alt={confirmPass.name}
                 className="w-16 h-16 rounded-2xl object-cover border border-fuchsia-500/40"
               />
@@ -1036,7 +1036,7 @@ export default function NftPassesPage({
               />
               <div className="tp-nft-orbit absolute inset-2 rounded-full border-2 border-dashed border-fuchsia-400/60" />
               <img
-                src={claimingType === 'royal' ? '/app/nft-royal-floating.png' : '/app/nft-pioneer-pass.jpg'}
+                src={claimingType === 'royal' ? '/app/nft-royal-floating.png' : '/app/nft-pioneer-pass.jpg?v=2'}
                 alt="Minting NFT"
                 className={`tp-nft-float relative z-10 object-contain ${
                   claimingType === 'royal' ? 'w-32 h-36' : 'w-28 h-28 rounded-2xl border-2 border-emerald-400/60'
@@ -1116,7 +1116,7 @@ export default function NftPassesPage({
               ) : (
                 <div className="tp-nft-float relative z-10 w-36 h-36 rounded-3xl overflow-hidden border-2 border-emerald-400/70 shadow-[0_0_35px_rgba(16,185,129,0.55)]">
                   <img
-                    src="/app/nft-pioneer-pass.jpg"
+                    src="/app/nft-pioneer-pass.jpg?v=2"
                     alt={successMint.passName}
                     className="w-full h-full object-cover"
                   />

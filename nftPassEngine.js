@@ -30,7 +30,7 @@ const PASS_CATALOG = {
         priceBdt: 0,
         requiredReferrals: 10,
         maxSupply: 50,
-        imagePath: '/nft-pioneer-pass.jpg',
+        imagePath: '/nft-pioneer-pass.jpg?v=2',
         description:
             'Official Limited Edition TrustPay Pioneer Pass NFT on TON Blockchain. Earned exclusively by verified TrustPay Ambassadors who invited 10 active friends. Grants verified Pioneer status and priority community perks across TrustPay.'
     },
