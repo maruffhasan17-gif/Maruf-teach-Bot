@@ -6897,6 +6897,9 @@ export default function App() {
       if (/^gift_[a-z0-9]{6,24}$/i.test(targetParam) || targetParam === 'gift') {
         return 'gift';
       }
+      if (targetParam === 'nft' || targetParam === 'nft-passes') {
+        return 'nft-passes';
+      }
       if (targetParam === 'profile' || targetParam === 'add-money' || targetParam === 'withdraw' || targetParam === 'referral') {
         return targetParam;
       }
@@ -9046,6 +9049,19 @@ function HomePage({
   lang = 'en', 
   t = {} 
 }) {
+  const [hideHomeNftFloat, setHideHomeNftFloat] = useState(() => {
+    try {
+      return localStorage.getItem('tp_hide_home_nft_float_perm_v1') === '1';
+    } catch (_) {
+      return false;
+    }
+  });
+  const handleDismissHomeNftFloat = (e) => {
+    if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+    try { window.Telegram?.WebApp?.HapticFeedback?.impactOccurred?.('light'); } catch (_) {}
+    try { localStorage.setItem('tp_hide_home_nft_float_perm_v1', '1'); } catch (_) {}
+    setHideHomeNftFloat(true);
+  };
   const [homePayouts, setHomePayouts] = useState(() => {
     try {
       if (typeof window !== 'undefined' && Array.isArray(window.__tpHomePayoutsCache) && window.__tpHomePayoutsCache.length > 0) {
@@ -9443,39 +9459,57 @@ function HomePage({
           />
         </div>
 
-        {/* FLOATING TRANSPARENT 3D TRUSTPAY NFT PASS — Hovering Cleanly Over Top-Right Lotus Area */}
-        {onGoToNftPasses && (
-          <button
-            type="button"
-            onClick={() => {
-              try { window.Telegram?.WebApp?.HapticFeedback?.impactOccurred?.('medium'); } catch (_) {}
-              onGoToNftPasses();
-            }}
-            aria-label="TrustPay NFT Passes"
-            className="absolute right-0.5 top-[22px] z-20 flex flex-col items-center cursor-pointer active:scale-90 transition-transform bg-transparent border-0 p-0 focus:outline-none"
+        {/* FLOATING TRANSPARENT 3D TRUSTPAY NFT PASS — Sleek Size + Permanent Close (×) Button */}
+        {onGoToNftPasses && !hideHomeNftFloat && (
+          <div
+            className="absolute right-1.5 top-[34px] z-20 flex flex-col items-center"
             style={{ animation: 'float 3.2s ease-in-out infinite', willChange: 'transform' }}
           >
-            {/* True Transparent 3D Royal Pass Card Cutout (Zero Black Background!) */}
-            <img
-              src="/app/nft-royal-floating.png"
-              alt="TrustPay NFT"
-              draggable={false}
-              className="w-[78px] h-[90px] object-contain select-none pointer-events-none"
-              style={{
-                filter: darkMode
-                  ? 'drop-shadow(0 12px 22px rgba(217, 70, 239, 0.58))'
-                  : 'drop-shadow(0 10px 18px rgba(147, 51, 234, 0.42))'
-              }}
-            />
-            {/* Crisp Live NFT Pill Badge */}
-            <span
-              className="-mt-2 px-2.5 py-[2px] rounded-full text-[9px] font-black tracking-wider text-white flex items-center gap-1 whitespace-nowrap border border-white/30 shadow-[0_6px_16px_-2px_rgba(217,70,239,0.65)]"
-              style={{ background: 'linear-gradient(135deg, #7C3AED 0%, #D946EF 100%)' }}
+            {/* Permanent Dismiss (×) Button — Once Closed, Never Returns on Home (Still Accessible in Profile) */}
+            <button
+              type="button"
+              onClick={handleDismissHomeNftFloat}
+              aria-label="Hide floating NFT permanently"
+              className={`absolute -top-1.5 -right-1 z-30 w-[19px] h-[19px] rounded-full flex items-center justify-center border shadow-md active:scale-90 transition-transform cursor-pointer ${
+                darkMode
+                  ? 'bg-[#140E26]/95 border-white/25 text-slate-200'
+                  : 'bg-white/95 border-slate-300 text-slate-700'
+              }`}
             >
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-300 animate-pulse" />
-              <span>NFT</span>
-            </span>
-          </button>
+              <X size={11} strokeWidth={2.8} />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                try { window.Telegram?.WebApp?.HapticFeedback?.impactOccurred?.('medium'); } catch (_) {}
+                onGoToNftPasses();
+              }}
+              aria-label="TrustPay NFT Passes"
+              className="flex flex-col items-center cursor-pointer active:scale-90 transition-transform bg-transparent border-0 p-0 focus:outline-none"
+            >
+              {/* True Transparent 3D Royal Pass Card Cutout (Zero Black Background!) */}
+              <img
+                src="/app/nft-royal-floating.png"
+                alt="TrustPay NFT"
+                draggable={false}
+                className="w-[58px] h-[68px] object-contain select-none pointer-events-none"
+                style={{
+                  filter: darkMode
+                    ? 'drop-shadow(0 10px 18px rgba(217, 70, 239, 0.56))'
+                    : 'drop-shadow(0 8px 14px rgba(147, 51, 234, 0.4))'
+                }}
+              />
+              {/* Crisp Live NFT Pill Badge */}
+              <span
+                className="-mt-1.5 px-2 py-[1.5px] rounded-full text-[8.5px] font-black tracking-wider text-white flex items-center gap-1 whitespace-nowrap border border-white/30 shadow-[0_5px_14px_-2px_rgba(217,70,239,0.62)]"
+                style={{ background: 'linear-gradient(135deg, #7C3AED 0%, #D946EF 100%)' }}
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-300 animate-pulse" />
+                <span>NFT</span>
+              </span>
+            </button>
+          </div>
         )}
 
         {/* Left-Aligned Open Balance Stage */}
@@ -16663,7 +16697,7 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'en', t, 
 
       {/* Withdraw moved to Home Quick Actions for 1-Tap Access */}
 
-      {/* Official TrustPay TON NFT Passes Showcase Card */}
+      {/* Official TrustPay TON NFT Passes Showcase Card (Permanent Access Even If Home Float Dismissed) */}
       <button
         type="button"
         onClick={onGoToNftPasses}
@@ -16674,22 +16708,27 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'en', t, 
         }`}
       >
         <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl overflow-hidden border border-fuchsia-400/50 shadow-[0_8px_18px_-4px_rgba(217,70,239,0.55)] shrink-0 bg-[#090614]">
-            <img src="/app/nft-royal-pass.jpg" alt="TrustPay NFT Passes" className="w-full h-full object-cover" />
+          <div className={`w-12 h-12 rounded-2xl flex items-center justify-center p-1 border shrink-0 ${
+            darkMode
+              ? 'bg-[#0B0618] border-fuchsia-400/45 shadow-[0_8px_18px_-4px_rgba(217,70,239,0.55)]'
+              : 'bg-purple-100/70 border-fuchsia-300/70 shadow-[0_8px_16px_-4px_rgba(168,85,247,0.3)]'
+          }`}>
+            <img src="/app/nft-royal-floating.png" alt="NFT Passes" className="w-full h-full object-contain" />
           </div>
           <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-1.5">
-              <p className={`text-[13.5px] font-black leading-tight truncate ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-                {lang === 'bn' ? 'TrustPay NFT পাস' : 'TrustPay NFT Passes'}
+            <div className="flex items-center gap-1.5 flex-nowrap">
+              <p className={`text-[14px] font-black leading-tight whitespace-nowrap shrink-0 ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+                {lang === 'bn' ? 'NFT পাস' : 'NFT Passes'}
               </p>
-              <span className="px-1.5 py-0.5 rounded-full text-[8.5px] font-black text-white shrink-0"
+              <span
+                className="px-2 py-0.5 rounded-full text-[8.5px] font-black tracking-wide text-white whitespace-nowrap shrink-0 shadow-sm"
                 style={{ background: 'linear-gradient(135deg, #9333EA 0%, #D946EF 100%)' }}
               >
-                LIMITED 100
+                {lang === 'bn' ? 'লিমিটেড এডিশন' : 'LIMITED EDITION'}
               </span>
             </div>
             <p className={`text-[10.5px] font-semibold mt-0.5 truncate ${darkMode ? 'text-fuchsia-200/80' : 'text-purple-700/85'}`}>
-              {lang === 'bn' ? '১০ রেফারে ফ্রি Pioneer · ৳২০-তে Royal VIP NFT' : 'Free at 10 Referrals · Royal Elite ৳20'}
+              {lang === 'bn' ? '১০ রেফারে ফ্রি Pioneer · ৳২০-তে Royal VIP' : 'Free at 10 Referrals · Royal Elite ৳20'}
             </p>
           </div>
           <ChevronRight size={17} className={darkMode ? 'text-fuchsia-300 shrink-0' : 'text-purple-600 shrink-0'} />

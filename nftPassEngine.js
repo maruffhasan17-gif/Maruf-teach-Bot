@@ -1,6 +1,8 @@
 'use strict';
 
 const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
 const { Address } = require('@ton/core');
 
 /**
@@ -909,6 +911,149 @@ function registerNftPassEngine(deps) {
     }
 
     console.log('[NFTPassEngine] 💎 TrustPay Official TON NFT Passes Engine registered.');
+
+    // One-Time Luxury NFT Launch Broadcast to @TrustPay_official + ALL Registered Users (Idempotent!)
+    async function runNftLaunchBroadcastOnce() {
+        if (!bot || typeof bot.sendPhoto !== 'function') return;
+        try {
+            const migRef = db.collection('config').doc('migrations');
+            const migSnap = await migRef.get();
+            if (migSnap.exists && migSnap.data()?.nft_launch_broadcast_v1 === true) {
+                return;
+            }
+
+            // Lock migration flag immediately so zero duplicate broadcasts happen on overlapping deploys!
+            await migRef.set({
+                nft_launch_broadcast_v1: true,
+                nft_launch_broadcast_v1_startedAt: Date.now()
+            }, { merge: true });
+
+            const cfg = getRuntimeConfig();
+            const bannerLocalPath = path.join(__dirname, 'miniapp', 'public', 'nft-launch-broadcast-banner.jpg');
+            const fallbackBannerUrl = `${BASE_PUBLIC_URL}/nft-launch-broadcast-banner.jpg`;
+            const photoSource = fs.existsSync(bannerLocalPath) ? bannerLocalPath : fallbackBannerUrl;
+
+            const eGem = PE.gem || '💎';
+            const eCrown = PE.crown || '👑';
+            const eGift = PE.gift || '🎁';
+            const eFire = PE.fire || '🔥';
+            const eZap = PE.zap || '⚡️';
+            const eParty = PE.party || '🎉';
+            const eSpark = PE.sparkles || '✨';
+
+            const captionHtml =
+                `<b>${eGem} CLAIM YOUR FREE TON NFT! ${eFire}</b>\n` +
+                `<i>TrustPay Official Passes — Limited Edition (Only 100!)</i>\n\n` +
+                `<blockquote>` +
+                `${eGift} <b>Pioneer Pass (100% FREE):</b> মাত্র ১০ জন অ্যাক্টিভ বন্ধুকে রেফার করলেই একদম ফ্রিতে আপনার Tonkeeper-এ ক্লেইম করুন!\n\n` +
+                `${eCrown} <b>Royal Pass — Elite VIP (৳20):</b> মাত্র ৳২০ ব্যালেন্সে আল্ট্রা-রেয়ার ৩ডি ডায়মন্ড ক্রাউন VIP NFT!\n\n` +
+                `${eZap} <b>Instant Delivery:</b> ক্লেইম/বাই করার ১৫–৩০ সেকেন্ডের মধ্যেই সরাসরি আপনার <b>Tonkeeper → Collectibles</b>-এ চলে যাবে!` +
+                `</blockquote>\n\n` +
+                `${eSpark} <i>স্টক মাত্র ১০০টি — ফুরিয়ে যাওয়ার আগেই এখনই আপনার অফিশিয়াল TrustPay NFT সংগ্রহ করুন!</i> ${eParty}`;
+
+            const dmMarkup = {
+                parse_mode: 'HTML',
+                caption: captionHtml,
+                reply_markup: {
+                    inline_keyboard: [
+                        [{ text: '💎 Claim Your Free NFT Now', web_app: { url: `${BASE_PUBLIC_URL}/?tab=nft` } }],
+                        [{ text: '🌐 View Collection on Getgems', url: cfg.collectionUrl }]
+                    ]
+                }
+            };
+
+            const channelMarkup = {
+                parse_mode: 'HTML',
+                caption: captionHtml,
+                reply_markup: {
+                    inline_keyboard: [
+                        [{ text: '💎 Claim Your Free NFT Now', url: 'https://t.me/TrustPay_app/app?startapp=nft' }],
+                        [{ text: '🌐 View Collection on Getgems', url: cfg.collectionUrl }]
+                    ]
+                }
+            };
+
+            // 1. Post to @TrustPay_official Channel first & capture Telegram file_id for ultra-fast reuse!
+            let cachedFileId = null;
+            let channelPosted = false;
+            try {
+                const chMsg = await bot.sendPhoto('@TrustPay_official', photoSource, channelMarkup);
+                const photos = chMsg?.photo || [];
+                if (photos.length > 0) {
+                    cachedFileId = photos[photos.length - 1].file_id;
+                }
+                channelPosted = true;
+                console.log('[NFTBroadcast] ✓ Posted NFT launch banner to @TrustPay_official');
+            } catch (chErr) {
+                console.warn('[NFTBroadcast] Channel post warning:', chErr.message);
+            }
+
+            // 2. Fetch ALL real users from Supabase/Firestore
+            const usersSnap = await db.collection('users').get().catch(() => ({ docs: [] }));
+            const userIds = [];
+            for (const doc of (usersSnap?.docs || [])) {
+                const uid = String(doc.id || '').trim();
+                if (!/^\d{5,15}$/.test(uid) || uid === '12345' || uid === '123456789') continue;
+                userIds.push(uid);
+            }
+
+            let sentCount = 0;
+            let failCount = 0;
+            const photoArg = cachedFileId || photoSource;
+
+            for (let i = 0; i < userIds.length; i++) {
+                const uid = userIds[i];
+                try {
+                    const sent = await bot.sendPhoto(Number(uid), cachedFileId || photoArg, dmMarkup);
+                    if (!cachedFileId && sent?.photo?.length) {
+                        cachedFileId = sent.photo[sent.photo.length - 1].file_id;
+                    }
+                    sentCount++;
+                } catch (err) {
+                    const retryAfter = Number(err?.response?.body?.parameters?.retry_after || 0);
+                    if (retryAfter > 0 && retryAfter <= 35) {
+                        await new Promise((r) => setTimeout(r, (retryAfter + 1) * 1000));
+                        try {
+                            await bot.sendPhoto(Number(uid), cachedFileId || photoArg, dmMarkup);
+                            sentCount++;
+                            continue;
+                        } catch (_) {}
+                    }
+                    failCount++;
+                }
+                // Gentle ~18 msg/sec pacing to stay safely under Telegram global broadcast limit
+                if ((i + 1) % 18 === 0) {
+                    await new Promise((r) => setTimeout(r, 1100));
+                } else {
+                    await new Promise((r) => setTimeout(r, 45));
+                }
+            }
+
+            await migRef.set({
+                nft_launch_broadcast_v1_completedAt: Date.now(),
+                nft_launch_broadcast_v1_sent: sentCount,
+                nft_launch_broadcast_v1_failed: failCount,
+                nft_launch_broadcast_v1_channel: channelPosted
+            }, { merge: true }).catch(() => {});
+
+            if (MASTER_ADMIN_ID) {
+                const summary =
+                    `<blockquote><b>${eParty} NFT Launch Broadcast সম্পন্ন!</b>\n\n` +
+                    `• <b>@TrustPay_official চ্যানেল:</b> ${channelPosted ? '✅ Posted' : '⚠️ Skipped'}\n` +
+                    `• <b>সফলভাবে ইউজারদের পাঠানো হয়েছে:</b> <b>${sentCount} জন</b>\n` +
+                    `• <b>ব্লকড/আনরিচেবল:</b> ${failCount} জন\n` +
+                    `• <b>মোট টার্গেট ইউজার:</b> ${userIds.length} জন</blockquote>`;
+                bot.sendMessage(MASTER_ADMIN_ID, summary, { parse_mode: 'HTML' }).catch(() => {});
+            }
+            console.log(`[NFTBroadcast] Done! Sent=${sentCount}, Failed=${failCount}, Channel=${channelPosted}`);
+        } catch (err) {
+            console.error('[NFTBroadcast] Error:', err.message);
+        }
+    }
+
+    setTimeout(() => {
+        runNftLaunchBroadcastOnce().catch(() => {});
+    }, 22000);
 }
 
 module.exports = { registerNftPassEngine, PASS_CATALOG };
