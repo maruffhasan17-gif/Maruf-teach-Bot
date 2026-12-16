@@ -7901,6 +7901,7 @@ export default function App() {
                   onGoToWithdraw={() => setActiveTab('withdraw')}
                   onGoToGift={() => setActiveTab('gift')}
                   onGoToDailyBonus={() => setActiveTab('daily-bonus')}
+                  onGoToNftPasses={() => { playAppSound('tap'); setActiveTab('nft-passes'); }}
                   onGoToHistory={() => setActiveTab('history')}
                   onGoToTransfer={() => setActiveTab('transfer')}
                   onDismissWithdrawNotice={() => handleDismissWithdrawNotice(fiatWithdrawPending)}
@@ -8266,51 +8267,6 @@ export default function App() {
                   : 'linear-gradient(to top, rgba(248, 250, 252, 0.96) 0%, rgba(248, 250, 252, 0.72) 52%, transparent 100%)',
               }}
             />
-          </div>
-        )}
-
-        {/* FLOATING HOME TRUSTPAY NFT PASS ORB (Gently Hovering Above Nav Bar on Home Tab Only) */}
-        {activeTab === 'home' && !isModalOpen && !isKeyboardVisible && !cryptoModalState?.isOpen && (
-          <div className="fixed bottom-[94px] inset-x-0 max-w-md mx-auto pointer-events-none z-40 flex justify-end px-4">
-            <button
-              type="button"
-              onClick={() => {
-                try { window.Telegram?.WebApp?.HapticFeedback?.impactOccurred?.('medium'); } catch (_) {}
-                playAppSound('tap');
-                setActiveTab('nft-passes');
-              }}
-              aria-label="TrustPay NFT Passes"
-              className="pointer-events-auto relative group cursor-pointer active:scale-90 transition-transform"
-              style={{ animation: 'float 3.2s ease-in-out infinite', willChange: 'transform' }}
-            >
-              {/* Ambient Neon Violet-Magenta Glow */}
-              <span
-                aria-hidden="true"
-                className="absolute -inset-1.5 rounded-full blur-md opacity-70 pointer-events-none"
-                style={{ background: 'linear-gradient(135deg, #7C3AED 0%, #D946EF 60%, #10B981 100%)' }}
-              />
-              {/* Glossy Gradient Ring + Royal Pass 3D Artwork */}
-              <div
-                className="relative w-[56px] h-[56px] rounded-full p-[2.5px] shadow-[0_12px_28px_-4px_rgba(217,70,239,0.68)]"
-                style={{ background: 'linear-gradient(135deg, #C084FC 0%, #D946EF 55%, #7C3AED 100%)' }}
-              >
-                <div className="w-full h-full rounded-full overflow-hidden bg-[#090614]">
-                  <img
-                    src="/app/nft-royal-pass.jpg"
-                    alt="TrustPay NFT"
-                    className="w-full h-full object-cover scale-105"
-                  />
-                </div>
-              </div>
-              {/* Crisp Live Pill Label */}
-              <span
-                className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 px-2 py-[2px] rounded-full text-[9px] font-black tracking-wider text-white flex items-center gap-1 whitespace-nowrap border border-white/25 shadow-md"
-                style={{ background: 'linear-gradient(135deg, #7C3AED 0%, #D946EF 100%)' }}
-              >
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-300 animate-pulse" />
-                <span>NFT</span>
-              </span>
-            </button>
           </div>
         )}
 
@@ -9080,6 +9036,7 @@ function HomePage({
   onGoToWithdraw,
   onGoToGift,
   onGoToDailyBonus,
+  onGoToNftPasses,
   onGoToHistory,
   onGoToTransfer,
   onDismissWithdrawNotice,
@@ -9485,6 +9442,48 @@ function HomePage({
             className={`w-full h-auto ${darkMode ? 'opacity-[0.38] brightness-125' : 'opacity-[0.88]'}`}
           />
         </div>
+
+        {/* FLOATING TRUSTPAY NFT PASS ORB — Positioned Elegantly Over Top-Right Lotus Area */}
+        {onGoToNftPasses && (
+          <button
+            type="button"
+            onClick={() => {
+              try { window.Telegram?.WebApp?.HapticFeedback?.impactOccurred?.('medium'); } catch (_) {}
+              onGoToNftPasses();
+            }}
+            aria-label="TrustPay NFT Passes"
+            className="absolute right-2 top-[38px] z-20 group cursor-pointer active:scale-90 transition-transform"
+            style={{ animation: 'float 3.2s ease-in-out infinite', willChange: 'transform' }}
+          >
+            {/* Soft Neon Violet-Magenta Aura */}
+            <span
+              aria-hidden="true"
+              className="absolute -inset-1.5 rounded-full blur-md opacity-70 pointer-events-none"
+              style={{ background: 'linear-gradient(135deg, #7C3AED 0%, #D946EF 60%, #10B981 100%)' }}
+            />
+            {/* Glossy Gradient Ring + Royal Pass 3D Artwork */}
+            <div
+              className="relative w-[62px] h-[62px] rounded-full p-[2.5px] shadow-[0_12px_28px_-4px_rgba(217,70,239,0.72)]"
+              style={{ background: 'linear-gradient(135deg, #C084FC 0%, #D946EF 55%, #7C3AED 100%)' }}
+            >
+              <div className="w-full h-full rounded-full overflow-hidden bg-[#090614]">
+                <img
+                  src="/app/nft-royal-pass.jpg"
+                  alt="TrustPay NFT"
+                  className="w-full h-full object-cover scale-105"
+                />
+              </div>
+            </div>
+            {/* Crisp Live NFT Pill Badge */}
+            <span
+              className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 px-2.5 py-[2px] rounded-full text-[9px] font-black tracking-wider text-white flex items-center gap-1 whitespace-nowrap border border-white/25 shadow-md"
+              style={{ background: 'linear-gradient(135deg, #7C3AED 0%, #D946EF 100%)' }}
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-300 animate-pulse" />
+              <span>NFT</span>
+            </span>
+          </button>
+        )}
 
         {/* Left-Aligned Open Balance Stage */}
         <div className="relative z-10 max-w-[74%]">
