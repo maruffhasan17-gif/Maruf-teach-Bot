@@ -15,6 +15,7 @@ import GiftHubPage from './components/GiftHubPage';
 import StandaloneGiftClaimPage from './components/StandaloneGiftClaimPage';
 import DailyBonusPage from './components/DailyBonusPage';
 import SettingsPage from './components/SettingsPage';
+import NftPassesPage from './components/NftPassesPage';
 import { isHapticEnabled, isSoundEnabled, installGlobalHapticGuard } from './utils/appPreferences';
 import splashBrandIcon from './assets/trustpay-splash-icon.jpg';
 import lotusLineArt from './assets/lotus-line-art.webp';
@@ -6976,7 +6977,7 @@ export default function App() {
   // Global 60 FPS Row-by-Row 3D Fold-Under-Nav-Bar Scroll Animation (Zero-Glitch Exact Layout Math + Dark/Light Mode Safe)
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    if (['withdraw', 'buy', 'sell', 'sell-onchain', 'sell-usdt-bep20', 'two-step', 'support', 'gift', 'daily-bonus'].includes(activeTab)) return;
+    if (['withdraw', 'buy', 'sell', 'sell-onchain', 'sell-usdt-bep20', 'two-step', 'support', 'gift', 'daily-bonus', 'nft-passes'].includes(activeTab)) return;
     const hasBottomNav = ['home', 'tasks', 'add-money', 'profile'].includes(activeTab);
     let entries = [];
     let rafId = 0;
@@ -7795,7 +7796,9 @@ export default function App() {
                                            ? (lang === 'bn' ? 'কাস্টমার সাপোর্ট' : 'Customer Support')
                                            : activeTab === 'settings'
                                              ? (lang === 'bn' ? 'সেটিংস' : 'Settings')
-                                             : t.appName}
+                                             : activeTab === 'nft-passes'
+                                               ? (lang === 'bn' ? 'NFT পাস' : 'NFT Passes')
+                                               : t.appName}
                    </h1>
                  </div>
                )}
@@ -7969,6 +7972,7 @@ export default function App() {
                   twoStepLength={twoStepLength}
                   onGoToTwoStep={() => setActiveTab('two-step')}
                   onGoToSettings={() => { playAppSound('tap'); setActiveTab('settings'); }}
+                  onGoToNftPasses={() => { playAppSound('tap'); setActiveTab('nft-passes'); }}
                   onGoToSupport={() => setActiveTab('support')}
                   onGoToTransfer={() => setActiveTab('transfer')}
                   onGoToWithdraw={() => setActiveTab('withdraw')} 
@@ -8110,6 +8114,17 @@ export default function App() {
                   user={user}
                   lang={lang}
                   darkMode={darkMode}
+                  reloadData={() => { loadData(user?.id || 123456789); window.__reloadHomeHistory?.(); }}
+              />
+          )}
+          {activeTab === 'nft-passes' && (
+              <NftPassesPage
+                  user={user}
+                  balance={balance}
+                  lang={lang}
+                  darkMode={darkMode}
+                  onGoToReferral={() => setActiveTab('referral')}
+                  onGoToAddMoney={() => setActiveTab('add-money')}
                   reloadData={() => { loadData(user?.id || 123456789); window.__reloadHomeHistory?.(); }}
               />
           )}
@@ -16285,7 +16300,7 @@ function HistoryPage({ user, lang = 'en', darkMode = false, t, onBack }) {
     );
 }
 
-function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'en', t, onSetLang, darkMode = false, onToggleDarkMode, snowfallEnabled = true, onToggleSnowfall, fiatWallet, fiatWithdrawPending, withdrawConfig, twoStepEnabled = false, twoStepLength = 4, onGoToTwoStep, onGoToSettings, onGoToSupport, onGoToTransfer, onGoToWithdraw, onGoToHistory, onGoToReferral, onOpenTrustPage, setFiatWallet, setIsModalOpen, reloadData }) {
+function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'en', t, onSetLang, darkMode = false, onToggleDarkMode, snowfallEnabled = true, onToggleSnowfall, fiatWallet, fiatWithdrawPending, withdrawConfig, twoStepEnabled = false, twoStepLength = 4, onGoToTwoStep, onGoToSettings, onGoToNftPasses, onGoToSupport, onGoToTransfer, onGoToWithdraw, onGoToHistory, onGoToReferral, onOpenTrustPage, setFiatWallet, setIsModalOpen, reloadData }) {
   const [withdrawing, setWithdrawing] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
   const [showLanguageModal, setShowLanguageModal] = useState(false);
@@ -16610,6 +16625,39 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'en', t, 
       </div>
 
       {/* Withdraw moved to Home Quick Actions for 1-Tap Access */}
+
+      {/* Official TrustPay TON NFT Passes Showcase Card */}
+      <button
+        type="button"
+        onClick={onGoToNftPasses}
+        className={`w-full relative overflow-hidden text-left p-3.5 rounded-[24px] border transition-all active:scale-[0.98] cursor-pointer group ${
+          darkMode
+            ? 'bg-gradient-to-r from-[#160B2B] via-[#120A24] to-[#0E1425] border-fuchsia-500/35 hover:border-fuchsia-400/60 shadow-[0_14px_30px_-14px_rgba(217,70,239,0.4)]'
+            : 'bg-gradient-to-r from-purple-50 via-white to-fuchsia-50 border-fuchsia-200/90 shadow-[0_12px_26px_-12px_rgba(168,85,247,0.25)]'
+        }`}
+      >
+        <div className="flex items-center gap-3">
+          <div className="w-12 h-12 rounded-2xl overflow-hidden border border-fuchsia-400/50 shadow-[0_8px_18px_-4px_rgba(217,70,239,0.55)] shrink-0 bg-[#090614]">
+            <img src="/app/nft-royal-pass.jpg" alt="TrustPay NFT Passes" className="w-full h-full object-cover" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-1.5">
+              <p className={`text-[13.5px] font-black leading-tight truncate ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+                {lang === 'bn' ? 'TrustPay NFT পাস' : 'TrustPay NFT Passes'}
+              </p>
+              <span className="px-1.5 py-0.5 rounded-full text-[8.5px] font-black text-white shrink-0"
+                style={{ background: 'linear-gradient(135deg, #9333EA 0%, #D946EF 100%)' }}
+              >
+                LIMITED 100
+              </span>
+            </div>
+            <p className={`text-[10.5px] font-semibold mt-0.5 truncate ${darkMode ? 'text-fuchsia-200/80' : 'text-purple-700/85'}`}>
+              {lang === 'bn' ? '১০ রেফারে ফ্রি Pioneer · ৳২০-তে Royal VIP NFT' : 'Free at 10 Referrals · Royal Elite ৳20'}
+            </p>
+          </div>
+          <ChevronRight size={17} className={darkMode ? 'text-fuchsia-300 shrink-0' : 'text-purple-600 shrink-0'} />
+        </div>
+      </button>
 
       {/* =========================================================================
           3. 2-COLUMN BENTO QUICK HIGHLIGHTS (Refer & Earn + 2-Step Security)

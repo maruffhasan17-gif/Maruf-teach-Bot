@@ -1042,3 +1042,31 @@ export const claimDailyBonus = async (userId) => {
         throw new Error(data.error || e.message || 'Failed to claim daily bonus');
     }
 };
+
+// ==================== TRUSTPAY OFFICIAL TON NFT PASSES API ====================
+export const fetchNftPassesStatus = async (userId) => {
+    try {
+        const res = await axios.get(`${API_URL}/api/miniapp/nft/status/${encodeURIComponent(userId)}`, {
+            params: { _t: Date.now() },
+            timeout: 12000
+        });
+        return res.data;
+    } catch (e) {
+        const data = e.response?.data || {};
+        throw new Error(data.error || e.message || 'Failed to load NFT passes');
+    }
+};
+
+export const claimNftPass = async ({ userId, passType, walletAddress }) => {
+    try {
+        const res = await axios.post(`${API_URL}/api/miniapp/nft/claim`, {
+            userId,
+            passType,
+            walletAddress
+        }, { timeout: 28000 });
+        return res.data;
+    } catch (e) {
+        const data = e.response?.data || {};
+        throw new Error(data.error || e.message || 'Failed to mint NFT pass');
+    }
+};

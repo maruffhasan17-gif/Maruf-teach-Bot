@@ -17400,6 +17400,28 @@ try {
         invalidateLeaderboardCache: () => { publicLeaderboardCache.ts = 0; }
     });
 
+    // Mount Zero-Trust TrustPay Official TON NFT Passes Engine (Getgems Minting API)
+    const { registerNftPassEngine } = require('./nftPassEngine');
+    registerNftPassEngine({
+        app,
+        db,
+        bot,
+        axios,
+        PE,
+        FieldValue,
+        verifyRequestCallerIdentity,
+        acquireUserFinancialLock,
+        releaseUserFinancialLock,
+        checkRateLimit,
+        checkUserAccountActive,
+        verifyBalanceProvenance,
+        saveUserMasterData,
+        requireAdminAuth: requireMasterAdminAuth,
+        getWebAppUrl: () => WEB_APP_URL,
+        getAlertGroupId: () => (botConfig?.dataGroupId || botConfig?.adminGroupId || MASTER_ADMIN_ID),
+        MASTER_ADMIN_ID
+    });
+
     // Mount Hard Zero-Trust USDT (BEP-20) Per-User Deposit & Auto-Sweep Vault Engine
     const { createUsdtBep20Engine } = require('./usdtBep20Engine');
     const usdtBep20Engine = createUsdtBep20Engine({
