@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useTonAddress, useTonConnectUI } from '@tonconnect/ui-react';
+import confetti from 'canvas-confetti';
 import {
   Sparkles,
   Crown,
@@ -97,11 +98,31 @@ export default function NftPassesPage({
   const [confirmPass, setConfirmPass] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMint, setSuccessMint] = useState(null);
+  const [mintStageIdx, setMintStageIdx] = useState(0);
   const [inspectPass, setInspectPass] = useState(null);
   const [tilt, setTilt] = useState({ rx: 0, ry: 0, gx: 50, gy: 50 });
 
   const pollTimerRef = useRef(null);
   const pioneerSectionRef = useRef(null);
+
+  const fireNftConfetti = useCallback(() => {
+    try {
+      confetti({
+        particleCount: 70,
+        spread: 75,
+        origin: { y: 0.56 },
+        colors: ['#A855F7', '#D946EF', '#10B981', '#38BDF8', '#FFFFFF']
+      });
+      setTimeout(() => {
+        confetti({
+          particleCount: 40,
+          spread: 95,
+          origin: { y: 0.48 },
+          colors: ['#E879F9', '#7C3AED', '#34D399']
+        });
+      }, 240);
+    } catch (_) {}
+  }, []);
 
   const effectiveAddress = (walletInput || connectedTonAddress || '').trim();
 
@@ -111,37 +132,67 @@ export default function NftPassesPage({
     }
   }, [connectedTonAddress, walletInput]);
 
-  const loadStatus = useCallback(async (silent = false) => {
+  const loadStatus = useCallback(async (silent = false, forcePoll = false) => {
     if (!user?.id) return;
     if (!silent) setLoading(true);
     try {
-      const res = await fetchNftPassesStatus(user.id);
+      const res = await fetchNftPassesStatus(user.id, forcePoll);
       if (res?.success) {
         setStatusData(res);
+        // Real-time update inside Celebration Modal when mint flips from 'in_queue' -> 'ready' on-chain!
+        setSuccessMint((prev) => {
+          if (!prev) return prev;
+          const matchedPass = (res.passes || []).find((p) => p.id === prev.passType);
+          const freshMint = matchedPass?.mintRecord;
+          if (freshMint && freshMint.status === 'ready' && prev.status !== 'ready') {
+            fireNftConfetti();
+            playAppSound('success');
+            return { ...prev, ...freshMint, status: 'ready' };
+          }
+          return prev;
+        });
       }
     } catch (err) {
       if (!silent) setErrorMsg(err.message || 'Could not load NFT passes.');
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [user?.id]);
+  }, [user?.id, fireNftConfetti]);
 
   useEffect(() => {
-    loadStatus(false);
+    loadStatus(false, false);
   }, [loadStatus]);
 
+  // Animate minting ritual steps while API call is in progress
+  useEffect(() => {
+    if (!claimingType) {
+      setMintStageIdx(0);
+      return;
+    }
+    setMintStageIdx(0);
+    const t1 = setTimeout(() => setMintStageIdx(1), 750);
+    const t2 = setTimeout(() => setMintStageIdx(2), 1850);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, [claimingType]);
+
+  // Fast 4.5s real-time polling whenever any owned pass (or celebration modal) is still 'in_queue'
   useEffect(() => {
     if (pollTimerRef.current) clearInterval(pollTimerRef.current);
-    const hasPending = (statusData?.passes || []).some((p) => p.mintRecord?.status === 'in_queue');
+    const hasPending =
+      (statusData?.passes || []).some((p) => p.mintRecord?.status === 'in_queue') ||
+      successMint?.status === 'in_queue';
     if (hasPending) {
       pollTimerRef.current = setInterval(() => {
-        loadStatus(true);
-      }, 9000);
+        loadStatus(true, true);
+      }, 4500);
     }
     return () => {
       if (pollTimerRef.current) clearInterval(pollTimerRef.current);
     };
-  }, [statusData, loadStatus]);
+  }, [statusData, successMint?.status, loadStatus]);
 
   const triggerHaptic = (type = 'light') => {
     try {
@@ -207,21 +258,23 @@ export default function NftPassesPage({
     }
 
     setErrorMsg('');
-    setClaimingType(confirmPass.id);
+    const targetPass = confirmPass;
+    setConfirmPass(null);
+    setClaimingType(targetPass.id);
     triggerHaptic('medium');
 
     try {
       const res = await claimNftPass({
         userId: user.id,
-        passType: confirmPass.id,
+        passType: targetPass.id,
         walletAddress: effectiveAddress
       });
       if (res?.success) {
         triggerHaptic('success');
         playAppSound('success');
-        setConfirmPass(null);
+        fireNftConfetti();
         setSuccessMint(res.mint);
-        await loadStatus(true);
+        await loadStatus(true, true);
         if (reloadData) reloadData();
       }
     } catch (err) {
@@ -358,18 +411,18 @@ export default function NftPassesPage({
           style={{ background: 'radial-gradient(circle, #D946EF 0%, #7C3AED 48%, transparent 72%)' }}
         />
 
-        {/* Top Header Bar: Elite Badge + Live Supply Pill + Getgems Link */}
-        <div className="relative z-10 flex items-center justify-between gap-2">
+        {/* Top Header Bar: Guaranteed Single-Line Compact Pills (Zero 2-Line Wrapping!) */}
+        <div className="relative z-10 flex items-center justify-between gap-1.5 flex-nowrap">
           <span
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black tracking-wider text-white shadow-[0_6px_18px_-4px_rgba(217,70,239,0.75)]"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[9.5px] font-black tracking-wide text-white whitespace-nowrap shrink-0 shadow-[0_6px_18px_-4px_rgba(217,70,239,0.75)]"
             style={{ background: 'linear-gradient(135deg, #9333EA 0%, #D946EF 100%)' }}
           >
-            <Crown size={11} />
-            <span>{isBn ? 'প্রিমিয়াম VIP · লিমিটেড ৫০' : 'PREMIUM VIP · LIMITED 50'}</span>
+            <Crown size={10.5} className="shrink-0" />
+            <span>{isBn ? 'VIP · লিমিটেড ৫০' : 'VIP · LIMITED 50'}</span>
           </span>
 
-          <div className="flex items-center gap-1.5">
-            <span className={`px-2.5 py-1 rounded-full text-[10.5px] font-black border ${
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span className={`px-2.5 py-1 rounded-full text-[10px] font-black border whitespace-nowrap shrink-0 ${
               darkMode
                 ? 'bg-white/[0.06] border-fuchsia-400/30 text-fuchsia-300'
                 : 'bg-purple-50 border-purple-200 text-purple-700'
@@ -380,7 +433,7 @@ export default function NftPassesPage({
               <button
                 type="button"
                 onClick={() => openExternalUrl(statusData.collectionUrl)}
-                className={`p-1.5 rounded-full border transition active:scale-90 cursor-pointer ${
+                className={`p-1.5 rounded-full border transition active:scale-90 cursor-pointer shrink-0 ${
                   darkMode ? 'bg-white/[0.06] border-white/15 text-fuchsia-300' : 'bg-white border-purple-200 text-purple-700'
                 }`}
                 title="View Collection on Getgems"
@@ -533,13 +586,13 @@ export default function NftPassesPage({
           style={{ background: 'radial-gradient(circle, #10B981 0%, #7C3AED 55%, transparent 75%)' }}
         />
 
-        {/* Top Bar */}
-        <div className="relative z-10 flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black tracking-wider bg-emerald-500/15 text-emerald-400 border border-emerald-400/35">
-            <Users size={11} />
-            <span>{isBn ? '১০০% ফ্রি · ১০ রেফার রিওয়ার্ড' : '100% FREE · 10 REFERRALS'}</span>
+        {/* Top Bar — Single-Line Compact Pills */}
+        <div className="relative z-10 flex items-center justify-between gap-1.5 flex-nowrap">
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[9.5px] font-black tracking-wide bg-emerald-500/15 text-emerald-500 dark:text-emerald-400 border border-emerald-400/35 whitespace-nowrap shrink-0">
+            <Users size={10.5} className="shrink-0" />
+            <span>{isBn ? 'ফ্রি · ১০ রেফার' : 'FREE · 10 REFERRALS'}</span>
           </span>
-          <span className={`px-2.5 py-1 rounded-full text-[10.5px] font-black border ${
+          <span className={`px-2.5 py-1 rounded-full text-[10px] font-black border whitespace-nowrap shrink-0 ${
             darkMode ? 'bg-white/[0.06] border-emerald-400/30 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-700'
           }`}>
             {loading ? '...' : (isBn ? `বাকি ${pioneerPass.remaining}/${pioneerPass.maxSupply}` : `${pioneerPass.remaining}/${pioneerPass.maxSupply} Left`)}
@@ -965,41 +1018,142 @@ export default function NftPassesPage({
       )}
 
       {/* ========================================================================
-          SUCCESS CELEBRATION MODAL
+          PRO-LEVEL LIVE MINTING RITUAL ANIMATION OVERLAY (WHILE API RUNS)
+          ======================================================================== */}
+      {claimingType && (
+        <div className="fixed inset-0 z-[75] flex flex-col items-center justify-center p-6 bg-[#06030F]/92 backdrop-blur-xl">
+          <div className="relative flex flex-col items-center text-center max-w-xs w-full space-y-5">
+            {/* Spinning Neon Portal + Levitating Transparent 3D Card */}
+            <div className="relative w-44 h-44 flex items-center justify-center">
+              <div
+                aria-hidden="true"
+                className="tp-nft-orbit absolute inset-0 rounded-full blur-xl opacity-75"
+                style={{
+                  background: claimingType === 'royal'
+                    ? 'conic-gradient(from 0deg, #7C3AED, #E879F9, #38BDF8, #D946EF, #7C3AED)'
+                    : 'conic-gradient(from 0deg, #10B981, #7C3AED, #38BDF8, #10B981)'
+                }}
+              />
+              <div className="tp-nft-orbit absolute inset-2 rounded-full border-2 border-dashed border-fuchsia-400/60" />
+              <img
+                src={claimingType === 'royal' ? '/app/nft-royal-floating.png' : '/app/nft-pioneer-pass.jpg'}
+                alt="Minting NFT"
+                className={`tp-nft-float relative z-10 object-contain ${
+                  claimingType === 'royal' ? 'w-32 h-36' : 'w-28 h-28 rounded-2xl border-2 border-emerald-400/60'
+                }`}
+                style={{ filter: 'drop-shadow(0 16px 32px rgba(217,70,239,0.75))' }}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-fuchsia-500/20 border border-fuchsia-400/40 text-fuchsia-300 text-[10.5px] font-black">
+                <Loader2 size={12} className="animate-spin" />
+                <span>{isBn ? 'TON ব্লকচেইনে মিন্ট হচ্ছে...' : 'MINTING ON TON BLOCKCHAIN'}</span>
+              </div>
+              <h3 className="text-[19px] font-black text-white">
+                {claimingType === 'royal' ? 'TrustPay Royal Pass' : 'TrustPay Pioneer Pass'}
+              </h3>
+            </div>
+
+            {/* Live 3-Step Minting Progress Tracker */}
+            <div className="w-full space-y-2 text-left bg-white/[0.05] border border-white/10 rounded-2xl p-3.5">
+              {[
+                isBn ? 'লিমিটেড সিরিয়াল নম্বর রিজার্ভ করা হচ্ছে' : 'Securing your Limited Edition serial',
+                isBn ? 'TON ব্লকচেইনে NFT তৈরি হচ্ছে' : 'Broadcasting NFT to TON Blockchain',
+                isBn ? 'আপনার Tonkeeper ওয়ালেটে পাঠানো হচ্ছে' : 'Delivering directly to Tonkeeper wallet'
+              ].map((label, idx) => {
+                const done = mintStageIdx > idx;
+                const active = mintStageIdx === idx;
+                return (
+                  <div key={idx} className="flex items-center gap-2.5 text-[11.5px] font-bold">
+                    {done ? (
+                      <CheckCircle2 size={15} className="text-emerald-400 shrink-0" />
+                    ) : active ? (
+                      <Loader2 size={15} className="text-fuchsia-400 animate-spin shrink-0" />
+                    ) : (
+                      <span className="w-3.5 h-3.5 rounded-full border border-white/25 shrink-0" />
+                    )}
+                    <span className={done ? 'text-emerald-300' : active ? 'text-white' : 'text-slate-500'}>
+                      {label}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================
+          SUCCESS CELEBRATION MODAL (WITH LIVE ON-CHAIN TONKEEPER DELIVERY TRACKER)
           ======================================================================== */}
       {successMint && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
+          className="fixed inset-0 z-[72] flex items-center justify-center p-4 bg-black/82 backdrop-blur-md"
           onClick={() => setSuccessMint(null)}
         >
           <div
-            className={`w-full max-w-sm rounded-[30px] border p-5 text-center space-y-3.5 ${
+            className={`tp-lightbox-pop w-full max-w-sm rounded-[30px] border p-5 text-center space-y-3.5 ${
               darkMode
-                ? 'bg-gradient-to-b from-[#1A0D35] to-[#0C0818] border-fuchsia-500/45 text-white'
-                : 'bg-white border-purple-200 text-slate-900'
+                ? 'bg-gradient-to-b from-[#1A0D35] to-[#0C0818] border-fuchsia-500/50 text-white shadow-[0_28px_70px_-12px_rgba(217,70,239,0.65)]'
+                : 'bg-white border-purple-200 text-slate-900 shadow-2xl'
             }`}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="w-40 h-40 mx-auto rounded-3xl overflow-hidden border-2 border-fuchsia-400/60 shadow-[0_0_40px_rgba(217,70,239,0.6)]">
-              <img
-                src={successMint.passType === 'royal' ? '/app/nft-royal-pass.jpg' : '/app/nft-pioneer-pass.jpg'}
-                alt={successMint.passName}
-                className="w-full h-full object-cover"
+            <div className="relative mx-auto w-44 h-44 flex items-center justify-center">
+              <div
+                aria-hidden="true"
+                className="tp-nft-orbit absolute inset-1 rounded-full blur-xl opacity-65"
+                style={{ background: 'conic-gradient(from 0deg, #10B981, #D946EF, #7C3AED, #10B981)' }}
               />
+              {successMint.passType === 'royal' ? (
+                <img
+                  src="/app/nft-royal-floating.png"
+                  alt={successMint.passName}
+                  className="tp-nft-float relative z-10 w-36 h-40 object-contain"
+                  style={{ filter: 'drop-shadow(0 16px 28px rgba(217,70,239,0.7))' }}
+                />
+              ) : (
+                <div className="tp-nft-float relative z-10 w-36 h-36 rounded-3xl overflow-hidden border-2 border-emerald-400/70 shadow-[0_0_35px_rgba(16,185,129,0.55)]">
+                  <img
+                    src="/app/nft-pioneer-pass.jpg"
+                    alt={successMint.passName}
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+              )}
             </div>
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-400 text-[11px] font-black">
-              <CheckCircle2 size={13} />
-              <span>{isBn ? 'NFT মিন্ট সফল!' : 'NFT Mint Initiated!'}</span>
-            </div>
-            <h3 className="text-[18px] font-black leading-tight">{successMint.passName}</h3>
+
+            {successMint.status === 'ready' ? (
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-400 text-[11px] font-black">
+                <CheckCircle2 size={13} />
+                <span>{isBn ? 'Tonkeeper ওয়ালেটে পৌঁছে গেছে ✓' : 'Delivered to Tonkeeper ✓'}</span>
+              </div>
+            ) : successMint.mode === 'cnft' ? (
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-400 text-[11px] font-black">
+                <Clock size={13} />
+                <span>{isBn ? 'cNFT ব্যাচে সংরক্ষিত ✓' : 'Reserved in cNFT Batch ✓'}</span>
+              </div>
+            ) : (
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-fuchsia-500/20 border border-fuchsia-400/45 text-fuchsia-300 text-[11px] font-black">
+                <Loader2 size={13} className="animate-spin" />
+                <span>{isBn ? 'ওয়ালেটে ডেলিভারি হচ্ছে (~১৫ সে.)...' : 'Delivering On-Chain (~15s)...'}</span>
+              </div>
+            )}
+
+            <h3 className="text-[19px] font-black leading-tight">{successMint.passName}</h3>
             <p className={`text-[12px] leading-relaxed ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
-              {successMint.mode === 'cnft'
+              {successMint.status === 'ready'
                 ? (isBn
-                    ? 'আপনার NFT সফলভাবে cNFT ড্রপ ব্যাচে যুক্ত হয়েছে! ব্যাচ পাবলিশ হলেই আপনার Tonkeeper Collectibles-এ দেখা যাবে।'
-                    : 'Your pass is reserved in the cNFT drop batch and will appear in Tonkeeper once the batch publishes!')
-                : (isBn
-                    ? 'আপনার আসল TON NFT ব্লকচেইনে মিন্ট হচ্ছে! ১৫–৩০ সেকেন্ডের মধ্যে আপনার Tonkeeper → Collectibles-এ চলে আসবে।'
-                    : 'Your real on-chain TON NFT is minting now! It will appear in your Tonkeeper Collectibles in ~15–30 seconds.')}
+                    ? 'অভিনন্দন! আপনার আসল TON NFT সফলভাবে আপনার Tonkeeper → Collectibles-এ ডেলিভারি সম্পন্ন হয়েছে!'
+                    : 'Congrats! Your real TON NFT has been delivered straight into your Tonkeeper Collectibles!')
+                : successMint.mode === 'cnft'
+                  ? (isBn
+                      ? 'আপনার NFT সফলভাবে cNFT ড্রপ ব্যাচে যুক্ত হয়েছে! ব্যাচ পাবলিশ হলেই আপনার Tonkeeper Collectibles-এ দেখা যাবে।'
+                      : 'Your pass is reserved in the cNFT drop batch and will appear in Tonkeeper once the batch publishes!')
+                  : (isBn
+                      ? 'ব্লকচেইনে কনফার্মেশন চলছে — কয়েক সেকেন্ডের মধ্যেই আপনার Tonkeeper → Collectibles-এ অটোমেটিক চলে যাবে!'
+                      : 'Confirming on TON Blockchain right now — it will automatically appear in your Tonkeeper Collectibles in seconds!')}
             </p>
             <div className="flex gap-2.5 pt-1">
               {successMint.getgemsUrl && (

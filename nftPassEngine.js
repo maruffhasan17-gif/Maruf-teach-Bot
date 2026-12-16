@@ -133,6 +133,57 @@ function registerNftPassEngine(deps) {
         rocket: PE.rocket || '🚀'
     };
 
+    // High-Scale In-Memory Caches + Serialized Getgems Minting Queue (100+ Concurrent Users Zero-Lag!)
+    let supplyCache = { data: null, ts: 0 };
+    const userStatusCache = new Map(); // uid -> { data, ts }
+    let lastLowGasAlertTs = 0;
+
+    function invalidateSupplyCache() {
+        supplyCache = { data: null, ts: 0 };
+    }
+    function invalidateUserNftCache(uid) {
+        if (uid) userStatusCache.delete(String(uid));
+        else userStatusCache.clear();
+    }
+
+    // Bounded-concurrency Getgems API dispatcher (max 5 in-flight, 120ms smooth pacing, zero rate-limit bursts)
+    const MAX_CONCURRENT_MINTS = 5;
+    let activeMintWorkers = 0;
+    const mintJobQueue = [];
+
+    function runInMintQueue(jobFn) {
+        return new Promise((resolve, reject) => {
+            mintJobQueue.push({ jobFn, resolve, reject });
+            drainMintQueue();
+        });
+    }
+
+    function drainMintQueue() {
+        while (activeMintWorkers < MAX_CONCURRENT_MINTS && mintJobQueue.length > 0) {
+            const job = mintJobQueue.shift();
+            activeMintWorkers++;
+            Promise.resolve()
+                .then(() => job.jobFn())
+                .then((res) => job.resolve(res))
+                .catch((err) => job.reject(err))
+                .finally(() => {
+                    setTimeout(() => {
+                        activeMintWorkers = Math.max(0, activeMintWorkers - 1);
+                        drainMintQueue();
+                    }, 120);
+                });
+        }
+    }
+
+    // Keep userStatusCache bounded in RAM
+    setInterval(() => {
+        const now = Date.now();
+        for (const [k, v] of userStatusCache.entries()) {
+            if (now - v.ts > 30000) userStatusCache.delete(k);
+        }
+        if (userStatusCache.size > 3000) userStatusCache.clear();
+    }, 60000).unref?.();
+
     function getRuntimeConfig() {
         const collectionAddress = String(process.env.GETGEMS_COLLECTION_ADDRESS || DEFAULT_COLLECTION_ADDRESS).trim();
         const apiKey = String(process.env.GETGEMS_API_KEY || '').trim();
@@ -201,26 +252,31 @@ function registerNftPassEngine(deps) {
         }
     }
 
-    async function getSupplyState() {
+    async function getSupplyState(forceFresh = false) {
+        if (!forceFresh && supplyCache.data && (Date.now() - supplyCache.ts < 5000)) {
+            return supplyCache.data;
+        }
         try {
             const snap = await db.collection('tp_nft_config').doc('supply').get();
             const d = snap.exists ? (snap.data() || {}) : {};
-            return {
+            const result = {
                 pioneerMinted: Math.max(0, Number(d.pioneerMinted || 0)),
                 royalMinted: Math.max(0, Number(d.royalMinted || 0)),
                 nextIndex: Math.max(0, Number(d.nextIndex || 0)),
                 totalMinted: Math.max(0, Number(d.pioneerMinted || 0) + Number(d.royalMinted || 0)),
                 pendingCnftUnpublished: Math.max(0, Number(d.pendingCnftUnpublished || 0))
             };
+            supplyCache = { data: result, ts: Date.now() };
+            return result;
         } catch (_) {
-            return { pioneerMinted: 0, royalMinted: 0, nextIndex: 0, totalMinted: 0, pendingCnftUnpublished: 0 };
+            return supplyCache.data || { pioneerMinted: 0, royalMinted: 0, nextIndex: 0, totalMinted: 0, pendingCnftUnpublished: 0 };
         }
     }
 
     async function refreshMintStatusFromGetgems(mintDocId, mintData, cfg) {
         if (!cfg.configured || cfg.mode !== 'standard') return mintData;
         if (mintData.status !== 'in_queue' || !mintData.requestId) return mintData;
-        if (Date.now() - Number(mintData.lastPollAt || 0) < 7000) return mintData;
+        if (Date.now() - Number(mintData.lastPollAt || 0) < 4000) return mintData;
 
         try {
             const resp = await axios.get(
@@ -300,6 +356,7 @@ function registerNftPassEngine(deps) {
         }
 
         // Standard Instant Getgems Minting API (real on-chain Tonkeeper NFT in ~15 seconds for ~0.023 TON!)
+        // Idempotent retry on transient 5xx/timeout reusing the EXACT same requestId (Getgems guarantees zero duplicates!)
         const payload = {
             requestId,
             ownerAddress,
@@ -309,18 +366,32 @@ function registerNftPassEngine(deps) {
             attributes,
             buttons
         };
-        const resp = await axios.post(
-            `${GETGEMS_API_BASE}/minting/${encodeURIComponent(cfg.collectionAddress)}`,
-            payload,
-            {
-                headers: {
-                    accept: 'application/json',
-                    authorization: cfg.apiKey,
-                    'Content-Type': 'application/json'
-                },
-                timeout: 20000
+        let resp = null;
+        let lastErr = null;
+        for (let attempt = 1; attempt <= 3; attempt++) {
+            try {
+                resp = await axios.post(
+                    `${GETGEMS_API_BASE}/minting/${encodeURIComponent(cfg.collectionAddress)}`,
+                    payload,
+                    {
+                        headers: {
+                            accept: 'application/json',
+                            authorization: cfg.apiKey,
+                            'Content-Type': 'application/json'
+                        },
+                        timeout: 20000
+                    }
+                );
+                break;
+            } catch (e) {
+                lastErr = e;
+                const status = Number(e?.response?.status || 0);
+                const isTransient = !status || status >= 500 || status === 429;
+                if (!isTransient || attempt === 3) throw e;
+                await new Promise((r) => setTimeout(r, 700 * attempt));
             }
-        );
+        }
+        if (!resp) throw lastErr || new Error('Getgems minting API failed');
         const r = resp?.data?.response || {};
         if (!resp?.data?.success) {
             throw new Error(resp?.data?.errors?.[0]?.message || 'Getgems minting API failed');
@@ -336,25 +407,31 @@ function registerNftPassEngine(deps) {
         };
     }
 
-    // 1. GET USER NFT PASSES CATALOG, ELIGIBILITY & LIVE MINT STATUS
+    // 1. GET USER NFT PASSES CATALOG, ELIGIBILITY & LIVE MINT STATUS (100+ Concurrent Users Instant RAM Cache)
     app.get('/api/miniapp/nft/status/:userId', async (req, res) => {
         const lang = getReqLang(req);
         const strUid = String(req.params.userId || '').trim();
         if (!strUid || !/^\d+$/.test(strUid)) {
             return res.status(400).json({ success: false, error: tMsg(lang, 'Invalid user ID.', 'অবৈধ ইউজার আইডি।') });
         }
-        if (!checkRateLimit(`nft_status_${strUid}`, 40, 60000)) {
+        if (!checkRateLimit(`nft_status_${strUid}`, 60, 60000)) {
             return res.status(429).json({ success: false, error: tMsg(lang, 'Too many requests. Please wait.', 'অনেকবার চেষ্টা হয়েছে। একটু অপেক্ষা করুন।') });
         }
         if (!verifyRequestCallerIdentity(req, strUid)) {
             return res.status(403).json({ success: false, error: tMsg(lang, 'Unauthorized request.', 'অননুমোদিত রিকোয়েস্ট।') });
         }
 
+        const forcePoll = String(req.query.poll || '') === '1';
+        const cached = userStatusCache.get(strUid);
+        if (!forcePoll && cached && (Date.now() - cached.ts < 6000)) {
+            return res.json(cached.data);
+        }
+
         try {
             const cfg = getRuntimeConfig();
             const [refInfo, supply, pioneerDoc, royalDoc] = await Promise.all([
                 getActiveReferralCount(strUid),
-                getSupplyState(),
+                getSupplyState(false),
                 db.collection('tp_nft_mints').doc(`pioneer_${strUid}`).get().catch(() => null),
                 db.collection('tp_nft_mints').doc(`royal_${strUid}`).get().catch(() => null)
             ]);
@@ -392,7 +469,7 @@ function registerNftPassEngine(deps) {
                 }
             ];
 
-            return res.json({
+            const payload = {
                 success: true,
                 configured: cfg.configured,
                 mode: cfg.mode,
@@ -404,7 +481,9 @@ function registerNftPassEngine(deps) {
                 totalReferrals: refInfo.totalReferrals,
                 balance: round2(refInfo.userData?.balance || 0),
                 passes
-            });
+            };
+            userStatusCache.set(strUid, { data: payload, ts: Date.now() });
+            return res.json(payload);
         } catch (err) {
             console.error('[NFT] status error:', err.message);
             return res.status(500).json({ success: false, error: tMsg(lang, 'Could not load NFT Passes.', 'NFT পাস লোড করা যায়নি।') });
@@ -571,18 +650,22 @@ function registerNftPassEngine(deps) {
                 saveUserMasterData(strUid, { balance: newBalanceAfterDeduct });
             }
 
-            // STEP D: Call Getgems Official Minting API!
-            const mintRes = await mintViaGetgemsApi({
-                cfg,
-                passDef,
-                serialNumber,
-                globalIndex,
-                ownerAddress: addrCheck.friendly,
-                requestId,
-                strUid
-            });
+            // STEP D: Call Getgems Official Minting API via Bounded-Concurrency Queue (100-user burst safe!)
+            const mintRes = await runInMintQueue(() =>
+                mintViaGetgemsApi({
+                    cfg,
+                    passDef,
+                    serialNumber,
+                    globalIndex,
+                    ownerAddress: addrCheck.friendly,
+                    requestId,
+                    strUid
+                })
+            );
 
-            // STEP E: Finalize Mint Record & User Badge
+            // STEP E: Finalize Mint Record, Invalidate Caches & User Badge
+            invalidateSupplyCache();
+            invalidateUserNftCache(strUid);
             const finalRecord = {
                 userId: strUid,
                 passType: cleanType,
@@ -600,6 +683,23 @@ function registerNftPassEngine(deps) {
                 updatedAt: Date.now()
             };
             await db.collection('tp_nft_mints').doc(mintDocId).set(finalRecord, { merge: true });
+
+            // Proactive Low-Gas Auto-Alert for Boss (so 0.20 TON top-up never runs dry silently!)
+            if (mintRes.mode === 'standard' && bot && (Date.now() - lastLowGasAlertTs > 600000)) {
+                fetchMintWalletBalanceTon(cfg).then((bal) => {
+                    if (bal.ok && bal.balanceTon < 0.065) {
+                        lastLowGasAlertTs = Date.now();
+                        const alertTarget = (typeof getAlertGroupId === 'function' && getAlertGroupId()) || MASTER_ADMIN_ID;
+                        if (alertTarget) {
+                            const lowMsg = `<blockquote><b>⛽ NFT Gas Wallet Low Alert!</b>\n\n` +
+                                `Getgems অটো-মিন্ট ওয়ালেটে এখন মাত্র <b>${bal.balanceTon} TON</b> বাকি আছে (~${Math.floor(bal.balanceTon / 0.023)}টি NFT মিন্ট করা যাবে)।\n\n` +
+                                `💳 <b>Top-Up Address:</b>\n<code>${escapeHtml(cfg.mintWalletAddress)}</code>\n` +
+                                `<i>আবার 0.20 – 0.50 TON পাঠিয়ে রাখুন যাতে অটো-মিন্ট কখনো না থামে!</i></blockquote>`;
+                            bot.sendMessage(alertTarget, lowMsg, { parse_mode: 'HTML' }).catch(() => {});
+                        }
+                    }
+                }).catch(() => {});
+            }
 
             if (mintRes.mode === 'cnft') {
                 await db.collection('tp_nft_config').doc('supply').set({
@@ -758,6 +858,35 @@ function registerNftPassEngine(deps) {
             } catch (e) {
                 const errText = e?.response?.data?.errors?.[0]?.message || e.message;
                 bot.sendMessage(msg.chat.id, `❌ <b>Publish Failed:</b> <code>${escapeHtml(errText)}</code>`, { parse_mode: 'HTML' }).catch(() => {});
+            }
+        });
+
+        // Owner-only clean reset when switching from test cNFT collection to fresh System 1 Standard Instant collection
+        bot.onText(/\/nftresetcollection/, async (msg) => {
+            if (String(msg.from?.id) !== String(MASTER_ADMIN_ID) && String(msg.chat?.id) !== String(MASTER_ADMIN_ID)) return;
+            try {
+                const snap = await db.collection('tp_nft_mints').get().catch(() => ({ docs: [] }));
+                let cleared = 0;
+                for (const d of (snap?.docs || [])) {
+                    await db.collection('tp_nft_mints').doc(d.id).delete().catch(() => {});
+                    cleared++;
+                }
+                await db.collection('tp_nft_config').doc('supply').set({
+                    pioneerMinted: 0,
+                    royalMinted: 0,
+                    nextIndex: 0,
+                    pendingCnftUnpublished: 0,
+                    updatedAt: Date.now()
+                });
+                invalidateSupplyCache();
+                invalidateUserNftCache();
+                bot.sendMessage(
+                    msg.chat.id,
+                    `✅ <b>NFT Collection Supply Reset (0/50 + 0/50)!</b>\nপুরোনো ${cleared}টি টেস্ট রেকর্ড মুছে নতুন System 1 Instant Mint-এর জন্য সম্পূর্ণ রেডি করা হয়েছে।`,
+                    { parse_mode: 'HTML' }
+                ).catch(() => {});
+            } catch (e) {
+                bot.sendMessage(msg.chat.id, `❌ Reset Error: ${e.message}`).catch(() => {});
             }
         });
     }

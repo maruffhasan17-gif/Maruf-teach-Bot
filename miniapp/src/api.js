@@ -1044,10 +1044,10 @@ export const claimDailyBonus = async (userId) => {
 };
 
 // ==================== TRUSTPAY OFFICIAL TON NFT PASSES API ====================
-export const fetchNftPassesStatus = async (userId) => {
+export const fetchNftPassesStatus = async (userId, forcePoll = false) => {
     try {
         const res = await axios.get(`${API_URL}/api/miniapp/nft/status/${encodeURIComponent(userId)}`, {
-            params: { _t: Date.now() },
+            params: { _t: Date.now(), ...(forcePoll ? { poll: '1' } : {}) },
             timeout: 12000
         });
         return res.data;

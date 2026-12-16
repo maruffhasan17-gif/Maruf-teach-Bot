@@ -9443,7 +9443,7 @@ function HomePage({
           />
         </div>
 
-        {/* FLOATING TRUSTPAY NFT PASS ORB — Positioned Elegantly Over Top-Right Lotus Area */}
+        {/* FLOATING TRANSPARENT 3D TRUSTPAY NFT PASS — Hovering Cleanly Over Top-Right Lotus Area */}
         {onGoToNftPasses && (
           <button
             type="button"
@@ -9452,31 +9452,24 @@ function HomePage({
               onGoToNftPasses();
             }}
             aria-label="TrustPay NFT Passes"
-            className="absolute right-2 top-[38px] z-20 group cursor-pointer active:scale-90 transition-transform"
+            className="absolute right-0.5 top-[22px] z-20 flex flex-col items-center cursor-pointer active:scale-90 transition-transform bg-transparent border-0 p-0 focus:outline-none"
             style={{ animation: 'float 3.2s ease-in-out infinite', willChange: 'transform' }}
           >
-            {/* Soft Neon Violet-Magenta Aura */}
-            <span
-              aria-hidden="true"
-              className="absolute -inset-1.5 rounded-full blur-md opacity-70 pointer-events-none"
-              style={{ background: 'linear-gradient(135deg, #7C3AED 0%, #D946EF 60%, #10B981 100%)' }}
+            {/* True Transparent 3D Royal Pass Card Cutout (Zero Black Background!) */}
+            <img
+              src="/app/nft-royal-floating.png"
+              alt="TrustPay NFT"
+              draggable={false}
+              className="w-[78px] h-[90px] object-contain select-none pointer-events-none"
+              style={{
+                filter: darkMode
+                  ? 'drop-shadow(0 12px 22px rgba(217, 70, 239, 0.58))'
+                  : 'drop-shadow(0 10px 18px rgba(147, 51, 234, 0.42))'
+              }}
             />
-            {/* Glossy Gradient Ring + Royal Pass 3D Artwork */}
-            <div
-              className="relative w-[62px] h-[62px] rounded-full p-[2.5px] shadow-[0_12px_28px_-4px_rgba(217,70,239,0.72)]"
-              style={{ background: 'linear-gradient(135deg, #C084FC 0%, #D946EF 55%, #7C3AED 100%)' }}
-            >
-              <div className="w-full h-full rounded-full overflow-hidden bg-[#090614]">
-                <img
-                  src="/app/nft-royal-pass.jpg"
-                  alt="TrustPay NFT"
-                  className="w-full h-full object-cover scale-105"
-                />
-              </div>
-            </div>
             {/* Crisp Live NFT Pill Badge */}
             <span
-              className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 px-2.5 py-[2px] rounded-full text-[9px] font-black tracking-wider text-white flex items-center gap-1 whitespace-nowrap border border-white/25 shadow-md"
+              className="-mt-2 px-2.5 py-[2px] rounded-full text-[9px] font-black tracking-wider text-white flex items-center gap-1 whitespace-nowrap border border-white/30 shadow-[0_6px_16px_-2px_rgba(217,70,239,0.65)]"
               style={{ background: 'linear-gradient(135deg, #7C3AED 0%, #D946EF 100%)' }}
             >
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-300 animate-pulse" />
