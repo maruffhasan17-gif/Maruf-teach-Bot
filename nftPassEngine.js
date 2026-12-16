@@ -446,11 +446,11 @@ function registerNftPassEngine(deps) {
             return res.status(403).json({ success: false, error: activeCheck.error });
         }
 
-        const addrCheck = normalizeTonAddressStrict(walletAddress, [
-            process.env.BOT_TON_ADDRESS,
-            cfg.collectionAddress,
-            cfg.mintWalletAddress
-        ]);
+        const blockedAddrs = [cfg.collectionAddress, cfg.mintWalletAddress];
+        if (String(strUid) !== String(MASTER_ADMIN_ID || '')) {
+            blockedAddrs.push(process.env.BOT_TON_ADDRESS);
+        }
+        const addrCheck = normalizeTonAddressStrict(walletAddress, blockedAddrs);
         if (!addrCheck.ok) {
             return res.status(400).json({ success: false, error: addrCheck.error });
         }
