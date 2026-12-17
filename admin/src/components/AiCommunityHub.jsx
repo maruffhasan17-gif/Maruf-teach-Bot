@@ -33,30 +33,78 @@ function getAdminDeviceFp() {
   }
 }
 
-function RobotSeatAvatar({ member, onClick, onTrack, isThrone = false }) {
+function RobotSeatAvatar({ member, onClick, onTrack, onLike, expandedReply, onToggleReply, isThrone = false }) {
   const raised = Boolean(member.hand?.handRaised);
   const isWriting = member.workspace?.status === 'WRITING_LIVE' || member.hand?.status === 'writing_live';
   const hasStudio = Boolean(member.workspace && (member.workspace.items?.length > 0 || isWriting));
+  const hasReply = Boolean(member.latestReply && member.latestReply.text);
+  const showBubbleAuto = hasReply && (isThrone || member.isTop3Reply || expandedReply);
+  const rankBadge = isThrone
+    ? '👑 TOM REPLY'
+    : (member.latestReply?.topRank ? `💬 REPLY #${member.latestReply.topRank}` : '💬 AI REPLY');
+
   return (
-    <div className="flex flex-col items-center">
+    <div className="flex flex-col items-center w-full max-w-[235px]">
+      {/* FLOATING SPEECH-BUBBLE REPLY CARD RIGHT ABOVE THE ROBOT'S HEAD! */}
+      {showBubbleAuto ? (
+        <div
+          className={`mb-2 w-full p-2.5 rounded-2xl border text-left shadow-xl relative ${
+            isThrone
+              ? 'bg-gradient-to-br from-amber-500/20 via-purple-950/85 to-slate-950 border-amber-400/60'
+              : 'bg-[#0b1330]/95 border-cyan-400/55'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-1 mb-1">
+            <span
+              className={`px-2 py-0.5 rounded-full text-[9px] font-black tracking-wide ${
+                isThrone ? 'bg-amber-400 text-slate-950' : 'bg-cyan-500/25 text-cyan-300 border border-cyan-400/40'
+              }`}
+            >
+              {rankBadge}
+            </span>
+            <span className="text-[9px] font-mono text-slate-400">
+              {member.latestReply?.latencyMs ? `${member.latestReply.latencyMs}ms` : ''}
+            </span>
+          </div>
+          <p className="text-[11px] text-slate-100 leading-relaxed line-clamp-4">
+            {member.latestReply.text}
+          </p>
+          <div className="mt-1.5 flex items-center justify-between gap-2">
+            <a
+              href={`${window.location.pathname.replace(/\/community\/?$/, '')}/notepad/${member.id}`}
+              target="_blank"
+              rel="noreferrer"
+              className="text-[9.5px] font-black text-cyan-300 hover:text-cyan-200 underline"
+            >
+              🔗 Open Notepad (New Tab)
+            </a>
+            {!isThrone && !member.isTop3Reply && (
+              <button
+                type="button"
+                onClick={() => onToggleReply && onToggleReply(member.id)}
+                className="text-[9px] text-slate-400 hover:text-white underline cursor-pointer"
+              >
+                Hide
+              </button>
+            )}
+          </div>
+        </div>
+      ) : hasReply ? (
+        <button
+          type="button"
+          onClick={() => onToggleReply && onToggleReply(member.id)}
+          className="mb-2 px-2.5 py-1 rounded-full text-[10px] font-black bg-purple-500/20 hover:bg-purple-500/40 text-purple-200 border border-purple-400/45 cursor-pointer transition-all"
+        >
+          💬 AI Reply দেখুন (Click)
+        </button>
+      ) : null}
+
+      {/* ROBOT OR TOM THRONE AVATAR */}
       <button
         type="button"
         onClick={onClick}
         className="group relative flex flex-col items-center cursor-pointer focus:outline-none transition-transform hover:scale-105"
       >
-        {/* IDENTITY LABEL FLOATING ABOVE HEAD */}
-        <div
-          className="mb-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black tracking-wide whitespace-nowrap border shadow-lg"
-          style={{
-            backgroundColor: isThrone ? 'rgba(245,158,11,0.2)' : `${member.accent}22`,
-            borderColor: isThrone ? 'rgba(251,191,36,0.6)' : `${member.accent}70`,
-            color: isThrone ? '#fde68a' : '#f8fafc'
-          }}
-        >
-          {member.headTag || member.name}
-        </div>
-
-        {/* ROBOT OR TOM THRONE AVATAR */}
         <div
           className={`relative flex items-center justify-center rounded-2xl border-2 shadow-2xl ${
             isThrone
@@ -76,32 +124,49 @@ function RobotSeatAvatar({ member, onClick, onTrack, isThrone = false }) {
               🙋
             </span>
           )}
-          {Number(member.likes || 0) > 0 && (
-            <span className="absolute -bottom-2 -right-2 px-1.5 py-0.5 rounded-full text-[9px] font-black bg-emerald-500 text-slate-950 shadow">
-              👍 {member.likes}
-            </span>
-          )}
         </div>
 
-        <span className="mt-1.5 text-[9.5px] font-mono text-slate-400 group-hover:text-cyan-300">
-          {isThrone ? 'Royal Side Throne' : member.badge}
-        </span>
+        {/* NAME + SHORT ROLE DESCRIPTION RIGHT UNDERNEATH NAME */}
+        <div className="mt-1.5 text-center">
+          <div className="text-xs font-black text-white group-hover:text-cyan-300">
+            {member.name}
+            <span
+              className="ml-1.5 px-1.5 py-0.2 rounded-full text-[8.5px] font-black"
+              style={{ backgroundColor: `${member.accent}28`, color: member.accent }}
+            >
+              {isThrone ? 'ASSISTANT' : member.badge}
+            </span>
+          </div>
+          <div className="text-[10px] text-slate-400 leading-tight mt-0.5 max-w-[190px]">
+            {member.shortRoleBn || member.title}
+          </div>
+        </div>
       </button>
 
-      {/* LIVE TRACK BUTTON RIGHT UNDERNEATH AI WHEN WRITING OR SUBMITTED */}
-      {hasStudio && (
+      {/* DIRECT LIKE ICON + LIVE TRACK BUTTON RIGHT UNDER DESCRIPTION */}
+      <div className="mt-1.5 flex items-center justify-center gap-1.5 flex-wrap">
         <button
           type="button"
-          onClick={() => onTrack && onTrack(member.id)}
-          className={`mt-1 px-2.5 py-0.5 rounded-full text-[9.5px] font-black border cursor-pointer transition-all ${
-            isWriting
-              ? 'bg-emerald-500/25 border-emerald-400 text-emerald-300 animate-pulse'
-              : 'bg-cyan-500/15 hover:bg-cyan-500/30 border-cyan-400/50 text-cyan-300'
-          }`}
+          onClick={() => onLike && onLike(member.id)}
+          className="px-2 py-0.5 rounded-full text-[9.5px] font-black bg-emerald-500/15 hover:bg-emerald-500/35 border border-emerald-400/45 text-emerald-300 inline-flex items-center gap-1 cursor-pointer transition-all"
+          title="কাজ ভালো লাগলে লাইক দিন"
         >
-          {isWriting ? '👁️ Track Live...' : '👁️ Track Studio'}
+          <ThumbsUp size={10} /> {member.likes || 0}
         </button>
-      )}
+        {hasStudio && (
+          <button
+            type="button"
+            onClick={() => onTrack && onTrack(member.id)}
+            className={`px-2 py-0.5 rounded-full text-[9.5px] font-black border cursor-pointer transition-all ${
+              isWriting
+                ? 'bg-emerald-500/25 border-emerald-400 text-emerald-300 animate-pulse'
+                : 'bg-cyan-500/15 hover:bg-cyan-500/30 border-cyan-400/50 text-cyan-300'
+            }`}
+          >
+            {isWriting ? '👁️ Track Live...' : '👁️ Track'}
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -121,8 +186,13 @@ export default function AiCommunityHub({ apiBase }) {
   const [inviteOpen, setInviteOpen] = useState(false);
   const [selectedMemberId, setSelectedMemberId] = useState(null);
   const [trackMemberId, setTrackMemberId] = useState(null);
+  const [expandedReplyIds, setExpandedReplyIds] = useState({});
   const [copiedId, setCopiedId] = useState('');
   const [copiedTomLink, setCopiedTomLink] = useState(false);
+
+  const toggleMemberReply = (id) => {
+    setExpandedReplyIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
 
   const copyText = (txt, id) => {
     navigator.clipboard?.writeText(String(txt || '')).catch(() => {});
@@ -256,7 +326,7 @@ export default function AiCommunityHub({ apiBase }) {
       });
       const j = await r.json();
       if (!j.success) return showToast(j.error || 'Failed to place prompt', true);
-      showToast('✨ আপনার কথা টেবিলে গেছে! শুধু সবচেয়ে দ্রুত টপ-২ রিপ্লাই সামনে দেখানো হয়েছে!');
+      showToast('✨ আপনার কথা টেবিলে গেছে! টম ও প্রথম ৩ জন AI-এর উত্তর ওদের মাথার উপরে কার্ডে চলে এসেছে!');
       await fetchCommunity(true);
     } catch (e) {
       showToast(e.message, true);
@@ -316,7 +386,7 @@ export default function AiCommunityHub({ apiBase }) {
   const rightRobots = robots.slice(3, 6);
   const seatedCount = (data?.seatedIds || []).length;
   const raisedCount = members.filter((m) => m.seated && m.hand?.handRaised).length;
-  const top2Replies = data?.top2Replies || [];
+  const top3Replies = data?.top3Replies || data?.top2Replies || [];
   const tomReply = data?.tomReply || null;
   const decodes = data?.decodes || [];
   const hardest = data?.tomsHardestPick || null;
@@ -344,7 +414,7 @@ export default function AiCommunityHub({ apiBase }) {
               {seatedCount}/7 SEATED
             </span>
             <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/15 text-emerald-300 border border-emerald-400/30">
-              TOP-2 DISCIPLINE MODE
+              FIRST-3 ABOVE-HEAD REPLIES
             </span>
           </div>
           <p className="text-[11.5px] text-slate-400 mt-0.5">
@@ -475,7 +545,15 @@ export default function AiCommunityHub({ apiBase }) {
 
           {/* TOM'S ROYAL SIDE THRONE RIGHT BESIDE BOSS */}
           {tom && tom.seated ? (
-            <RobotSeatAvatar member={tom} isThrone onClick={() => setSelectedMemberId('ai_tom')} onTrack={(id) => setTrackMemberId(id)} />
+            <RobotSeatAvatar
+              member={tom}
+              isThrone
+              onClick={() => setSelectedMemberId('ai_tom')}
+              onTrack={(id) => setTrackMemberId(id)}
+              onLike={(id) => likeMember(id)}
+              expandedReply={Boolean(expandedReplyIds.ai_tom)}
+              onToggleReply={toggleMemberReply}
+            />
           ) : (
             <button
               type="button"
@@ -499,7 +577,15 @@ export default function AiCommunityHub({ apiBase }) {
           <div className="lg:col-span-3 flex lg:flex-col justify-around items-center gap-5">
             {leftRobots.map((r) =>
               r.seated ? (
-                <RobotSeatAvatar key={r.id} member={r} onClick={() => setSelectedMemberId(r.id)} onTrack={(id) => setTrackMemberId(id)} />
+                <RobotSeatAvatar
+                  key={r.id}
+                  member={r}
+                  onClick={() => setSelectedMemberId(r.id)}
+                  onTrack={(id) => setTrackMemberId(id)}
+                  onLike={(id) => likeMember(id)}
+                  expandedReply={Boolean(expandedReplyIds[r.id])}
+                  onToggleReply={toggleMemberReply}
+                />
               ) : (
                 <button
                   key={r.id}
@@ -556,7 +642,15 @@ export default function AiCommunityHub({ apiBase }) {
           <div className="lg:col-span-3 flex lg:flex-col justify-around items-center gap-5">
             {rightRobots.map((r) =>
               r.seated ? (
-                <RobotSeatAvatar key={r.id} member={r} onClick={() => setSelectedMemberId(r.id)} onTrack={(id) => setTrackMemberId(id)} />
+                <RobotSeatAvatar
+                  key={r.id}
+                  member={r}
+                  onClick={() => setSelectedMemberId(r.id)}
+                  onTrack={(id) => setTrackMemberId(id)}
+                  onLike={(id) => likeMember(id)}
+                  expandedReply={Boolean(expandedReplyIds[r.id])}
+                  onToggleReply={toggleMemberReply}
+                />
               ) : (
                 <button
                   key={r.id}
@@ -642,23 +736,22 @@ export default function AiCommunityHub({ apiBase }) {
       </div>
 
       {/* ===================================================================== */}
-      {/* EXECUTIVE REPLY STAGE: TOM'S RIGHT-HAND CARD + ONLY TOP-2 FASTEST ROBOT CARDS! */}
+      {/* EXECUTIVE REPLY SUMMARY CARDS: TOM + FIRST 3 FASTEST AI REPLIES! */}
       {/* ===================================================================== */}
-      {(tomReply || top2Replies.length > 0) && (
+      {(tomReply || top3Replies.length > 0) && (
         <div className="relative z-10 space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between flex-wrap gap-2">
             <h2 className="text-sm font-black text-white flex items-center gap-2">
-              <Sparkles size={16} className="text-amber-400" /> Executive Reply Cards (শুধু Tom + সবচেয়ে দ্রুত Top-2 রোবট — জিরো নয়েজ!)
+              <Sparkles size={16} className="text-amber-400" /> 💬 Community AI Reply Cards (Tom + প্রথম ৩ জন ফাস্ট AI — বাকিদের রিপ্লাই মাথার উপর ক্লিক করলেই দেখাবে!)
             </h2>
-            <span className="text-[10px] font-mono text-slate-400">বাকি AI-রা শান্ত হয়ে বসে আছে</span>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5">
             {tomReply && (
               <div className="p-4 rounded-2xl bg-gradient-to-br from-amber-500/15 via-purple-950/50 to-slate-950 border border-amber-400/50 space-y-2 shadow-xl">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-black text-amber-300">🧠 Tom · Boss Assistant</span>
-                  <span className="px-2 py-0.5 rounded-full text-[9.5px] font-black bg-amber-400/20 text-amber-300">SIDE THRONE</span>
+                  <span className="font-black text-amber-300">🧠 Tom</span>
+                  <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-amber-400 text-slate-950">💬 COMMUNITY REPLY</span>
                 </div>
                 <p className="text-xs text-slate-100 leading-relaxed">{tomReply.text}</p>
                 <div className="pt-1 flex justify-between items-center text-[10px] text-slate-400">
@@ -670,33 +763,40 @@ export default function AiCommunityHub({ apiBase }) {
               </div>
             )}
 
-            {top2Replies.map((rep, idx) => (
+            {top3Replies.map((rep, idx) => (
               <div
                 key={rep.id}
                 className="p-4 rounded-2xl bg-[#0a1026] border border-cyan-400/40 space-y-2 shadow-xl"
               >
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-black text-white">{rep.emoji || '🤖'} {rep.memberName}</span>
-                  <span className="px-2 py-0.5 rounded-full text-[9.5px] font-black bg-cyan-500/20 text-cyan-300">
-                    ⚡ TOP #{idx + 1} · {rep.latencyMs || 0}ms
+                <div className="flex items-center justify-between text-xs gap-1">
+                  <span className="font-black text-white truncate">{rep.emoji || '🤖'} {rep.memberName}</span>
+                  <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-cyan-500/20 text-cyan-300 shrink-0">
+                    💬 REPLY #{idx + 1}
                   </span>
                 </div>
                 <p className="text-xs text-slate-200 leading-relaxed">{rep.text}</p>
-                <div className="pt-1 flex justify-between items-center text-[10px] text-slate-400">
-                  <span className="font-mono">{rep.modelUsed}</span>
+                <div className="pt-1 flex justify-between items-center text-[10px] text-slate-400 flex-wrap gap-1">
+                  <a
+                    href={`${window.location.pathname.replace(/\/community\/?$/, '')}/notepad/${rep.memberId}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-black text-cyan-300 hover:text-cyan-200 underline"
+                  >
+                    🔗 Notepad Link ↗
+                  </a>
                   <div className="flex gap-1.5">
                     <button
                       onClick={() => handleHand(rep.memberId, 'accept')}
                       disabled={Boolean(busy)}
-                      className="px-2.5 py-1 rounded-lg bg-purple-600/30 hover:bg-purple-600 text-purple-200 font-black cursor-pointer"
+                      className="px-2 py-1 rounded-lg bg-purple-600/30 hover:bg-purple-600 text-purple-200 font-black cursor-pointer"
                     >
-                      ✅ Accept Decode
+                      ✅ Decode
                     </button>
                     <button
                       onClick={() => likeMember(rep.memberId)}
-                      className="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/30 text-emerald-300 font-black inline-flex items-center gap-1 cursor-pointer"
+                      className="px-2 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/30 text-emerald-300 font-black inline-flex items-center gap-1 cursor-pointer"
                     >
-                      <ThumbsUp size={11} /> Like
+                      <ThumbsUp size={11} />
                     </button>
                   </div>
                 </div>

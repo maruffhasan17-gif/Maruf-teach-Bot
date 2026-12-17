@@ -18175,6 +18175,42 @@ try {
     });
 
     // Mount Dark Executive Boardroom Community (Boss Main Chair + Tom Throne + 6 Idle-Only Robot Seats — 2FA-Locked!)
+    // SMART BRIDGE: Automatically forwards AI inference to Server 2 (where all 19 OpenRouter/Groq/Cerebras/Gemini keys live!)
+    const NC_WORKER_BASE = String(process.env.NC_WORKER_URL || 'https://systeam-and-ai-workflow.onrender.com').replace(/\/+$/, '');
+    const SUPA_BRIDGE_SECRET = String(
+        process.env.SUPABASE_SECRET_KEY ||
+        process.env.SUPABASE_SERVICE_ROLE_KEY ||
+        process.env.SUPABASE_SERVICE_KEY ||
+        process.env.SUPABASE_KEY ||
+        ''
+    ).trim();
+    async function proxyToServer2Worker(subPath, method = 'GET', body = null) {
+        if (!SUPA_BRIDGE_SECRET) return null;
+        try {
+            const ts = String(Date.now());
+            const sig = crypto.createHmac('sha256', SUPA_BRIDGE_SECRET).update(`tp-s1-s2:${ts}`).digest('hex');
+            const resp = await axios({
+                method,
+                url: `${NC_WORKER_BASE}${subPath}`,
+                data: body || undefined,
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-TP-Internal-Ts': ts,
+                    'X-TP-Internal-Sig': sig
+                },
+                timeout: 45000,
+                validateStatus: () => true
+            });
+            if (resp.status >= 200 && resp.status < 500 && resp.data && typeof resp.data === 'object') {
+                return { status: resp.status, data: resp.data };
+            }
+            return null;
+        } catch (err) {
+            console.warn('[Server1->Server2 Bridge warn]:', err.message);
+            return null;
+        }
+    }
+
     const ncCommunityInstance = registerNcCommunityEngine({
         db,
         ncIntel: ncIntelInstance,
@@ -18183,8 +18219,13 @@ try {
             return st?.activeBarrierSquad ? [st.activeBarrierSquad] : [];
         }
     });
+    app.get(`${ADMIN_SECRET_PATH}/notepad/:memberId`, requireAdminIpWhitelist, (_req, res) => {
+        res.sendFile(path.join(__dirname, 'ncNotepadView.html'));
+    });
     app.get('/api/admin/community/state', requireAdminIpWhitelist, requireMasterAdminAuth, requireVault2faUnlocked, async (_req, res) => {
         try {
+            const proxied = await proxyToServer2Worker('/api/nc-live/community/state', 'GET');
+            if (proxied) return res.status(proxied.status).json(proxied.data);
             const data = await ncCommunityInstance.getCommunityState();
             return res.json({ success: true, data });
         } catch (e) {
@@ -18193,6 +18234,8 @@ try {
     });
     app.post('/api/admin/community/invite', requireAdminIpWhitelist, requireMasterAdminAuth, requireVault2faUnlocked, async (req, res) => {
         try {
+            const proxied = await proxyToServer2Worker('/api/nc-live/community/invite', 'POST', req.body || {});
+            if (proxied) return res.status(proxied.status).json(proxied.data);
             const result = await ncCommunityInstance.manageBoardroomSeat({
                 memberId: String(req.body?.memberId || ''),
                 action: String(req.body?.action || 'invite'),
@@ -18206,6 +18249,8 @@ try {
     });
     app.post('/api/admin/community/like', requireAdminIpWhitelist, requireMasterAdminAuth, requireVault2faUnlocked, async (req, res) => {
         try {
+            const proxied = await proxyToServer2Worker('/api/nc-live/community/like', 'POST', req.body || {});
+            if (proxied) return res.status(proxied.status).json(proxied.data);
             const result = await ncCommunityInstance.likeBoardroomMember({
                 memberId: String(req.body?.memberId || '')
             });
@@ -18217,6 +18262,8 @@ try {
     });
     app.post('/api/admin/community/message', requireAdminIpWhitelist, requireMasterAdminAuth, requireVault2faUnlocked, async (req, res) => {
         try {
+            const proxied = await proxyToServer2Worker('/api/nc-live/community/message', 'POST', req.body || {});
+            if (proxied) return res.status(proxied.status).json(proxied.data);
             const result = await ncCommunityInstance.postBossCommunityMessage({
                 message: String(req.body?.message || ''),
                 inviteDecodeHands: req.body?.inviteDecodeHands !== false
@@ -18229,6 +18276,8 @@ try {
     });
     app.post('/api/admin/community/hand-decision', requireAdminIpWhitelist, requireMasterAdminAuth, requireVault2faUnlocked, async (req, res) => {
         try {
+            const proxied = await proxyToServer2Worker('/api/nc-live/community/hand-decision', 'POST', req.body || {});
+            if (proxied) return res.status(proxied.status).json(proxied.data);
             const result = await ncCommunityInstance.handleBossHandDecision({
                 memberId: String(req.body?.memberId || 'all'),
                 decision: String(req.body?.decision || 'accept'),

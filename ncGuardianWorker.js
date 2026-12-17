@@ -47,6 +47,20 @@ const BOT_TOKEN = String(process.env.BOT_TOKEN || '').trim();
 const NC_ARENA_KEY = String(process.env.NC_ARENA_KEY || '').trim();
 
 function requireArenaKey(req, res, next) {
+    // Allow internal Server 1 <-> Server 2 HMAC bridge signed with shared SUPABASE_SECRET_KEY (0 extra ENV needed!)
+    const intTs = String(req.headers['x-tp-internal-ts'] || '').trim();
+    const intSig = String(req.headers['x-tp-internal-sig'] || '').trim();
+    if (intTs && intSig && supabaseKey) {
+        const ageMs = Math.abs(Date.now() - Number(intTs));
+        if (Number.isFinite(ageMs) && ageMs < 90 * 1000) {
+            const expected = crypto.createHmac('sha256', supabaseKey).update(`tp-s1-s2:${intTs}`).digest('hex');
+            const sa = Buffer.from(intSig, 'utf8');
+            const sb = Buffer.from(expected, 'utf8');
+            if (sa.length === sb.length && crypto.timingSafeEqual(sa, sb)) {
+                return next();
+            }
+        }
+    }
     if (!NC_ARENA_KEY) {
         return res.status(503).json({ success: false, error: 'Set NC_ARENA_KEY in Server 2 Environment Variables to unlock Test Lab.' });
     }
@@ -278,6 +292,9 @@ app.post('/api/nc-live/monitor/verify-ban', requireArenaKey, async (req, res) =>
 });
 
 // ==================== EXECUTIVE BOARDROOM COMMUNITY ====================
+app.get('/nc-notepad/:memberId', requireArenaKey, (_req, res) => {
+    res.sendFile(path.join(__dirname, 'ncNotepadView.html'));
+});
 app.get('/api/nc-live/community/state', requireArenaKey, async (_req, res) => {
     try {
         const data = await ncCommunity.getCommunityState();

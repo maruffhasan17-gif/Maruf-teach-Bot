@@ -31,6 +31,7 @@ const COMMUNITY_MEMBERS = [
         provider: 'gemini',
         accent: '#f59e0b',
         emoji: '🧠',
+        shortRoleBn: 'হেডমাস্টার ও বসের রাইট-হ্যান্ড',
         jobDetails: 'বসের পার্সোনাল রাইট-হ্যান্ড অ্যাসিস্ট্যান্ট, সব AI-এর হেডমাস্টার, গ্লোবাল SHA-256 ইউনিকনেস ফিল্টার এবং সবচেয়ে হার্ড সিম্বল ডিকোড বিচারক।'
     },
     {
@@ -45,6 +46,7 @@ const COMMUNITY_MEMBERS = [
         provider: 'openrouter_attack',
         accent: '#ec4899',
         emoji: '🤖',
+        shortRoleBn: 'ভল্ট পাহারা ও 550B সিম্বল সাইফার',
         jobDetails: 'মাস্টার ভল্ট সিকিউরিটি, পার্মানেন্ট ওয়ালেট লক, .32 প্যাটার্ন এবং হাই-এন্ট্রপি সিম্বল সাইফার ডিজাইন।'
     },
     {
@@ -59,6 +61,7 @@ const COMMUNITY_MEMBERS = [
         provider: 'openrouter_fast',
         accent: '#f43f5e',
         emoji: '🤖',
+        shortRoleBn: '৫০-রুল বাগ হান্টার ও জাজ',
         jobDetails: '৫০-রুল রেড-টিম গাউন্টলেট জাজ, ক্লোন ব্যারিয়ার ভেরিফিকেশন এবং বাগ/ইঞ্জেকশন ক্যাচার।'
     },
     {
@@ -73,6 +76,7 @@ const COMMUNITY_MEMBERS = [
         provider: 'openrouter_code',
         accent: '#06b6d4',
         emoji: '🤖',
+        shortRoleBn: 'ইউজার প্যানেল স্মুথনেস ও NC ওয়ার্কফ্লো',
         jobDetails: 'ইউজার প্যানেল স্মুথনেস, <1KB টাচ-বাই-টাচ টেলিমেট্রি এবং কম্প্যাক্ট সিম্বল ওয়ার্কফ্লো।'
     },
     {
@@ -87,6 +91,7 @@ const COMMUNITY_MEMBERS = [
         provider: 'groq',
         accent: '#a855f7',
         emoji: '🤖',
+        shortRoleBn: 'অ্যান্টি-বট, ডিকয় নয়েজ ও UI অডিট',
         jobDetails: 'ফেইক টাস্ক ও Human-vs-Robot বিশ্লেষণ, অ্যান্টি-ক্র্যাক ডিকয় নয়েজ ও ৬×/দিন UI অডিট।'
     },
     {
@@ -101,6 +106,7 @@ const COMMUNITY_MEMBERS = [
         provider: 'cerebras',
         accent: '#10b981',
         emoji: '🤖',
+        shortRoleBn: 'API ফায়ারওয়াল ও ৩-স্টেজ ভাইরাস ফিল্টার',
         jobDetails: 'ব্যাকএন্ড API ফায়ারওয়াল, ৩-স্টেজ মাইক্রোসেকেন্ড ভাইরাস ফিল্টার এবং সুপারফাস্ট Send-Amount সিম্বল।'
     },
     {
@@ -115,6 +121,7 @@ const COMMUNITY_MEMBERS = [
         provider: 'gemini',
         accent: '#3b82f6',
         emoji: '🤖',
+        shortRoleBn: 'ইমার্জেন্সি রেসকিউ ও সেলফ-হিল ডিকোড',
         jobDetails: '২.৫ মি. ইমার্জেন্সি সিস্টেম রেসকিউ মেডিক এবং সেলফ-কারেক্টিং Send→Receive ডিকোড আর্কিটেক্ট।'
     }
 ];
@@ -360,37 +367,48 @@ function registerNcCommunityEngine({ db, ncIntel, getBusyGuardianIds = null }) {
         const seatedMembers = COMMUNITY_MEMBERS.filter(m => seatedIds.includes(m.id));
         const hands = { ...(room.hands || {}) };
 
-        // Run all seated AIs in parallel and measure exact response latency (ms) so TOP 2 fastest win Boss's Card Stage!
+        // BOSS MARUF'S OFFICIAL COMMUNITY BOARDROOM RULES:
+        // When an AI enters Boss Maruf's Community, normal background tasks are PAUSED — its ONLY duty is to
+        // deeply understand Boss Maruf's EXACT question/order, obey with full attention, and give a real, direct, intelligent answer!
+        const MARUF_COMMUNITY_RULES =
+            'BOSS MARUF OFFICIAL COMMUNITY RULES (HIGHEST PRIORITY): ' +
+            '1) Your regular background jobs are PAUSED while you sit in Boss Maruf\'s Community Boardroom. ' +
+            '2) Boss Maruf personally invited you here because you are special to Boss — listen carefully to EVERY word Boss says! ' +
+            '3) DIRECTLY answer Boss Maruf\'s exact question or carry out Boss\'s exact instruction with 100% accuracy and focus — NEVER give a generic canned reply! ' +
+            '4) Reply clearly in Bengali / Banglish (matching Boss\'s language) in 2-3 sharp, meaningful sentences.';
+
+        // Run all seated AIs in parallel and measure exact response latency (ms) so TOP 3 fastest appear right above their heads!
         const allReplies = await Promise.all(seatedMembers.map(async (m) => {
             const t0 = Date.now();
             const isTom = m.id === 'ai_tom';
             const prompt = isTom
-                ? `You are "Tom", Boss Maruf's right-hand AI Assistant sitting on the Royal Side Throne right next to Boss Maruf at the TrustPay Boardroom Table. ` +
-                  `Boss placed this prompt on the table: "${clean}". Reply concisely (2 sharp lines in Bengali/Banglish) backing Boss up, coordinating the seated robots politely so nobody shouts over each other (or Boss gets angry!), and guiding the Symbol Decode plan.`
-                : `You are ${m.name} (${m.title}) sitting at Boss Maruf's Executive Boardroom Table. ` +
-                  `STRICT DISCIPLINE: Do NOT shout or spam — Boss gets angry at noise! Only the TOP 2 fastest & sharpest replies will be shown on Boss's cards. ` +
-                  `Boss placed this prompt on the table: "${clean}". Give ONE crisp, brilliant opinion/decode suggestion in 1-2 short Bengali/Banglish lines and politely raise your hand (🙋) if you want Boss's permission to write in your Decode Notepad!`;
+                ? `${MARUF_COMMUNITY_RULES}\nYou are "Tom", Boss Maruf's right-hand AI Assistant sitting on the Royal Side Throne right next to Boss Maruf. ` +
+                  `Boss Maruf placed this on the Executive Table: "${clean}". Directly answer Boss's exact question/order with genuine intelligence and warmth!`
+                : `${MARUF_COMMUNITY_RULES}\nYou are ${m.name} (${m.title} · Duty: ${m.shortRoleBn}) sitting at Boss Maruf's Executive Boardroom Table. ` +
+                  `Boss Maruf placed this on the Executive Table: "${clean}". Directly answer Boss Maruf's exact question or explain your concrete idea/solution clearly in Bengali/Banglish!`;
 
-            const aiRes = await askMemberModel(m, prompt);
+            const aiRes = await askMemberModel(m, prompt, { maxTokens: 320, timeoutMs: 14000 });
             const latencyMs = Date.now() - t0;
             const fallback = isTom
-                ? `জ্বি বস! আপনার কথা টেবিলে সেট করে দিয়েছি — সবাই শান্ত হয়ে উত্তর রেডি করেছে, সবচেয়ে দ্রুত ও সেরা টপ-২ রিপ্লাই আপনার সামনে কার্ডে দিলাম! 🧠👑`
-                : `🙋 বস, ${m.name} প্রস্তুত! আপনার নির্দেশ নোট করেছি — আমাকে Accept করলেই আমার Decode খাতায় ইউনিক সিম্বল ডিকোড লিখে দেখাব!`;
+                ? `জ্বি বস, আপনার কথাটা বুঝেছি ("${clean.slice(0, 60)}") — এখনই আমাদের সব সিটেড AI-কে দিয়ে এর সঠিক সমাধান ও ডিকোড রেডি করছি! 🧠👑`
+                : `জ্বি বস, আমি ${m.name} (${m.shortRoleBn}) আপনার কথাটা ("${clean.slice(0, 50)}") মন দিয়ে বুঝেছি — আপনার নির্দেশ অনুযায়ী এখনই কাজ শুরু করতে প্রস্তুত!`;
 
-            const text = (aiRes.ok && aiRes.text) ? aiRes.text.slice(0, 320) : fallback;
+            const text = (aiRes.ok && aiRes.text) ? aiRes.text.slice(0, 420) : fallback;
             const docId = `cm_${Date.now()}_${m.id}`;
             const msgDoc = {
                 id: docId,
                 memberId: m.id,
                 memberName: m.name,
                 headTag: m.headTag,
+                shortRoleBn: m.shortRoleBn,
                 title: m.title,
                 emoji: m.emoji,
                 accent: m.accent,
                 modelUsed: aiRes.model || 'local',
                 latencyMs,
                 isTom,
-                isTop2: false,
+                isTop3: false,
+                topRank: 0,
                 text,
                 createdAt: Date.now()
             };
@@ -400,36 +418,41 @@ function registerNcCommunityEngine({ db, ncIntel, getBusyGuardianIds = null }) {
                     memberId: m.id,
                     handRaised: true,
                     status: 'hand_raised',
-                    note: `🙋 বস, ডিকোড খাতায় অংশ নিতে চাই! (${latencyMs}ms)`,
+                    note: `🙋 প্রস্তুত! (${latencyMs}ms)`,
                     updatedAt: Date.now()
                 };
             }
             return msgDoc;
         }));
 
-        // Separate Tom (Side Throne) from the Seated Robots -> Rank Robots by speed & pick ONLY TOP 2!
+        // Separate Tom (Side Throne) from Seated Robots -> Pick FIRST 3 FASTEST ROBOTS for Auto Above-Head Display!
         const tomReply = allReplies.find(r => r.isTom) || null;
         const robotReplies = allReplies
             .filter(r => !r.isTom)
             .sort((a, b) => Number(a.latencyMs || 99999) - Number(b.latencyMs || 99999));
 
-        const top2 = robotReplies.slice(0, 2);
-        const top2Ids = top2.map(r => r.id);
+        const top3 = robotReplies.slice(0, 3);
+        const top3Ids = top3.map(r => r.id);
+        const roundReplyIds = allReplies.map(r => r.id);
         for (const r of allReplies) {
-            r.isTop2 = top2Ids.includes(r.id);
+            const rk = top3Ids.indexOf(r.id);
+            r.isTop3 = rk >= 0;
+            r.topRank = rk >= 0 ? rk + 1 : 0;
             await db.collection(COMMUNITY_MSG_COL).doc(r.id).set(r).catch(() => {});
         }
 
         await ROOM_REF().set({
             currentTablePrompt: clean,
             currentTopic: clean.slice(0, 140),
-            top2ReplyIds: top2Ids,
+            top3ReplyIds: top3Ids,
+            top2ReplyIds: top3Ids.slice(0, 2),
+            roundReplyIds,
             tomReplyId: tomReply ? tomReply.id : '',
             hands,
             updatedAt: Date.now()
         }, { merge: true }).catch(() => {});
 
-        return { ok: true, tomReply, top2Replies: top2, quietCount: Math.max(0, robotReplies.length - 2), hands };
+        return { ok: true, tomReply, top3Replies: top3, allRoundReplies: allReplies, hands };
     }
 
     // 4. Boss Accepts (✅) or Skips (❌) a Raised Hand -> Accepted AI Writes N Globally Unique SHA-256 Decodes in its Live VS Code Studio Notepad (Bengali Meanings!)
@@ -647,7 +670,14 @@ function registerNcCommunityEngine({ db, ncIntel, getBusyGuardianIds = null }) {
             .slice(0, 40);
 
         const msgById = new Map(messages.map(m => [m.id, m]));
-        const top2Replies = (Array.isArray(room.top2ReplyIds) ? room.top2ReplyIds : []).map(id => msgById.get(id)).filter(Boolean);
+        const top3Ids = Array.isArray(room.top3ReplyIds) ? room.top3ReplyIds : (Array.isArray(room.top2ReplyIds) ? room.top2ReplyIds : []);
+        const top3Replies = top3Ids.map(id => msgById.get(id)).filter(Boolean);
+        const roundReplyIds = Array.isArray(room.roundReplyIds) ? room.roundReplyIds : [];
+        const roundReplyByMember = {};
+        for (const id of roundReplyIds) {
+            const rm = msgById.get(id);
+            if (rm && rm.memberId) roundReplyByMember[rm.memberId] = rm;
+        }
         const tomReply = room.tomReplyId ? (msgById.get(room.tomReplyId) || null) : null;
 
         const latestByMember = {};
@@ -666,13 +696,16 @@ function registerNcCommunityEngine({ db, ncIntel, getBusyGuardianIds = null }) {
                 items: memberDecodes.slice(0, 10),
                 logs: [`[LOADED] ${memberDecodes.length} submitted decode(s) ready in VS Code Studio.`]
             } : null);
+            const curReply = roundReplyByMember[m.id] || latestByMember[m.id] || null;
+            const isTop3 = Boolean(curReply && top3Ids.includes(curReply.id));
             return {
                 ...m,
                 seated: seatedSet.has(m.id),
                 isBusyWorking: Boolean(m.guardianLink && busySet.has(m.guardianLink)),
                 likes: Number(room.likes?.[m.id] || 0),
                 hand: room.hands?.[m.id] || { handRaised: false, status: 'idle', note: '' },
-                latestReply: latestByMember[m.id] || null,
+                latestReply: curReply,
+                isTop3Reply: isTop3,
                 latestDecode: memberDecodes[0] || null,
                 workspace: ws
             };
@@ -685,7 +718,8 @@ function registerNcCommunityEngine({ db, ncIntel, getBusyGuardianIds = null }) {
             currentTopic: room.currentTopic || '',
             totalUniqueDecodesInDb: decSnap?.size || decodes.length,
             members,
-            top2Replies,
+            top3Replies,
+            top2Replies: top3Replies.slice(0, 2),
             tomReply,
             decodes,
             tomsHardestPick: decodes.find(d => d.isTomsHardestPick) || decodes[0] || null
