@@ -624,13 +624,14 @@ function registerVaultArmorEngine({
             });
             pending2faSetupSecrets.delete(email);
 
-            // Immediately start 2-minute hidden real-vault unlock window!
+            // Full Admin Session Unlock (12 hours, bound to Boss's exact IP — stays active until Logout or manual Lock!)
+            const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
             const unlockToken = crypto.randomBytes(16).toString('hex');
             activeUnlockSessions.set(email, {
                 token: unlockToken,
                 ip: getClientIp(req),
                 fp: String(req.headers['x-tp-device-fp'] || '').trim().slice(0, 64),
-                expiresAt: Date.now() + 120000,
+                expiresAt: Date.now() + SESSION_TTL_MS,
                 used: false
             });
 
@@ -638,7 +639,7 @@ function registerVaultArmorEngine({
                 success: true,
                 unlocked: true,
                 realVaultRevealed: true,
-                remainingSec: 120,
+                remainingSec: Math.floor(SESSION_TTL_MS / 1000),
                 unlockToken
             });
         } catch (e) {
@@ -646,7 +647,7 @@ function registerVaultArmorEngine({
         }
     });
 
-    // 4. Hidden 5-Tap Logo Unlock (PURE Live 6-Digit Google 2FA ONLY -> Reveals Real Vault + 2-Min Window!)
+    // 4. Hidden 5-Tap Logo Unlock (PURE Live 6-Digit Google 2FA ONLY -> Reveals Real Vault for FULL Admin Session!)
     app.post('/api/admin/vault-armor/unlock', requireMasterAdminAuth, async (req, res) => {
         try {
             if (isIntruderTrapped(req)) {
@@ -667,18 +668,32 @@ function registerVaultArmorEngine({
                 return res.status(403).json({ success: false, decoyMode: true, decoyBalanceUsd: 120.00, error: 'Invalid Google 2FA code.' });
             }
 
+            const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // Full Admin Session while Boss stays logged in!
             const unlockToken = crypto.randomBytes(16).toString('hex');
             activeUnlockSessions.set(email, {
                 token: unlockToken,
                 ip: getClientIp(req),
                 fp: String(req.headers['x-tp-device-fp'] || '').trim().slice(0, 64),
-                expiresAt: Date.now() + 120000, // Exact 2-minute hidden real-vault window!
+                expiresAt: Date.now() + SESSION_TTL_MS,
                 used: false
             });
-            return res.json({ success: true, unlocked: true, realVaultRevealed: true, remainingSec: 120, unlockToken });
+            return res.json({
+                success: true,
+                unlocked: true,
+                realVaultRevealed: true,
+                remainingSec: Math.floor(SESSION_TTL_MS / 1000),
+                unlockToken
+            });
         } catch (e) {
             return res.status(500).json({ success: false, error: e.message });
         }
+    });
+
+    // 4B. Re-Lock Master Vault back to Show-Off Mirage Mode (called on Admin Logout or 1-Click Lock Vault button)
+    app.post('/api/admin/vault-armor/lock', requireMasterAdminAuth, async (req, res) => {
+        const email = String(req.adminUser?.email || 'master').toLowerCase();
+        activeUnlockSessions.delete(email);
+        return res.json({ success: true, unlocked: false, realVaultRevealed: false });
     });
 
     // Helper called by `/api/withdraw` to enforce ALL Permanent Vault Armor rules + enqueue 5-min 10-pass job!
@@ -702,18 +717,15 @@ function registerVaultArmorEngine({
                 return res.status(400).json({ success: false, error: 'সঠিক পরিমাণ দিন।' });
             }
 
-            // TRAP 2: Must have active 2-minute hidden single-use unlock session (5-tap Logo + PIN + Google 2FA)!
+            // TRAP 2: Must have active Google 2FA Full Admin Session (5-tap Logo + live Google 2FA)!
             const email = String(req.adminUser?.email || 'master').toLowerCase();
             const sess = activeUnlockSessions.get(email);
             const now = Date.now();
             if (!sess || sess.used || now >= sess.expiresAt || sess.ip !== getClientIp(req) || (unlockToken && !timingSafeStr(unlockToken, sess.token))) {
-                await trapIntruder(req, 'WITHDRAW_WITHOUT_HIDDEN_2MIN_UNLOCK', { amount: reqAmt, asset: cleanAsset });
+                await trapIntruder(req, 'WITHDRAW_WITHOUT_GOOGLE_2FA_SESSION', { amount: reqAmt, asset: cleanAsset });
                 return res.status(403).json({ success: false, decoyMode: true, decoyBalanceUsd: 120.00, error: 'Vault withdraw verification failed.' });
             }
-
-            // Consume single-use unlock IMMEDIATELY (1 click = 1 use!)
-            sess.used = true;
-            activeUnlockSessions.delete(email);
+            // Keep session active while Boss remains logged into TrustPay Admin (no annoying 2-minute auto-kick!)
 
             // TRAP 3: Secret Decimal Pattern Check (e.g. `.32` from Render ENV `TRUSTPAY_WITHDRAW_DECIMAL`)!
             if (!matchesSecretDecimalTag(reqAmt)) {

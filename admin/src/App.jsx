@@ -965,7 +965,7 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
             </div>
             <div>
               <h3 className="text-base font-black">Vault Authorization</h3>
-              <p className="text-[11px] text-slate-400">Zero-Trust 2-Minute Single-Use Window</p>
+              <p className="text-[11px] text-slate-400">Pure Live Google 2FA · Full Admin Session</p>
             </div>
           </div>
 
@@ -1006,7 +1006,7 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
 
           {hiddenVaultStep === 'unlock' && (
             <div className="space-y-3">
-              <p className="text-xs text-slate-400 text-center">Enter live <b>Google Authenticator</b> 6-digit code to reveal real Treasury &amp; unlock 2-min withdraw window.</p>
+              <p className="text-xs text-slate-400 text-center">Enter live <b>Google Authenticator</b> 6-digit code to reveal real Treasury for your full Admin session.</p>
               <input
                 type="text"
                 inputMode="numeric"
@@ -1024,7 +1024,7 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
                 onClick={handleHiddenVaultUnlock}
                 className="w-full py-3 rounded-xl font-black text-xs bg-gradient-to-r from-purple-600 to-indigo-600 text-white cursor-pointer disabled:opacity-50"
               >
-                {hiddenBusy ? 'Verifying 2FA...' : 'Verify Google 2FA & Reveal Vault (2m)'}
+                {hiddenBusy ? 'Verifying 2FA...' : 'Verify Google 2FA & Reveal Real Vault'}
               </button>
             </div>
           )}
@@ -1032,8 +1032,8 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
           {hiddenVaultStep === 'unlocked' && (
             <div className="py-6 text-center space-y-2">
               <div className="text-3xl">🔓</div>
-              <div className="text-sm font-black text-emerald-400">Real Treasury Revealed (2m Window)</div>
-              <div className="text-[11px] text-slate-400">Live server balances, addresses &amp; precision unlocked.</div>
+              <div className="text-sm font-black text-emerald-400">Real Treasury Revealed (Full Session)</div>
+              <div className="text-[11px] text-slate-400">Stays active until you Lock Vault or log out.</div>
             </div>
           )}
         </div>
@@ -2373,9 +2373,8 @@ function BotWallet() {
         })
       });
       const json = await res.json();
-      // Single-use unlock consumed immediately
-      window.__tpVaultUnlock = null;
       if (json.decoyMode) {
+        window.__tpVaultUnlock = null;
         setVaultArmor(prev => ({ ...prev, decoyMode: true, decoyBalanceUsd: json.decoyBalanceUsd || 120, unlocked: false }));
         setWithdrawModal({ ...withdrawModal, isOpen: false });
         setWithdrawAmount('');
@@ -2616,6 +2615,25 @@ function BotWallet() {
             className="px-4 py-2 rounded-2xl text-xs font-black bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white shadow-lg shadow-emerald-600/30 flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
           >
             <ArrowDownToLine size={15} /> Deposit (Exchange / Wallet)
+          </button>
+
+          {/* 1-CLICK RE-LOCK TO SHOW-OFF MIRAGE MODE */}
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                await fetch(`${API_BASE}/api/admin/vault-armor/lock`, {
+                  method: 'POST',
+                  headers: { 'X-TP-Device-Fp': getAdminDeviceFp() }
+                });
+              } catch (_) {}
+              window.__tpVaultUnlock = null;
+              setVaultArmor(prev => ({ ...prev, unlocked: false, realVaultRevealed: false }));
+              if (typeof refresh === 'function') refresh(true);
+            }}
+            className="px-3.5 py-2 rounded-2xl text-xs font-black bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 border border-rose-500/35 flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
+          >
+            <Lock size={14} /> Lock Vault
           </button>
 
           {/* ON-CHAIN WITHDRAW TRIGGER BUTTON */}
@@ -8633,6 +8651,13 @@ function App() {
   };
 
   const handleLogout = () => {
+    try {
+      fetch(`${API_BASE}/api/admin/vault-armor/lock`, {
+        method: 'POST',
+        headers: { 'X-TP-Device-Fp': getAdminDeviceFp() }
+      }).catch(() => {});
+    } catch (_) {}
+    window.__tpVaultUnlock = null;
     localStorage.removeItem(ADMIN_TOKEN_KEY);
     localStorage.removeItem(ADMIN_EMAIL_KEY);
     localStorage.removeItem(ADMIN_ROLE_KEY);

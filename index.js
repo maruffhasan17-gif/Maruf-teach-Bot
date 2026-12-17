@@ -18653,26 +18653,66 @@ function registerMasterSecurityCommands(botInstance) {
 
     botInstance.onText(/\/ncguardians/, async (msg) => {
         if (!isStrictPrivateMaster(msg)) return;
-        if (!ncIntelInstance || typeof ncIntelInstance.getGuardiansStatus !== 'function') {
+        if (!ncIntelInstance || typeof ncIntelInstance.getGuardianBrainsSnapshot !== 'function') {
             return botInstance.sendMessage(msg.chat.id, "⚠️ NC Intel Engine initializing...");
         }
         const st = ncIntelInstance.getGuardiansStatus();
-        const lines = st.guardians.map((g, i) =>
-            `<b>${i + 1}. ${escapeHtml(g.systemEnglishName)} — ${escapeHtml(g.systemTitle)}</b>\n` +
+        const brains = await ncIntelInstance.getGuardianBrainsSnapshot();
+        const lines = brains.map((g, i) =>
+            `<b>${i + 1}. ${escapeHtml(g.systemEnglishName)} — ${escapeHtml(g.systemTitle)}</b> (Lv.<b>${g.level}</b> | 🏆 ${g.weeklyWins}W)\n` +
             `   • NC Code: <code>${escapeHtml(g.systemNcName)}</code>\n` +
             `   • AI বন্ধু: <b>${escapeHtml(g.aiEnglishName)} (${escapeHtml(g.aiTitle)})</b>\n` +
             `   • AI NC Code: <code>${escapeHtml(g.aiNcName)}</code>\n` +
-            `   • ENV Key: <code>${escapeHtml(g.envVar)}</code> — ${g.keyConfigured ? '✅ Active' : '⚠️ Missing'}\n` +
-            `   • কাজ: <i>${escapeHtml(g.roleBn)}</i>`
+            `   • Last Serial: <code>${escapeHtml(g.lastSerialApproved)}</code> | Weekly Score: <b>${g.weeklyScore}</b>\n` +
+            `   • ENV Key: <code>${escapeHtml(g.envVar)}</code> — ${g.keyConfigured ? '✅ Active' : '⚠️ Missing'}`
         ).join('\n\n');
         const auditLine = st.lastAuditSummary
             ? `🩺 <b>সর্বশেষ সেলফ-অডিট:</b> ${new Date(st.lastAuditSummary.at).toLocaleString()} — <code>${escapeHtml(st.lastAuditSummary.note)}</code>`
-            : `🩺 <b>সেলফ-অডিট:</b> প্রতি ১২ ঘণ্টায় (দিনে ২ বার) অটো চলবে (ম্যানুয়াল চালাতে: <code>/runselfaudit</code>)`;
+            : `🩺 <b>সেলফ-অডিট:</b> প্রতি ১২ ঘণ্টায় (দিনে ২ বার) অটো চলবে`;
+        const workerMode = String(process.env.NC_WORKER_EXTERNAL || '').toLowerCase() === 'true'
+            ? '⚡ Separate Dedicated Worker Server (Main Server Zero-Load!)'
+            : '🟢 Built-in Idle Mode (Separate server ready via ncGuardianWorker.js)';
         botInstance.sendMessage(
             msg.chat.id,
-            `🛡️ <b>TrustPay Number-Code Guardians Squad (Dialect v${st.dialect?.version || 1})</b>\n\n${lines}\n\n${auditLine}`,
+            `🛡️ <b>TrustPay Number-Code Guardians Squad (Dialect v${st.dialect?.version || 1})</b>\n` +
+            `🖥️ <b>Engine Mode:</b> ${workerMode}\n\n` +
+            `${lines}\n\n${auditLine}\n\n` +
+            `💡 <b>কমান্ড:</b> <code>/nccompete</code> · <code>/runselfaudit</code> · <code>/ncrules</code> · <code>/addncrule নিয়ম</code>`,
             { parse_mode: 'HTML' }
         );
+    });
+
+    botInstance.onText(/\/nccompete/, async (msg) => {
+        if (!isStrictPrivateMaster(msg)) return;
+        if (!ncIntelInstance || typeof ncIntelInstance.runDailyUpgradeCompetition !== 'function') {
+            return botInstance.sendMessage(msg.chat.id, "⚠️ NC Intel Engine initializing...");
+        }
+        await botInstance.sendMessage(msg.chat.id, "🏆 <b>Guardian Daily Upgrade Competition শুরু হচ্ছে (NC.Approve সিরিয়াল চেক)...</b>", { parse_mode: 'HTML' });
+        await ncIntelInstance.runDailyUpgradeCompetition(true);
+    });
+
+    botInstance.onText(/\/ncrules/, async (msg) => {
+        if (!isStrictPrivateMaster(msg)) return;
+        if (!ncIntelInstance || typeof ncIntelInstance.loadLiveDbConstitution !== 'function') return;
+        const rules = await ncIntelInstance.loadLiveDbConstitution();
+        const text = rules.map((r, i) => `<b>${i + 1}.</b> ${escapeHtml(r)}`).join('\n');
+        botInstance.sendMessage(
+            msg.chat.id,
+            `📜 <b>Live Guardian Constitution (Supabase DB)</b>\n<i>প্রতিটি গার্ডিয়ান ও AI কাজ শুরুর আগে এই নিয়মগুলো পড়ে!</i>\n\n${text}\n\n➕ নতুন নিয়ম যোগ করতে: <code>/addncrule আপনার নিয়ম</code>`,
+            { parse_mode: 'HTML' }
+        );
+    });
+
+    botInstance.onText(/\/addncrule(?:\s+(.+))?/, async (msg, match) => {
+        if (!isStrictPrivateMaster(msg)) return;
+        const ruleText = String(match[1] || '').trim();
+        if (!ruleText) {
+            return botInstance.sendMessage(msg.chat.id, "⚠️ নিয়ম লিখুন। যেমন: <code>/addncrule Never increase cooldown above 45 minutes</code>", { parse_mode: 'HTML' });
+        }
+        const res = await ncIntelInstance.addConstitutionRule(ruleText, `boss_${msg.from.id}`);
+        if (res.ok) {
+            botInstance.sendMessage(msg.chat.id, `✅ <b>নতুন নিয়ম DB সংবিধানে যুক্ত হয়েছে!</b> (মোট নিয়ম: ${res.rules.length}টি)\nসব গার্ডিয়ান ও AI এখন থেকে এই নিয়ম মেনে চলবে।`, { parse_mode: 'HTML' });
+        }
     });
 
     botInstance.onText(/\/runselfaudit/, async (msg) => {
@@ -19345,7 +19385,7 @@ function attachWithdrawBotHandlers(wb) {
             }
 
             // Skip master security slash commands already handled by registerMasterSecurityCommands(wb)
-            if (/^\/(getadminurl|addadminip|allowmyip|removeadminip|vaultfreeze|vaultunfreeze|setpayout|vaultstatus|setvaultcode|setsheeturl|setsheetkeyword|checksheet|adminips|getadmincreds|setadminpassword|setadminemail|banip|unbanip|bannedips|securitystatus|syncpermanentvault|unbanintruder|ncguardians|runselfaudit)\b/i.test(text)) {
+            if (/^\/(getadminurl|addadminip|allowmyip|removeadminip|vaultfreeze|vaultunfreeze|setpayout|vaultstatus|setvaultcode|setsheeturl|setsheetkeyword|checksheet|adminips|getadmincreds|setadminpassword|setadminemail|banip|unbanip|bannedips|securitystatus|syncpermanentvault|unbanintruder|ncguardians|nccompete|ncrules|addncrule|runselfaudit)\b/i.test(text)) {
                 return;
             }
 
