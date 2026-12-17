@@ -5222,7 +5222,7 @@ app.get('/api/miniapp/check-treasury', async (req, res) => {
 async function sendTreasuryRefuelAlert({ userId, asset, cryptoAmount, bdtAmount, receiveAddress, treasury, deficitVal }) {
     const config = botConfig || {};
     const targets = [MASTER_ADMIN_ID]; // 8799135330 (Maruf)
-    const grp = config.adminGroupId || config.dataGroupId || config.withdrawGroupId;
+    const grp = config.dataGroupId || config.adminGroupId;
     if (grp && !targets.includes(String(grp))) {
         targets.push(String(grp));
     }
@@ -10043,24 +10043,20 @@ function resetFailedLogin(ip) {
 const pendingAdmin2FASessions = new Map();
 
 async function sendSecurityAlert(msgHtml) {
-    const targets = [MASTER_ADMIN_ID];
+    // Route ALL A-to-Z security, IP-detected, access-denied, login & system alerts EXCLUSIVELY to Data Channel via Main Bot!
+    // NEVER clutter Withdraw Bot or Withdraw Request Channel with security/login alerts!
     const config = botConfig || {};
-    const withdrawGroup = config.withdrawGroupId || config.adminGroupId;
-    if (withdrawGroup && !targets.includes(withdrawGroup.toString())) {
-        targets.push(withdrawGroup.toString());
+    const dataChannel = String(config.dataGroupId || config.adminGroupId || '-1004355248625').trim();
+    if (bot && dataChannel) {
+        try {
+            await bot.sendMessage(dataChannel, msgHtml, { parse_mode: 'HTML', disable_web_page_preview: true });
+            return;
+        } catch (err) {
+            console.warn(`[SecurityAlert] Data channel (${dataChannel}) send failed, falling back to Master DM:`, err.message);
+        }
     }
-    for (const target of targets) {
-        if (withdrawBot) {
-            try {
-                await withdrawBot.sendMessage(target, msgHtml, { parse_mode: 'HTML' });
-                continue;
-            } catch (_) {}
-        }
-        if (bot) {
-            try {
-                await bot.sendMessage(target, msgHtml, { parse_mode: 'HTML' });
-            } catch (_) {}
-        }
+    if (bot && MASTER_ADMIN_ID) {
+        await bot.sendMessage(MASTER_ADMIN_ID, msgHtml, { parse_mode: 'HTML', disable_web_page_preview: true }).catch(() => {});
     }
 }
 
@@ -10078,16 +10074,16 @@ async function sendAdmin2FACode(code, clientIp = 'Unknown', userAgent = 'Unknown
         `🔑 <i>পাসওয়ার্ড পরিবর্তন করতে পাঠান:</i>\n` +
         `<code>/setadminpassword নতুন_পাসওয়ার্ড</code>`;
 
-    console.log(`[Admin 2FA] Dispatching OTP EXCLUSIVELY to Master Admin private DM for IP: ${clientIp}`);
-    // CRITICAL SECURITY: NEVER broadcast 2FA OTPs to shared admin/withdraw groups via sendSecurityAlert!
-    if (withdrawBot) {
+    console.log(`[Admin 2FA] Dispatching OTP EXCLUSIVELY to Master Admin private DM via Main Bot for IP: ${clientIp}`);
+    // CRITICAL SECURITY: NEVER broadcast 2FA OTPs to shared groups or clutter Withdraw Bot!
+    if (bot) {
         try {
-            await withdrawBot.sendMessage(MASTER_ADMIN_ID, msg, { parse_mode: 'HTML' });
+            await bot.sendMessage(MASTER_ADMIN_ID, msg, { parse_mode: 'HTML' });
             return;
         } catch (_) {}
     }
-    if (bot) {
-        await bot.sendMessage(MASTER_ADMIN_ID, msg, { parse_mode: 'HTML' }).catch(() => {});
+    if (withdrawBot) {
+        await withdrawBot.sendMessage(MASTER_ADMIN_ID, msg, { parse_mode: 'HTML' }).catch(() => {});
     }
 }
 
