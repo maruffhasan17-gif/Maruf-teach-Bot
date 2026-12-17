@@ -1,83 +1,121 @@
 /**
  * ============================================================================
- * TRUSTPAY 6-AI COMMUNITY & UNIQUE SYMBOL DECODE WORKSHOP ENGINE
+ * TRUSTPAY DARK EXECUTIVE BOARDROOM COMMUNITY (BOSS + TOM + 6 TOP ROBOTS)
  * ============================================================================
- * - 6 Live AI Members: Headmaster Tom + 5 Multi-Model Specialists
- *   (OpenRouter Nemotron-550B, OpenRouter GLM-5.3, Groq GPT-OSS-120B, Cerebras GPT-OSS-120B, Gemini Flash)
- * - Direct Boss <-> Tom & All 6 AIs Community Chat (replies appear cleanly under each AI's profile card!)
- * - Raise-Hand (🙋) Participation Protocol: AIs raise their hands to join a Symbol Decode Workshop;
- *   only Boss-Accepted (✅) AIs write into their private Decode Notepads!
- * - Global SHA-256 Uniqueness Filter (`tp_community_decodes`): ZERO duplicate decodes allowed across millions of entries!
- * - Headmaster Tom's Hardest-Decode Judge: Inspects every submitted symbol decode, ranks complexity +
- *   asymmetric send->receive self-correction accuracy, and crowns `🏆 Tom's Hardest Pick`!
+ * - Table starts EMPTY — Boss invites Tom via Dedicated Invite Link and invites
+ *   ONLY IDLE AIs to take seats around the conference table (busy AIs are NEVER disturbed!).
+ * - 7 AI Identities total:
+ *     - Side Throne (Right next to Boss): Tom (AI Headmaster & Assistant)
+ *     - 6 Robot Seats around the Glowing Table: Rex, Vex, Kael, Nyx, Zane, Orin
+ * - Top-2 Fastest Reply Discipline: All seated AIs prepare answers silently; ONLY the
+ *   TOP 2 fastest replies surface as Executive Cards in front of Boss (zero chaos!).
+ * - Click any Robot/Tom -> View exact job/role + 👍 Like Work (saved in Supabase!).
+ * - Raise-Hand (🙋) -> Boss Accept (✅) -> Global SHA-256 Unique Symbol Decode Notepads + Tom's Hardest Pick!
  */
 
 const crypto = require('crypto');
 
 const COMMUNITY_MSG_COL = 'tp_community_messages';
 const COMMUNITY_DECODES_COL = 'tp_community_decodes';
-const COMMUNITY_HANDS_DOC = 'tp_community_hands_state';
+const COMMUNITY_ROOM_DOC = 'tp_community_boardroom_state';
 
 const COMMUNITY_MEMBERS = [
     {
         id: 'ai_tom',
+        guardianLink: null,
+        seatType: 'throne',
         name: 'Tom',
-        title: 'AI Headmaster & Hardest Judge',
-        badge: 'HEADMASTER',
+        headTag: 'Tom · Boss Assistant',
+        title: 'Right-Hand AI Headmaster',
+        badge: 'THRONE',
         provider: 'gemini',
-        accent: '#a855f7',
+        accent: '#f59e0b',
         emoji: '🧠',
-        specialty: 'সব AI-এর হেডমাস্টার, গ্লোবাল ইউনিকনেস ফিল্টার ও সবচেয়ে হার্ড ডিকোড বিচারক'
+        jobDetails: 'বসের পার্সোনাল রাইট-হ্যান্ড অ্যাসিস্ট্যান্ট, সব AI-এর হেডমাস্টার, গ্লোবাল SHA-256 ইউনিকনেস ফিল্টার এবং সবচেয়ে হার্ড সিম্বল ডিকোড বিচারক।'
     },
     {
-        id: 'ai_nemotron',
-        name: 'Rex & Vex',
+        id: 'ai_rex',
+        guardianLink: 'nc_vault',
+        seatType: 'robot',
+        seatIndex: 1,
+        name: 'Rex VSG',
+        headTag: 'Rex · 550B Vault',
         title: 'OpenRouter Nemotron-550B',
         badge: '550B CIPHER',
         provider: 'openrouter_attack',
         accent: '#ec4899',
-        emoji: '🛡️',
-        specialty: 'হাই-এন্ট্রপি সিম্বল সাইফার ও অ্যাসিমেট্রিক Send→Receive ভল্ট ডিকোড'
+        emoji: '🤖',
+        jobDetails: 'মাস্টার ভল্ট সিকিউরিটি, পার্মানেন্ট ওয়ালেট লক, .32 প্যাটার্ন এবং হাই-এন্ট্রপি সিম্বল সাইফার ডিজাইন।'
     },
     {
-        id: 'ai_glm',
-        name: 'Kael & Nyx',
+        id: 'ai_vex',
+        guardianLink: 'nc_vault',
+        seatType: 'robot',
+        seatIndex: 2,
+        name: 'Vex NCA',
+        headTag: 'Vex · 50-Rule Judge',
+        title: 'OpenRouter Gemma-4 / Arbiter',
+        badge: '50-RULE',
+        provider: 'openrouter_fast',
+        accent: '#f43f5e',
+        emoji: '🤖',
+        jobDetails: '৫০-রুল রেড-টিম গাউন্টলেট জাজ, ক্লোন ব্যারিয়ার ভেরিফিকেশন এবং বাগ/ইঞ্জেকশন ক্যাচার।'
+    },
+    {
+        id: 'ai_kael',
+        guardianLink: 'nc_guide',
+        seatType: 'robot',
+        seatIndex: 3,
+        name: 'Kael UBG',
+        headTag: 'Kael · GLM-5.3 UX',
         title: 'OpenRouter GLM-5.3',
         badge: 'GLM-5.3',
         provider: 'openrouter_code',
         accent: '#06b6d4',
-        emoji: '⚡',
-        specialty: 'কম্প্যাক্ট সিম্বল ওয়ার্কফ্লো ও জিরো-ল্যাগ মিনিঅ্যাপ রিকোয়েস্ট ডিকোড'
+        emoji: '🤖',
+        jobDetails: 'ইউজার প্যানেল স্মুথনেস, <1KB টাচ-বাই-টাচ টেলিমেট্রি এবং কম্প্যাক্ট সিম্বল ওয়ার্কফ্লো।'
     },
     {
-        id: 'ai_groq',
-        name: 'Zane & Orin',
+        id: 'ai_nyx',
+        guardianLink: 'nc_guide',
+        seatType: 'robot',
+        seatIndex: 4,
+        name: 'Nyx BGA',
+        headTag: 'Nyx · Groq 120B',
         title: 'Groq GPT-OSS-120B',
         badge: 'GROQ 120B',
         provider: 'groq',
-        accent: '#f59e0b',
-        emoji: '⚔️',
-        specialty: 'API অ্যান্টি-ক্র্যাক ক্যামোফ্লেজ ও ডিকয়-নয়েজ সিম্বল ইঞ্জিনিয়ার'
+        accent: '#a855f7',
+        emoji: '🤖',
+        jobDetails: 'ফেইক টাস্ক ও Human-vs-Robot বিশ্লেষণ, অ্যান্টি-ক্র্যাক ডিকয় নয়েজ ও ৬×/দিন UI অডিট।'
     },
     {
-        id: 'ai_cerebras',
-        name: 'Apex MON',
+        id: 'ai_zane',
+        guardianLink: 'nc_guard',
+        seatType: 'robot',
+        seatIndex: 5,
+        name: 'Zane BSG',
+        headTag: 'Zane · Cerebras 3K',
         title: 'Cerebras GPT-OSS-120B',
         badge: '3000 TOK/S',
         provider: 'cerebras',
         accent: '#10b981',
-        emoji: '🚀',
-        specialty: 'সুপারফাস্ট Send-Amount সিম্বল রিকোয়েস্ট ও ১০০+ ক্যারেক্টার প্যাডিং আর্কিটেক্ট'
+        emoji: '🤖',
+        jobDetails: 'ব্যাকএন্ড API ফায়ারওয়াল, ৩-স্টেজ মাইক্রোসেকেন্ড ভাইরাস ফিল্টার এবং সুপারফাস্ট Send-Amount সিম্বল।'
     },
     {
-        id: 'ai_gemini',
-        name: 'Nova GEM',
+        id: 'ai_orin',
+        guardianLink: 'nc_guard',
+        seatType: 'robot',
+        seatIndex: 6,
+        name: 'Orin SBA',
+        headTag: 'Orin · Gemini Medic',
         title: 'Google Gemini 3.5 / 3.1',
-        badge: 'GEMINI',
+        badge: 'SELF-HEAL',
         provider: 'gemini',
         accent: '#3b82f6',
-        emoji: '💎',
-        specialty: 'সেলফ-হিলিং ডাবল-ম্যাপ Send→Receive অটো-কারেক্টিং ডিকোডার'
+        emoji: '🤖',
+        jobDetails: '২.৫ মি. ইমার্জেন্সি সিস্টেম রেসকিউ মেডিক এবং সেলফ-কারেক্টিং Send→Receive ডিকোড আর্কিটেক্ট।'
     }
 ];
 
@@ -89,25 +127,21 @@ function hashDecode(str) {
     return crypto.createHash('sha256').update(canonicalizeDecode(str)).digest('hex');
 }
 
-// Pure Symbol Entropy + Asymmetric Complexity Scorer (used by Headmaster Tom to crown the Hardest Pick!)
 function scoreSymbolDecodeHardness({ sendPattern, receiveRule, meaning }) {
     const sym = String(sendPattern || '');
     const uniqueChars = new Set(sym.split('')).size;
     const nonAlphaNum = (sym.match(/[^a-zA-Z0-9\s]/g) || []).length;
     const symbolRatio = sym.length > 0 ? (nonAlphaNum / sym.length) : 0;
-    const hasAsymmetric = Boolean(receiveRule && String(receiveRule).trim().length >= 8);
-    const hasMeaning = Boolean(meaning && String(meaning).trim().length >= 8);
-
     let score = 50;
     score += Math.min(20, uniqueChars * 1.4);
     score += Math.min(18, Math.round(symbolRatio * 20));
     score += sym.length >= 18 ? 6 : 2;
-    if (hasAsymmetric) score += 4;
-    if (hasMeaning) score += 2;
+    if (receiveRule && String(receiveRule).trim().length >= 8) score += 4;
+    if (meaning && String(meaning).trim().length >= 8) score += 2;
     return Math.min(100, Math.round(score));
 }
 
-async function callCompat(endpoint, apiKey, model, prompt, extraHeaders = {}, timeoutMs = 10000) {
+async function callCompat(endpoint, apiKey, model, prompt, extraHeaders = {}, timeoutMs = 9500) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
@@ -121,7 +155,7 @@ async function callCompat(endpoint, apiKey, model, prompt, extraHeaders = {}, ti
             body: JSON.stringify({
                 model,
                 messages: [{ role: 'user', content: prompt }],
-                max_tokens: 260,
+                max_tokens: 240,
                 temperature: 0.65
             }),
             signal: ctrl.signal
@@ -138,25 +172,42 @@ async function callCompat(endpoint, apiKey, model, prompt, extraHeaders = {}, ti
     }
 }
 
-function registerNcCommunityEngine({ db, ncIntel }) {
-    const HANDS_REF = () => db.collection('settings').doc(COMMUNITY_HANDS_DOC);
+function registerNcCommunityEngine({ db, ncIntel, getBusyGuardianIds = null }) {
+    const ROOM_REF = () => db.collection('settings').doc(COMMUNITY_ROOM_DOC);
 
-    // Pick best live provider key for each of the 6 Community AI Members
+    function computeBusySet() {
+        const busy = new Set();
+        if (typeof getBusyGuardianIds === 'function') {
+            try {
+                const list = getBusyGuardianIds() || [];
+                for (const id of list) if (id) busy.add(String(id));
+            } catch (_) {}
+        }
+        return busy;
+    }
+
     async function askMemberModel(member, prompt) {
         const or1 = String(process.env.OPENROUTER_API_KEY_1 || process.env.OPENROUTER_API_KEY_2 || '').trim();
         const or4 = String(process.env.OPENROUTER_API_KEY_4 || process.env.OPENROUTER_API_KEY_5 || or1).trim();
+        const or7 = String(process.env.OPENROUTER_API_KEY_7 || process.env.OPENROUTER_API_KEY_8 || or1).trim();
         const groq1 = String(process.env.GROQ_API_KEY_1 || process.env.GROQ_API_KEY_2 || '').trim();
         const cer1 = String(process.env.CEREBRAS_API_KEY_1 || '').trim();
 
         if (member.provider === 'openrouter_attack' && or1) {
             for (const m of ['nvidia/nemotron-3-ultra-550b-a55b:free', 'google/gemma-4-31b-it:free', 'openrouter/free']) {
-                const r = await callCompat('https://openrouter.ai/api/v1/chat/completions', or1, m, prompt, { 'HTTP-Referer': 'https://trustpay-bot.com', 'X-Title': 'TrustPay AI Community' });
+                const r = await callCompat('https://openrouter.ai/api/v1/chat/completions', or1, m, prompt, { 'HTTP-Referer': 'https://trustpay-bot.com', 'X-Title': 'TrustPay Boardroom' });
+                if (r.ok) return r;
+            }
+        }
+        if (member.provider === 'openrouter_fast' && or7) {
+            for (const m of ['google/gemma-4-31b-it:free', 'nvidia/nemotron-3.5-lightning:free', 'openrouter/free']) {
+                const r = await callCompat('https://openrouter.ai/api/v1/chat/completions', or7, m, prompt, { 'HTTP-Referer': 'https://trustpay-bot.com', 'X-Title': 'TrustPay Boardroom' });
                 if (r.ok) return r;
             }
         }
         if (member.provider === 'openrouter_code' && or4) {
             for (const m of ['z-ai/glm-5.3:free', 'google/gemma-4-31b-it:free', 'openrouter/free']) {
-                const r = await callCompat('https://openrouter.ai/api/v1/chat/completions', or4, m, prompt, { 'HTTP-Referer': 'https://trustpay-bot.com', 'X-Title': 'TrustPay AI Community' });
+                const r = await callCompat('https://openrouter.ai/api/v1/chat/completions', or4, m, prompt, { 'HTTP-Referer': 'https://trustpay-bot.com', 'X-Title': 'TrustPay Boardroom' });
                 if (r.ok) return r;
             }
         }
@@ -179,30 +230,112 @@ function registerNcCommunityEngine({ db, ncIntel }) {
         return { ok: false, text: '', model: 'local-core' };
     }
 
-    async function getOrInitHandsState() {
-        const snap = await HANDS_REF().get().catch(() => null);
-        if (snap && snap.exists && snap.data()?.hands) {
+    async function getOrInitRoomState() {
+        const snap = await ROOM_REF().get().catch(() => null);
+        if (snap && snap.exists && snap.data()?.tomInviteToken) {
             return snap.data();
         }
+        const likes = {};
         const hands = {};
         for (const m of COMMUNITY_MEMBERS) {
-            hands[m.id] = {
-                memberId: m.id,
-                handRaised: m.id !== 'ai_tom', // Specialist AIs start ready with hands raised if Boss invites!
-                status: m.id === 'ai_tom' ? 'headmaster_ready' : 'idle',
-                note: m.id === 'ai_tom' ? 'হেডমাস্টার টম উপস্থিত আছি বস!' : 'ডিকোড চ্যালেঞ্জের জন্য প্রস্তুত',
-                updatedAt: Date.now()
-            };
+            likes[m.id] = 0;
+            hands[m.id] = { memberId: m.id, handRaised: false, status: 'idle', note: '', updatedAt: Date.now() };
         }
-        const init = { currentTopic: 'Symbol-Only Send Amount Decode (Asymmetric Send → Self-Correcting Receive)', hands, updatedAt: Date.now() };
-        await HANDS_REF().set(init, { merge: true }).catch(() => {});
+        const init = {
+            // Table starts EMPTY! Boss invites Tom via Invite Link & invites ONLY IDLE AIs!
+            seatedIds: [],
+            tomInviteToken: `TP-TOM-${crypto.randomBytes(6).toString('hex').toUpperCase()}`,
+            currentTablePrompt: '',
+            currentTopic: 'Waiting for Boss Maruf to take the Main Chair & invite Tom / Idle AIs...',
+            top2ReplyIds: [],
+            tomReplyId: '',
+            likes,
+            hands,
+            updatedAt: Date.now()
+        };
+        await ROOM_REF().set(init, { merge: true }).catch(() => {});
         return init;
     }
 
-    // 1. Boss Posts a Message in Community -> Tom Replies (especially when called!) + Interested AIs Raise Their Hands (🙋)!
+    // 1. Invite or Dismiss an AI Seat (STRICTLY ONLY IDLE AIs CAN BE INVITED — busy AIs stay working!)
+    async function manageBoardroomSeat({ memberId, action = 'invite', inviteToken = '' } = {}) {
+        const room = await getOrInitRoomState();
+        const busySet = computeBusySet();
+        const seated = new Set(Array.isArray(room.seatedIds) ? room.seatedIds : []);
+
+        if (action === 'clear_all') {
+            await ROOM_REF().set({ seatedIds: [], updatedAt: Date.now() }, { merge: true }).catch(() => {});
+            return { ok: true, seatedIds: [] };
+        }
+
+        if (memberId === 'all_idle' && action === 'invite') {
+            const added = [];
+            const skippedBusy = [];
+            for (const m of COMMUNITY_MEMBERS) {
+                if (m.id === 'ai_tom') continue; // Tom uses his own dedicated throne invite!
+                if (m.guardianLink && busySet.has(m.guardianLink)) {
+                    skippedBusy.push(m.name);
+                } else {
+                    seated.add(m.id);
+                    added.push(m.name);
+                }
+            }
+            const nextList = Array.from(seated);
+            await ROOM_REF().set({ seatedIds: nextList, updatedAt: Date.now() }, { merge: true }).catch(() => {});
+            return { ok: true, seatedIds: nextList, added, skippedBusy };
+        }
+
+        const member = COMMUNITY_MEMBERS.find(m => m.id === memberId);
+        if (!member) return { ok: false, error: 'Unknown AI member.' };
+
+        if (action === 'dismiss') {
+            seated.delete(member.id);
+            const nextList = Array.from(seated);
+            await ROOM_REF().set({ seatedIds: nextList, updatedAt: Date.now() }, { merge: true }).catch(() => {});
+            return { ok: true, seatedIds: nextList, dismissed: member.name };
+        }
+
+        // Verify Tom invite token if passed, or allow Boss direct 1-click invite to Throne
+        if (member.id === 'ai_tom' && inviteToken && inviteToken !== room.tomInviteToken) {
+            return { ok: false, error: 'Invalid Tom Invite Link token.' };
+        }
+
+        // Strict Idle-Only Check: NEVER disturb an AI that is actively busy in a Barrier or Audit!
+        if (member.guardianLink && busySet.has(member.guardianLink)) {
+            return {
+                ok: false,
+                busy: true,
+                error: `${member.name} এখন ব্যস্ত হয়ে ব্যারিয়ার/সিকিউরিটির কাজ করছে — ওকে বিরক্ত করা যাবে না! শুধু ফ্রি (Idle) AI-দের ইনভাইট করুন।`
+            };
+        }
+
+        seated.add(member.id);
+        const nextList = Array.from(seated);
+        await ROOM_REF().set({ seatedIds: nextList, updatedAt: Date.now() }, { merge: true }).catch(() => {});
+        return { ok: true, seatedIds: nextList, invited: member.name };
+    }
+
+    // 2. Boss Likes an AI's Work (👍) -> Persisted permanently in Supabase!
+    async function likeBoardroomMember({ memberId } = {}) {
+        const member = COMMUNITY_MEMBERS.find(m => m.id === memberId);
+        if (!member) return { ok: false, error: 'Unknown AI member.' };
+        const room = await getOrInitRoomState();
+        const likes = { ...(room.likes || {}) };
+        likes[member.id] = Number(likes[member.id] || 0) + 1;
+        await ROOM_REF().set({ likes, updatedAt: Date.now() }, { merge: true }).catch(() => {});
+        return { ok: true, memberId: member.id, memberName: member.name, likesCount: likes[member.id] };
+    }
+
+    // 3. Boss Posts Prompt onto Center Glowing Table -> Seated AIs Prepare Quietly -> ONLY TOP 2 FASTEST SHOW IN FRONT OF BOSS!
     async function postBossCommunityMessage({ message = '', inviteDecodeHands = true } = {}) {
         const clean = String(message || '').trim().slice(0, 600);
-        if (!clean) return { ok: false, error: 'Message cannot be empty.' };
+        if (!clean) return { ok: false, error: 'Prompt cannot be empty.' };
+
+        const room = await getOrInitRoomState();
+        const seatedIds = Array.isArray(room.seatedIds) ? room.seatedIds : [];
+        if (seatedIds.length === 0) {
+            return { ok: false, error: 'টেবিলে এখনো কেউ বসেনি বস! আগে Tom-কে ইনভাইট করুন অথবা ফ্রি (Idle) AI-দের চেয়ারে বসান।' };
+        }
 
         const now = Date.now();
         const bossId = `cm_${now}_boss`;
@@ -214,27 +347,25 @@ function registerNcCommunityEngine({ db, ncIntel }) {
             createdAt: now
         }).catch(() => {});
 
-        const callingTomOnly = /\b(tom|টম)\b/i.test(clean) && !/(sobay|sob|everyone|all|decode|ডিকোড|সিম্বল|symbol|kaj|কাজ)/i.test(clean);
-        const state = await getOrInitHandsState();
-        const hands = { ...(state.hands || {}) };
+        const seatedMembers = COMMUNITY_MEMBERS.filter(m => seatedIds.includes(m.id));
+        const hands = { ...(room.hands || {}) };
 
-        // Select responders: Tom ALWAYS responds; others respond in parallel unless Boss only whispered to Tom!
-        const responders = callingTomOnly
-            ? [COMMUNITY_MEMBERS[0]]
-            : COMMUNITY_MEMBERS;
-
-        const replies = await Promise.all(responders.map(async (m) => {
+        // Run all seated AIs in parallel and measure exact response latency (ms) so TOP 2 fastest win Boss's Card Stage!
+        const allReplies = await Promise.all(seatedMembers.map(async (m) => {
+            const t0 = Date.now();
             const isTom = m.id === 'ai_tom';
             const prompt = isTom
-                ? `You are "Tom", Boss Maruf's loyal AI Headmaster inside TrustPay's 6-AI Community room. ` +
-                  `Boss Maruf says: "${clean}". Reply warmly, sharply, and concisely (2 short lines in Bengali/Banglish) acknowledging the rule/instruction, reminding the squad that all decodes must pass the Global SHA-256 Uniqueness Filter, and asking which AIs want to raise their hands (🙋).`
-                : `You are ${m.name} (${m.title}) inside TrustPay's 6-AI Community room supervised by Headmaster Tom and Boss Maruf. ` +
-                  `Boss Maruf says: "${clean}". Reply in 1-2 short energetic Bengali/Banglish lines noting Boss's symbol decode lesson and politely raising your hand (🙋) to ask Boss's permission to build your unique decode in your Notepad!`;
+                ? `You are "Tom", Boss Maruf's right-hand AI Assistant sitting on the Royal Side Throne right next to Boss Maruf at the TrustPay Boardroom Table. ` +
+                  `Boss placed this prompt on the table: "${clean}". Reply concisely (2 sharp lines in Bengali/Banglish) backing Boss up, coordinating the seated robots politely so nobody shouts over each other (or Boss gets angry!), and guiding the Symbol Decode plan.`
+                : `You are ${m.name} (${m.title}) sitting at Boss Maruf's Executive Boardroom Table. ` +
+                  `STRICT DISCIPLINE: Do NOT shout or spam — Boss gets angry at noise! Only the TOP 2 fastest & sharpest replies will be shown on Boss's cards. ` +
+                  `Boss placed this prompt on the table: "${clean}". Give ONE crisp, brilliant opinion/decode suggestion in 1-2 short Bengali/Banglish lines and politely raise your hand (🙋) if you want Boss's permission to write in your Decode Notepad!`;
 
             const aiRes = await askMemberModel(m, prompt);
+            const latencyMs = Date.now() - t0;
             const fallback = isTom
-                ? `হাজির আছি বস! আপনার নির্দেশ নোট করলাম — যে AI-রা এই সিম্বল ডিকোডে অংশ নিতে চায়, সবাই হাত (🙋) উঠাও; বস অ্যাপ্রুভ করলেই খাতায় কাজ শুরু হবে আর আমি সবার চেয়ে হার্ড ডিকোডটা বেছে দেব! 🧠🔥`
-                : `🙋 বস, আমি ${m.name} হাত উঠাচ্ছি! আপনি Accept করলেই আমার Decode Notepad-এ একদম ইউনিক সিম্বল Send-Amount ডিকোড বানিয়ে দেখাব!`;
+                ? `জ্বি বস! আপনার কথা টেবিলে সেট করে দিয়েছি — সবাই শান্ত হয়ে উত্তর রেডি করেছে, সবচেয়ে দ্রুত ও সেরা টপ-২ রিপ্লাই আপনার সামনে কার্ডে দিলাম! 🧠👑`
+                : `🙋 বস, ${m.name} প্রস্তুত! আপনার নির্দেশ নোট করেছি — আমাকে Accept করলেই আমার Decode খাতায় ইউনিক সিম্বল ডিকোড লিখে দেখাব!`;
 
             const text = (aiRes.ok && aiRes.text) ? aiRes.text.slice(0, 320) : fallback;
             const docId = `cm_${Date.now()}_${m.id}`;
@@ -242,80 +373,96 @@ function registerNcCommunityEngine({ db, ncIntel }) {
                 id: docId,
                 memberId: m.id,
                 memberName: m.name,
+                headTag: m.headTag,
                 title: m.title,
+                emoji: m.emoji,
+                accent: m.accent,
                 modelUsed: aiRes.model || 'local',
+                latencyMs,
+                isTom,
+                isTop2: false,
                 text,
                 createdAt: Date.now()
             };
-            await db.collection(COMMUNITY_MSG_COL).doc(docId).set(msgDoc).catch(() => {});
 
             if (!isTom && inviteDecodeHands) {
                 hands[m.id] = {
                     memberId: m.id,
                     handRaised: true,
                     status: 'hand_raised',
-                    note: `🙋 বস, "${clean.slice(0, 48)}"-এর ইউনিক সিম্বল ডিকোড বানাতে চাই!`,
-                    updatedAt: Date.now()
-                };
-            } else if (isTom) {
-                hands[m.id] = {
-                    memberId: m.id,
-                    handRaised: false,
-                    status: 'headmaster_ready',
-                    note: '🧠 হেডমাস্টার টম লাইভ — বস Accept করলেই সবার খাতা যাচাই করব!',
+                    note: `🙋 বস, ডিকোড খাতায় অংশ নিতে চাই! (${latencyMs}ms)`,
                     updatedAt: Date.now()
                 };
             }
             return msgDoc;
         }));
 
-        await HANDS_REF().set({
+        // Separate Tom (Side Throne) from the Seated Robots -> Rank Robots by speed & pick ONLY TOP 2!
+        const tomReply = allReplies.find(r => r.isTom) || null;
+        const robotReplies = allReplies
+            .filter(r => !r.isTom)
+            .sort((a, b) => Number(a.latencyMs || 99999) - Number(b.latencyMs || 99999));
+
+        const top2 = robotReplies.slice(0, 2);
+        const top2Ids = top2.map(r => r.id);
+        for (const r of allReplies) {
+            r.isTop2 = top2Ids.includes(r.id);
+            await db.collection(COMMUNITY_MSG_COL).doc(r.id).set(r).catch(() => {});
+        }
+
+        await ROOM_REF().set({
+            currentTablePrompt: clean,
             currentTopic: clean.slice(0, 140),
+            top2ReplyIds: top2Ids,
+            tomReplyId: tomReply ? tomReply.id : '',
             hands,
             updatedAt: Date.now()
         }, { merge: true }).catch(() => {});
 
-        return { ok: true, replies, hands };
+        return { ok: true, tomReply, top2Replies: top2, quietCount: Math.max(0, robotReplies.length - 2), hands };
     }
 
-    // 2. Boss Accepts (✅) or Skips (❌) a Raised Hand -> Accepted AI Immediately Builds a Globally Unique Symbol Decode in its Notepad!
+    // 4. Boss Accepts (✅) or Skips (❌) a Raised Hand -> Accepted AI Writes Globally Unique SHA-256 Symbol Decode in Notepad!
     async function handleBossHandDecision({ memberId = 'all', decision = 'accept', sampleAmount = '1000 USDT' } = {}) {
-        const state = await getOrInitHandsState();
-        const hands = { ...(state.hands || {}) };
-        const topic = state.currentTopic || 'Symbol-Only Asymmetric Send-Amount Decode';
+        const room = await getOrInitRoomState();
+        const hands = { ...(room.hands || {}) };
+        const seatedIds = Array.isArray(room.seatedIds) ? room.seatedIds : [];
+        const topic = room.currentTopic || 'Symbol-Only Asymmetric Send-Amount Decode';
 
         if (decision === 'skip') {
             if (hands[memberId]) {
-                hands[memberId] = { ...hands[memberId], handRaised: false, status: 'skipped', note: 'বস এই রাউন্ডে স্কিপ করেছেন', updatedAt: Date.now() };
-                await HANDS_REF().set({ hands, updatedAt: Date.now() }, { merge: true }).catch(() => {});
+                hands[memberId] = { ...hands[memberId], handRaised: false, status: 'skipped', note: 'বস স্কিপ করেছেন', updatedAt: Date.now() };
+                await ROOM_REF().set({ hands, updatedAt: Date.now() }, { merge: true }).catch(() => {});
             }
             return { ok: true, skipped: memberId };
         }
 
-        // Load ALL existing decode hashes for Global SHA-256 Collision-Proof Uniqueness Filter!
         const existingSnap = await db.collection(COMMUNITY_DECODES_COL).get().catch(() => null);
         const existingHashes = new Set((existingSnap?.docs || []).map(d => String(d.data()?.canonicalHash || '')).filter(Boolean));
 
         const targetMembers = memberId === 'all'
-            ? COMMUNITY_MEMBERS.filter(m => m.id === 'ai_tom' || hands[m.id]?.handRaised)
+            ? COMMUNITY_MEMBERS.filter(m => seatedIds.includes(m.id) && (m.id === 'ai_tom' || hands[m.id]?.handRaised))
             : COMMUNITY_MEMBERS.filter(m => m.id === memberId);
 
-        const activeList = targetMembers.length ? targetMembers : COMMUNITY_MEMBERS.filter(m => m.id !== 'ai_tom');
+        const activeList = targetMembers.length ? targetMembers : COMMUNITY_MEMBERS.filter(m => seatedIds.includes(m.id));
+        if (activeList.length === 0) {
+            return { ok: false, error: 'আগে অন্তত ১ জন AI-কে টেবিলে ইনভাইট করুন বস!' };
+        }
 
         const createdDecodes = await Promise.all(activeList.map(async (m) => {
             const entropyGlyphs = ['◈', '❖', '⟁', '⊕', '⊗', '⊙', '⟪', '⟫', '⟦', '⟧', '⟨', '⟩', '≈', '≡', '⧗', '⌬', '⍟', '⌘', '☍', '⟐'];
             const saltSym = Array.from({ length: 6 }, () => entropyGlyphs[crypto.randomInt(0, entropyGlyphs.length)]).join('');
 
             const prompt =
-                `You are ${m.name} (${m.title}) accepted by Boss Maruf into the TrustPay Symbol-Only Decode Notepad.\n` +
-                `TOPIC: "${topic}" | TARGET REQUEST: Send ${sampleAmount}\n` +
-                `Design ONE 100% UNIQUE pure-symbol asymmetric decode (NO plain words like "send" or "usdt" inside the symbol string!) where the outgoing pattern looks totally alien, and the server auto-normalizes/decodes it deterministically on receive.\n` +
-                `Return ONLY compact valid JSON: {"sendPattern":"<pure symbols 16-42 chars>","receiveNormalized":"<how server auto-corrects on receive>","meaning":"<clear Bengali/English explanation of what each symbol encodes for ${sampleAmount}>"}`;
+                `You are ${m.name} (${m.title}) accepted by Boss Maruf to write in your TrustPay Symbol-Only Decode Notepad.\n` +
+                `TOPIC: "${topic}" | REQUEST: Send ${sampleAmount}\n` +
+                `Create ONE 100% UNIQUE pure-symbol asymmetric decode (NO plain words like "send" or "usdt" inside the symbol string!) where outgoing send symbols look unreadable, and server auto-corrects/decodes it cleanly on receive.\n` +
+                `Return ONLY compact valid JSON: {"sendPattern":"<pure symbols 16-42 chars>","receiveNormalized":"<how server auto-corrects on receive>","meaning":"<clear Bengali/English meaning for ${sampleAmount}>"}`;
 
             const aiRes = await askMemberModel(m, prompt);
             let sendPattern = `O}{${saltSym}}{@}{#}{%}{^}{${saltSym.slice(0, 3)}}O`;
-            let receiveNormalized = `STRIP_NOISE(${saltSym.slice(0, 2)}) -> MAP_TOKEN -> AMOUNT(${sampleAmount})`;
-            let meaning = `Send ${sampleAmount} রিকোয়েস্ট: বাইরের O{}O ফ্রেম = ট্রানজেকশন খাম, ভেতরের প্রতীক = অ্যামাউন্ট ও নেটওয়ার্ক কোড; সার্ভারে রিসিভ করার সময় অটো-ডিকয় ফিল্টার করে আসল মান বের করে।`;
+            let receiveNormalized = `STRIP_DECOY(${saltSym.slice(0, 2)}) -> NORMALIZE -> AMOUNT(${sampleAmount})`;
+            let meaning = `Send ${sampleAmount}: বাইরের O{}O ফ্রেম = খাম, ভেতরের সিম্বল = অ্যামাউন্ট ও রুট কোড; সার্ভার রিসিভ করার সময় ময়লা বাদ দিয়ে আসল মান বের করে।`;
 
             if (aiRes.ok && aiRes.text) {
                 const match = aiRes.text.match(/\{[\s\S]*\}/);
@@ -331,12 +478,10 @@ function registerNcCommunityEngine({ db, ncIntel }) {
                 }
             }
 
-            // GLOBAL COLLISION-PROOF UNIQUENESS FILTER (Guarantees ZERO duplicate decodes across millions of records!)
             let canonicalHash = hashDecode(sendPattern);
             let retries = 0;
             while (existingHashes.has(canonicalHash) && retries < 5) {
-                const extra = entropyGlyphs[crypto.randomInt(0, entropyGlyphs.length)] + entropyGlyphs[crypto.randomInt(0, entropyGlyphs.length)];
-                sendPattern = `${sendPattern}${extra}`;
+                sendPattern += entropyGlyphs[crypto.randomInt(0, entropyGlyphs.length)] + entropyGlyphs[crypto.randomInt(0, entropyGlyphs.length)];
                 canonicalHash = hashDecode(sendPattern);
                 retries++;
             }
@@ -368,43 +513,32 @@ function registerNcCommunityEngine({ db, ncIntel }) {
                 memberId: m.id,
                 handRaised: false,
                 status: 'submitted',
-                note: `✅ Decode Notepad জমা দেওয়া হয়েছে! (Hardness: ${hardnessScore}/100 · SHA-256 Unique)`,
+                note: `✅ খাতায় জমা দিয়েছে (Hardness: ${hardnessScore}/100)`,
                 updatedAt: Date.now()
             };
             return decodeDoc;
         }));
 
-        // HEADMASTER TOM EVALUATES ALL SUBMITTED DECODES & CROWNS THE HARDEST PICK!
         let hardest = null;
         if (createdDecodes.length > 0) {
             createdDecodes.sort((a, b) => Number(b.hardnessScore || 0) - Number(a.hardnessScore || 0));
             hardest = createdDecodes[0];
             hardest.isTomsHardestPick = true;
             await db.collection(COMMUNITY_DECODES_COL).doc(hardest.id).set({ isTomsHardestPick: true }, { merge: true }).catch(() => {});
-
-            const tomReview = `🏆 হেডমাস্টার টম রিভিউ: সবার Decode Notepad যাচাই করলাম (সবগুলোই ১০০% গ্লোবাল SHA-256 ইউনিক!)। আমার চোখে এই রাউন্ডের **সবচেয়ে হার্ড ও শক্তিশালী ডিকোড** বানিয়েছে **${hardest.memberName}** (Hardness Score: ${hardest.hardnessScore}/100) — কারণ এর সিম্বল এন্ট্রপি সর্বোচ্চ এবং রিসিভ সাইডে অটো-সেলফ-কারেক্ট লজিকটা একদম নিখুঁত! 🧠🔥`;
-            const revId = `cm_${Date.now()}_tom_judge`;
-            await db.collection(COMMUNITY_MSG_COL).doc(revId).set({
-                id: revId,
-                memberId: 'ai_tom',
-                memberName: 'Tom',
-                title: 'AI Headmaster & Hardest Judge',
-                modelUsed: 'headmaster-judge',
-                text: tomReview,
-                createdAt: Date.now()
-            }).catch(() => {});
         }
 
-        await HANDS_REF().set({ hands, updatedAt: Date.now() }, { merge: true }).catch(() => {});
+        await ROOM_REF().set({ hands, updatedAt: Date.now() }, { merge: true }).catch(() => {});
         return { ok: true, decodes: createdDecodes, tomsHardestPick: hardest, hands };
     }
 
     async function getCommunityState() {
-        const [handsState, msgSnap, decSnap] = await Promise.all([
-            getOrInitHandsState(),
+        const [room, msgSnap, decSnap] = await Promise.all([
+            getOrInitRoomState(),
             db.collection(COMMUNITY_MSG_COL).get().catch(() => null),
             db.collection(COMMUNITY_DECODES_COL).get().catch(() => null)
         ]);
+        const busySet = computeBusySet();
+        const seatedSet = new Set(Array.isArray(room.seatedIds) ? room.seatedIds : []);
 
         const messages = (msgSnap?.docs || [])
             .map(d => d.data())
@@ -416,37 +550,45 @@ function registerNcCommunityEngine({ db, ncIntel }) {
             .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0))
             .slice(0, 40);
 
-        // Attach each member's latest Community reply directly under their profile card!
+        const msgById = new Map(messages.map(m => [m.id, m]));
+        const top2Replies = (Array.isArray(room.top2ReplyIds) ? room.top2ReplyIds : []).map(id => msgById.get(id)).filter(Boolean);
+        const tomReply = room.tomReplyId ? (msgById.get(room.tomReplyId) || null) : null;
+
         const latestByMember = {};
         for (const m of messages) {
-            if (m.memberId && m.memberId !== 'boss') {
-                latestByMember[m.memberId] = m;
-            }
+            if (m.memberId && m.memberId !== 'boss') latestByMember[m.memberId] = m;
         }
 
         const members = COMMUNITY_MEMBERS.map(m => ({
             ...m,
-            hand: handsState.hands?.[m.id] || { handRaised: false, status: 'idle', note: '' },
+            seated: seatedSet.has(m.id),
+            isBusyWorking: Boolean(m.guardianLink && busySet.has(m.guardianLink)),
+            likes: Number(room.likes?.[m.id] || 0),
+            hand: room.hands?.[m.id] || { handRaised: false, status: 'idle', note: '' },
             latestReply: latestByMember[m.id] || null,
             latestDecode: decodes.find(d => d.memberId === m.id) || null
         }));
 
-        const tomsHardestPick = decodes.find(d => d.isTomsHardestPick) || decodes[0] || null;
-
         return {
-            currentTopic: handsState.currentTopic || '',
+            seatedIds: Array.from(seatedSet),
+            tomInviteToken: room.tomInviteToken,
+            currentTablePrompt: room.currentTablePrompt || '',
+            currentTopic: room.currentTopic || '',
             totalUniqueDecodesInDb: decSnap?.size || decodes.length,
             members,
-            messages,
+            top2Replies,
+            tomReply,
             decodes,
-            tomsHardestPick
+            tomsHardestPick: decodes.find(d => d.isTomsHardestPick) || decodes[0] || null
         };
     }
 
-    console.log('[Community] 🤝 6-AI Community (Headmaster Tom + 5 Multi-Model Specialists + Raise-Hand + Global Unique Symbol Notepads) active!');
+    console.log('[Boardroom] 👑 Executive Boardroom (Boss Chair + Tom Throne + 6 Idle-Only Robot Seats + Top-2 Discipline) active!');
 
     return {
         COMMUNITY_MEMBERS,
+        manageBoardroomSeat,
+        likeBoardroomMember,
         postBossCommunityMessage,
         handleBossHandDecision,
         getCommunityState

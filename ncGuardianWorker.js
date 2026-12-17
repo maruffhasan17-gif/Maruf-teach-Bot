@@ -103,8 +103,15 @@ const ncMonitor = registerNcMonitorOrchestrator({
     isDedicatedWorker: true
 });
 
-// Mount 6-AI Community & Unique Symbol Decode Workshop
-const ncCommunity = registerNcCommunityEngine({ db, ncIntel: ncWorker });
+// Mount Dark Executive Boardroom Community
+const ncCommunity = registerNcCommunityEngine({
+    db,
+    ncIntel: ncWorker,
+    getBusyGuardianIds: () => {
+        const st = ncMonitor?.getRuntimeState ? ncMonitor.getRuntimeState() : null;
+        return st?.activeBarrierSquad ? [st.activeBarrierSquad] : [];
+    }
+});
 
 // Protected Live Visual Test Lab Website (Open at: https://your-worker-url/nc-arena?key=YOUR_NC_ARENA_KEY)
 app.get('/nc-arena', requireArenaKey, (_req, res) => {
@@ -270,11 +277,37 @@ app.post('/api/nc-live/monitor/verify-ban', requireArenaKey, async (req, res) =>
     }
 });
 
-// ==================== 6-AI COMMUNITY & UNIQUE SYMBOL DECODE WORKSHOP ====================
+// ==================== EXECUTIVE BOARDROOM COMMUNITY ====================
 app.get('/api/nc-live/community/state', requireArenaKey, async (_req, res) => {
     try {
         const data = await ncCommunity.getCommunityState();
         return res.json({ success: true, data });
+    } catch (e) {
+        return res.status(500).json({ success: false, error: e.message });
+    }
+});
+
+app.post('/api/nc-live/community/invite', requireArenaKey, async (req, res) => {
+    try {
+        const result = await ncCommunity.manageBoardroomSeat({
+            memberId: String(req.body?.memberId || ''),
+            action: String(req.body?.action || 'invite'),
+            inviteToken: String(req.body?.inviteToken || '')
+        });
+        if (!result.ok) return res.status(result.busy ? 409 : 400).json({ success: false, ...result });
+        return res.json({ success: true, ...result });
+    } catch (e) {
+        return res.status(500).json({ success: false, error: e.message });
+    }
+});
+
+app.post('/api/nc-live/community/like', requireArenaKey, async (req, res) => {
+    try {
+        const result = await ncCommunity.likeBoardroomMember({
+            memberId: String(req.body?.memberId || '')
+        });
+        if (!result.ok) return res.status(400).json({ success: false, error: result.error });
+        return res.json({ success: true, ...result });
     } catch (e) {
         return res.status(500).json({ success: false, error: e.message });
     }

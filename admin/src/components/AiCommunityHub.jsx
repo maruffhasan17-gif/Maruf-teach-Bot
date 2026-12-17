@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  Users,
   Lock,
   ShieldCheck,
   Send,
@@ -8,9 +7,14 @@ import {
   Check,
   X,
   Trophy,
-  Sparkles,
   BookOpen,
-  Hand
+  ThumbsUp,
+  UserPlus,
+  Link2,
+  Crown,
+  Copy,
+  Sparkles,
+  LogOut
 } from 'lucide-react';
 
 function getAdminDeviceFp() {
@@ -29,8 +33,61 @@ function getAdminDeviceFp() {
   }
 }
 
-export default function AiCommunityHub({ useThemeHook, apiBase }) {
-  const { isDark } = useThemeHook();
+function RobotSeatAvatar({ member, onClick, isThrone = false }) {
+  const raised = Boolean(member.hand?.handRaised);
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="group relative flex flex-col items-center cursor-pointer focus:outline-none transition-transform hover:scale-105"
+    >
+      {/* IDENTITY LABEL FLOATING ABOVE HEAD */}
+      <div
+        className="mb-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black tracking-wide whitespace-nowrap border shadow-lg"
+        style={{
+          backgroundColor: isThrone ? 'rgba(245,158,11,0.2)' : `${member.accent}22`,
+          borderColor: isThrone ? 'rgba(251,191,36,0.6)' : `${member.accent}70`,
+          color: isThrone ? '#fde68a' : '#f8fafc'
+        }}
+      >
+        {member.headTag || member.name}
+      </div>
+
+      {/* ROBOT OR TOM THRONE AVATAR */}
+      <div
+        className={`relative flex items-center justify-center rounded-2xl border-2 shadow-2xl ${
+          isThrone
+            ? 'w-16 h-16 bg-gradient-to-br from-amber-500/30 via-purple-700/40 to-slate-950 border-amber-400 shadow-amber-500/25'
+            : 'w-14 h-14 bg-gradient-to-br from-slate-900 to-slate-950'
+        }`}
+        style={!isThrone ? { borderColor: member.accent, boxShadow: `0 0 22px ${member.accent}35` } : undefined}
+      >
+        <span className={isThrone ? 'text-3xl' : 'text-2xl'}>{member.emoji}</span>
+        {isThrone && (
+          <span className="absolute -top-2.5 -right-2.5 w-6 h-6 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center shadow">
+            <Crown size={13} />
+          </span>
+        )}
+        {raised && (
+          <span className="absolute -top-2 -left-2 px-1.5 py-0.5 rounded-full text-[10px] font-black bg-amber-500 text-slate-950 animate-bounce shadow">
+            🙋
+          </span>
+        )}
+        {Number(member.likes || 0) > 0 && (
+          <span className="absolute -bottom-2 -right-2 px-1.5 py-0.5 rounded-full text-[9px] font-black bg-emerald-500 text-slate-950 shadow">
+            👍 {member.likes}
+          </span>
+        )}
+      </div>
+
+      <span className="mt-1.5 text-[9.5px] font-mono text-slate-400 group-hover:text-cyan-300">
+        {isThrone ? 'Royal Side Throne' : member.badge}
+      </span>
+    </button>
+  );
+}
+
+export default function AiCommunityHub({ apiBase }) {
   const [vaultUnlocked, setVaultUnlocked] = useState(
     Boolean(window.__tpVaultUnlock && Date.now() < window.__tpVaultUnlock.expiresAt)
   );
@@ -41,6 +98,9 @@ export default function AiCommunityHub({ useThemeHook, apiBase }) {
   const [sampleAmount, setSampleAmount] = useState('1000 USDT');
   const [busy, setBusy] = useState('');
   const [toast, setToast] = useState({ msg: '', err: false });
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [selectedMemberId, setSelectedMemberId] = useState(null);
+  const [copiedTomLink, setCopiedTomLink] = useState(false);
 
   const showToast = (msg, err = false) => {
     setToast({ msg, err });
@@ -101,7 +161,61 @@ export default function AiCommunityHub({ useThemeHook, apiBase }) {
     return () => clearInterval(id);
   }, [vaultUnlocked, fetchCommunity]);
 
-  const sendMessage = async (customText) => {
+  const manageSeat = async (memberId, action = 'invite') => {
+    if (busy) return;
+    setBusy(`seat_${memberId}`);
+    try {
+      const r = await fetch(`${apiBase}/api/admin/community/invite`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-TP-Device-Fp': getAdminDeviceFp() },
+        body: JSON.stringify({
+          memberId,
+          action,
+          inviteToken: memberId === 'ai_tom' ? (data?.tomInviteToken || '') : ''
+        })
+      });
+      const j = await r.json();
+      if (!j.success) return showToast(j.error || 'Could not update seat', true);
+      if (action === 'clear_all') showToast('🪑 টেবিল খালি করা হয়েছে!');
+      else if (action === 'dismiss') showToast(`👋 ${j.dismissed} কাজে ফিরে গেছে!`);
+      else if (memberId === 'ai_tom') showToast('👑 Tom আপনার পাশের ছোট সিংহাসনে বসে গেছে!');
+      else if (memberId === 'all_idle') showToast(`🤖 ${(j.added || []).length} জন ফ্রি (Idle) রোবট টেবিলে বসেছে!`);
+      else showToast(`🤖 ${j.invited} চেয়ারে বসে গেছে!`);
+      await fetchCommunity(true);
+    } catch (e) {
+      showToast(e.message, true);
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const copyTomInviteLink = async () => {
+    const token = data?.tomInviteToken || 'TP-TOM-INVITE';
+    const link = `${window.location.origin}${window.location.pathname}?tomInvite=${encodeURIComponent(token)}`;
+    try { await navigator.clipboard.writeText(link); } catch (_) {}
+    setCopiedTomLink(true);
+    setTimeout(() => setCopiedTomLink(false), 2500);
+    // Also seat Tom on the Royal Side Throne automatically!
+    await manageSeat('ai_tom', 'invite');
+  };
+
+  const likeMember = async (memberId) => {
+    try {
+      const r = await fetch(`${apiBase}/api/admin/community/like`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-TP-Device-Fp': getAdminDeviceFp() },
+        body: JSON.stringify({ memberId })
+      });
+      const j = await r.json();
+      if (!j.success) return showToast(j.error || 'Like failed', true);
+      showToast(`👍 ${j.memberName}-এর কাজে লাইক দিয়েছেন! (Total: ${j.likesCount})`);
+      await fetchCommunity(true);
+    } catch (e) {
+      showToast(e.message, true);
+    }
+  };
+
+  const sendTablePrompt = async (customText) => {
     const txt = String(customText !== undefined ? customText : msgInput).trim();
     if (!txt || busy) return;
     setBusy('msg');
@@ -113,8 +227,8 @@ export default function AiCommunityHub({ useThemeHook, apiBase }) {
         body: JSON.stringify({ message: txt, inviteDecodeHands: true })
       });
       const j = await r.json();
-      if (!j.success) return showToast(j.error || 'Failed to post', true);
-      showToast('💬 Tom ও Community AI-রা রিপ্লাই দিয়েছে এবং আগ্রহীরা হাত (🙋) উঠিয়েছে!');
+      if (!j.success) return showToast(j.error || 'Failed to place prompt', true);
+      showToast('✨ আপনার কথা টেবিলে গেছে! শুধু সবচেয়ে দ্রুত টপ-২ রিপ্লাই সামনে দেখানো হয়েছে!');
       await fetchCommunity(true);
     } catch (e) {
       showToast(e.message, true);
@@ -133,16 +247,10 @@ export default function AiCommunityHub({ useThemeHook, apiBase }) {
         body: JSON.stringify({ memberId, decision, sampleAmount })
       });
       const j = await r.json();
-      if (!j.success) return showToast(j.error || 'Action failed', true);
+      if (!j.success) return showToast(j.error || 'Decode failed', true);
       if (decision === 'accept') {
         const pick = j.tomsHardestPick;
-        showToast(
-          pick
-            ? `🏆 Decode Notepad জমা হয়েছে! Tom's Hardest Pick: ${pick.memberName} (${pick.hardnessScore}/100)!`
-            : '✅ Accepted AI submitted unique symbol decode!'
-        );
-      } else {
-        showToast('Skipped for this round.');
+        showToast(pick ? `🏆 Decode Notepad জমা! Tom's Hardest Pick: ${pick.memberName} (${pick.hardnessScore}/100)!` : '✅ Accepted AI submitted decode!');
       }
       await fetchCommunity(true);
     } catch (e) {
@@ -153,288 +261,529 @@ export default function AiCommunityHub({ useThemeHook, apiBase }) {
   };
 
   if (checking2fa) {
-    return <div className="p-8 text-center text-sm font-bold text-slate-400">Checking Master Google 2FA...</div>;
+    return <div className="p-10 text-center text-sm font-bold text-slate-400">Checking Master Google 2FA...</div>;
   }
 
   if (!vaultUnlocked) {
     return (
-      <div className="max-w-xl mx-auto my-12 p-8 rounded-3xl border text-center space-y-4 bg-gradient-to-br from-slate-900 via-[#0d1026] to-slate-950 border-purple-500/35 text-white shadow-2xl">
+      <div className="max-w-xl mx-auto my-12 p-8 rounded-3xl border text-center space-y-4 bg-[#060917] border-purple-500/40 text-white shadow-2xl">
         <div className="w-16 h-16 mx-auto rounded-2xl bg-purple-600/20 border border-purple-500/40 flex items-center justify-center text-purple-300">
           <Lock size={30} />
         </div>
-        <h2 className="text-xl font-black">AI Community Locked (Google 2FA Required)</h2>
+        <h2 className="text-xl font-black">Executive AI Boardroom Locked (Google 2FA)</h2>
         <p className="text-xs text-slate-300 leading-relaxed">
-          বাম দিকের <b>TrustPay লোগোতে ৫ বার ট্যাপ</b> করে আপনার ৬ সংখ্যার Google Authenticator কোড দিন — সাথে সাথেই <b>Headmaster Tom &amp; 6-AI Community</b> খুলে যাবে!
+          আগে Dashboard-এ গিয়ে গোপন ২-কার্ড আনলক করে আপনার ৬ সংখ্যার <b>Google Authenticator</b> কোড দিন — সাথে সাথেই আপনার Executive Community Boardroom খুলে যাবে!
         </p>
       </div>
     );
   }
 
-  const cardCls = isDark ? 'bg-[#0b1022] border-slate-800/80 text-slate-100' : 'bg-white border-slate-200 text-slate-900';
-  const subCardCls = isDark ? 'bg-[#070b18] border-slate-800/70' : 'bg-slate-50 border-slate-200/90';
-
   const members = data?.members || [];
+  const tom = members.find((m) => m.id === 'ai_tom') || null;
+  const robots = members.filter((m) => m.id !== 'ai_tom');
+  const leftRobots = robots.slice(0, 3);
+  const rightRobots = robots.slice(3, 6);
+  const seatedCount = (data?.seatedIds || []).length;
+  const raisedCount = members.filter((m) => m.seated && m.hand?.handRaised).length;
+  const top2Replies = data?.top2Replies || [];
+  const tomReply = data?.tomReply || null;
   const decodes = data?.decodes || [];
   const hardest = data?.tomsHardestPick || null;
-  const raisedCount = members.filter((m) => m.hand?.handRaised).length;
+  const inspectedMember = selectedMemberId ? members.find((m) => m.id === selectedMemberId) : null;
 
   return (
-    <div className="space-y-5 pb-10">
+    <div className="min-h-[88vh] rounded-3xl p-5 md:p-6 bg-[#040712] text-slate-100 border border-purple-500/25 shadow-2xl space-y-6 relative overflow-hidden">
+      {/* AMBIENT DARK WAR-ROOM GLOW */}
+      <div className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[560px] h-[220px] rounded-full bg-purple-600/15 blur-3xl" />
+
       {toast.msg && (
         <div className={`fixed top-5 right-5 z-[1000] px-4 py-3 rounded-2xl text-xs font-black text-white shadow-2xl ${toast.err ? 'bg-rose-600' : 'bg-emerald-600'}`}>
           {toast.msg}
         </div>
       )}
 
-      {/* TOP COMMUNITY HEADER */}
-      <div className="rounded-3xl p-5 border border-purple-500/35 bg-gradient-to-r from-indigo-950 via-purple-950/80 to-slate-950 text-white shadow-xl">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <Users size={20} className="text-purple-300" />
-              <h1 className="text-lg font-black">TrustPay 6-AI Community &amp; Symbol Decode Lab</h1>
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">
-                SHA-256 UNIQUE DB ({data?.totalUniqueDecodesInDb || 0})
-              </span>
-            </div>
-            <p className="text-xs text-slate-300 mt-1">
-              Headmaster <b>Tom</b> + 5 Multi-Model AIs · কল করলে Tom উত্তর দেবে · আগ্রহী AI-রা 🙋 হাত উঠাবে · আপনি Accept করলেই সবার Decode Notepad-এ কাজ শুরু!
-            </p>
+      {/* TOP EXECUTIVE ACTION BAR */}
+      <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/10">
+        <div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <Crown size={20} className="text-amber-400" />
+            <h1 className="text-lg font-black tracking-tight text-white">TrustPay Executive AI Boardroom</h1>
+            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-purple-500/20 text-purple-300 border border-purple-400/40">
+              {seatedCount}/7 SEATED
+            </span>
+            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/15 text-emerald-300 border border-emerald-400/30">
+              TOP-2 DISCIPLINE MODE
+            </span>
           </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              type="text"
-              value={sampleAmount}
-              onChange={(e) => setSampleAmount(e.target.value)}
-              placeholder="e.g. 1000 USDT"
-              className="w-32 px-3 py-2 rounded-xl bg-black/40 border border-purple-400/30 text-xs font-mono font-bold text-white outline-none"
-              title="Sample Send Amount for Symbol Decode"
-            />
-            <button
-              onClick={() => handleHand('all', 'accept')}
-              disabled={Boolean(busy)}
-              className="px-4 py-2 rounded-xl text-xs font-black bg-gradient-to-r from-emerald-600 to-teal-500 text-white inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shadow-lg"
-            >
-              <Check size={14} /> {busy === 'hand_all' ? 'Building Decodes...' : `Accept All Hands (${raisedCount}) & Start`}
-            </button>
-            <button
-              onClick={() => fetchCommunity(false)}
-              className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white cursor-pointer"
-              title="Refresh Community"
-            >
-              <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
-            </button>
-          </div>
+          <p className="text-[11.5px] text-slate-400 mt-0.5">
+            বসের মেইন চেয়ার · পাশে টমের ছোট সিংহাসন · ৬ জন ফ্রি (Idle) রোবট · ক্লিক করলেই রোল ও 👍 লাইক!
+          </p>
         </div>
 
-        {/* BOSS MESSAGE / INSTRUCTION INPUT */}
-        <div className="mt-4 flex flex-wrap gap-2">
-          <input
-            type="text"
-            value={msgInput}
-            onChange={(e) => setMsgInput(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && sendMessage()}
-            placeholder='বস, Tom বা সব AI-দের উদ্দেশ্যে লিখুন (যেমন: "Tom, আজ সবাই শুধু সিম্বল দিয়ে Send 1000 USDT ডিকোড বানাও!")...'
-            className="flex-1 min-w-[240px] px-4 py-2.5 rounded-xl bg-black/45 border border-purple-400/35 text-xs text-white placeholder-slate-400 outline-none"
-          />
+        <div className="flex flex-wrap items-center gap-2">
           <button
-            onClick={() => sendMessage()}
+            onClick={copyTomInviteLink}
             disabled={Boolean(busy)}
-            className="px-5 py-2.5 rounded-xl text-xs font-black bg-gradient-to-r from-purple-600 to-pink-600 text-white inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className="px-3.5 py-2 rounded-xl text-xs font-black bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 inline-flex items-center gap-1.5 cursor-pointer shadow-lg"
           >
-            <Send size={14} /> {busy === 'msg' ? 'Sending to 6 AIs...' : 'Post to Community'}
+            {copiedTomLink ? <><Check size={14} /> Link Copied &amp; Tom Seated!</> : <><Link2 size={14} /> Invite Tom (Link)</>}
           </button>
-        </div>
 
-        <div className="mt-2.5 flex flex-wrap gap-2">
-          {[
-            'Tom, তুমি কি উপস্থিত আছো? সবাইকে নতুন সিম্বল ডিকোডের নিয়ম বুঝিয়ে দাও!',
-            'সবাই শুধু সিম্বল ব্যবহার করে Send 1000 USDT-এর অ্যাসিমেট্রিক ডিকোড বানাও — কারা অংশ নিতে চাও হাত উঠাও!',
-            'Tom, সবার Decode Notepad যাচাই করে বলো কার ডিকোড সবচেয়ে হার্ড হয়েছে!'
-          ].map((preset, idx) => (
+          <button
+            onClick={() => setInviteOpen((v) => !v)}
+            className="px-3.5 py-2 rounded-xl text-xs font-black bg-gradient-to-r from-cyan-600 to-blue-600 text-white inline-flex items-center gap-1.5 cursor-pointer shadow-lg"
+          >
+            <UserPlus size={14} /> Invite Idle AI
+          </button>
+
+          {seatedCount > 0 && (
             <button
-              key={idx}
-              onClick={() => sendMessage(preset)}
+              onClick={() => manageSeat('all', 'clear_all')}
               disabled={Boolean(busy)}
-              className="text-[11px] px-3 py-1 rounded-full bg-white/10 hover:bg-white/20 text-purple-100 font-bold cursor-pointer disabled:opacity-40"
+              className="px-3 py-2 rounded-xl text-xs font-bold bg-white/5 hover:bg-rose-500/20 text-slate-300 hover:text-rose-300 border border-white/10 inline-flex items-center gap-1 cursor-pointer"
             >
-              ✨ {preset.slice(0, 44)}...
+              <LogOut size={13} /> Clear Table
             </button>
-          ))}
+          )}
+
+          <button
+            onClick={() => fetchCommunity(false)}
+            className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white cursor-pointer"
+            title="Sync Room"
+          >
+            <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
+          </button>
         </div>
       </div>
 
-      {/* HEADMASTER TOM'S HARDEST DECODE PICK BANNER */}
-      {hardest && (
-        <div className="rounded-3xl p-4 border border-amber-400/45 bg-gradient-to-r from-amber-500/15 via-purple-600/15 to-pink-500/15 shadow-lg">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-            <div className="flex items-center gap-2 text-xs font-black text-amber-400">
-              <Trophy size={16} /> 🏆 Tom&apos;s Hardest Symbol Decode Pick · {hardest.memberEmoji} {hardest.memberName} ({hardest.memberTitle})
+      {/* IDLE-ONLY INVITE DRAWER (NEVER DISTURBS BUSY WORKING AIs!) */}
+      {inviteOpen && (
+        <div className="relative z-10 rounded-2xl p-4 bg-[#0a1026] border border-cyan-500/35 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-xs font-black text-cyan-300">🤖 Invite Idle Robots to the Boardroom Table</h3>
+              <p className="text-[11px] text-slate-400">শুধু যারা এখন ফ্রি (Idle) বসে আছে, তাদেরই ইনভাইট করা যাবে — যারা কাজ করছে ওদের বিরক্ত করা হবে না!</p>
             </div>
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-amber-500/20 text-amber-300 border border-amber-400/40">
-              Hardness {hardest.hardnessScore}/100 · SHA-256 Unique ✓
-            </span>
+            <div className="flex gap-2">
+              <button
+                onClick={() => manageSeat('all_idle', 'invite')}
+                disabled={Boolean(busy)}
+                className="px-3 py-1.5 rounded-xl text-[11px] font-black bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
+              >
+                ➕ Invite All Idle Robots
+              </button>
+              <button
+                onClick={() => setInviteOpen(false)}
+                className="px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-white/10 text-slate-300 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
           </div>
-          <div className="p-3 rounded-2xl bg-black/50 border border-amber-400/30 font-mono text-sm font-black text-cyan-300 break-all">
-            {hardest.sendPattern}
-          </div>
-          <div className="mt-2 text-xs text-slate-300">
-            <b>অর্থ ({hardest.sampleAmount}):</b> {hardest.meaning}
-          </div>
-          <div className="mt-1 text-[11px] font-mono text-emerald-400">
-            <b>Server Receive Auto-Correct:</b> {hardest.receiveNormalized}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {robots.map((r) => (
+              <div key={r.id} className="p-3 rounded-xl bg-[#050816] border border-white/10 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-xs font-black text-white truncate">{r.emoji} {r.name}</div>
+                  <div className="text-[10px] text-slate-400 truncate">{r.title}</div>
+                  <div className="text-[10px] font-bold mt-0.5">
+                    {r.isBusyWorking ? (
+                      <span className="text-amber-400">🔒 Busy Working (Skip)</span>
+                    ) : r.seated ? (
+                      <span className="text-emerald-400">✓ Seated at Table</span>
+                    ) : (
+                      <span className="text-cyan-400">🟢 Idle — Ready</span>
+                    )}
+                  </div>
+                </div>
+                {r.isBusyWorking ? (
+                  <span className="px-2.5 py-1 rounded-lg text-[10px] font-black bg-amber-500/15 text-amber-400 border border-amber-500/30 shrink-0">
+                    Working
+                  </span>
+                ) : r.seated ? (
+                  <button
+                    onClick={() => manageSeat(r.id, 'dismiss')}
+                    disabled={Boolean(busy)}
+                    className="px-2.5 py-1.5 rounded-lg text-[10px] font-black bg-rose-600/25 hover:bg-rose-600 text-rose-300 hover:text-white cursor-pointer shrink-0"
+                  >
+                    Dismiss
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => manageSeat(r.id, 'invite')}
+                    disabled={Boolean(busy)}
+                    className="px-3 py-1.5 rounded-lg text-[10px] font-black bg-cyan-600 hover:bg-cyan-500 text-white cursor-pointer shrink-0"
+                  >
+                    + Invite
+                  </button>
+                )}
+              </div>
+            ))}
           </div>
         </div>
       )}
 
-      {/* 6 AI MEMBER PROFILE CARDS + LIVE REPLY CARDS + RAISE-HAND ACCEPT CONTROLS */}
-      <div>
-        <h2 className="text-sm font-black mb-3 flex items-center gap-2">
-          <Sparkles size={16} className="text-purple-400" /> 6 Community Members (প্রোফাইলের নিচে সবার লাইভ কথা ও 🙋 হাত উঠানো)
-        </h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {members.map((m) => {
-            const raised = Boolean(m.hand?.handRaised);
-            const isTom = m.id === 'ai_tom';
-            return (
-              <div
-                key={m.id}
-                className={`rounded-3xl border p-4 flex flex-col justify-between gap-3 ${cardCls} ${isTom ? 'ring-2 ring-purple-500/50' : ''}`}
-              >
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div
-                        className="w-11 h-11 rounded-2xl flex items-center justify-center text-xl shrink-0 border"
-                        style={{ backgroundColor: `${m.accent}22`, borderColor: `${m.accent}66` }}
-                      >
-                        {m.emoji}
-                      </div>
-                      <div className="min-w-0">
-                        <div className="text-sm font-black truncate flex items-center gap-1.5">
-                          {m.name}
-                          <span
-                            className="text-[9px] px-2 py-0.5 rounded-full font-black"
-                            style={{ backgroundColor: `${m.accent}28`, color: m.accent }}
-                          >
-                            {m.badge}
-                          </span>
-                        </div>
-                        <div className="text-[10.5px] text-slate-400 truncate">{m.title}</div>
-                      </div>
-                    </div>
-                    {raised && (
-                      <span className="px-2 py-1 rounded-full text-[10px] font-black bg-amber-500/20 text-amber-400 border border-amber-400/40 animate-pulse shrink-0">
-                        🙋 Hand Up!
-                      </span>
-                    )}
-                  </div>
+      {/* ===================================================================== */}
+      {/* CENTER VISUAL BOARDROOM STAGE: BOSS MAIN CHAIR + TOM THRONE + TABLE + 6 ROBOTS */}
+      {/* ===================================================================== */}
+      <div className="relative z-10 rounded-3xl p-5 md:p-7 bg-[radial-gradient(ellipse_at_center,_rgba(109,40,217,0.16)_0%,_rgba(5,8,22,0.96)_70%)] border border-purple-500/30">
+        {/* HEAD OF TABLE: BOSS MARUF MAIN CHAIR + TOM'S ROYAL MINI-THRONE RIGHT NEXT TO BOSS */}
+        <div className="flex flex-wrap items-end justify-center gap-8 mb-6">
+          {/* BOSS MAIN CHAIR */}
+          <div className="flex flex-col items-center">
+            <div className="mb-1.5 px-3 py-0.5 rounded-full text-[10.5px] font-black bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950 shadow-lg">
+              👑 Boss Maruf · Supreme Chair
+            </div>
+            <div className="w-20 h-20 rounded-3xl bg-gradient-to-br from-amber-500/35 via-purple-600/40 to-slate-950 border-2 border-amber-400 flex items-center justify-center text-4xl shadow-[0_0_35px_rgba(251,191,36,0.35)]">
+              👑
+            </div>
+            <span className="mt-1.5 text-[10px] font-black text-amber-300 tracking-wider uppercase">Main Chair</span>
+          </div>
 
-                  {/* REPLY CARD RIGHT BELOW PROFILE */}
-                  <div className={`p-3 rounded-2xl border text-xs leading-relaxed ${subCardCls}`}>
-                    {m.latestReply ? (
-                      <>
-                        <div className="text-[10px] font-bold text-slate-400 mb-1 flex justify-between">
-                          <span>💬 Community Reply</span>
-                          <span>{new Date(m.latestReply.createdAt).toLocaleTimeString()}</span>
-                        </div>
-                        <div>{m.latestReply.text}</div>
-                      </>
-                    ) : (
-                      <div className="text-slate-400">{m.specialty}</div>
-                    )}
-                  </div>
-                </div>
-
-                {/* RAISE HAND -> BOSS ACCEPT / SKIP ACTION BAR */}
-                <div className="pt-2 border-t border-slate-800/40 flex items-center justify-between gap-2">
-                  <span className="text-[10px] text-slate-400 truncate flex items-center gap-1">
-                    <Hand size={12} className={raised ? 'text-amber-400' : 'text-slate-500'} />
-                    {m.hand?.note || 'Ready'}
-                  </span>
-                  <div className="flex gap-1.5 shrink-0">
-                    <button
-                      onClick={() => handleHand(m.id, 'accept')}
-                      disabled={Boolean(busy)}
-                      className="px-2.5 py-1.5 rounded-xl text-[10.5px] font-black bg-emerald-600 hover:bg-emerald-500 text-white inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                    >
-                      <Check size={12} /> {busy === `hand_${m.id}` ? '...' : 'Accept'}
-                    </button>
-                    {!isTom && raised && (
-                      <button
-                        onClick={() => handleHand(m.id, 'skip')}
-                        disabled={Boolean(busy)}
-                        className="px-2 py-1.5 rounded-xl text-[10.5px] font-black bg-slate-700 hover:bg-slate-600 text-slate-200 cursor-pointer"
-                      >
-                        <X size={12} />
-                      </button>
-                    )}
-                  </div>
-                </div>
+          {/* TOM'S ROYAL SIDE THRONE RIGHT BESIDE BOSS */}
+          {tom && tom.seated ? (
+            <RobotSeatAvatar member={tom} isThrone onClick={() => setSelectedMemberId('ai_tom')} />
+          ) : (
+            <button
+              type="button"
+              onClick={copyTomInviteLink}
+              className="flex flex-col items-center group cursor-pointer"
+            >
+              <div className="mb-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-amber-500/10 text-amber-300/80 border border-dashed border-amber-400/40">
+                Tom&apos;s Side Throne (Empty)
               </div>
-            );
-          })}
+              <div className="w-16 h-16 rounded-2xl border-2 border-dashed border-amber-400/45 bg-amber-500/5 group-hover:bg-amber-500/15 flex items-center justify-center text-amber-300 transition-all">
+                <Link2 size={22} />
+              </div>
+              <span className="mt-1.5 text-[9.5px] font-bold text-amber-300/80">Click to Invite Tom</span>
+            </button>
+          )}
+        </div>
+
+        {/* MIDDLE ROW: 3 LEFT ROBOT CHAIRS  |  CENTER GLOWING CONFERENCE TABLE  |  3 RIGHT ROBOT CHAIRS */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
+          {/* LEFT 3 ROBOT SEATS */}
+          <div className="lg:col-span-3 flex lg:flex-col justify-around items-center gap-5">
+            {leftRobots.map((r) =>
+              r.seated ? (
+                <RobotSeatAvatar key={r.id} member={r} onClick={() => setSelectedMemberId(r.id)} />
+              ) : (
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => (r.isBusyWorking ? showToast(`${r.name} এখন ব্যস্ত হয়ে কাজ করছে!`, true) : manageSeat(r.id, 'invite'))}
+                  className="flex flex-col items-center opacity-55 hover:opacity-100 transition-opacity cursor-pointer"
+                >
+                  <span className="text-[9.5px] font-bold text-slate-400 mb-1">
+                    {r.isBusyWorking ? `🔒 ${r.name} (Busy)` : `Seat #${r.seatIndex} · Empty`}
+                  </span>
+                  <div className="w-13 h-13 rounded-2xl border-2 border-dashed border-slate-700 bg-slate-900/50 flex items-center justify-center text-slate-500 text-xs font-black">
+                    {r.isBusyWorking ? '🔒' : '+'}
+                  </div>
+                </button>
+              )
+            )}
+          </div>
+
+          {/* CENTER GLOWING WAR-ROOM CONFERENCE TABLE (BOSS'S PROMPT DISPLAYED RIGHT ON THE TABLE!) */}
+          <div className="lg:col-span-6">
+            <div className="min-h-[250px] rounded-[42px] p-6 bg-gradient-to-b from-[#11183a] via-[#0b1029] to-[#080c20] border-2 border-cyan-400/40 shadow-[0_0_60px_rgba(6,182,212,0.18),inset_0_0_35px_rgba(168,85,247,0.18)] flex flex-col justify-between items-center text-center relative">
+              <div className="px-3 py-1 rounded-full text-[10px] font-black tracking-widest uppercase bg-cyan-500/15 text-cyan-300 border border-cyan-400/35">
+                ⚡ Center Executive Table · Boss&apos;s Live Command
+              </div>
+
+              <div className="my-5 w-full">
+                {data?.currentTablePrompt ? (
+                  <div className="p-4 rounded-2xl bg-black/45 border border-purple-400/35 shadow-inner">
+                    <div className="text-[10px] font-black text-amber-300 uppercase tracking-wider mb-1">
+                      👑 Boss Maruf Placed On Table:
+                    </div>
+                    <div className="text-sm md:text-base font-bold text-white leading-relaxed">
+                      &ldquo;{data.currentTablePrompt}&rdquo;
+                    </div>
+                  </div>
+                ) : (
+                  <div className="text-xs text-slate-400 leading-relaxed max-w-md mx-auto">
+                    টেবিল একদম প্রস্তুত বস! উপরে <b>Invite Tom</b> আর <b>Invite Idle AI</b> দিয়ে ফ্রি রোবটদের চেয়ারে বসান — তারপর নিচে আপনার প্রম্পট লিখলেই সেটা সরাসরি এই <b>টেবিলের উপরে</b> ভেসে উঠবে!
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-center gap-2 text-[10px] font-mono text-slate-400">
+                <span>🪑 Seated: <b className="text-cyan-300">{seatedCount}/7</b></span>
+                <span>·</span>
+                <span>🙋 Hands Up: <b className="text-amber-300">{raisedCount}</b></span>
+                <span>·</span>
+                <span>🧬 Unique DB Decodes: <b className="text-emerald-300">{data?.totalUniqueDecodesInDb || 0}</b></span>
+              </div>
+            </div>
+          </div>
+
+          {/* RIGHT 3 ROBOT SEATS */}
+          <div className="lg:col-span-3 flex lg:flex-col justify-around items-center gap-5">
+            {rightRobots.map((r) =>
+              r.seated ? (
+                <RobotSeatAvatar key={r.id} member={r} onClick={() => setSelectedMemberId(r.id)} />
+              ) : (
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => (r.isBusyWorking ? showToast(`${r.name} এখন ব্যস্ত হয়ে কাজ করছে!`, true) : manageSeat(r.id, 'invite'))}
+                  className="flex flex-col items-center opacity-55 hover:opacity-100 transition-opacity cursor-pointer"
+                >
+                  <span className="text-[9.5px] font-bold text-slate-400 mb-1">
+                    {r.isBusyWorking ? `🔒 ${r.name} (Busy)` : `Seat #${r.seatIndex} · Empty`}
+                  </span>
+                  <div className="w-13 h-13 rounded-2xl border-2 border-dashed border-slate-700 bg-slate-900/50 flex items-center justify-center text-slate-500 text-xs font-black">
+                    {r.isBusyWorking ? '🔒' : '+'}
+                  </div>
+                </button>
+              )
+            )}
+          </div>
+        </div>
+
+        {/* BOSS TABLE PROMPT COMPOSER BAR */}
+        <div className="mt-6 pt-5 border-t border-white/10 space-y-2.5">
+          <div className="flex flex-wrap gap-2">
+            <input
+              type="text"
+              value={msgInput}
+              onChange={(e) => setMsgInput(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && sendTablePrompt()}
+              placeholder='বস, টেবিলের উপরে আপনার কথা বা নতুন সিম্বল ডিকোডের নিয়ম দিন (শুধু সবচেয়ে ফাস্ট টপ-২ রিপ্লাই কার্ডে আসবে!)...'
+              className="flex-1 min-w-[240px] px-4 py-3 rounded-2xl bg-black/60 border border-purple-400/35 text-xs text-white placeholder-slate-400 outline-none focus:border-cyan-400"
+            />
+            <button
+              onClick={() => sendTablePrompt()}
+              disabled={Boolean(busy)}
+              className="px-5 py-3 rounded-2xl text-xs font-black bg-gradient-to-r from-purple-600 via-fuchsia-600 to-pink-600 text-white inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shadow-lg"
+            >
+              <Send size={14} /> {busy === 'msg' ? 'Sending to Table...' : 'Place On Table'}
+            </button>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                'Tom, আজ সবাইকে শুধু সিম্বল দিয়ে Send 1000 USDT অ্যাসিমেট্রিক ডিকোড বানাতে বলো!',
+                'কেউ চেঁচামেচি করবে না — সবচেয়ে ইউনিক ও হার্ড সিম্বল আইডিয়া দাও!'
+              ].map((p, i) => (
+                <button
+                  key={i}
+                  onClick={() => sendTablePrompt(p)}
+                  disabled={Boolean(busy)}
+                  className="text-[10.5px] px-3 py-1 rounded-full bg-white/5 hover:bg-purple-500/20 text-purple-200 border border-white/10 font-bold cursor-pointer"
+                >
+                  ✨ {p}
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={sampleAmount}
+                onChange={(e) => setSampleAmount(e.target.value)}
+                className="w-28 px-2.5 py-1.5 rounded-xl bg-black/50 border border-cyan-500/30 text-[11px] font-mono font-bold text-cyan-300 outline-none"
+                title="Target Send Amount for Decode Notepad"
+              />
+              <button
+                onClick={() => handleHand('all', 'accept')}
+                disabled={Boolean(busy) || seatedCount === 0}
+                className="px-3.5 py-1.5 rounded-xl text-[11px] font-black bg-emerald-600 hover:bg-emerald-500 text-white inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
+              >
+                <Check size={13} /> {busy === 'hand_all' ? 'Working...' : `Accept Hands (${raisedCount}) → Decode Notepad`}
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 
-      {/* UNIQUE DECODE NOTEPADS ("খাতা") — DECODE ON TOP, EXACT MEANING BELOW */}
-      <div className={`rounded-3xl border p-5 ${cardCls}`}>
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-          <h2 className="text-sm font-black flex items-center gap-2">
-            <BookOpen size={16} className="text-cyan-400" /> 📓 Global Unique Decode Notepads (উপরে Symbol Decode · নিচে অর্থ ও Receive অটো-কারেক্ট)
-          </h2>
-          <span className="text-[10px] font-black px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-400 inline-flex items-center gap-1">
-            <ShieldCheck size={12} /> Zero-Duplicate SHA-256 Filter Active
-          </span>
-        </div>
+      {/* ===================================================================== */}
+      {/* EXECUTIVE REPLY STAGE: TOM'S RIGHT-HAND CARD + ONLY TOP-2 FASTEST ROBOT CARDS! */}
+      {/* ===================================================================== */}
+      {(tomReply || top2Replies.length > 0) && (
+        <div className="relative z-10 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-black text-white flex items-center gap-2">
+              <Sparkles size={16} className="text-amber-400" /> Executive Reply Cards (শুধু Tom + সবচেয়ে দ্রুত Top-2 রোবট — জিরো নয়েজ!)
+            </h2>
+            <span className="text-[10px] font-mono text-slate-400">বাকি AI-রা শান্ত হয়ে বসে আছে</span>
+          </div>
 
-        {decodes.length === 0 ? (
-          <p className="text-xs text-slate-400">
-            বস, উপরে কোনো মেসেজ দিন অথবা যেকোনো AI-এর <b>Accept</b> বাটনে ক্লিক করুন — সাথে সাথে ওদের Decode Notepad এখানে ভেসে উঠবে!
-          </p>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-            {decodes.map((d) => (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            {tomReply && (
+              <div className="p-4 rounded-2xl bg-gradient-to-br from-amber-500/15 via-purple-950/50 to-slate-950 border border-amber-400/50 space-y-2 shadow-xl">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-black text-amber-300">🧠 Tom · Boss Assistant</span>
+                  <span className="px-2 py-0.5 rounded-full text-[9.5px] font-black bg-amber-400/20 text-amber-300">SIDE THRONE</span>
+                </div>
+                <p className="text-xs text-slate-100 leading-relaxed">{tomReply.text}</p>
+                <div className="pt-1 flex justify-between items-center text-[10px] text-slate-400">
+                  <span className="font-mono">{tomReply.latencyMs || 0}ms</span>
+                  <button onClick={() => likeMember('ai_tom')} className="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/30 text-emerald-300 font-black inline-flex items-center gap-1 cursor-pointer">
+                    <ThumbsUp size={11} /> Like
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {top2Replies.map((rep, idx) => (
               <div
-                key={d.id}
-                className={`p-4 rounded-2xl border space-y-2 ${d.isTomsHardestPick ? 'border-amber-400/60 bg-amber-500/5' : subCardCls}`}
+                key={rep.id}
+                className="p-4 rounded-2xl bg-[#0a1026] border border-cyan-400/40 space-y-2 shadow-xl"
               >
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="font-black">
-                    {d.memberEmoji} {d.memberName}{' '}
-                    {d.isTomsHardestPick && (
-                      <span className="ml-1 px-2 py-0.5 rounded-full text-[9.5px] bg-amber-500/20 text-amber-400">
-                        🏆 Tom&apos;s Hardest
-                      </span>
-                    )}
-                  </span>
-                  <span className="font-mono text-[10px] font-black text-emerald-400">
-                    Hardness {d.hardnessScore}/100 · Unique ✓
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-black text-white">{rep.emoji || '🤖'} {rep.memberName}</span>
+                  <span className="px-2 py-0.5 rounded-full text-[9.5px] font-black bg-cyan-500/20 text-cyan-300">
+                    ⚡ TOP #{idx + 1} · {rep.latencyMs || 0}ms
                   </span>
                 </div>
-
-                {/* TOP: PURE SYMBOL DECODE */}
-                <div className="p-2.5 rounded-xl bg-black/55 border border-cyan-500/30 font-mono text-xs font-black text-cyan-300 break-all select-all">
-                  {d.sendPattern}
-                </div>
-
-                {/* BOTTOM: EXACT MEANING & SERVER AUTO-CORRECT */}
-                <div className="text-xs leading-relaxed">
-                  <b className="text-purple-400">অর্থ ({d.sampleAmount}):</b> {d.meaning}
-                </div>
-                <div className="text-[10.5px] font-mono text-slate-400">
-                  <b>Receive Self-Correct:</b> {d.receiveNormalized}
-                </div>
-                <div className="text-[9.5px] font-mono text-slate-500 flex justify-between">
-                  <span>SHA-256: {String(d.canonicalHash || '').slice(0, 14)}...</span>
-                  <span>{d.modelUsed}</span>
+                <p className="text-xs text-slate-200 leading-relaxed">{rep.text}</p>
+                <div className="pt-1 flex justify-between items-center text-[10px] text-slate-400">
+                  <span className="font-mono">{rep.modelUsed}</span>
+                  <div className="flex gap-1.5">
+                    <button
+                      onClick={() => handleHand(rep.memberId, 'accept')}
+                      disabled={Boolean(busy)}
+                      className="px-2.5 py-1 rounded-lg bg-purple-600/30 hover:bg-purple-600 text-purple-200 font-black cursor-pointer"
+                    >
+                      ✅ Accept Decode
+                    </button>
+                    <button
+                      onClick={() => likeMember(rep.memberId)}
+                      className="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/30 text-emerald-300 font-black inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <ThumbsUp size={11} /> Like
+                    </button>
+                  </div>
                 </div>
               </div>
             ))}
           </div>
-        )}
-      </div>
+        </div>
+      )}
+
+      {/* TOM'S HARDEST PICK + UNIQUE DECODE NOTEPADS */}
+      {hardest && (
+        <div className="relative z-10 rounded-2xl p-4 border border-amber-400/50 bg-gradient-to-r from-amber-500/15 via-purple-600/15 to-pink-500/15">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <span className="text-xs font-black text-amber-300 inline-flex items-center gap-1.5">
+              <Trophy size={15} /> 🏆 Tom&apos;s Hardest Symbol Decode Pick — {hardest.memberName}
+            </span>
+            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-amber-400/20 text-amber-200">
+              Hardness {hardest.hardnessScore}/100 · SHA-256 Unique ✓
+            </span>
+          </div>
+          <div className="p-2.5 rounded-xl bg-black/55 border border-amber-400/30 font-mono text-sm font-black text-cyan-300 break-all">
+            {hardest.sendPattern}
+          </div>
+          <div className="mt-1.5 text-xs text-slate-200"><b>অর্থ ({hardest.sampleAmount}):</b> {hardest.meaning}</div>
+        </div>
+      )}
+
+      {decodes.length > 0 && (
+        <div className="relative z-10 rounded-2xl p-4 bg-[#080d20] border border-white/10">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-xs font-black text-white flex items-center gap-1.5">
+              <BookOpen size={15} className="text-cyan-400" /> 📓 Global SHA-256 Unique Decode Notepads
+            </h3>
+            <span className="text-[10px] font-black text-emerald-400 inline-flex items-center gap-1">
+              <ShieldCheck size={12} /> Zero-Duplicate Filter Active
+            </span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {decodes.slice(0, 10).map((d) => (
+              <div key={d.id} className="p-3 rounded-xl bg-[#040712] border border-white/10 space-y-1.5">
+                <div className="flex justify-between text-[11px] font-black">
+                  <span>{d.memberEmoji} {d.memberName}</span>
+                  <span className="text-emerald-400 font-mono">{d.hardnessScore}/100 · Unique ✓</span>
+                </div>
+                <div className="p-2 rounded-lg bg-black/70 border border-cyan-500/30 font-mono text-xs text-cyan-300 break-all select-all">
+                  {d.sendPattern}
+                </div>
+                <div className="text-[11px] text-slate-300"><b>অর্থ ({d.sampleAmount}):</b> {d.meaning}</div>
+                <div className="text-[10px] font-mono text-slate-400"><b>Receive:</b> {d.receiveNormalized}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* CLICK ANY ROBOT OR TOM -> INSPECTOR MODAL (VIEW JOB ROLE + 👍 LIKE WORK + DISMISS) */}
+      {inspectedMember && (
+        <div
+          className="fixed inset-0 z-[999] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setSelectedMemberId(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-3xl p-6 bg-[#0a0f24] border border-purple-500/45 text-white shadow-2xl space-y-4 relative"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              onClick={() => setSelectedMemberId(null)}
+              className="absolute top-4 right-4 p-2 rounded-xl bg-white/10 hover:bg-white/20 text-slate-300 cursor-pointer"
+            >
+              <X size={15} />
+            </button>
+
+            <div className="flex items-center gap-3.5">
+              <div
+                className="w-14 h-14 rounded-2xl flex items-center justify-center text-3xl border-2"
+                style={{ borderColor: inspectedMember.accent, backgroundColor: `${inspectedMember.accent}20` }}
+              >
+                {inspectedMember.emoji}
+              </div>
+              <div>
+                <div className="text-base font-black">{inspectedMember.name}</div>
+                <div className="text-xs text-cyan-300 font-bold">{inspectedMember.title}</div>
+                <div className="text-[10.5px] text-emerald-400 font-mono mt-0.5">
+                  👍 Total Likes from Boss: <b>{inspectedMember.likes || 0}</b>
+                </div>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-black/45 border border-white/10 text-xs text-slate-200 leading-relaxed">
+              <div className="text-[10px] font-black text-purple-300 uppercase mb-1">কিসের কাজ করে (Role &amp; Duty):</div>
+              {inspectedMember.jobDetails}
+            </div>
+
+            {inspectedMember.latestReply && (
+              <div className="p-3.5 rounded-2xl bg-black/45 border border-cyan-500/25 text-xs text-slate-200">
+                <div className="text-[10px] font-black text-cyan-300 uppercase mb-1">সর্বশেষ মতামত:</div>
+                {inspectedMember.latestReply.text}
+              </div>
+            )}
+
+            <div className="flex flex-wrap gap-2 pt-1">
+              <button
+                onClick={() => likeMember(inspectedMember.id)}
+                className="flex-1 py-2.5 rounded-xl text-xs font-black bg-gradient-to-r from-emerald-600 to-teal-500 text-white inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <ThumbsUp size={14} /> 👍 কাজ ভালো লেগেছে (Like)
+              </button>
+              <button
+                onClick={() => {
+                  handleHand(inspectedMember.id, 'accept');
+                  setSelectedMemberId(null);
+                }}
+                className="px-3.5 py-2.5 rounded-xl text-xs font-black bg-purple-600 hover:bg-purple-500 text-white cursor-pointer"
+              >
+                ✅ Decode
+              </button>
+              <button
+                onClick={() => {
+                  manageSeat(inspectedMember.id, 'dismiss');
+                  setSelectedMemberId(null);
+                }}
+                className="px-3.5 py-2.5 rounded-xl text-xs font-black bg-rose-600/25 hover:bg-rose-600 text-rose-300 hover:text-white cursor-pointer"
+              >
+                Leave Seat
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

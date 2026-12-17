@@ -18174,12 +18174,43 @@ try {
         }
     });
 
-    // Mount 6-AI Community & Unique Symbol Decode Workshop (2FA-Locked on Admin Panel!)
-    const ncCommunityInstance = registerNcCommunityEngine({ db, ncIntel: ncIntelInstance });
+    // Mount Dark Executive Boardroom Community (Boss Main Chair + Tom Throne + 6 Idle-Only Robot Seats — 2FA-Locked!)
+    const ncCommunityInstance = registerNcCommunityEngine({
+        db,
+        ncIntel: ncIntelInstance,
+        getBusyGuardianIds: () => {
+            const st = ncMonitorInstance?.getRuntimeState ? ncMonitorInstance.getRuntimeState() : null;
+            return st?.activeBarrierSquad ? [st.activeBarrierSquad] : [];
+        }
+    });
     app.get('/api/admin/community/state', requireAdminIpWhitelist, requireMasterAdminAuth, requireVault2faUnlocked, async (_req, res) => {
         try {
             const data = await ncCommunityInstance.getCommunityState();
             return res.json({ success: true, data });
+        } catch (e) {
+            return res.status(500).json({ success: false, error: e.message });
+        }
+    });
+    app.post('/api/admin/community/invite', requireAdminIpWhitelist, requireMasterAdminAuth, requireVault2faUnlocked, async (req, res) => {
+        try {
+            const result = await ncCommunityInstance.manageBoardroomSeat({
+                memberId: String(req.body?.memberId || ''),
+                action: String(req.body?.action || 'invite'),
+                inviteToken: String(req.body?.inviteToken || '')
+            });
+            if (!result.ok) return res.status(result.busy ? 409 : 400).json({ success: false, ...result });
+            return res.json({ success: true, ...result });
+        } catch (e) {
+            return res.status(500).json({ success: false, error: e.message });
+        }
+    });
+    app.post('/api/admin/community/like', requireAdminIpWhitelist, requireMasterAdminAuth, requireVault2faUnlocked, async (req, res) => {
+        try {
+            const result = await ncCommunityInstance.likeBoardroomMember({
+                memberId: String(req.body?.memberId || '')
+            });
+            if (!result.ok) return res.status(400).json({ success: false, error: result.error });
+            return res.json({ success: true, ...result });
         } catch (e) {
             return res.status(500).json({ success: false, error: e.message });
         }
