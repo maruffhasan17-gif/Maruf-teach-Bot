@@ -366,16 +366,28 @@
       if (!msg) return;
       const targetId = document.getElementById('chat-target').value;
       const btn = document.getElementById('btn-send');
+      const box = document.getElementById('chat-box');
       btn.disabled = true;
+      btn.textContent = 'Thinking...';
       inp.value = '';
+      // Instant optimistic UI bubble + Typing indicator!
+      const tempId = 'tmp_' + Date.now();
+      box.insertAdjacentHTML('beforeend',
+        `<div class="msg boss" id="${tempId}_b"><div class="msg-meta"><span>Boss Maruf</span></div><div>${esc(msg)}</div></div>` +
+        `<div class="msg guardian" id="${tempId}_t" style="opacity:.75;">⚡ Guardians &amp; AIs are replying...</div>`
+      );
+      box.scrollTop = box.scrollHeight;
       try {
         const res = await callApi('/chat', 'POST', { targetId, message: msg });
         if (!res.success) return toast(res.error || 'Chat failed', true);
         await loadLive();
-        const box = document.getElementById('chat-box');
         box.scrollTop = box.scrollHeight;
+      } catch (e) {
+        toast('Reply timeout, retrying sync...', true);
+        await loadLive();
       } finally {
         btn.disabled = false;
+        btn.textContent = 'Send 🚀';
       }
     }
 

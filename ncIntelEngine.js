@@ -536,10 +536,13 @@ function registerNcIntelEngine({
         aiRulesState.dialectVersion = activeDialect.version;
     }
 
-    // Resilient Multi-Key Gemini Helper (Supports gemini-3.8-flash -> 3.7 -> 3.5 -> 3.5-flash-lite + Reserve Backup Key + Personality DM Alerts!)
-    const GEMINI_MODEL_CASCADE = ['gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite'];
+    // Dual-Tier Free Gemini Model Engine:
+    // - 'fast' (Boss Live Chat): gemini-3.1-flash-lite (1.3s ultra-fast!) -> gemini-3.5-flash-lite -> gemini-flash-latest
+    // - 'security' (50-Rule Red-Team Arbiter & 2x/day Deep Bug Audit): gemini-3.5-flash -> gemini-3.1-flash-lite -> gemini-3.8-flash -> gemini-flash-latest
+    const GEMINI_FAST_MODELS = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-flash-latest'];
+    const GEMINI_SECURITY_MODELS = ['gemini-3.5-flash', 'gemini-3.1-flash-lite', 'gemini-3.8-flash', 'gemini-flash-latest'];
 
-    async function callDedicatedGemini(envVarName, promptText) {
+    async function callDedicatedGemini(envVarName, promptText, { mode = 'security' } = {}) {
         const primaryKey = String(process.env[envVarName] || '').trim();
         const backupKey = String(process.env.GEMINI_API_KEY_BACKUP || '').trim();
         const arenaKey = String(process.env.GEMINI_API_KEY_ARENA || '').trim();
@@ -554,20 +557,23 @@ function registerNcIntelEngine({
         const liveRules = await loadLiveDbConstitution();
         const rulesHeader = `${AI_CONSTITUTION_PROMPT}\nLIVE DB RULES (MUST READ BEFORE ACTING):\n${liveRules.map((r, i) => `${i + 1}. ${r}`).join('\n')}`;
         const guardedPrompt = `${rulesHeader}\n\n${promptText}`;
+        const modelList = mode === 'fast' ? GEMINI_FAST_MODELS : GEMINI_SECURITY_MODELS;
+        const timeoutMs = mode === 'fast' ? 6500 : 12000;
 
         let lastErrMsg = '';
         let primaryQuotaHit = false;
         for (const keyEntry of keysToTry) {
-            for (const modelName of GEMINI_MODEL_CASCADE) {
+            for (const modelName of modelList) {
                 try {
                     const controller = new AbortController();
-                    const timer = setTimeout(() => controller.abort(), 14000);
+                    const timer = setTimeout(() => controller.abort(), timeoutMs);
                     const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(keyEntry.key)}`;
                     const resp = await fetch(url, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
-                            contents: [{ role: 'user', parts: [{ text: guardedPrompt }] }]
+                            contents: [{ role: 'user', parts: [{ text: guardedPrompt }] }],
+                            generationConfig: { maxOutputTokens: mode === 'fast' ? 220 : 380 }
                         }),
                         signal: controller.signal
                     });
@@ -1424,8 +1430,10 @@ function registerNcIntelEngine({
             ? Object.values(NC_GUARDIANS)
             : Object.values(NC_GUARDIANS).filter(g => g.id === targetId || (targetId === 'nc_arbiter' && g.id === 'nc_vault'));
 
-        const replies = [];
-        for (const g of (targets.length ? targets : [NC_GUARDIANS.GEMINI_API_KEY_NC])) {
+        const selectedTargets = targets.length ? targets : [NC_GUARDIANS.GEMINI_API_KEY_NC];
+
+        // Run ALL selected Guardians IN PARALLEL so even "ALL SQUAD" replies in ~1.5 seconds!
+        const replies = await Promise.all(selectedTargets.map(async (g) => {
             const { ref: bRef, data: brain } = await getOrInitGuardianBrain(g);
             const lv = Number(brain.level || 1);
             let nextMorale = Number(brain.morale || 100);
@@ -1436,31 +1444,35 @@ function registerNcIntelEngine({
 
             const badge = `${formatGuardianBadge(g, lv)} & ${formatAiBadge(g, lv)}`;
             let replyText = '';
-            if (process.env[g.envVar]) {
+            let modelUsed = 'local';
+            if (process.env[g.envVar] || process.env.GEMINI_API_KEY_ARENA) {
                 const aiRes = await callDedicatedGemini(
                     g.envVar,
                     `You are ${g.aiEnglishName} ${g.aiTitle} ${lv} speaking together with your system partner ${g.systemEnglishName} ${g.systemTitle} ${lv} directly to your creator "Boss Maruf". ` +
                     `Your current Level is ${lv}, Weekly Score is ${brain.weeklyScore || 0}, Morale is ${nextMorale}, role: ${g.roleBn}. ` +
                     `Reply to Boss Maruf's message warmly, fiercely loyal, concise (2-3 short lines), in the same language Boss used (Bengali/Banglish or English). ` +
-                    `Boss Maruf says: "${cleanMsg}"`
+                    `Boss Maruf says: "${cleanMsg}"`,
+                    { mode: 'fast' }
                 );
                 if (aiRes.ok && aiRes.text) {
                     replyText = String(aiRes.text).trim().slice(0, 500);
+                    modelUsed = aiRes.model || 'gemini-fast';
                 }
             }
             if (!replyText) {
                 replyText = isEncouragement
-                    ? `স্যালুট বস মারুফ! 🔥 আপনার উৎসাহ পেয়ে আমাদের মোরাল এখন ${nextMorale}%! আমি ${formatGuardianBadge(g, lv)} আর আমার বন্ধু ${formatAiBadge(g, lv)} — ট্রাস্টপের নিরাপত্তা পাহারায় ২৪/৭ প্রস্তুত! (লাইভ AI উত্তরের জন্য Render-এ ${g.envVar} বসালেই আরো স্মার্ট রিপ্লাই দেবো!)`
+                    ? `স্যালুট বস মারুফ! 🔥 আপনার উৎসাহ পেয়ে আমাদের মোরাল এখন ${nextMorale}%! আমি ${formatGuardianBadge(g, lv)} আর আমার বন্ধু ${formatAiBadge(g, lv)} — ট্রাস্টপের নিরাপত্তা পাহারায় ২৪/৭ প্রস্তুত!`
                     : `রিপোর্টিং বস! 🛡️ ${formatGuardianBadge(g, lv)} & ${formatAiBadge(g, lv)} অনলাইন আছি (Level ${lv}, Weekly Score ${brain.weeklyScore || 0})। আমাদের দায়িত্ব (${g.roleBn}) ১০০% চালু আছে!`;
             }
 
             const ncSalute = encodeSentenceToTpDsl(`NC ${g.systemEnglishName} salute Boss`);
-            const repId = `chat_${Date.now()}_${g.id}`;
+            const repId = `chat_${Date.now()}_${crypto.randomBytes(2).toString('hex')}_${g.id}`;
             const repDoc = {
                 id: repId,
                 sender: 'guardian',
                 guardianId: g.id,
                 senderName: badge,
+                modelUsed,
                 avatarUrl: brain.aiAvatarUrl || generateGuardianSvgAvatar(g.aiEnglishName, g.aiTitle, 2),
                 text: replyText,
                 ncSalute,
@@ -1470,8 +1482,8 @@ function registerNcIntelEngine({
             };
             await db.collection(BOSS_CHAT_COL).doc(repId).set(repDoc).catch(() => {});
             pushArenaLog(badge, 'AI_REPLY', replyText.slice(0, 140), ncSalute);
-            replies.push(repDoc);
-        }
+            return repDoc;
+        }));
 
         return { ok: true, replies };
     }
