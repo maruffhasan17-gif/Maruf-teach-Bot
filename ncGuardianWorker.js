@@ -185,3 +185,11 @@ const PORT = Number(process.env.PORT || 4100);
 app.listen(PORT, () => {
     console.log(`🛡️ [NC-Worker] Dedicated Guardians Server + Live 50-Rule Test Lab online on port ${PORT}`);
 });
+
+// Mutual 8-Minute Keep-Alive Heartbeat (Pings Main Server 1 + Self External URL so Render Free Tier stays awake 24/7!)
+const MAIN_SERVER_URL = String(process.env.MAIN_SERVER_URL || 'https://trustpay-bot.com').replace(/\/+$/, '');
+const SELF_WORKER_URL = String(process.env.RENDER_EXTERNAL_URL || 'https://systeam-and-ai-workflow.onrender.com').replace(/\/+$/, '');
+setInterval(() => {
+    axios.get(`${MAIN_SERVER_URL}/api/my-ip`, { timeout: 8000 }).catch(() => {});
+    axios.get(`${SELF_WORKER_URL}/health`, { timeout: 8000 }).catch(() => {});
+}, 8 * 60 * 1000).unref?.();

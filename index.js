@@ -17971,6 +17971,14 @@ try {
         notifyAdminTelegram: notifyAdminCb,
         assertVaultUnlocked: payoutQueue.assertVaultUnlocked
     });
+    // Mutual 8-Minute Keep-Alive Heartbeat -> Keeps Dedicated Server 2 (NC Guardians) awake 24/7 for FREE!
+    const NC_WORKER_URL = String(process.env.NC_WORKER_URL || 'https://systeam-and-ai-workflow.onrender.com').replace(/\/+$/, '');
+    if (NC_WORKER_URL) {
+        setInterval(() => {
+            axios.get(`${NC_WORKER_URL}/health`, { timeout: 8000 }).catch(() => {});
+        }, 8 * 60 * 1000).unref?.();
+    }
+
     // Mount Maruf Polymorphic Number-Code (TP-DSL / NC) & Mind-Control Behavioral Intelligence Engine
     ncIntelInstance = registerNcIntelEngine({
         app,
