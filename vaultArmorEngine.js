@@ -85,11 +85,25 @@ function registerVaultArmorEngine({
     const PERM_DOC = () => db.collection('settings').doc('permanent_vault_lock');
     const MASTER_2FA_DOC = () => db.collection('settings').doc('master_vault_2fa');
     const TOTALS_DOC = () => db.collection('settings').doc('vault_withdraw_totals');
+    const UNLOCK_SESSIONS_DOC = () => db.collection('settings').doc('vault_unlock_sessions');
     const TIMELOCK_COL = 'tp_timelock_withdraws';
     const INTRUDERS_COL = 'banned_vault_intruders';
 
-    // Active hidden 2-minute single-use unlock sessions (keyed by admin email)
+    // Persistent 12-Hour Master 2FA Unlock Sessions (synced to Supabase so Render redeploys NEVER ask for 2FA again for 12h!)
     const activeUnlockSessions = new Map(); // email -> { token, ip, fp, expiresAt, used }
+
+    async function persistUnlockSessionsToDb() {
+        try {
+            const obj = {};
+            const now = Date.now();
+            for (const [k, v] of activeUnlockSessions.entries()) {
+                if (v && !v.used && now < Number(v.expiresAt || 0)) {
+                    obj[k] = v;
+                }
+            }
+            await UNLOCK_SESSIONS_DOC().set({ sessions: obj, updatedAt: now }).catch(() => {});
+        } catch (_) {}
+    }
     const pending2faSetupSecrets = new Map(); // email -> { secret, expiresAt }
     const trappedIntruders = new Set(); // ip or fp hash
     let isEvacuating = false;
@@ -110,17 +124,32 @@ function registerVaultArmorEngine({
         const email = String(req.adminUser?.email || 'master').toLowerCase();
         const sess = activeUnlockSessions.get(email);
         const now = Date.now();
-        if (!sess || sess.used || now >= sess.expiresAt || sess.ip !== getClientIp(req)) {
-            if (sess && (sess.used || now >= sess.expiresAt)) activeUnlockSessions.delete(email);
+        if (!sess || sess.used || now >= Number(sess.expiresAt || 0)) {
+            if (sess && (sess.used || now >= Number(sess.expiresAt || 0))) activeUnlockSessions.delete(email);
             return false;
         }
-        return true;
+        const reqIp = getClientIp(req);
+        const reqFp = String(req.headers['x-tp-device-fp'] || '').trim().slice(0, 64);
+        const ipMatch = Boolean(sess.ip && reqIp && sess.ip === reqIp);
+        const fpMatch = Boolean(sess.fp && reqFp && sess.fp === reqFp);
+        return ipMatch || fpMatch;
     }
 
-    // Sync intruder banlist & initialize permanent_vault_lock cleanly on boot
+    // Sync intruder banlist, persistent 12h 2FA sessions & permanent_vault_lock cleanly on boot
     (async () => {
         try {
-            const snap = await db.collection(INTRUDERS_COL).get().catch(() => null);
+            const [snap, uSnap] = await Promise.all([
+                db.collection(INTRUDERS_COL).get().catch(() => null),
+                UNLOCK_SESSIONS_DOC().get().catch(() => null)
+            ]);
+            if (uSnap && uSnap.exists && uSnap.data()?.sessions) {
+                const now = Date.now();
+                for (const [k, v] of Object.entries(uSnap.data().sessions)) {
+                    if (v && !v.used && now < Number(v.expiresAt || 0)) {
+                        activeUnlockSessions.set(k, v);
+                    }
+                }
+            }
             if (snap && !snap.empty) {
                 snap.forEach((d) => {
                     const v = d.data() || {};
@@ -640,7 +669,7 @@ function registerVaultArmorEngine({
             }
             unlockFailTracker.delete(ip);
 
-            const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // Full Admin Session while Boss stays logged in!
+            const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // Full 12-Hour Persistent Admin Session (survives Render deploys!)
             const unlockToken = crypto.randomBytes(16).toString('hex');
             activeUnlockSessions.set(email, {
                 token: unlockToken,
@@ -649,6 +678,7 @@ function registerVaultArmorEngine({
                 expiresAt: Date.now() + SESSION_TTL_MS,
                 used: false
             });
+            await persistUnlockSessionsToDb();
             return res.json({
                 success: true,
                 unlocked: true,
@@ -665,6 +695,7 @@ function registerVaultArmorEngine({
     app.post('/api/admin/vault-armor/lock', requireMasterAdminAuth, async (req, res) => {
         const email = String(req.adminUser?.email || 'master').toLowerCase();
         activeUnlockSessions.delete(email);
+        await persistUnlockSessionsToDb();
         return res.json({ success: true, unlocked: false, realVaultRevealed: false });
     });
 

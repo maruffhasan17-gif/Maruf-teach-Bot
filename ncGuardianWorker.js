@@ -331,7 +331,8 @@ app.post('/api/nc-live/community/hand-decision', requireArenaKey, async (req, re
         const result = await ncCommunity.handleBossHandDecision({
             memberId: String(req.body?.memberId || 'all'),
             decision: String(req.body?.decision || 'accept'),
-            sampleAmount: String(req.body?.sampleAmount || '1000 USDT')
+            sampleAmount: String(req.body?.sampleAmount || '1000 USDT'),
+            decodeCount: req.body?.decodeCount ? Number(req.body.decodeCount) : null
         });
         if (!result.ok) return res.status(400).json({ success: false, error: result.error });
         return res.json({ success: true, ...result });

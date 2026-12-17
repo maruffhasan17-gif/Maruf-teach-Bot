@@ -33,57 +33,76 @@ function getAdminDeviceFp() {
   }
 }
 
-function RobotSeatAvatar({ member, onClick, isThrone = false }) {
+function RobotSeatAvatar({ member, onClick, onTrack, isThrone = false }) {
   const raised = Boolean(member.hand?.handRaised);
+  const isWriting = member.workspace?.status === 'WRITING_LIVE' || member.hand?.status === 'writing_live';
+  const hasStudio = Boolean(member.workspace && (member.workspace.items?.length > 0 || isWriting));
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="group relative flex flex-col items-center cursor-pointer focus:outline-none transition-transform hover:scale-105"
-    >
-      {/* IDENTITY LABEL FLOATING ABOVE HEAD */}
-      <div
-        className="mb-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black tracking-wide whitespace-nowrap border shadow-lg"
-        style={{
-          backgroundColor: isThrone ? 'rgba(245,158,11,0.2)' : `${member.accent}22`,
-          borderColor: isThrone ? 'rgba(251,191,36,0.6)' : `${member.accent}70`,
-          color: isThrone ? '#fde68a' : '#f8fafc'
-        }}
+    <div className="flex flex-col items-center">
+      <button
+        type="button"
+        onClick={onClick}
+        className="group relative flex flex-col items-center cursor-pointer focus:outline-none transition-transform hover:scale-105"
       >
-        {member.headTag || member.name}
-      </div>
+        {/* IDENTITY LABEL FLOATING ABOVE HEAD */}
+        <div
+          className="mb-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black tracking-wide whitespace-nowrap border shadow-lg"
+          style={{
+            backgroundColor: isThrone ? 'rgba(245,158,11,0.2)' : `${member.accent}22`,
+            borderColor: isThrone ? 'rgba(251,191,36,0.6)' : `${member.accent}70`,
+            color: isThrone ? '#fde68a' : '#f8fafc'
+          }}
+        >
+          {member.headTag || member.name}
+        </div>
 
-      {/* ROBOT OR TOM THRONE AVATAR */}
-      <div
-        className={`relative flex items-center justify-center rounded-2xl border-2 shadow-2xl ${
-          isThrone
-            ? 'w-16 h-16 bg-gradient-to-br from-amber-500/30 via-purple-700/40 to-slate-950 border-amber-400 shadow-amber-500/25'
-            : 'w-14 h-14 bg-gradient-to-br from-slate-900 to-slate-950'
-        }`}
-        style={!isThrone ? { borderColor: member.accent, boxShadow: `0 0 22px ${member.accent}35` } : undefined}
-      >
-        <span className={isThrone ? 'text-3xl' : 'text-2xl'}>{member.emoji}</span>
-        {isThrone && (
-          <span className="absolute -top-2.5 -right-2.5 w-6 h-6 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center shadow">
-            <Crown size={13} />
-          </span>
-        )}
-        {raised && (
-          <span className="absolute -top-2 -left-2 px-1.5 py-0.5 rounded-full text-[10px] font-black bg-amber-500 text-slate-950 animate-bounce shadow">
-            🙋
-          </span>
-        )}
-        {Number(member.likes || 0) > 0 && (
-          <span className="absolute -bottom-2 -right-2 px-1.5 py-0.5 rounded-full text-[9px] font-black bg-emerald-500 text-slate-950 shadow">
-            👍 {member.likes}
-          </span>
-        )}
-      </div>
+        {/* ROBOT OR TOM THRONE AVATAR */}
+        <div
+          className={`relative flex items-center justify-center rounded-2xl border-2 shadow-2xl ${
+            isThrone
+              ? 'w-16 h-16 bg-gradient-to-br from-amber-500/30 via-purple-700/40 to-slate-950 border-amber-400 shadow-amber-500/25'
+              : 'w-14 h-14 bg-gradient-to-br from-slate-900 to-slate-950'
+          }`}
+          style={!isThrone ? { borderColor: member.accent, boxShadow: `0 0 22px ${member.accent}35` } : undefined}
+        >
+          <span className={isThrone ? 'text-3xl' : 'text-2xl'}>{member.emoji}</span>
+          {isThrone && (
+            <span className="absolute -top-2.5 -right-2.5 w-6 h-6 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center shadow">
+              <Crown size={13} />
+            </span>
+          )}
+          {raised && (
+            <span className="absolute -top-2 -left-2 px-1.5 py-0.5 rounded-full text-[10px] font-black bg-amber-500 text-slate-950 animate-bounce shadow">
+              🙋
+            </span>
+          )}
+          {Number(member.likes || 0) > 0 && (
+            <span className="absolute -bottom-2 -right-2 px-1.5 py-0.5 rounded-full text-[9px] font-black bg-emerald-500 text-slate-950 shadow">
+              👍 {member.likes}
+            </span>
+          )}
+        </div>
 
-      <span className="mt-1.5 text-[9.5px] font-mono text-slate-400 group-hover:text-cyan-300">
-        {isThrone ? 'Royal Side Throne' : member.badge}
-      </span>
-    </button>
+        <span className="mt-1.5 text-[9.5px] font-mono text-slate-400 group-hover:text-cyan-300">
+          {isThrone ? 'Royal Side Throne' : member.badge}
+        </span>
+      </button>
+
+      {/* LIVE TRACK BUTTON RIGHT UNDERNEATH AI WHEN WRITING OR SUBMITTED */}
+      {hasStudio && (
+        <button
+          type="button"
+          onClick={() => onTrack && onTrack(member.id)}
+          className={`mt-1 px-2.5 py-0.5 rounded-full text-[9.5px] font-black border cursor-pointer transition-all ${
+            isWriting
+              ? 'bg-emerald-500/25 border-emerald-400 text-emerald-300 animate-pulse'
+              : 'bg-cyan-500/15 hover:bg-cyan-500/30 border-cyan-400/50 text-cyan-300'
+          }`}
+        >
+          {isWriting ? '👁️ Track Live...' : '👁️ Track Studio'}
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -96,11 +115,20 @@ export default function AiCommunityHub({ apiBase }) {
   const [loading, setLoading] = useState(false);
   const [msgInput, setMsgInput] = useState('');
   const [sampleAmount, setSampleAmount] = useState('1000 USDT');
+  const [decodeCount, setDecodeCount] = useState(3);
   const [busy, setBusy] = useState('');
   const [toast, setToast] = useState({ msg: '', err: false });
   const [inviteOpen, setInviteOpen] = useState(false);
   const [selectedMemberId, setSelectedMemberId] = useState(null);
+  const [trackMemberId, setTrackMemberId] = useState(null);
+  const [copiedId, setCopiedId] = useState('');
   const [copiedTomLink, setCopiedTomLink] = useState(false);
+
+  const copyText = (txt, id) => {
+    navigator.clipboard?.writeText(String(txt || '')).catch(() => {});
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(''), 1800);
+  };
 
   const showToast = (msg, err = false) => {
     setToast({ msg, err });
@@ -240,17 +268,20 @@ export default function AiCommunityHub({ apiBase }) {
   const handleHand = async (memberId, decision) => {
     if (busy) return;
     setBusy(`hand_${memberId}`);
+    if (decision === 'accept' && memberId !== 'all') {
+      setTrackMemberId(memberId); // Auto-open VS Code Live Track Studio for Boss!
+    }
     try {
       const r = await fetch(`${apiBase}/api/admin/community/hand-decision`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-TP-Device-Fp': getAdminDeviceFp() },
-        body: JSON.stringify({ memberId, decision, sampleAmount })
+        body: JSON.stringify({ memberId, decision, sampleAmount, decodeCount })
       });
       const j = await r.json();
       if (!j.success) return showToast(j.error || 'Decode failed', true);
       if (decision === 'accept') {
         const pick = j.tomsHardestPick;
-        showToast(pick ? `🏆 Decode Notepad জমা! Tom's Hardest Pick: ${pick.memberName} (${pick.hardnessScore}/100)!` : '✅ Accepted AI submitted decode!');
+        showToast(pick ? `🏆 ${j.targetCount || decodeCount}টি করে Decode সাবমিট! Tom's Hardest: ${pick.memberName} (${pick.hardnessScore}/100)!` : '✅ Accepted AI submitted decodes!');
       }
       await fetchCommunity(true);
     } catch (e) {
@@ -290,6 +321,7 @@ export default function AiCommunityHub({ apiBase }) {
   const decodes = data?.decodes || [];
   const hardest = data?.tomsHardestPick || null;
   const inspectedMember = selectedMemberId ? members.find((m) => m.id === selectedMemberId) : null;
+  const trackedMember = trackMemberId ? members.find((m) => m.id === trackMemberId) : null;
 
   return (
     <div className="min-h-[88vh] rounded-3xl p-5 md:p-6 bg-[#040712] text-slate-100 border border-purple-500/25 shadow-2xl space-y-6 relative overflow-hidden">
@@ -443,7 +475,7 @@ export default function AiCommunityHub({ apiBase }) {
 
           {/* TOM'S ROYAL SIDE THRONE RIGHT BESIDE BOSS */}
           {tom && tom.seated ? (
-            <RobotSeatAvatar member={tom} isThrone onClick={() => setSelectedMemberId('ai_tom')} />
+            <RobotSeatAvatar member={tom} isThrone onClick={() => setSelectedMemberId('ai_tom')} onTrack={(id) => setTrackMemberId(id)} />
           ) : (
             <button
               type="button"
@@ -467,7 +499,7 @@ export default function AiCommunityHub({ apiBase }) {
           <div className="lg:col-span-3 flex lg:flex-col justify-around items-center gap-5">
             {leftRobots.map((r) =>
               r.seated ? (
-                <RobotSeatAvatar key={r.id} member={r} onClick={() => setSelectedMemberId(r.id)} />
+                <RobotSeatAvatar key={r.id} member={r} onClick={() => setSelectedMemberId(r.id)} onTrack={(id) => setTrackMemberId(id)} />
               ) : (
                 <button
                   key={r.id}
@@ -524,7 +556,7 @@ export default function AiCommunityHub({ apiBase }) {
           <div className="lg:col-span-3 flex lg:flex-col justify-around items-center gap-5">
             {rightRobots.map((r) =>
               r.seated ? (
-                <RobotSeatAvatar key={r.id} member={r} onClick={() => setSelectedMemberId(r.id)} />
+                <RobotSeatAvatar key={r.id} member={r} onClick={() => setSelectedMemberId(r.id)} onTrack={(id) => setTrackMemberId(id)} />
               ) : (
                 <button
                   key={r.id}
@@ -579,7 +611,17 @@ export default function AiCommunityHub({ apiBase }) {
                 </button>
               ))}
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
+              <select
+                value={decodeCount}
+                onChange={(e) => setDecodeCount(Number(e.target.value))}
+                className="px-2.5 py-1.5 rounded-xl bg-black/60 border border-purple-400/35 text-[11px] font-black text-purple-200 outline-none"
+                title="How many decodes each AI should write"
+              >
+                {[1, 2, 3, 5, 8, 10].map((n) => (
+                  <option key={n} value={n}>{n} Decodes</option>
+                ))}
+              </select>
               <input
                 type="text"
                 value={sampleAmount}
@@ -592,7 +634,7 @@ export default function AiCommunityHub({ apiBase }) {
                 disabled={Boolean(busy) || seatedCount === 0}
                 className="px-3.5 py-1.5 rounded-xl text-[11px] font-black bg-emerald-600 hover:bg-emerald-500 text-white inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
               >
-                <Check size={13} /> {busy === 'hand_all' ? 'Working...' : `Accept Hands (${raisedCount}) → Decode Notepad`}
+                <Check size={13} /> {busy === 'hand_all' ? 'Writing in VS Studio...' : `Accept Hands (${raisedCount}) → ${decodeCount} Decodes`}
               </button>
             </div>
           </div>
@@ -693,19 +735,163 @@ export default function AiCommunityHub({ apiBase }) {
             </span>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {decodes.slice(0, 10).map((d) => (
-              <div key={d.id} className="p-3 rounded-xl bg-[#040712] border border-white/10 space-y-1.5">
-                <div className="flex justify-between text-[11px] font-black">
-                  <span>{d.memberEmoji} {d.memberName}</span>
-                  <span className="text-emerald-400 font-mono">{d.hardnessScore}/100 · Unique ✓</span>
+            {decodes.slice(0, 12).map((d) => (
+              <div key={d.id} className="rounded-xl bg-[#18181b] border border-slate-700/80 overflow-hidden shadow-lg">
+                {/* VS CODE MINI TITLE BAR */}
+                <div className="px-3 py-1.5 bg-[#111114] border-b border-slate-800 flex items-center justify-between text-[10.5px]">
+                  <div className="flex items-center gap-2">
+                    <span className="flex gap-1"><i className="w-2 h-2 rounded-full bg-rose-500 inline-block" /><i className="w-2 h-2 rounded-full bg-amber-400 inline-block" /><i className="w-2 h-2 rounded-full bg-emerald-500 inline-block" /></span>
+                    <span className="font-mono font-black text-slate-200">{d.memberEmoji} {d.memberName}</span>
+                    {d.isTomsHardestPick && <span className="px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 font-black">🏆 Hardest</span>}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-emerald-400 font-mono">{d.hardnessScore}/100</span>
+                    <button
+                      onClick={() => setTrackMemberId(d.memberId)}
+                      className="px-2 py-0.5 rounded bg-cyan-600/25 hover:bg-cyan-600 text-cyan-200 font-black cursor-pointer"
+                    >
+                      👁️ Track
+                    </button>
+                  </div>
                 </div>
-                <div className="p-2 rounded-lg bg-black/70 border border-cyan-500/30 font-mono text-xs text-cyan-300 break-all select-all">
-                  {d.sendPattern}
+                <div className="p-3 space-y-2 font-mono text-xs">
+                  {/* 1. PLAIN TEXT / URL ON TOP */}
+                  <div className="p-2 rounded-lg bg-[#0d1117] border border-emerald-500/25 flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[9.5px] text-emerald-400 font-black uppercase">// 1. Plain Text / URL / Action</div>
+                      <div className="text-emerald-200 break-all mt-0.5">{d.plainTarget || `Send ${d.sampleAmount}`}</div>
+                    </div>
+                    <button onClick={() => copyText(d.plainTarget || d.sampleAmount, `p_${d.id}`)} className="shrink-0 p-1 rounded bg-white/5 hover:bg-white/15 text-slate-300 cursor-pointer" title="Copy Plain">
+                      {copiedId === `p_${d.id}` ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
+                    </button>
+                  </div>
+                  {/* 2. SECRET SYMBOL DECODE BELOW */}
+                  <div className="p-2 rounded-lg bg-[#0d1117] border border-cyan-500/35 flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[9.5px] text-cyan-400 font-black uppercase">// 2. Secret Symbol Decode (SHA-256 Unique ✓)</div>
+                      <div className="text-cyan-300 font-black break-all mt-0.5 select-all">{d.sendPattern}</div>
+                    </div>
+                    <button onClick={() => copyText(d.sendPattern, `s_${d.id}`)} className="shrink-0 p-1 rounded bg-white/5 hover:bg-white/15 text-cyan-300 cursor-pointer" title="Copy Secret Decode">
+                      {copiedId === `s_${d.id}` ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
+                    </button>
+                  </div>
+                  {/* 3. BENGALI EXPLANATION & RECEIVE AUTO-CORRECT */}
+                  <div className="p-2 rounded-lg bg-[#121629] border border-purple-500/25 font-sans">
+                    <div className="text-[10px] font-black text-amber-300 mb-0.5">🇧🇩 বাংলায় বিস্তারিত অর্থ:</div>
+                    <div className="text-[11.5px] text-slate-200 leading-relaxed">{d.meaning}</div>
+                    <div className="text-[10px] font-mono text-slate-400 mt-1">↳ Receive Auto-Correct: {d.receiveNormalized}</div>
+                  </div>
                 </div>
-                <div className="text-[11px] text-slate-300"><b>অর্থ ({d.sampleAmount}):</b> {d.meaning}</div>
-                <div className="text-[10px] font-mono text-slate-400"><b>Receive:</b> {d.receiveNormalized}</div>
               </div>
             ))}
+          </div>
+        </div>
+      )}
+
+      {/* LIVE VS CODE / CODE STUDIO TRACK MODAL (EXCLUSIVELY FOR WATCHING ONE AI WRITE + COPY + FINAL OUTPUT) */}
+      {trackedMember && (
+        <div
+          className="fixed inset-0 z-[1000] bg-black/80 backdrop-blur-md flex items-center justify-center p-3 md:p-6"
+          onClick={() => setTrackMemberId(null)}
+        >
+          <div
+            className="w-full max-w-4xl max-h-[88vh] flex flex-col rounded-2xl overflow-hidden bg-[#1e1e1e] border border-cyan-500/45 text-slate-100 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* VS CODE TOP WINDOW BAR */}
+            <div className="px-4 py-2.5 bg-[#18181b] border-b border-slate-800 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="flex gap-1.5">
+                  <span className="w-3 h-3 rounded-full bg-rose-500" />
+                  <span className="w-3 h-3 rounded-full bg-amber-400" />
+                  <span className="w-3 h-3 rounded-full bg-emerald-500" />
+                </div>
+                <span className="font-mono text-xs font-black text-cyan-300 truncate">
+                  {trackedMember.emoji} {trackedMember.name} — {trackedMember.workspace?.fileName || 'decode_studio.tpnc'}
+                </span>
+                <span className={`px-2 py-0.5 rounded-full text-[9.5px] font-black ${
+                  trackedMember.workspace?.status === 'WRITING_LIVE'
+                    ? 'bg-emerald-500/20 text-emerald-300 animate-pulse'
+                    : 'bg-purple-500/25 text-purple-200'
+                }`}>
+                  {trackedMember.workspace?.status === 'WRITING_LIVE' ? '✍️ WRITING LIVE' : '✅ FINAL OUTPUT SUBMITTED'}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => handleHand(trackedMember.id, 'accept')}
+                  disabled={Boolean(busy)}
+                  className="px-2.5 py-1 rounded-lg text-[10.5px] font-black bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer disabled:opacity-40"
+                >
+                  ⚡ Write {decodeCount} New
+                </button>
+                <button
+                  onClick={() => setTrackMemberId(null)}
+                  className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-slate-300 cursor-pointer"
+                >
+                  <X size={15} />
+                </button>
+              </div>
+            </div>
+
+            {/* VS CODE EDITOR CONTENT */}
+            <div className="flex-1 overflow-y-auto p-4 space-y-3 font-mono text-xs bg-[#1e1e1e]">
+              {(!trackedMember.workspace?.items || trackedMember.workspace.items.length === 0) ? (
+                <div className="py-12 text-center text-emerald-400 animate-pulse">
+                  ✍️ {trackedMember.name} এখন আপনার নির্দেশ অনুযায়ী ফুল পটেনশিয়ালে ইউনিক সিম্বল ডিকোড লিখছে...
+                </div>
+              ) : (
+                trackedMember.workspace.items.map((item, idx) => (
+                  <div key={item.id || idx} className="rounded-xl bg-[#141418] border border-slate-700/80 p-3.5 space-y-2">
+                    <div className="flex items-center justify-between text-[10.5px] text-slate-400 border-b border-slate-800 pb-1.5">
+                      <span className="text-purple-300 font-black">
+                        // Decode #{idx + 1} · Hardness {item.hardnessScore}/100 · SHA-256 Unique ✓
+                      </span>
+                      <button
+                        onClick={() => copyText(`PLAIN: ${item.plainTarget || item.sampleAmount}\nDECODE: ${item.sendPattern}\nMEANING: ${item.meaning}`, `all_${item.id}`)}
+                        className="px-2 py-0.5 rounded bg-cyan-600/25 hover:bg-cyan-600 text-cyan-200 font-black inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        {copiedId === `all_${item.id}` ? <><Check size={11} /> Copied All!</> : <><Copy size={11} /> Copy Block</>}
+                      </button>
+                    </div>
+                    <div className="flex gap-3">
+                      <span className="text-slate-600 select-none w-5 text-right">01</span>
+                      <div className="flex-1">
+                        <span className="text-slate-500">PLAIN_URL_OR_TEXT = </span>
+                        <span className="text-emerald-300 font-bold break-all">&quot;{item.plainTarget || `Send ${item.sampleAmount}`}&quot;</span>
+                      </div>
+                    </div>
+                    <div className="flex gap-3">
+                      <span className="text-slate-600 select-none w-5 text-right">02</span>
+                      <div className="flex-1">
+                        <span className="text-slate-500">SECRET_DECODE     = </span>
+                        <span className="text-cyan-300 font-black break-all select-all">&quot;{item.sendPattern}&quot;</span>
+                      </div>
+                    </div>
+                    <div className="flex gap-3">
+                      <span className="text-slate-600 select-none w-5 text-right">03</span>
+                      <div className="flex-1">
+                        <span className="text-slate-500">SERVER_AUTO_FIX   = </span>
+                        <span className="text-amber-300 break-all">&quot;{item.receiveNormalized}&quot;</span>
+                      </div>
+                    </div>
+                    <div className="flex gap-3 pt-1">
+                      <span className="text-slate-600 select-none w-5 text-right">04</span>
+                      <div className="flex-1 font-sans text-xs text-slate-200 bg-purple-950/35 border border-purple-500/25 rounded-lg p-2.5 leading-relaxed">
+                        <b className="text-amber-300">🇧🇩 বাংলায় ব্যাখ্যা:</b> {item.meaning}
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            {/* VS CODE INTEGRATED TERMINAL FOOTER */}
+            <div className="px-4 py-2.5 bg-[#121216] border-t border-slate-800 font-mono text-[10.5px] text-emerald-400 space-y-0.5 max-h-24 overflow-y-auto">
+              {(trackedMember.workspace?.logs || []).map((l, i) => (
+                <div key={i} className="truncate">{l}</div>
+              ))}
+            </div>
           </div>
         </div>
       )}

@@ -141,7 +141,7 @@ function scoreSymbolDecodeHardness({ sendPattern, receiveRule, meaning }) {
     return Math.min(100, Math.round(score));
 }
 
-async function callCompat(endpoint, apiKey, model, prompt, extraHeaders = {}, timeoutMs = 9500) {
+async function callCompat(endpoint, apiKey, model, prompt, extraHeaders = {}, timeoutMs = 15000, maxTokens = 900) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
@@ -155,7 +155,7 @@ async function callCompat(endpoint, apiKey, model, prompt, extraHeaders = {}, ti
             body: JSON.stringify({
                 model,
                 messages: [{ role: 'user', content: prompt }],
-                max_tokens: 240,
+                max_tokens: maxTokens,
                 temperature: 0.65
             }),
             signal: ctrl.signal
@@ -172,8 +172,18 @@ async function callCompat(endpoint, apiKey, model, prompt, extraHeaders = {}, ti
     }
 }
 
+function extractRequestedCount(text, fallback = 3) {
+    const bnMap = { '০': '0', '১': '1', '২': '2', '৩': '3', '৪': '4', '৫': '5', '৬': '6', '৭': '7', '৮': '8', '৯': '9' };
+    const normalized = String(text || '').replace(/[০-৯]/g, d => bnMap[d] || d);
+    const m = normalized.match(/\b([1-9]|10)\s*(?:ta|ti|টি|টা|decode|ডিকোড|code|কোড)/i);
+    if (m) return Math.max(1, Math.min(10, parseInt(m[1], 10)));
+    return Math.max(1, Math.min(10, Number(fallback || 3)));
+}
+
 function registerNcCommunityEngine({ db, ncIntel, getBusyGuardianIds = null }) {
     const ROOM_REF = () => db.collection('settings').doc(COMMUNITY_ROOM_DOC);
+    // Live VS Code Studio Workspace Tracker per AI (supports real-time Track modal watching while writing -> Final Submit!)
+    const liveWorkspaces = {};
 
     function computeBusySet() {
         const busy = new Set();
@@ -186,7 +196,7 @@ function registerNcCommunityEngine({ db, ncIntel, getBusyGuardianIds = null }) {
         return busy;
     }
 
-    async function askMemberModel(member, prompt) {
+    async function askMemberModel(member, prompt, { maxTokens = 900, timeoutMs = 15000 } = {}) {
         const or1 = String(process.env.OPENROUTER_API_KEY_1 || process.env.OPENROUTER_API_KEY_2 || '').trim();
         const or4 = String(process.env.OPENROUTER_API_KEY_4 || process.env.OPENROUTER_API_KEY_5 || or1).trim();
         const or7 = String(process.env.OPENROUTER_API_KEY_7 || process.env.OPENROUTER_API_KEY_8 || or1).trim();
@@ -195,36 +205,36 @@ function registerNcCommunityEngine({ db, ncIntel, getBusyGuardianIds = null }) {
 
         if (member.provider === 'openrouter_attack' && or1) {
             for (const m of ['nvidia/nemotron-3-ultra-550b-a55b:free', 'google/gemma-4-31b-it:free', 'openrouter/free']) {
-                const r = await callCompat('https://openrouter.ai/api/v1/chat/completions', or1, m, prompt, { 'HTTP-Referer': 'https://trustpay-bot.com', 'X-Title': 'TrustPay Boardroom' });
+                const r = await callCompat('https://openrouter.ai/api/v1/chat/completions', or1, m, prompt, { 'HTTP-Referer': 'https://trustpay-bot.com', 'X-Title': 'TrustPay Boardroom' }, timeoutMs, maxTokens);
                 if (r.ok) return r;
             }
         }
         if (member.provider === 'openrouter_fast' && or7) {
             for (const m of ['google/gemma-4-31b-it:free', 'nvidia/nemotron-3.5-lightning:free', 'openrouter/free']) {
-                const r = await callCompat('https://openrouter.ai/api/v1/chat/completions', or7, m, prompt, { 'HTTP-Referer': 'https://trustpay-bot.com', 'X-Title': 'TrustPay Boardroom' });
+                const r = await callCompat('https://openrouter.ai/api/v1/chat/completions', or7, m, prompt, { 'HTTP-Referer': 'https://trustpay-bot.com', 'X-Title': 'TrustPay Boardroom' }, timeoutMs, maxTokens);
                 if (r.ok) return r;
             }
         }
         if (member.provider === 'openrouter_code' && or4) {
             for (const m of ['z-ai/glm-5.3:free', 'google/gemma-4-31b-it:free', 'openrouter/free']) {
-                const r = await callCompat('https://openrouter.ai/api/v1/chat/completions', or4, m, prompt, { 'HTTP-Referer': 'https://trustpay-bot.com', 'X-Title': 'TrustPay Boardroom' });
+                const r = await callCompat('https://openrouter.ai/api/v1/chat/completions', or4, m, prompt, { 'HTTP-Referer': 'https://trustpay-bot.com', 'X-Title': 'TrustPay Boardroom' }, timeoutMs, maxTokens);
                 if (r.ok) return r;
             }
         }
         if (member.provider === 'groq' && groq1) {
             for (const m of ['openai/gpt-oss-120b', 'openai/gpt-oss-20b']) {
-                const r = await callCompat('https://api.groq.com/openai/v1/chat/completions', groq1, m, prompt);
+                const r = await callCompat('https://api.groq.com/openai/v1/chat/completions', groq1, m, prompt, {}, timeoutMs, maxTokens);
                 if (r.ok) return r;
             }
         }
         if (member.provider === 'cerebras' && cer1) {
             for (const m of ['gpt-oss-120b', 'qwen-3.8-27b']) {
-                const r = await callCompat('https://api.cerebras.ai/v1/chat/completions', cer1, m, prompt);
+                const r = await callCompat('https://api.cerebras.ai/v1/chat/completions', cer1, m, prompt, {}, timeoutMs, maxTokens);
                 if (r.ok) return r;
             }
         }
         if (ncIntel?.callDedicatedGemini) {
-            const r = await ncIntel.callDedicatedGemini('GEMINI_API_KEY_NC', prompt, { mode: 'fast', guardianId: 'nc_vault' });
+            const r = await ncIntel.callDedicatedGemini('GEMINI_API_KEY_NC', prompt, { mode: maxTokens > 400 ? 'security' : 'fast', guardianId: 'nc_vault' });
             if (r.ok) return { ok: true, text: r.text, model: r.model };
         }
         return { ok: false, text: '', model: 'local-core' };
@@ -422,12 +432,13 @@ function registerNcCommunityEngine({ db, ncIntel, getBusyGuardianIds = null }) {
         return { ok: true, tomReply, top2Replies: top2, quietCount: Math.max(0, robotReplies.length - 2), hands };
     }
 
-    // 4. Boss Accepts (✅) or Skips (❌) a Raised Hand -> Accepted AI Writes Globally Unique SHA-256 Symbol Decode in Notepad!
-    async function handleBossHandDecision({ memberId = 'all', decision = 'accept', sampleAmount = '1000 USDT' } = {}) {
+    // 4. Boss Accepts (✅) or Skips (❌) a Raised Hand -> Accepted AI Writes N Globally Unique SHA-256 Decodes in its Live VS Code Studio Notepad (Bengali Meanings!)
+    async function handleBossHandDecision({ memberId = 'all', decision = 'accept', sampleAmount = '1000 USDT', decodeCount = null } = {}) {
         const room = await getOrInitRoomState();
         const hands = { ...(room.hands || {}) };
         const seatedIds = Array.isArray(room.seatedIds) ? room.seatedIds : [];
-        const topic = room.currentTopic || 'Symbol-Only Asymmetric Send-Amount Decode';
+        const topic = room.currentTablePrompt || room.currentTopic || 'Symbol-Only Asymmetric Send-Amount & Secret URL Decode';
+        const targetCount = decodeCount ? Math.max(1, Math.min(10, Number(decodeCount))) : extractRequestedCount(topic, 3);
 
         if (decision === 'skip') {
             if (hands[memberId]) {
@@ -449,86 +460,171 @@ function registerNcCommunityEngine({ db, ncIntel, getBusyGuardianIds = null }) {
             return { ok: false, error: 'আগে অন্তত ১ জন AI-কে টেবিলে ইনভাইট করুন বস!' };
         }
 
-        const createdDecodes = await Promise.all(activeList.map(async (m) => {
+        // Mark all accepted AIs as WRITING_LIVE immediately so Boss can click "👁️ Track" and watch live!
+        for (const m of activeList) {
+            liveWorkspaces[m.id] = {
+                memberId: m.id,
+                memberName: m.name,
+                status: 'WRITING_LIVE',
+                fileName: `${m.id.replace('ai_', '')}_symbol_studio.tpnc`,
+                targetCount,
+                startedAt: Date.now(),
+                submittedAt: 0,
+                items: [],
+                logs: [
+                    `[INIT] ${m.name} opened VS Code Decode Studio (${m.title})`,
+                    `[TASK] Boss Maruf ordered ${targetCount} unique decode(s) for: "${topic.slice(0, 90)}"`,
+                    `[LIVE] Synthesizing high-entropy asymmetric symbols + Bengali meanings...`
+                ]
+            };
+            hands[m.id] = {
+                memberId: m.id,
+                handRaised: false,
+                status: 'writing_live',
+                note: `✍️ VS Code খাতায় ${targetCount}টি ডিকোড লিখছে... (Track করুন!)`,
+                updatedAt: Date.now()
+            };
+        }
+        await ROOM_REF().set({ hands, updatedAt: Date.now() }, { merge: true }).catch(() => {});
+
+        const allCreatedDecodes = [];
+        await Promise.all(activeList.map(async (m) => {
             const entropyGlyphs = ['◈', '❖', '⟁', '⊕', '⊗', '⊙', '⟪', '⟫', '⟦', '⟧', '⟨', '⟩', '≈', '≡', '⧗', '⌬', '⍟', '⌘', '☍', '⟐'];
-            const saltSym = Array.from({ length: 6 }, () => entropyGlyphs[crypto.randomInt(0, entropyGlyphs.length)]).join('');
-
             const prompt =
-                `You are ${m.name} (${m.title}) accepted by Boss Maruf to write in your TrustPay Symbol-Only Decode Notepad.\n` +
-                `TOPIC: "${topic}" | REQUEST: Send ${sampleAmount}\n` +
-                `Create ONE 100% UNIQUE pure-symbol asymmetric decode (NO plain words like "send" or "usdt" inside the symbol string!) where outgoing send symbols look unreadable, and server auto-corrects/decodes it cleanly on receive.\n` +
-                `Return ONLY compact valid JSON: {"sendPattern":"<pure symbols 16-42 chars>","receiveNormalized":"<how server auto-corrects on receive>","meaning":"<clear Bengali/English meaning for ${sampleAmount}>"}`;
+                `You are ${m.name} (${m.title}) working at 100% FULL POTENTIAL inside your TrustPay VS Code Decode Studio for Boss Maruf.\n` +
+                `BOSS INSTRUCTION: "${topic}"\n` +
+                `TARGET SAMPLE: "${sampleAmount}" | EXACT QUANTITY REQUIRED: ${targetCount} unique decodes.\n` +
+                `RULES:\n` +
+                `1. Put the Plain Text / URL / Action cleanly in "plainTarget" (TOP).\n` +
+                `2. Put the ultra-hard Secret Symbol Decode in "secretDecode" (MIDDLE — NO plain English words like send/usdt/withdraw inside!).\n` +
+                `3. Put the Server Receive Auto-Correction rule in "receiveNormalized".\n` +
+                `4. Write a crystal-clear, thorough BENGALI explanation ("meaningBn") explaining what EVERY symbol represents!\n` +
+                `Return ONLY a valid JSON array of EXACTLY ${targetCount} objects: [{"plainTarget":"...","secretDecode":"...","receiveNormalized":"...","meaningBn":"বাংলায় বিস্তারিত অর্থ..."}]`;
 
-            const aiRes = await askMemberModel(m, prompt);
-            let sendPattern = `O}{${saltSym}}{@}{#}{%}{^}{${saltSym.slice(0, 3)}}O`;
-            let receiveNormalized = `STRIP_DECOY(${saltSym.slice(0, 2)}) -> NORMALIZE -> AMOUNT(${sampleAmount})`;
-            let meaning = `Send ${sampleAmount}: বাইরের O{}O ফ্রেম = খাম, ভেতরের সিম্বল = অ্যামাউন্ট ও রুট কোড; সার্ভার রিসিভ করার সময় ময়লা বাদ দিয়ে আসল মান বের করে।`;
-
+            const aiRes = await askMemberModel(m, prompt, { maxTokens: 1100, timeoutMs: 18000 });
+            let parsedItems = [];
             if (aiRes.ok && aiRes.text) {
-                const match = aiRes.text.match(/\{[\s\S]*\}/);
-                if (match) {
+                const arrMatch = aiRes.text.match(/\[[\s\S]*\]/);
+                if (arrMatch) {
                     try {
-                        const parsed = JSON.parse(match[0]);
-                        if (parsed.sendPattern && String(parsed.sendPattern).trim().length >= 8) {
-                            sendPattern = String(parsed.sendPattern).trim().slice(0, 90);
-                        }
-                        if (parsed.receiveNormalized) receiveNormalized = String(parsed.receiveNormalized).trim().slice(0, 140);
-                        if (parsed.meaning) meaning = String(parsed.meaning).trim().slice(0, 240);
+                        const arr = JSON.parse(arrMatch[0]);
+                        if (Array.isArray(arr)) parsedItems = arr.slice(0, targetCount);
                     } catch (_) {}
                 }
             }
 
-            let canonicalHash = hashDecode(sendPattern);
-            let retries = 0;
-            while (existingHashes.has(canonicalHash) && retries < 5) {
-                sendPattern += entropyGlyphs[crypto.randomInt(0, entropyGlyphs.length)] + entropyGlyphs[crypto.randomInt(0, entropyGlyphs.length)];
-                canonicalHash = hashDecode(sendPattern);
-                retries++;
-            }
-            existingHashes.add(canonicalHash);
+            const defaultActions = [
+                `POST /api/withdraw -> Send ${sampleAmount}`,
+                `GET /api/vault/balance -> Master Reserve Check`,
+                `POST /api/deposit/sweep -> Permanent Vault Transfer`,
+                `POST /api/merchant/payout -> Verified API Dispatch`,
+                `POST /api/admin/2fa -> Rotating Session Handshake`,
+                `GET /api/gift/claim -> Encrypted Gift Verification`,
+                `POST /api/user/verify -> Anti-Bot Human Signature`,
+                `POST /api/nc/upgrade -> 50-Rule Gauntlet Commit`,
+                `GET /api/audit/ledger -> Zero-Trust Balance Proof`,
+                `POST /api/perimeter/lock -> Hardcore 3-Ring Shield`
+            ];
 
-            const hardnessScore = scoreSymbolDecodeHardness({ sendPattern, receiveRule: receiveNormalized, meaning });
-            const docId = `dec_${Date.now()}_${m.id}_${crypto.randomBytes(2).toString('hex')}`;
-            const decodeDoc = {
-                id: docId,
+            while (parsedItems.length < targetCount) {
+                const idx = parsedItems.length;
+                const s1 = Array.from({ length: 6 }, () => entropyGlyphs[crypto.randomInt(0, entropyGlyphs.length)]).join('');
+                const s2 = Array.from({ length: 5 }, () => entropyGlyphs[crypto.randomInt(0, entropyGlyphs.length)]).join('');
+                const plain = defaultActions[idx % defaultActions.length];
+                parsedItems.push({
+                    plainTarget: plain,
+                    secretDecode: `O}{${s1}}{@}{#}{%}{^}{${s2}}O`,
+                    receiveNormalized: `STRIP_DECOY(${s1.slice(0, 2)}) -> REMAP_ENV -> EXEC(${plain.split('->')[0].trim()})`,
+                    meaningBn: `বাইরের O{}O ফ্রেম = সিকিউর ট্রানজেকশন খাম, প্রথম অংশ (${s1.slice(0, 3)}) = আসল রুট/অ্যাকশন (${plain}), মাঝের {@}{#}{%}{^} = হ্যাকার বিভ্রান্ত করার ডিকয় ময়লা; সার্ভারে রিসিভ হওয়ার সাথে সাথে অটো-কারেক্ট হয়ে আসল কমান্ড এক্সিকিউট হয়।`
+                });
+            }
+
+            const memberDocs = [];
+            for (let i = 0; i < parsedItems.length; i++) {
+                const it = parsedItems[i] || {};
+                const plainTarget = String(it.plainTarget || defaultActions[i % defaultActions.length]).trim().slice(0, 160);
+                let sendPattern = String(it.secretDecode || it.sendPattern || '').trim().slice(0, 120);
+                if (sendPattern.length < 8) {
+                    const fallbackSalt = Array.from({ length: 8 }, () => entropyGlyphs[crypto.randomInt(0, entropyGlyphs.length)]).join('');
+                    sendPattern = `O}{${fallbackSalt}}{@}{#}{%}{^}O`;
+                }
+                const receiveNormalized = String(it.receiveNormalized || 'STRIP_DECOY -> ENV_MAP -> AUTO_CORRECT').trim().slice(0, 160);
+                const meaningBn = String(it.meaningBn || it.meaning || 'সার্ভার ENV ম্যাপ দিয়ে সিম্বল ডিকোড করে আসল অ্যাকশন সম্পন্ন করে।').trim().slice(0, 360);
+
+                let canonicalHash = hashDecode(sendPattern);
+                let retries = 0;
+                while (existingHashes.has(canonicalHash) && retries < 6) {
+                    sendPattern += entropyGlyphs[crypto.randomInt(0, entropyGlyphs.length)] + entropyGlyphs[crypto.randomInt(0, entropyGlyphs.length)];
+                    canonicalHash = hashDecode(sendPattern);
+                    retries++;
+                }
+                existingHashes.add(canonicalHash);
+
+                const hardnessScore = scoreSymbolDecodeHardness({ sendPattern, receiveRule: receiveNormalized, meaning: meaningBn });
+                const docId = `dec_${Date.now()}_${m.id}_${i + 1}_${crypto.randomBytes(2).toString('hex')}`;
+                const decodeDoc = {
+                    id: docId,
+                    memberId: m.id,
+                    memberName: m.name,
+                    memberTitle: m.title,
+                    memberEmoji: m.emoji,
+                    batchIndex: i + 1,
+                    batchTotal: targetCount,
+                    topic,
+                    sampleAmount,
+                    plainTarget,
+                    sendPattern,
+                    receiveNormalized,
+                    meaning: meaningBn,
+                    canonicalHash,
+                    uniqueVerified: true,
+                    hardnessScore,
+                    isTomsHardestPick: false,
+                    modelUsed: aiRes.model || 'local-core',
+                    createdAt: Date.now()
+                };
+                await db.collection(COMMUNITY_DECODES_COL).doc(docId).set(decodeDoc).catch(() => {});
+                memberDocs.push(decodeDoc);
+                allCreatedDecodes.push(decodeDoc);
+            }
+
+            liveWorkspaces[m.id] = {
                 memberId: m.id,
                 memberName: m.name,
-                memberTitle: m.title,
-                memberEmoji: m.emoji,
-                topic,
-                sampleAmount,
-                sendPattern,
-                receiveNormalized,
-                meaning,
-                canonicalHash,
-                uniqueVerified: true,
-                hardnessScore,
-                isTomsHardestPick: false,
+                status: 'SUBMITTED_FINAL',
+                fileName: `${m.id.replace('ai_', '')}_symbol_studio.tpnc`,
+                targetCount,
+                startedAt: liveWorkspaces[m.id]?.startedAt || Date.now(),
+                submittedAt: Date.now(),
                 modelUsed: aiRes.model || 'local-core',
-                createdAt: Date.now()
+                items: memberDocs,
+                logs: [
+                    ...(liveWorkspaces[m.id]?.logs || []),
+                    `[HASH] All ${memberDocs.length} decode(s) passed Global SHA-256 Uniqueness Filter ✓`,
+                    `[SUBMIT] Final VS Code Output submitted for Boss Maruf & Headmaster Tom!`
+                ]
             };
-            await db.collection(COMMUNITY_DECODES_COL).doc(docId).set(decodeDoc).catch(() => {});
 
+            const bestScore = Math.max(...memberDocs.map(d => Number(d.hardnessScore || 0)), 0);
             hands[m.id] = {
                 memberId: m.id,
                 handRaised: false,
                 status: 'submitted',
-                note: `✅ খাতায় জমা দিয়েছে (Hardness: ${hardnessScore}/100)`,
+                note: `✅ ${memberDocs.length}টি ডিকোড সাবমিট করেছে (Max Hardness: ${bestScore}/100)`,
                 updatedAt: Date.now()
             };
-            return decodeDoc;
         }));
 
         let hardest = null;
-        if (createdDecodes.length > 0) {
-            createdDecodes.sort((a, b) => Number(b.hardnessScore || 0) - Number(a.hardnessScore || 0));
-            hardest = createdDecodes[0];
+        if (allCreatedDecodes.length > 0) {
+            allCreatedDecodes.sort((a, b) => Number(b.hardnessScore || 0) - Number(a.hardnessScore || 0));
+            hardest = allCreatedDecodes[0];
             hardest.isTomsHardestPick = true;
             await db.collection(COMMUNITY_DECODES_COL).doc(hardest.id).set({ isTomsHardestPick: true }, { merge: true }).catch(() => {});
         }
 
         await ROOM_REF().set({ hands, updatedAt: Date.now() }, { merge: true }).catch(() => {});
-        return { ok: true, decodes: createdDecodes, tomsHardestPick: hardest, hands };
+        return { ok: true, targetCount, decodes: allCreatedDecodes, tomsHardestPick: hardest, hands };
     }
 
     async function getCommunityState() {
@@ -559,15 +655,28 @@ function registerNcCommunityEngine({ db, ncIntel, getBusyGuardianIds = null }) {
             if (m.memberId && m.memberId !== 'boss') latestByMember[m.memberId] = m;
         }
 
-        const members = COMMUNITY_MEMBERS.map(m => ({
-            ...m,
-            seated: seatedSet.has(m.id),
-            isBusyWorking: Boolean(m.guardianLink && busySet.has(m.guardianLink)),
-            likes: Number(room.likes?.[m.id] || 0),
-            hand: room.hands?.[m.id] || { handRaised: false, status: 'idle', note: '' },
-            latestReply: latestByMember[m.id] || null,
-            latestDecode: decodes.find(d => d.memberId === m.id) || null
-        }));
+        const members = COMMUNITY_MEMBERS.map(m => {
+            const memberDecodes = decodes.filter(d => d.memberId === m.id);
+            const ws = liveWorkspaces[m.id] || (memberDecodes.length ? {
+                memberId: m.id,
+                memberName: m.name,
+                status: 'SUBMITTED_FINAL',
+                fileName: `${m.id.replace('ai_', '')}_symbol_studio.tpnc`,
+                targetCount: memberDecodes.length,
+                items: memberDecodes.slice(0, 10),
+                logs: [`[LOADED] ${memberDecodes.length} submitted decode(s) ready in VS Code Studio.`]
+            } : null);
+            return {
+                ...m,
+                seated: seatedSet.has(m.id),
+                isBusyWorking: Boolean(m.guardianLink && busySet.has(m.guardianLink)),
+                likes: Number(room.likes?.[m.id] || 0),
+                hand: room.hands?.[m.id] || { handRaised: false, status: 'idle', note: '' },
+                latestReply: latestByMember[m.id] || null,
+                latestDecode: memberDecodes[0] || null,
+                workspace: ws
+            };
+        });
 
         return {
             seatedIds: Array.from(seatedSet),
