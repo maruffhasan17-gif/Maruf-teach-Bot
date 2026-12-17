@@ -18060,9 +18060,35 @@ try {
         try {
             const results = await ncIntelInstance.runBarrierTrainingSession({
                 guardianId: String(req.body?.guardianId || 'all'),
-                batchSize: Number(req.body?.batchSize || 5)
+                batchSize: Number(req.body?.batchSize || 5),
+                requestedMinutes: Number(req.body?.requestedMinutes || 10),
+                consultPeers: Boolean(req.body?.consultPeers)
             });
             return res.json({ success: true, results });
+        } catch (e) {
+            return res.status(500).json({ success: false, error: e.message });
+        }
+    });
+    app.post('/api/admin/nc-live/peer-chat', requireAdminIpWhitelist, requireMasterAdminAuth, async (req, res) => {
+        try {
+            const result = await ncIntelInstance.sendPeerAiMessage({
+                fromGuardianId: String(req.body?.fromGuardianId || 'nc_guide'),
+                toGuardianId: String(req.body?.toGuardianId || 'peers'),
+                topic: String(req.body?.topic || 'Security Upgrade & Compact NC Shortcut')
+            });
+            if (!result.ok) return res.status(400).json({ success: false, error: result.error });
+            return res.json({ success: true, ...result });
+        } catch (e) {
+            return res.status(500).json({ success: false, error: e.message });
+        }
+    });
+    app.post('/api/admin/nc-live/emergency-rescue', requireAdminIpWhitelist, requireMasterAdminAuth, async (req, res) => {
+        try {
+            const result = await ncIntelInstance.triggerSystemEmergencyRescue({
+                guardianId: String(req.body?.guardianId || 'nc_guard'),
+                reason: String(req.body?.reason || 'System unresponsive >2.5 min or anomaly spike')
+            });
+            return res.json({ success: true, ...result });
         } catch (e) {
             return res.status(500).json({ success: false, error: e.message });
         }

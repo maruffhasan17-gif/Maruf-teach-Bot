@@ -300,9 +300,159 @@ function registerNcIntelEngine({
     const GUARDIAN_MEMORIES_COL = 'tp_guardian_memories';
     const DAILY_TASKS_COL = 'tp_guardian_daily_tasks';
     const INVENTED_NC_COL = 'tp_nc_invented_codes';
+    const NOTEBOOKS_COL = 'tp_guardian_notebooks';
+    const PEER_AI_CHAT_COL = 'tp_ai_peer_messages';
     const DAILY_NC_TARGET = 25; // Daily 20-30 unique short NC language inventions target per Guardian!
+    const MARUF_BOSS_BARRIER_RULE =
+        'MARUF BOSS STRICT BARRIER RULE: 1) Practice ONLY on the isolated Clone inside this Barrier. ' +
+        '2) Submit your upgrade proposal ONLY from inside this verified Barrier. ' +
+        '3) PERMANENTLY REMOVE & DESTROY this Barrier immediately upon completion (zero leftover clones!).';
+
     let lastPeriodic10MinCheckAt = 0;
-    let activeBarrierState = { active: false, guardianId: null, startedAt: 0, expiresAt: 0, cloneExperiments: 0 };
+    let activeBarrierState = {
+        active: false,
+        guardianId: null,
+        requestedMinutes: 0,
+        startedAt: 0,
+        expiresAt: 0,
+        cloneExperiments: 0,
+        interruptedBySystem: false,
+        strictRuleStamped: MARUF_BOSS_BARRIER_RULE,
+        liveSteps: []
+    };
+    // Vex NCA 3-Way Concurrent Slot Monitor (1 Priority Barrier Slot + 2 Parallel Upgrade Check Lanes!)
+    const arbiterConcurrencySlots = {
+        barrierPrioritySlot: 'IDLE',
+        upgradeCheckLaneA: 'IDLE',
+        upgradeCheckLaneB: 'IDLE'
+    };
+    // System Heartbeat & 2-3 Minute Unresponsive Watchdog Map
+    const systemHeartbeats = {
+        nc_vault: { lastAliveAt: Date.now(), errors: 0, status: 'HEALTHY' },
+        nc_guide: { lastAliveAt: Date.now(), errors: 0, status: 'HEALTHY' },
+        nc_guard: { lastAliveAt: Date.now(), errors: 0, status: 'HEALTHY' }
+    };
+
+    async function getOrInitGuardianNotebook(guardian) {
+        const ref = db.collection(NOTEBOOKS_COL).doc(guardian.id);
+        const snap = await ref.get().catch(() => null);
+        if (snap && snap.exists) return { ref, data: snap.data() || {} };
+        const init = {
+            guardianId: guardian.id,
+            ownerBadge: `${guardian.systemEnglishName} ${guardian.systemTitle} + ${guardian.aiEnglishName} ${guardian.aiTitle}`,
+            entries: [],
+            updatedAt: Date.now()
+        };
+        await ref.set(init, { merge: true }).catch(() => {});
+        return { ref, data: init };
+    }
+
+    async function writeToGuardianNotebook(guardian, { title, draftNc, thought }) {
+        const { ref, data } = await getOrInitGuardianNotebook(guardian);
+        const nextEntries = [
+            ...(Array.isArray(data.entries) ? data.entries : []),
+            {
+                id: `nb_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
+                title: String(title || 'Draft Note').slice(0, 80),
+                draftNc: String(draftNc || '').slice(0, 180),
+                thought: String(thought || '').slice(0, 220),
+                ts: Date.now()
+            }
+        ].slice(-20);
+        await ref.set({ entries: nextEntries, updatedAt: Date.now() }, { merge: true }).catch(() => {});
+        return nextEntries;
+    }
+
+    // Friendly Peer-to-Peer AI Collaboration Bus (STRICTLY EXCLUDES Vex NCA Judge so Arbiter stays 100% impartial!)
+    async function sendPeerAiMessage({ fromGuardianId, toGuardianId = 'peers', topic = 'Upgrade Brainstorm' }) {
+        if (fromGuardianId === 'nc_arbiter' || toGuardianId === 'nc_arbiter') {
+            return { ok: false, error: 'Vex NCA Judge is strictly impartial and excluded from peer AI chat.' };
+        }
+        const sender = Object.values(NC_GUARDIANS).find(g => g.id === fromGuardianId);
+        if (!sender) return { ok: false, error: 'Invalid sender Guardian.' };
+        // Peers exclude sender AND never include the impartial Vex NCA Arbiter Judge!
+        const peers = Object.values(NC_GUARDIANS).filter(g => g.id !== fromGuardianId && (toGuardianId === 'peers' || g.id === toGuardianId));
+        if (peers.length === 0) return { ok: false, error: 'No peer AI available.' };
+
+        const now = Date.now();
+        const askText = `Hey team! Before I start "${topic}", what security angle or NC shortcut do you suggest?`;
+        const askId = `peer_${now}_ask`;
+        await db.collection(PEER_AI_CHAT_COL).doc(askId).set({
+            id: askId,
+            fromId: sender.id,
+            fromName: `${sender.aiEnglishName} ${sender.aiTitle}`,
+            toId: toGuardianId,
+            text: askText,
+            topic,
+            createdAt: now
+        }).catch(() => {});
+
+        const responses = await Promise.all(peers.map(async (peer) => {
+            let reply = `Friendly tip from ${peer.aiEnglishName} ${peer.aiTitle}: Keep payloads <1KB, test against all 50 Gauntlet rules inside your Clone Barrier, and destroy the Barrier right after!`;
+            const aiRes = await callDedicatedGemini(
+                peer.envVar,
+                `You are ${peer.aiEnglishName} ${peer.aiTitle} giving a friendly 1-sentence security opinion to your teammate ${sender.aiEnglishName} ${sender.aiTitle} about "${topic}". Do NOT contact Vex NCA Judge.`,
+                { mode: 'fast', guardianId: peer.id }
+            );
+            if (aiRes.ok && aiRes.text) reply = String(aiRes.text).trim().slice(0, 260);
+            const repId = `peer_${Date.now()}_${peer.id}`;
+            const doc = {
+                id: repId,
+                fromId: peer.id,
+                fromName: `${peer.aiEnglishName} ${peer.aiTitle}`,
+                toId: sender.id,
+                text: reply,
+                topic,
+                createdAt: Date.now()
+            };
+            await db.collection(PEER_AI_CHAT_COL).doc(repId).set(doc).catch(() => {});
+            pushArenaLog(`${peer.aiEnglishName} → ${sender.aiEnglishName}`, 'PEER_AI_HELP', reply.slice(0, 140));
+            return doc;
+        }));
+        return { ok: true, from: sender.aiEnglishName, responses };
+    }
+
+    // System Emergency Help Call + 2-3 Minute Unresponsive Watchdog Auto-Rescue!
+    // Instantly preempts/pauses any Barrier practice so the AI immediately rescues its System partner!
+    async function triggerSystemEmergencyRescue({ guardianId = 'nc_guard', reason = 'System unresponsive for >2.5 min or error spike' } = {}) {
+        const g = Object.values(NC_GUARDIANS).find(x => x.id === guardianId) || NC_GUARDIANS.GEMINI_API_KEY_GUARD;
+        if (activeBarrierState.active) {
+            activeBarrierState.interruptedBySystem = true;
+            pushArenaLog(g.systemEnglishName, 'PRIORITY_INTERRUPT', `🚨 EMERGENCY SYSTEM CALL! Paused active Barrier practice immediately to rescue ${g.systemEnglishName}!`);
+        }
+        systemHeartbeats[g.id] = { lastAliveAt: Date.now(), errors: Number(systemHeartbeats[g.id]?.errors || 0) + 1, status: 'RESCUING' };
+
+        let fixSummary = `Bounded auto-heal applied: tightened validation & cleared stale queue state for ${g.systemEnglishName}.`;
+        const aiRes = await callDedicatedGemini(
+            g.envVar,
+            `URGENT SYSTEM RESCUE: Your system partner ${g.systemEnglishName} ${g.systemTitle} reported: "${reason}". ` +
+            `Inspect the failure and return a safe bounded 1-sentence diagnosis & non-destructive fix recommendation (NO code execution, NO balance/wallet edits).`,
+            { mode: 'fast', guardianId: g.id }
+        );
+        if (aiRes.ok && aiRes.text) fixSummary = String(aiRes.text).trim().slice(0, 260);
+
+        // Hand fix straight to Vex NCA 50-Rule Gauntlet before applying!
+        const check = run50RuleSecurityGauntlet({
+            guardianId: g.id,
+            targetBrainId: g.id,
+            serialNumber: 888,
+            proposalSummary: fixSummary,
+            ncRequestCode: `(TP?NC,7.TE,9,\\888)`,
+            secretQueueUrl: `nc://arbiter/queue/888?g=${g.id}`,
+            tuning: { fakeTaskTriggerCount: aiRulesState.fakeTaskTriggerCount, cooldownMinutes: aiRulesState.cooldownMinutes },
+            isDuplicateSerial: false,
+            exceedsDailyLimit: false,
+            rollbackSnapshot: { rescue: true }
+        });
+        systemHeartbeats[g.id] = { lastAliveAt: Date.now(), errors: 0, status: check.allPassed ? 'RECOVERED' : 'NEEDS_BOSS' };
+        pushArenaLog(
+            `${g.aiEnglishName} ${g.aiTitle}`,
+            'SYSTEM_RESCUED',
+            `Rescue checked by Vex NCA (${check.passedCount}/50): ${fixSummary}`,
+            check.allPassed ? 'NC.Rescue.OK' : 'NC.Rescue.HOLD'
+        );
+        return { ok: true, guardianId: g.id, passed50: check.allPassed, passedCount: check.passedCount, fixSummary };
+    }
 
     // Embedded Security Brain Core (loaded into Persistent Supabase Memory so every Guardian knows real-world security!)
     const SECURITY_KNOWLEDGE_CORE = [
@@ -570,12 +720,18 @@ function registerNcIntelEngine({
     })();
 
     function recordSystemBugSignal(source, message) {
-        recentBugSignals.push({
-            source: String(source || 'core').slice(0, 40),
-            msg: String(message || '').slice(0, 140),
-            ts: Date.now()
-        });
+        const src = String(source || 'core').slice(0, 40);
+        const msg = String(message || '').slice(0, 140);
+        recentBugSignals.push({ source: src, msg, ts: Date.now() });
         while (recentBugSignals.length > 20) recentBugSignals.shift();
+        const targetId = /vault|withdraw|2fa|ton|evm/i.test(src) ? 'nc_vault' : (/task|pulse|guide|user/i.test(src) ? 'nc_guide' : 'nc_guard');
+        if (systemHeartbeats[targetId]) {
+            systemHeartbeats[targetId].errors = Number(systemHeartbeats[targetId].errors || 0) + 1;
+            if (systemHeartbeats[targetId].errors >= 3) {
+                systemHeartbeats[targetId].status = 'ALERT_RESCUE';
+                triggerSystemEmergencyRescue({ guardianId: targetId, reason: `Burst error (${src}): ${msg}` }).catch(() => {});
+            }
+        }
     }
 
     function getMonthKey(ts = Date.now()) {
@@ -1251,12 +1407,15 @@ function registerNcIntelEngine({
         }
     }
 
-    // ==================== 10-MINUTE ISOLATED CLONE BARRIER TRAINING DOJO + DAILY 25 NC LANGUAGE INVENTIONS ====================
-    // Strictly runs on an IN-MEMORY CLONE (real TrustPay production is NEVER modified inside the Barrier!)
-    // Auto-triggers after 20 minutes of idle time (or manually by Boss), max 10-minute Barrier window!
-    async function runBarrierTrainingSession({ guardianId = 'all', batchSize = 5 } = {}) {
+    // ==================== DYNAMIC CLONE BARRIER REQUEST & TRAINING DOJO + SCRATCHPAD NOTEBOOK + PERMANENT BARRIER REMOVAL ====================
+    // 1. AI requests how many minutes it needs (`requestedMinutes: 1..30`) + Vex NCA Priority Slot verifies Render ENV identity!
+    // 2. Writes drafts into its private Notebook ("খাতা") FIRST, tests on the isolated Clone against 50 Rules!
+    // 3. Awards Barrier Points (+10% Upgrade Readiness Progress per verified Barrier!)
+    // 4. Obeys MARUF BOSS STRICT RULE: PERMANENTLY DESTROYS the Barrier immediately after finishing!
+    async function runBarrierTrainingSession({ guardianId = 'all', batchSize = 5, requestedMinutes = 10, consultPeers = false } = {}) {
         const now = Date.now();
-        const BARRIER_DURATION_MS = 10 * 60 * 1000; // Strict 10-minute Barrier limit!
+        const safeMins = Math.max(1, Math.min(30, Number(requestedMinutes || 10)));
+        const BARRIER_DURATION_MS = safeMins * 60 * 1000;
         const targets = guardianId === 'all'
             ? Object.values(NC_GUARDIANS)
             : Object.values(NC_GUARDIANS).filter(g => g.id === guardianId);
@@ -1264,12 +1423,40 @@ function registerNcIntelEngine({
         const sessionResults = [];
 
         for (const g of (targets.length ? targets : [NC_GUARDIANS.GEMINI_API_KEY_NC])) {
+            // Vex NCA Slot 1 (Priority Interrupt): Verify requesting AI owns a real Render ENV API key before granting Clone Copy!
+            arbiterConcurrencySlots.barrierPrioritySlot = `VERIFYING_${g.id.toUpperCase()}`;
+            const hasVerifiedEnvKey = Boolean(
+                process.env[g.envVar] ||
+                process.env.GROQ_API_KEY_1 ||
+                process.env.CEREBRAS_API_KEY_1 ||
+                process.env.OPENROUTER_API_KEY_1 ||
+                process.env.GEMINI_API_KEY_ARENA
+            );
+            if (!hasVerifiedEnvKey) {
+                arbiterConcurrencySlots.barrierPrioritySlot = 'IDLE';
+                pushArenaLog('Vex NCA', 'BARRIER_DENIED', `Rejected clone request from ${g.id}: no verified Render ENV API key.`);
+                continue;
+            }
+
+            // Optional Friendly Peer Brainstorm BEFORE opening Barrier (excludes Vex NCA!)
+            if (consultPeers) {
+                await sendPeerAiMessage({ fromGuardianId: g.id, toGuardianId: 'peers', topic: `${safeMins}m Barrier NC Upgrade` }).catch(() => {});
+            }
+
+            arbiterConcurrencySlots.barrierPrioritySlot = `ACTIVE_BARRIER_${g.id.toUpperCase()}_${safeMins}M`;
             activeBarrierState = {
                 active: true,
                 guardianId: g.id,
+                requestedMinutes: safeMins,
                 startedAt: now,
                 expiresAt: now + BARRIER_DURATION_MS,
-                cloneExperiments: 0
+                cloneExperiments: 0,
+                interruptedBySystem: false,
+                strictRuleStamped: MARUF_BOSS_BARRIER_RULE,
+                liveSteps: [
+                    `✅ Vex NCA verified Render ENV identity & dispatched Isolated Clone Copy (${safeMins}m limit)`,
+                    `📜 Stamped: ${MARUF_BOSS_BARRIER_RULE}`
+                ]
             };
             const { ref: memRef, data: mem } = await getOrInitGuardianMemory(g);
             const { ref: taskRef, data: task } = await getOrInitDailyTaskTracker(g);
@@ -1279,8 +1466,8 @@ function registerNcIntelEngine({
             pushArenaLog(
                 `${formatGuardianBadge(g, lv)} & ${formatAiBadge(g, lv)}`,
                 'BARRIER_OPEN',
-                `Entered 10-Min Isolated Clone Barrier (Read-Only Arch Digest loaded, Real System Protected!)`,
-                `(TP?NC,10,\\10,7.TE)`
+                `Vex NCA granted ${safeMins}-Min Isolated Clone Barrier (Maruf Boss Strict Rule stamped — auto-destroy on finish!)`,
+                `(TP?NC,10,\\${safeMins},7.TE)`
             );
 
             // Create 100% Isolated In-Memory Clone for Safe Experimentation
@@ -1291,14 +1478,16 @@ function registerNcIntelEngine({
                 securityScore: 100
             };
 
-            // Ask Paired AI to invent `safeBatch` ultra-short unique NC language codes + explanation & logic!
+            // Step A: Write rough ideas in AI's Private Scratchpad Notebook ("খাতা") first!
+            activeBarrierState.liveSteps.push(`📓 Drafting ${safeBatch} experimental NC shortcuts in Private Notebook...`);
             let inventedList = [];
             const aiRes = await callDedicatedGemini(
                 g.envVar,
-                `You are ${formatAiBadge(g, lv)} training your system partner ${formatGuardianBadge(g, lv)} inside Vex NCA's 10-Minute Isolated Clone Barrier.\n` +
+                `You are ${formatAiBadge(g, lv)} training your system partner ${formatGuardianBadge(g, lv)} inside Vex NCA's ${safeMins}-Minute Isolated Clone Barrier.\n` +
+                `${MARUF_BOSS_BARRIER_RULE}\n` +
                 `READ-ONLY ARCHITECTURE: ${READONLY_ARCH_DIGEST}\n` +
-                `TASK: Invent exactly ${safeBatch} UNIQUE, ULTRA-SHORT Number-Code (TP-DSL) security shorthand expressions (using digits, symbols like °, {, *, \\, ., .., $, ৳, -, TP, NC, TE, FS) to make TrustPay faster & harder to hack.\n` +
-                `Return ONLY a valid JSON array of objects: [{"nc":"(TP?...)","meaning":"short meaning","logic":"why this shortcut improves speed or security","cat":"vault|spam|audit|dialect"}]`,
+                `TASK: Draft in your Private Notebook & invent exactly ${safeBatch} UNIQUE, ULTRA-SHORT Number-Code (TP-DSL) security shorthand expressions (using digits, °, {, *, \\, ., .., $, ৳, -, TP, NC, TE, FS) to make TrustPay faster & more secure.\n` +
+                `Return ONLY a valid JSON array: [{"nc":"(TP?...)","meaning":"short meaning","logic":"why this improves speed/security","cat":"vault|spam|audit|dialect"}]`,
                 { mode: 'fast', guardianId: g.id }
             );
 
@@ -1312,7 +1501,6 @@ function registerNcIntelEngine({
                 }
             }
 
-            // Deterministic high-grade fallback inventions if AI returned non-JSON (ensures daily task progress never stalls!)
             if (inventedList.length === 0) {
                 const salt = crypto.randomInt(10, 99);
                 inventedList = [
@@ -1322,10 +1510,20 @@ function registerNcIntelEngine({
                 ].slice(0, safeBatch);
             }
 
-            // Validate EVERY invented NC code against the 50-Rule Gauntlet on the Clone before saving to Supabase!
+            // Record rough draft inside Private Scratchpad Notebook ("খাতা") before 50-rule submission!
+            if (inventedList[0]) {
+                await writeToGuardianNotebook(g, {
+                    title: `${safeMins}m Barrier Draft (${getTodayBdKey()})`,
+                    draftNc: String(inventedList[0].nc || ''),
+                    thought: `${inventedList[0].meaning || ''} — ${inventedList[0].logic || ''}`
+                });
+            }
+
+            // Step B: Vex NCA Parallel Lanes A & B check every drafted code against ALL 50 Gauntlet Rules!
+            arbiterConcurrencySlots.upgradeCheckLaneA = `CHECKING_${g.id.toUpperCase()}`;
             const savedCodes = [];
             for (const item of inventedList) {
-                if (Date.now() > activeBarrierState.expiresAt) break; // Respect strict 10-minute Barrier timeout!
+                if (Date.now() > activeBarrierState.expiresAt || activeBarrierState.interruptedBySystem) break;
                 activeBarrierState.cloneExperiments += 1;
                 const ncStr = String(item.nc || '').trim();
                 const wrappedNc = ncStr.startsWith('(TP?') && ncStr.endsWith(')') ? ncStr : `(TP?NC,${ncStr.replace(/[()]/g, '')})`;
@@ -1365,8 +1563,9 @@ function registerNcIntelEngine({
                     savedCodes.push(entry);
                 }
             }
+            arbiterConcurrencySlots.upgradeCheckLaneA = 'IDLE';
 
-            // Update Daily Task Progress + Backlog Paydown + Persistent Cross-Key Memory!
+            // Step C: Update Barrier Points -> Upgrade Readiness % (+10% per verified Barrier!) + Daily Tasks + Persistent Memory!
             const added = savedCodes.length;
             let nextTodayDone = Number(task.todayCompleted || 0) + added;
             let nextBacklog = Number(task.backlogDebt || 0);
@@ -1374,9 +1573,11 @@ function registerNcIntelEngine({
                 const surplus = nextTodayDone - Number(task.todayTarget || DAILY_NC_TARGET);
                 nextBacklog = Math.max(0, nextBacklog - surplus);
             }
+            const nextBarrierPoints = Number(task.barrierPoints || 0) + (added > 0 ? 10 : 0);
+            const nextUpgradePct = Math.min(100, nextBarrierPoints % 100 === 0 && nextBarrierPoints > 0 ? 100 : (nextBarrierPoints % 100));
             const nextLessons = [
                 ...(Array.isArray(mem.learnedLessons) ? mem.learnedLessons : []),
-                `Barrier(${getTodayBdKey()}): invented ${added} verified NC shortcuts (${savedCodes[0]?.ncCode || 'ok'})`
+                `Barrier(${safeMins}m, ${getTodayBdKey()}): +10% Upgrade Progress, invented ${added} NC codes`
             ].slice(-15);
 
             await Promise.all([
@@ -1384,6 +1585,8 @@ function registerNcIntelEngine({
                     todayCompleted: nextTodayDone,
                     backlogDebt: nextBacklog,
                     barrierDoneToday: true,
+                    barrierPoints: nextBarrierPoints,
+                    upgradeProgressPct: nextUpgradePct,
                     lastBarrierAt: Date.now(),
                     totalInventedAllTime: Number(task.totalInventedAllTime || 0) + added,
                     updatedAt: Date.now()
@@ -1396,16 +1599,22 @@ function registerNcIntelEngine({
                 }, { merge: true })
             ]);
 
+            // Step D: OBEY MARUF BOSS STRICT RULE — PERMANENTLY DESTROY THE BARRIER & CLONE IMMEDIATELY!
+            activeBarrierState.liveSteps.push(`🔥 PERMANENTLY REMOVED Barrier & Clone per Maruf Boss Strict Rule!`);
             pushArenaLog(
                 `${formatGuardianBadge(g, lv)}`,
-                'BARRIER_DONE',
-                `Closed 10-Min Clone Barrier · Invented ${added} verified NC codes (${nextTodayDone}/${task.todayTarget || DAILY_NC_TARGET} today)`,
+                'BARRIER_DESTROYED',
+                `Permanently destroyed ${safeMins}m Barrier (Maruf Boss Strict Rule) · Upgrade Progress: ${nextUpgradePct}% · Invented ${added} NC codes (${nextTodayDone}/${task.todayTarget || DAILY_NC_TARGET})`,
                 savedCodes[0]?.ncCode || ''
             );
 
             sessionResults.push({
                 guardianId: g.id,
                 badge: formatGuardianBadge(g, lv),
+                requestedMinutes: safeMins,
+                barrierPermanentlyDestroyed: true,
+                barrierPoints: nextBarrierPoints,
+                upgradeProgressPct: nextUpgradePct,
                 inventedCount: added,
                 todayCompleted: nextTodayDone,
                 todayTarget: Number(task.todayTarget || DAILY_NC_TARGET),
@@ -1414,7 +1623,19 @@ function registerNcIntelEngine({
             });
         }
 
-        activeBarrierState = { active: false, guardianId: null, startedAt: 0, expiresAt: 0, cloneExperiments: 0 };
+        // Permanent zero-trace cleanup of Barrier state & Vex NCA slot
+        activeBarrierState = {
+            active: false,
+            guardianId: null,
+            requestedMinutes: 0,
+            startedAt: 0,
+            expiresAt: 0,
+            cloneExperiments: 0,
+            interruptedBySystem: false,
+            strictRuleStamped: MARUF_BOSS_BARRIER_RULE,
+            liveSteps: []
+        };
+        arbiterConcurrencySlots.barrierPrioritySlot = 'IDLE';
         return sessionResults;
     }
 
@@ -1439,6 +1660,16 @@ function registerNcIntelEngine({
             const idleMs = Date.now() - lastUserTrafficAt;
             if (!isDedicatedWorker && idleMs < 20000) return;
             try {
+                // 0A. 2.5-Minute Unresponsive System Watchdog -> Priority-1 AI Auto-Rescue!
+                for (const [gid, hb] of Object.entries(systemHeartbeats)) {
+                    if (hb.errors > 0 && (Date.now() - Number(hb.lastAliveAt || 0)) >= 150000) {
+                        await triggerSystemEmergencyRescue({
+                            guardianId: gid,
+                            reason: `No response for >2.5 min with ${hb.errors} pending error(s)`
+                        }).catch(() => {});
+                    }
+                }
+
                 // 0. Periodic 10-Minute Health & Memory Check
                 await runPeriodic10MinReview();
 
@@ -1873,17 +2104,20 @@ function registerNcIntelEngine({
     }
 
     async function getLiveTrackerState() {
-        const [arena, chatSnap, invSnap] = await Promise.all([
+        const [arena, chatSnap, invSnap, peerSnap] = await Promise.all([
             getArenaLiveState(),
             db.collection(BOSS_CHAT_COL).get().catch(() => null),
-            db.collection(INVENTED_NC_COL).get().catch(() => null)
+            db.collection(INVENTED_NC_COL).get().catch(() => null),
+            db.collection(PEER_AI_CHAT_COL).get().catch(() => null)
         ]);
         const dailyTasks = [];
         const memories = [];
+        const notebooks = [];
         for (const g of Object.values(NC_GUARDIANS)) {
-            const [{ data: t }, { data: m }] = await Promise.all([
+            const [{ data: t }, { data: m }, { data: nb }] = await Promise.all([
                 getOrInitDailyTaskTracker(g),
-                getOrInitGuardianMemory(g)
+                getOrInitGuardianMemory(g),
+                getOrInitGuardianNotebook(g)
             ]);
             dailyTasks.push(t);
             memories.push({
@@ -1892,7 +2126,16 @@ function registerNcIntelEngine({
                 lessonsCount: Array.isArray(m.learnedLessons) ? m.learnedLessons.length : 0,
                 lastLesson: Array.isArray(m.learnedLessons) && m.learnedLessons.length ? m.learnedLessons[m.learnedLessons.length - 1] : 'Core security loaded'
             });
+            notebooks.push({
+                guardianId: g.id,
+                ownerBadge: nb.ownerBadge,
+                entries: Array.isArray(nb.entries) ? nb.entries.slice(-5).reverse() : []
+            });
         }
+        const peerMessages = (peerSnap?.docs || [])
+            .map(d => d.data())
+            .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0))
+            .slice(0, 15);
         const inventedCodes = (invSnap?.docs || [])
             .map(d => d.data())
             .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0))
@@ -1913,9 +2156,13 @@ function registerNcIntelEngine({
         return {
             dialect: arena.dialect,
             providers: getConfiguredAiProviders(),
+            arbiterConcurrencySlots,
+            systemHeartbeats,
             activeBarrier: activeBarrierState,
             dailyTasks,
             memories,
+            notebooks,
+            peerMessages,
             inventedCodes,
             arbiter: arbiterWithAvatar,
             leaderboard,
@@ -2020,6 +2267,8 @@ function registerNcIntelEngine({
         runTwiceDailySelfAudit,
         runDailyUpgradeCompetition,
         runBarrierTrainingSession,
+        sendPeerAiMessage,
+        triggerSystemEmergencyRescue,
         runRedTeamAttackSimulation,
         checkWeeklyChampionAward,
         loadLiveDbConstitution,

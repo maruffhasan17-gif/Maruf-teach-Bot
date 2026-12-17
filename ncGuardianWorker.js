@@ -165,14 +165,44 @@ app.post('/api/nc-live/avatar', requireArenaKey, async (req, res) => {
     }
 });
 
-// Trigger 10-Min Isolated Clone Barrier Training & Daily 25 NC Code Invention Batch!
+// Trigger Custom-Minute Isolated Clone Barrier Training (Render ENV check + Private Notebook + Auto-Destroy!)
 app.post('/api/nc-live/run-barrier', requireArenaKey, async (req, res) => {
     try {
         const results = await ncWorker.runBarrierTrainingSession({
             guardianId: String(req.body?.guardianId || 'all'),
-            batchSize: Number(req.body?.batchSize || 5)
+            batchSize: Number(req.body?.batchSize || 5),
+            requestedMinutes: Number(req.body?.requestedMinutes || 10),
+            consultPeers: Boolean(req.body?.consultPeers)
         });
         return res.json({ success: true, results });
+    } catch (e) {
+        return res.status(500).json({ success: false, error: e.message });
+    }
+});
+
+// Friendly Peer-to-Peer AI Brainstorm Bus (Strictly Excludes Impartial Vex NCA Judge!)
+app.post('/api/nc-live/peer-chat', requireArenaKey, async (req, res) => {
+    try {
+        const result = await ncWorker.sendPeerAiMessage({
+            fromGuardianId: String(req.body?.fromGuardianId || 'nc_guide'),
+            toGuardianId: String(req.body?.toGuardianId || 'peers'),
+            topic: String(req.body?.topic || 'Security Upgrade & Compact NC Shortcut')
+        });
+        if (!result.ok) return res.status(400).json({ success: false, error: result.error });
+        return res.json({ success: true, ...result });
+    } catch (e) {
+        return res.status(500).json({ success: false, error: e.message });
+    }
+});
+
+// Priority-1 System Emergency Rescue (Immediately Preempts/Pauses Any Active Barrier & Fixes via Vex NCA 50-Rule Check!)
+app.post('/api/nc-live/emergency-rescue', requireArenaKey, async (req, res) => {
+    try {
+        const result = await ncWorker.triggerSystemEmergencyRescue({
+            guardianId: String(req.body?.guardianId || 'nc_guard'),
+            reason: String(req.body?.reason || 'System unresponsive >2.5 min or anomaly spike')
+        });
+        return res.json({ success: true, ...result });
     } catch (e) {
         return res.status(500).json({ success: false, error: e.message });
     }

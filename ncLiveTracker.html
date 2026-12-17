@@ -30,9 +30,22 @@
     .btn:active { transform: scale(.97); }
     .btn-primary { background: linear-gradient(100deg, #6d28d9, #ec4899); }
     .btn-cyan { background: linear-gradient(100deg, #0284c7, #06b6d4); }
+    .btn-amber { background: linear-gradient(100deg, #d97706, #f59e0b); }
+    .btn-rose { background: linear-gradient(100deg, #be123c, #f43f5e); }
     .btn-ghost { background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.15); }
     .layout { display: grid; grid-template-columns: 1.25fr 1fr; gap: 16px; }
-    @media (max-width: 980px) { .layout { grid-template-columns: 1fr; } }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1.35fr; gap: 16px; margin-top: 16px; }
+    .grid-equal { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
+    @media (max-width: 980px) { .layout, .grid-2, .grid-equal { grid-template-columns: 1fr; } }
+    .slot-strip {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 11px 16px; border-radius: 16px; margin-bottom: 16px;
+      background: #0b1022; border: 1px solid rgba(56,189,248,0.28); font-size: 11.5px;
+    }
+    .slot-pill {
+      display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px;
+      background: rgba(15,23,42,.9); border: 1px solid rgba(148,163,184,.25); font-size: 10.5px; font-weight: 800;
+    }
     .card {
       background: #0b1022; border: 1px solid rgba(148,163,184,0.16); border-radius: 20px; padding: 16px;
     }
@@ -131,10 +144,34 @@
         <h1>⚡ TrustPay NC Live Tracker · Leaderboard &amp; Boss Chat</h1>
         <p id="sub-status">Live Guardian Activity · Competition Rankings · Custom Profile Avatars · Direct Boss ↔ AI Chat</p>
       </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button id="btn-barrier" class="btn btn-primary" onclick="runBarrierDojo()">🧠 Run 10m Clone Barrier (+5 NC)</button>
-        <a id="arena-link" href="#" class="btn btn-cyan">🛡️ Open 50-Rule Test Lab</a>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <select id="barrier-mins" title="Requested Barrier Minutes" style="padding:8px 10px;font-size:11.5px;font-weight:800;">
+          <option value="5">⏱️ 5m Barrier</option>
+          <option value="10" selected>⏱️ 10m Barrier</option>
+          <option value="15">⏱️ 15m Barrier</option>
+          <option value="20">⏱️ 20m Barrier</option>
+        </select>
+        <label style="display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:800;color:#cbd5e1;background:rgba(255,255,255,.06);padding:7px 10px;border-radius:10px;cursor:pointer;">
+          <input id="barrier-peers" type="checkbox" checked /> 🤝 Ask Peers
+        </label>
+        <button id="btn-barrier" class="btn btn-primary" onclick="runBarrierDojo()">🧠 Run Clone Barrier</button>
+        <button id="btn-peer" class="btn btn-amber" onclick="runPeerBrainstorm()">🤝 Peer AI Chat</button>
+        <button id="btn-rescue" class="btn btn-rose" onclick="runEmergencyRescue()">🚨 Test Rescue</button>
+        <a id="arena-link" href="#" class="btn btn-cyan">🛡️ 50-Rule Lab</a>
         <button class="btn btn-ghost" onclick="loadLive(true)">🔄 Sync</button>
+      </div>
+    </div>
+
+    <!-- VEX NCA 3-WAY CONCURRENT PROCESSOR + MARUF BOSS STRICT BARRIER RULE STRIP -->
+    <div class="slot-strip">
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+        <span style="font-weight:900;color:#f472b6;">⚡ Vex NCA 3-Way Engine:</span>
+        <span class="slot-pill mono" id="slot-barrier">Slot 1 (Barrier Priority): IDLE</span>
+        <span class="slot-pill mono" id="slot-lane-a">Lane A (Upgrade): IDLE</span>
+        <span class="slot-pill mono" id="slot-lane-b">Lane B (Upgrade): IDLE</span>
+      </div>
+      <div style="font-size:11px;color:#fbbf24;font-weight:800;" id="barrier-rule-banner">
+        📜 Maruf Boss Strict Rule: Auto-Destroy Barrier Immediately After Finish
       </div>
     </div>
 
@@ -190,11 +227,11 @@
         </div>
       </div>
     </div>
-    <!-- BOTTOM FULL-WIDTH: DAILY 25 NC TASK PROGRESS + AI-INVENTED NC CODE LIBRARY -->
-    <div style="display:grid;grid-template-columns:1fr 1.45fr;gap:16px;margin-top:16px;">
+    <!-- BOTTOM ROW 1: DAILY 25 NC TASK PROGRESS + BARRIER UPGRADE % + AI-INVENTED NC LIBRARY -->
+    <div class="grid-2">
       <div class="card">
         <div class="card-head">
-          <h2>📋 Daily Tasks (25 NC Codes + 10m Barrier)</h2>
+          <h2>📋 Daily Tasks (25 NC + Barrier Upgrade %)</h2>
           <span id="provider-badge" class="pill p-live">AI Ready</span>
         </div>
         <div id="daily-tasks-list"><p style="color:#64748b;font-size:12px;">Loading daily task tracker...</p></div>
@@ -205,7 +242,26 @@
           <h2>🧬 AI-Invented Short NC Language Library (Supabase)</h2>
           <span id="invented-count" class="pill p-gold">0 Codes</span>
         </div>
-        <div id="invented-nc-list" style="max-height:310px;overflow-y:auto;"><p style="color:#64748b;font-size:12px;">Click "🧠 Run 10m Clone Barrier" to watch your Guardians invent verified short NC codes!</p></div>
+        <div id="invented-nc-list" style="max-height:320px;overflow-y:auto;"><p style="color:#64748b;font-size:12px;">Click "🧠 Run Clone Barrier" to watch your Guardians invent verified short NC codes!</p></div>
+      </div>
+    </div>
+
+    <!-- BOTTOM ROW 2: PRIVATE AI SCRATCHPAD NOTEBOOKS ("খাতা") + FRIENDLY PEER-TO-PEER AI BUS (EXCLUDES VEX NCA!) -->
+    <div class="grid-equal">
+      <div class="card">
+        <div class="card-head">
+          <h2>📓 Private AI Scratchpad Notebooks ("খাতা")</h2>
+          <span class="pill p-gold">Isolated Drafts</span>
+        </div>
+        <div id="notebooks-list" style="max-height:300px;overflow-y:auto;"><p style="color:#64748b;font-size:12px;">No notebook drafts yet. Run a Barrier session to see each AI's private rough drafts!</p></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>🤝 Friendly Peer-to-Peer AI Discussions</h2>
+          <span class="pill p-pink">Vex NCA Judge Excluded</span>
+        </div>
+        <div id="peer-chat-list" style="max-height:300px;overflow-y:auto;"><p style="color:#64748b;font-size:12px;">Click "🤝 Peer AI Chat" to let Guardians exchange friendly security ideas (Vex NCA stays 100% impartial!).</p></div>
       </div>
     </div>
   </div>
@@ -368,33 +424,87 @@
             </div>`).join('');
           if (wasAtBottom) box.scrollTop = box.scrollHeight;
         }
-        // Daily Tasks & Multi-Provider Status
+        // Vex NCA 3-Way Concurrency & Active Barrier Strip
+        const slots = d.arbiterConcurrencySlots || {};
+        document.getElementById('slot-barrier').textContent = `Slot 1 (Barrier Priority): ${slots.barrierPrioritySlot || 'IDLE'}`;
+        document.getElementById('slot-lane-a').textContent = `Lane A (Upgrade): ${slots.upgradeCheckLaneA || 'IDLE'}`;
+        document.getElementById('slot-lane-b').textContent = `Lane B (Upgrade): ${slots.upgradeCheckLaneB || 'IDLE'}`;
+        const ab = d.activeBarrier || {};
+        document.getElementById('barrier-rule-banner').textContent = ab.active
+          ? `🔥 LIVE BARRIER (${ab.guardianId}, ${ab.requestedMinutes}m): ${(ab.liveSteps || []).slice(-1)[0] || 'Training...'}`
+          : `📜 Maruf Boss Strict Rule: Auto-Destroy Barrier Immediately After Finish`;
+
+        // Daily Tasks + Barrier Upgrade % + Multi-Provider Status
         const prov = d.providers || {};
         document.getElementById('provider-badge').textContent =
           `Groq:${prov.groq || 0} · Cerebras:${prov.cerebras || 0} · OR:${prov.openrouter || 0} · Gemini:${prov.gemini || 0}`;
 
+        const hbs = d.systemHeartbeats || {};
         const tasks = d.dailyTasks || [];
         document.getElementById('daily-tasks-list').innerHTML = tasks.length ? tasks.map(t => {
           const done = Number(t.todayCompleted || 0);
           const target = Number(t.todayTarget || 25);
           const debt = Number(t.backlogDebt || 0);
           const pct = Math.min(100, Math.round((done / Math.max(1, target)) * 100));
+          const upPct = Math.min(100, Number(t.upgradeProgressPct || 0));
+          const bPts = Number(t.barrierPoints || 0);
           const finished = done >= target && t.barrierDoneToday;
+          const hbStatus = (hbs[t.guardianId]?.status) || 'HEALTHY';
           return `
             <div class="lb-row" style="flex-direction:column;align-items:stretch;gap:6px;">
-              <div style="display:flex;justify-content:space-between;align-items:center;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
                 <strong style="font-size:13px;color:#fff;">${esc(t.guardianName)} + ${esc(t.aiName)}</strong>
-                <span class="pill ${finished ? 'p-live' : 'p-gold'}">${finished ? '✅ DONE' : `${done}/${target} NC`}</span>
+                <div style="display:flex;gap:5px;align-items:center;">
+                  <span class="pill p-cyan" style="background:rgba(6,182,212,.18);color:#38bdf8;border:1px solid rgba(56,189,248,.4);">Upgrade ${upPct}%</span>
+                  <span class="pill ${finished ? 'p-live' : 'p-gold'}">${finished ? '✅ DONE' : `${done}/${target} NC`}</span>
+                </div>
               </div>
-              <div style="height:6px;background:#1e293b;border-radius:999px;overflow:hidden;">
+              <div style="height:6px;background:#1e293b;border-radius:999px;overflow:hidden;" title="Daily NC Quota ${pct}%">
                 <div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#8b5cf6,#ec4899);"></div>
               </div>
-              <div class="mono" style="font-size:10.5px;color:#94a3b8;display:flex;justify-content:space-between;">
-                <span>Barrier 10m: <b style="color:${t.barrierDoneToday ? '#34d399' : '#fbbf24'};">${t.barrierDoneToday ? 'DONE' : 'PENDING'}</b></span>
-                <span>Backlog Debt: <b style="color:${debt > 0 ? '#fb7185' : '#34d399'};">${debt}</b> · All-Time: <b>${t.totalInventedAllTime || 0}</b></span>
+              <div style="height:5px;background:#0f172a;border-radius:999px;overflow:hidden;" title="Barrier Upgrade Progress ${upPct}%">
+                <div style="height:100%;width:${upPct}%;background:linear-gradient(90deg,#06b6d4,#10b981);"></div>
+              </div>
+              <div class="mono" style="font-size:10.5px;color:#94a3b8;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;">
+                <span>Barrier Pts: <b style="color:#38bdf8;">${bPts}</b> · System: <b style="color:${hbStatus === 'HEALTHY' || hbStatus === 'RECOVERED' ? '#34d399' : '#fb7185'};">${esc(hbStatus)}</b></span>
+                <span>Debt: <b style="color:${debt > 0 ? '#fb7185' : '#34d399'};">${debt}</b> · All-Time: <b>${t.totalInventedAllTime || 0}</b></span>
               </div>
             </div>`;
         }).join('') : '<p style="color:#64748b;font-size:12px;">No daily tasks yet.</p>';
+
+        // Private AI Scratchpad Notebooks ("খাতা")
+        const notebooks = d.notebooks || [];
+        document.getElementById('notebooks-list').innerHTML = notebooks.length ? notebooks.map(nb => {
+          const latest = (nb.entries || []).slice(-2).reverse();
+          return `
+            <div class="lb-row" style="flex-direction:column;align-items:stretch;gap:6px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <strong style="font-size:12.5px;color:#fbbf24;">📓 ${esc(nb.ownerBadge || nb.guardianId)}</strong>
+                <span class="mono" style="font-size:10px;color:#94a3b8;">${(nb.entries || []).length} draft(s)</span>
+              </div>
+              ${latest.length ? latest.map(e => `
+                <div style="background:#050814;border:1px solid rgba(148,163,184,.14);border-radius:10px;padding:8px;">
+                  <div style="display:flex;justify-content:space-between;font-size:10px;color:#94a3b8;">
+                    <b>${esc(e.title)}</b>
+                    <span>${e.ts ? new Date(e.ts).toLocaleTimeString() : ''}</span>
+                  </div>
+                  <div class="mono" style="font-size:11px;color:#38bdf8;margin-top:3px;">${esc(e.draftNc)}</div>
+                  <div style="font-size:11px;color:#cbd5e1;margin-top:2px;">${esc(e.thought)}</div>
+                </div>`).join('') : '<div style="font-size:11px;color:#64748b;">Empty khata — waiting for next Barrier draft.</div>'}
+            </div>`;
+        }).join('') : '<p style="color:#64748b;font-size:12px;">No notebook drafts yet.</p>';
+
+        // Friendly Peer-to-Peer AI Discussions (Strictly Excludes Vex NCA Judge!)
+        const peers = d.peerMessages || [];
+        document.getElementById('peer-chat-list').innerHTML = peers.length ? peers.map(p => `
+          <div class="feed-row">
+            <div style="display:flex;justify-content:space-between;font-size:10px;color:#94a3b8;">
+              <b style="color:#f472b6;">🤝 ${esc(p.fromName || p.fromId)} → ${esc(p.toId)}</b>
+              <span>${p.createdAt ? new Date(p.createdAt).toLocaleTimeString() : ''}</span>
+            </div>
+            <div style="font-size:11.5px;color:#e2e8f0;margin-top:3px;">${esc(p.text)}</div>
+            <div class="mono" style="font-size:9.5px;color:#38bdf8;margin-top:2px;">Topic: ${esc(p.topic || 'Security')}</div>
+          </div>`).join('') : '<p style="color:#64748b;font-size:12px;">No peer discussions yet. Click "🤝 Peer AI Chat" above!</p>';
 
         // AI-Invented NC Code Library
         const inv = d.inventedCodes || [];
@@ -417,19 +527,64 @@
 
     async function runBarrierDojo() {
       const btn = document.getElementById('btn-barrier');
+      const mins = Number(document.getElementById('barrier-mins')?.value || 10);
+      const consultPeers = Boolean(document.getElementById('barrier-peers')?.checked);
       btn.disabled = true;
-      btn.textContent = '🧠 Training in Clone Barrier...';
+      btn.textContent = `🧠 Running ${mins}m Barrier...`;
       try {
-        const res = await callApi('/run-barrier', 'POST', { guardianId: 'all', batchSize: 5 });
+        const res = await callApi('/run-barrier', 'POST', { guardianId: 'all', batchSize: 5, requestedMinutes: mins, consultPeers });
         if (!res.success) return toast(res.error || 'Barrier training failed', true);
         const tot = (res.results || []).reduce((s, r) => s + Number(r.inventedCount || 0), 0);
-        toast(`🧠 Clone Barrier Done! ${tot} new verified NC codes saved to Supabase!`);
+        toast(`🔥 ${mins}m Barrier Done & Auto-Destroyed! +${tot} verified NC codes (+10% Upgrade)!`);
         await loadLive();
       } catch (e) {
         toast('Barrier error: ' + e.message, true);
       } finally {
         btn.disabled = false;
-        btn.textContent = '🧠 Run 10m Clone Barrier (+5 NC)';
+        btn.textContent = '🧠 Run Clone Barrier';
+      }
+    }
+
+    async function runPeerBrainstorm() {
+      const btn = document.getElementById('btn-peer');
+      btn.disabled = true;
+      btn.textContent = '🤝 Consulting Peers...';
+      try {
+        const target = document.getElementById('chat-target')?.value;
+        const fromId = (target && target !== 'all') ? target : 'nc_guide';
+        const res = await callApi('/peer-chat', 'POST', {
+          fromGuardianId: fromId,
+          toGuardianId: 'peers',
+          topic: 'Ultra-Short NC Security Upgrade Idea'
+        });
+        if (!res.success) return toast(res.error || 'Peer chat failed', true);
+        toast(`🤝 Peer AIs replied to ${res.from}! (Vex NCA Judge stayed strictly impartial)`);
+        await loadLive();
+      } catch (e) {
+        toast('Peer chat error: ' + e.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '🤝 Peer AI Chat';
+      }
+    }
+
+    async function runEmergencyRescue() {
+      const btn = document.getElementById('btn-rescue');
+      btn.disabled = true;
+      btn.textContent = '🚨 Rescuing System...';
+      try {
+        const res = await callApi('/emergency-rescue', 'POST', {
+          guardianId: 'nc_guard',
+          reason: 'Boss drill: simulated >2.5 min stall + error burst'
+        });
+        if (!res.success) return toast(res.error || 'Rescue failed', true);
+        toast(`🛡️ Rescue Complete! Vex NCA verified ${res.passedCount}/50 rules!`);
+        await loadLive();
+      } catch (e) {
+        toast('Rescue error: ' + e.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '🚨 Test Rescue';
       }
     }
 
