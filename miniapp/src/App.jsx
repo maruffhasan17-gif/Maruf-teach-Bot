@@ -3476,9 +3476,12 @@ function TwoStepPage({
   const [feedback, setFeedback] = useState(null);
   const [popupError, setPopupError] = useState('');
 
-  // Free Google Authenticator 2FA (TOTP) State (Replaces Email Recovery!)
+  // Free Google Authenticator 2FA (TOTP) State (Mandatory BEFORE TPK Lock!)
   const [totpQrData, setTotpQrData] = useState({ qrUrl: '', secret: '' });
   const [totpCodeInput, setTotpCodeInput] = useState('');
+  const [totpStep, setTotpStep] = useState('qr'); // 'qr' (QR + Copy Key + Continue) | 'verify' (6-digit code)
+  const [totpKeyCopied, setTotpKeyCopied] = useState(false);
+  const [totpRedirectToPin, setTotpRedirectToPin] = useState(false);
   const [totpBackupCodes, setTotpBackupCodes] = useState([]);
   const [totpBusy, setTotpBusy] = useState(false);
   const [forgotTotpCode, setForgotTotpCode] = useState('');
@@ -3651,18 +3654,38 @@ function TwoStepPage({
     };
   }, [emailVerifyToken, activePopup, enableStep, uid, lang, twoStepEnabled, activeSavedLen]);
 
+  const openGoogle2faWizard = async (proceedToPinAfter = false) => {
+    setPopupError('');
+    setTotpCodeInput('');
+    setTotpBackupCodes([]);
+    setTotpKeyCopied(false);
+    setTotpStep('qr');
+    setTotpRedirectToPin(Boolean(proceedToPinAfter));
+    setTotpQrData({ qrUrl: '', secret: '' });
+    setTotpBusy(true);
+    setActivePopup('totp_setup');
+    try {
+      const res = await setupTwoStepTotp(uid);
+      setTotpQrData({ qrUrl: res.qrUrl || '', secret: res.secret || '' });
+    } catch (err) {
+      setPopupError(err.message || 'Failed to generate QR');
+    } finally {
+      setTotpBusy(false);
+    }
+  };
+
   const handleToggleClick = () => {
     playAppSound('tap');
     setFeedback(null);
     setPopupError('');
     if (!twoStepEnabled) {
+      if (!twoStepTotpEnabled) {
+        // Mandatory Step 1: Must set up Google Authenticator BEFORE enabling TPK!
+        openGoogle2faWizard(true);
+        return;
+      }
       setPin('');
-      setEmailInput('');
-      setEmailPinInput('');
-      setEmailVerifyToken('');
-      setEmailMaskedPending('');
       setEnableEmailConfirmedBanner(false);
-      // Direct PIN setup (Email verification replaced with Free Google Authenticator 2FA!)
       setEnableStep('pin');
       setActivePopup('enable');
     } else {
@@ -3923,12 +3946,14 @@ function TwoStepPage({
             </div>
             <div className="min-w-0">
               <h4 className={`text-[14px] font-black leading-tight ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
-                {lang === 'bn' ? '২-স্টেপ পিন লক' : '2-Step PIN Lock'}
+                {lang === 'bn' ? 'TPK লক (TrustPay Key)' : 'TPK Lock (TrustPay Key)'}
               </h4>
               <p className="text-[11px] text-slate-400 font-medium mt-0.5">
                 {twoStepEnabled
-                  ? (lang === 'bn' ? `পিন সক্রিয় (${activeSavedLen} ডিজিট)` : `PIN Active (${activeSavedLen} digits)`)
-                  : (lang === 'bn' ? 'চালু করতে ট্যাপ করুন' : 'Tap toggle to set PIN')}
+                  ? (lang === 'bn' ? `TPK সক্রিয় (${activeSavedLen} ডিজিট)` : `TPK Active (${activeSavedLen}-digit PIN)`)
+                  : (twoStepTotpEnabled
+                      ? (lang === 'bn' ? 'TPK চালু করতে ট্যাপ করুন' : 'Tap toggle to activate TPK')
+                      : (lang === 'bn' ? 'TPK চালুর আগে Google 2FA লাগবে' : 'Setup Google 2FA first to enable TPK'))}
               </p>
             </div>
           </div>
@@ -4021,31 +4046,21 @@ function TwoStepPage({
             </div>
             <p className="text-[11px] font-medium text-slate-400 mt-0.5 truncate">
               {twoStepTotpEnabled
-                ? (lang === 'bn' ? `১০০% ফ্রি সুরক্ষা · ${twoStepBackupCodesRemaining} ব্যাকআপ কোড বাকি` : `100% Free · ${twoStepBackupCodesRemaining} backup codes left`)
-                : (lang === 'bn' ? 'ইমেইল ছাড়াই ১০০% ফ্রি পিন রিসেট ও নিরাপত্তা' : '100% Free TOTP protection & instant PIN reset')}
+                ? (lang === 'bn' ? '১০০% ফ্রি Google 2FA সক্রিয় আছে' : '100% Free Google 2FA Active')
+                : (lang === 'bn' ? 'TPK চালু ও পিন রিসেটের জন্য আবশ্যক' : 'Required for TPK & instant PIN reset')}
             </p>
           </div>
         </div>
         <button
           type="button"
-          onClick={async () => {
+          onClick={() => {
             playAppSound('tap');
             setPopupError('');
             setTotpCodeInput('');
-            setTotpBackupCodes([]);
             if (twoStepTotpEnabled) {
               setActivePopup('totp_disable');
             } else {
-              setTotpBusy(true);
-              setActivePopup('totp_setup');
-              try {
-                const res = await setupTwoStepTotp(uid);
-                setTotpQrData({ qrUrl: res.qrUrl || '', secret: res.secret || '' });
-              } catch (err) {
-                setPopupError(err.message || 'Failed to generate QR');
-              } finally {
-                setTotpBusy(false);
-              }
+              openGoogle2faWizard(false);
             }
           }}
           className={`px-3 py-1.5 rounded-full text-[11px] font-extrabold border transition active:scale-95 cursor-pointer shrink-0 ${
@@ -4488,7 +4503,7 @@ function TwoStepPage({
               </div>
             )}
 
-            {/* POPUP D: FREE GOOGLE AUTHENTICATOR 2FA SETUP (QR + KEY + 8 BACKUP CODES!) */}
+            {/* POPUP D: GUIDED GOOGLE AUTHENTICATOR SETUP (STEP 1: QR + COPY KEY WITH FEEDBACK + CONTINUE -> STEP 2: 6-DIGIT VERIFY -> AUTO TPK PIN!) */}
             {activePopup === 'totp_setup' && (
               <div className="space-y-3 pt-1 text-center">
                 <div
@@ -4498,61 +4513,104 @@ function TwoStepPage({
                   <QrCode size={22} />
                 </div>
                 <h3 className={`text-[16px] font-black ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
-                  {totpBackupCodes.length > 0
-                    ? (lang === 'bn' ? '৮টি ব্যাকআপ কোড সেভ করুন' : 'Save Your 8 Backup Codes')
-                    : (lang === 'bn' ? 'Google Authenticator সেটআপ' : 'Setup Google Authenticator')}
+                  {totpStep === 'qr'
+                    ? (lang === 'bn' ? 'Google Authenticator সেটআপ' : 'Setup Google Authenticator')
+                    : (lang === 'bn' ? '৬-ডিজিট কোড ভেরিফাই করুন' : 'Enter 6-Digit Authenticator Code')}
                 </h3>
 
-                {totpBackupCodes.length > 0 ? (
+                {totpStep === 'qr' ? (
                   <div className="space-y-3">
-                    <p className="text-[11px] text-amber-500 font-bold">
-                      {lang === 'bn' ? 'ফোন হারালে এই কোডগুলো দিয়ে পিন রিসেট করা যাবে। এখনই কপি করে রাখুন!' : 'Store these 8 one-time recovery codes safely (shown once):'}
+                    <p className="text-[11.5px] text-slate-400 leading-relaxed font-medium">
+                      {totpRedirectToPin
+                        ? (lang === 'bn'
+                            ? 'TPK লক চালু করতে হলে প্রথমে Google Authenticator অ্যাপে নিচের QR স্ক্যান বা কী কপি করে সেটআপ করতে হবে।'
+                            : 'To turn ON TPK Lock, please set up this key in Google Authenticator first.')
+                        : (lang === 'bn'
+                            ? 'Google Authenticator অ্যাপে নিচের QR স্ক্যান করুন অথবা কী কপি করে যোগ করুন, তারপর Continue চাপুন।'
+                            : 'Scan this QR or copy the setup key into Google Authenticator, then tap Continue.')}
                     </p>
-                    <div className="grid grid-cols-2 gap-1.5 font-mono text-[11px]">
-                      {totpBackupCodes.map((c, idx) => (
-                        <div key={idx} className={`py-1.5 px-2 rounded-xl border font-bold ${darkMode ? 'bg-white/[0.05] border-white/[0.1] text-white' : 'bg-violet-50 border-violet-200 text-violet-950'}`}>{c}</div>
-                      ))}
-                    </div>
+
+                    {totpQrData.qrUrl ? (
+                      <img src={totpQrData.qrUrl} alt="Google 2FA QR" className="w-44 h-44 mx-auto rounded-2xl bg-white p-2.5 border border-violet-200 shadow-sm" />
+                    ) : (
+                      <div className="py-10 flex justify-center"><Loader2 size={24} className="animate-spin text-violet-500" /></div>
+                    )}
+
+                    {totpQrData.secret && (
+                      <div className="space-y-1.5">
+                        <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                          {lang === 'bn' ? 'ম্যানুয়াল সেটআপ কী (ট্যাপ করে কপি করুন)' : 'Manual Setup Key (Tap to Copy)'}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              if (navigator.clipboard?.writeText) {
+                                await navigator.clipboard.writeText(totpQrData.secret);
+                              } else {
+                                const ta = document.createElement('textarea');
+                                ta.value = totpQrData.secret;
+                                document.body.appendChild(ta);
+                                ta.select();
+                                document.execCommand('copy');
+                                document.body.removeChild(ta);
+                              }
+                            } catch (_) {}
+                            playAppSound('success');
+                            if (window.Telegram?.WebApp?.HapticFeedback) {
+                              try { window.Telegram.WebApp.HapticFeedback.notificationOccurred('success'); } catch (_) {}
+                            }
+                            setTotpKeyCopied(true);
+                            setTimeout(() => setTotpKeyCopied(false), 2500);
+                          }}
+                          className={`w-full px-3.5 py-2.5 rounded-2xl border font-mono text-[11.5px] font-bold flex items-center justify-between gap-2 transition-all active:scale-[0.98] cursor-pointer ${
+                            totpKeyCopied
+                              ? 'bg-emerald-500/18 border-emerald-400 text-emerald-500'
+                              : (darkMode ? 'bg-white/[0.06] border-white/[0.12] text-violet-200' : 'bg-violet-50 border-violet-200 text-violet-900')
+                          }`}
+                        >
+                          <span className="truncate">{totpQrData.secret}</span>
+                          <span className="inline-flex items-center gap-1 shrink-0 font-sans text-[11px] font-black">
+                            {totpKeyCopied ? (
+                              <>
+                                <Check size={14} strokeWidth={2.8} />
+                                <span>{lang === 'bn' ? 'কপি হয়েছে!' : 'Copied!'}</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy size={13} />
+                                <span>{lang === 'bn' ? 'কপি' : 'Copy'}</span>
+                              </>
+                            )}
+                          </span>
+                        </button>
+                      </div>
+                    )}
+
+                    {popupError && <p className="text-[11.5px] font-bold text-rose-500">{popupError}</p>}
+
                     <button
                       type="button"
+                      disabled={totpBusy || !totpQrData.secret}
                       onClick={() => {
-                        navigator.clipboard?.writeText(totpBackupCodes.join('\n'));
-                        playAppSound('success');
-                        setActivePopup(null);
+                        playAppSound('tap');
+                        setPopupError('');
+                        setTotpCodeInput('');
+                        setTotpStep('verify');
                       }}
                       style={{ background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)' }}
-                      className="w-full h-[46px] rounded-full text-white font-black text-[12.5px] cursor-pointer"
+                      className="w-full h-[48px] rounded-full text-white font-black text-[13px] active:scale-[0.98] transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                     >
-                      {lang === 'bn' ? 'কপি করুন ও শেষ করুন' : 'Copy Codes & Finish'}
+                      <span>{lang === 'bn' ? 'Continue →' : 'Continue →'}</span>
                     </button>
                   </div>
                 ) : (
-                  <div className="space-y-2.5">
-                    <p className="text-[11px] text-slate-400 leading-relaxed">
+                  <div className="space-y-3">
+                    <p className="text-[11.5px] text-slate-400 leading-relaxed">
                       {lang === 'bn'
-                        ? 'Google Authenticator অ্যাপে QR স্ক্যান করুন অথবা নিচের কী কপি করে পেস্ট করুন, এরপর ৬-ডিজিট কোড দিন।'
-                        : 'Scan the QR in Google Authenticator or copy the manual key below, then enter the 6-digit code.'}
+                        ? 'Google Authenticator অ্যাপে দেখানো ৬-ডিজিট কোডটি নিচে বসান।'
+                        : 'Enter the live 6-digit code shown in Google Authenticator below.'}
                     </p>
-                    {totpQrData.qrUrl ? (
-                      <img src={totpQrData.qrUrl} alt="2FA QR" className="w-40 h-40 mx-auto rounded-2xl bg-white p-2 border border-violet-200" />
-                    ) : (
-                      <div className="py-8 flex justify-center"><Loader2 size={22} className="animate-spin text-violet-500" /></div>
-                    )}
-                    {totpQrData.secret && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          navigator.clipboard?.writeText(totpQrData.secret);
-                          playAppSound('tap');
-                        }}
-                        className={`w-full px-3 py-2 rounded-xl border font-mono text-[11px] font-bold flex items-center justify-center gap-2 cursor-pointer ${
-                          darkMode ? 'bg-white/[0.05] border-white/[0.1] text-violet-300' : 'bg-violet-50 border-violet-200 text-violet-800'
-                        }`}
-                      >
-                        <span className="truncate">{totpQrData.secret}</span>
-                        <Copy size={13} className="shrink-0" />
-                      </button>
-                    )}
                     <input
                       type="text"
                       inputMode="numeric"
@@ -4560,35 +4618,59 @@ function TwoStepPage({
                       value={totpCodeInput}
                       onChange={(e) => setTotpCodeInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
                       placeholder="123456"
+                      autoFocus
                       style={{ color: darkMode ? '#ffffff' : '#0f172a' }}
-                      className={`w-full h-11 px-4 rounded-2xl text-base font-mono font-black tracking-[0.35em] outline-none border text-center ${
-                        darkMode ? 'bg-[#121A30] border-white/[0.1] text-white' : 'bg-violet-50/45 border-violet-200'
+                      className={`w-full h-12 px-4 rounded-2xl text-lg font-mono font-black tracking-[0.38em] outline-none border text-center ${
+                        darkMode ? 'bg-[#121A30] border-white/[0.12] text-white' : 'bg-violet-50/45 border-violet-200'
                       }`}
                     />
                     {popupError && <p className="text-[11.5px] font-bold text-rose-500">{popupError}</p>}
-                    <button
-                      type="button"
-                      disabled={totpBusy || totpCodeInput.length !== 6}
-                      onClick={async () => {
-                        setTotpBusy(true); setPopupError('');
-                        try {
-                          const res = await confirmTwoStepTotp({ userId: uid, totpCode: totpCodeInput });
-                          if (res?.success) {
-                            playAppSound('success');
-                            setTotpBackupCodes(Array.isArray(res.backupCodes) ? res.backupCodes : []);
-                            if (onUpdateTwoStepState) onUpdateTwoStepState(twoStepEnabled, activeSavedLen, '', false, true, res.backupCodesRemaining || 8);
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => { setTotpStep('qr'); setPopupError(''); }}
+                        className={`px-4 h-[48px] rounded-full text-xs font-extrabold border cursor-pointer ${
+                          darkMode ? 'bg-white/[0.05] border-white/[0.1] text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-700'
+                        }`}
+                      >
+                        {lang === 'bn' ? '← ব্যাক' : '← Back'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={totpBusy || totpCodeInput.length !== 6}
+                        onClick={async () => {
+                          setTotpBusy(true); setPopupError('');
+                          try {
+                            const res = await confirmTwoStepTotp({ userId: uid, totpCode: totpCodeInput });
+                            if (res?.success) {
+                              playAppSound('success');
+                              if (onUpdateTwoStepState) onUpdateTwoStepState(twoStepEnabled, activeSavedLen, '', false, true, res.backupCodesRemaining || 0);
+                              if (totpRedirectToPin) {
+                                // Smoothly proceed straight to Set TPK PIN keypad!
+                                setPin('');
+                                setEnableStep('pin');
+                                setTotpRedirectToPin(false);
+                                setActivePopup('enable');
+                              } else {
+                                setActivePopup(null);
+                                setFeedback({
+                                  type: 'success',
+                                  text: lang === 'bn' ? 'Google Authenticator সফলভাবে চালু হয়েছে! এখন TPK লক চালু করতে পারবেন।' : 'Google Authenticator activated! You can now turn ON TPK Lock.'
+                                });
+                              }
+                            }
+                          } catch (err) {
+                            setPopupError(err.message || 'Invalid 6-digit code');
+                          } finally {
+                            setTotpBusy(false);
                           }
-                        } catch (err) {
-                          setPopupError(err.message || 'Invalid 6-digit code');
-                        } finally {
-                          setTotpBusy(false);
-                        }
-                      }}
-                      style={{ background: 'linear-gradient(100deg, #059669 0%, #10B981 100%)' }}
-                      className="w-full h-[48px] rounded-full text-white font-black text-[13px] cursor-pointer disabled:opacity-50"
-                    >
-                      {totpBusy ? (lang === 'bn' ? 'যাচাই হচ্ছে...' : 'Verifying...') : (lang === 'bn' ? 'ভেরিফাই ও চালু করুন' : 'Verify & Activate 2FA')}
-                    </button>
+                        }}
+                        style={{ background: 'linear-gradient(100deg, #059669 0%, #10B981 100%)' }}
+                        className="flex-1 h-[48px] rounded-full text-white font-black text-[13px] cursor-pointer disabled:opacity-50"
+                      >
+                        {totpBusy ? (lang === 'bn' ? 'যাচাই হচ্ছে...' : 'Verifying...') : (lang === 'bn' ? 'ভেরিফাই ও চালু করুন' : 'Verify & Activate')}
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>
@@ -16857,10 +16939,10 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'en', t, 
             </span>
           </div>
           <p className={`text-[12.5px] font-black leading-tight ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-            {lang === 'bn' ? '২-স্টেপ পিন' : '2-Step Security'}
+            {lang === 'bn' ? 'TPK লক' : 'TPK Security'}
           </p>
           <p className={`text-[10px] font-medium mt-0.5 leading-snug ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-            {lang === 'bn' ? 'ওয়ালেট ও উইথড্র সুরক্ষা' : 'PIN lock protection'}
+            {lang === 'bn' ? 'TrustPay Key ও 2FA' : 'TrustPay Key & 2FA'}
           </p>
         </button>
       </div>

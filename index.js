@@ -5872,6 +5872,14 @@ app.post('/api/miniapp/two-step', async (req, res) => {
             if (!checkCurrent.ok) {
                 return res.status(400).json({ error: 'Please enter your current PIN correctly to change it.' });
             }
+        } else {
+            // Mandatory Step 1: User MUST activate Google Authenticator 2FA BEFORE turning ON TPK Lock!
+            if (!userData.twoStepTotpEnabled || !userData.twoStepTotpSecretEnc) {
+                return res.status(400).json({
+                    needsGoogle2fa: true,
+                    error: 'TPK চালু করতে হলে আগে Google Authenticator সেটআপ করুন।'
+                });
+            }
         }
 
         const pinHash = hashTwoStepPin(strUserId, cleanPin);

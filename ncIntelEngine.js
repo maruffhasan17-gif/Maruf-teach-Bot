@@ -536,52 +536,85 @@ function registerNcIntelEngine({
         aiRulesState.dialectVersion = activeDialect.version;
     }
 
-    // Multi-Key Gemini Helper with Automatic Quota/429 Telegram DM Alert naming EXACT Env Var!
+    // Resilient Multi-Key Gemini Helper (Supports gemini-3.8-flash -> 3.7 -> 3.5 -> 3.5-flash-lite + Reserve Backup Key + Personality DM Alerts!)
+    const GEMINI_MODEL_CASCADE = ['gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite'];
+
     async function callDedicatedGemini(envVarName, promptText) {
-        const apiKey = String(process.env[envVarName] || '').trim();
-        if (!apiKey) {
+        const primaryKey = String(process.env[envVarName] || '').trim();
+        const backupKey = String(process.env.GEMINI_API_KEY_BACKUP || '').trim();
+        const arenaKey = String(process.env.GEMINI_API_KEY_ARENA || '').trim();
+        const keysToTry = [
+            ...(primaryKey ? [{ name: envVarName, key: primaryKey }] : []),
+            ...(envVarName !== 'GEMINI_API_KEY_ARENA' && arenaKey ? [{ name: 'GEMINI_API_KEY_ARENA', key: arenaKey }] : []),
+            ...(backupKey ? [{ name: 'GEMINI_API_KEY_BACKUP', key: backupKey }] : [])
+        ];
+        if (keysToTry.length === 0) {
             return { ok: false, skipped: true, reason: `Missing ${envVarName}` };
         }
-        try {
-            const { GoogleGenerativeAI } = require('@google/generative-ai');
-            const liveRules = await loadLiveDbConstitution();
-            const rulesHeader = `${AI_CONSTITUTION_PROMPT}\nLIVE DB RULES (MUST READ BEFORE ACTING):\n${liveRules.map((r, i) => `${i + 1}. ${r}`).join('\n')}`;
-            const genAI = new GoogleGenerativeAI(apiKey);
-            const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
-            const guardedPrompt = `${rulesHeader}\n\n${promptText}`;
-            const result = await Promise.race([
-                model.generateContent(guardedPrompt),
-                new Promise((_, rej) => setTimeout(() => rej(new Error('Gemini timeout')), 15000))
-            ]);
-            const text = result?.response?.text?.() || '';
-            return { ok: true, text };
-        } catch (err) {
-            const msg = String(err?.message || err || '');
-            const isQuotaOrAuth = /429|quota|exhausted|rate limit|API_KEY_INVALID|403|exceeded/i.test(msg);
-            if (isQuotaOrAuth && bot && MASTER_ADMIN_ID) {
-                const lastAlert = geminiKeyAlertedAt.get(envVarName) || 0;
-                if (Date.now() - lastAlert > 30 * 60 * 1000) {
-                    geminiKeyAlertedAt.set(envVarName, Date.now());
-                    const g = NC_GUARDIANS[envVarName];
-                    const guardianHeader = g
-                        ? `🛡️ <b>${g.systemEnglishName} ${g.systemTitle}</b> (${g.systemFullTitle})`
-                        : `🤖 <b>${envVarName}</b>`;
-                    const plea = g
-                        ? g.quotaPleaBn
-                        : `বস! <b>${envVarName}</b>-এর লিমিট শেষ হয়ে গেছে!`;
-                    bot.sendMessage(
-                        MASTER_ADMIN_ID,
-                        `${guardianHeader}\n\n` +
-                        `${plea}\n\n` +
-                        `🔑 <b>Render Env Var:</b> <code>${envVarName}</code>\n` +
-                        `⚙️ <b>স্ট্যাটাস:</b> <code>${msg.slice(0, 140).replace(/[<>]/g, '')}</code>\n\n` +
-                        `💡 <i>Render Dashboard → Environment থেকে শুধু <code>${envVarName}</code> আপডেট করে দিন বস — বাকি গার্ডিয়ান আর মূল TrustPay একদম স্মুথ চলছে!</i>`,
-                        { parse_mode: 'HTML' }
-                    ).catch(() => {});
+        const liveRules = await loadLiveDbConstitution();
+        const rulesHeader = `${AI_CONSTITUTION_PROMPT}\nLIVE DB RULES (MUST READ BEFORE ACTING):\n${liveRules.map((r, i) => `${i + 1}. ${r}`).join('\n')}`;
+        const guardedPrompt = `${rulesHeader}\n\n${promptText}`;
+
+        let lastErrMsg = '';
+        let primaryQuotaHit = false;
+        for (const keyEntry of keysToTry) {
+            for (const modelName of GEMINI_MODEL_CASCADE) {
+                try {
+                    const controller = new AbortController();
+                    const timer = setTimeout(() => controller.abort(), 14000);
+                    const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(keyEntry.key)}`;
+                    const resp = await fetch(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            contents: [{ role: 'user', parts: [{ text: guardedPrompt }] }]
+                        }),
+                        signal: controller.signal
+                    });
+                    clearTimeout(timer);
+                    const json = await resp.json().catch(() => ({}));
+                    if (resp.ok) {
+                        const text = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+                        if (text) return { ok: true, text, model: modelName, keyUsed: keyEntry.name };
+                    }
+                    const errMsg = String(json?.error?.message || `HTTP ${resp.status}`);
+                    lastErrMsg = errMsg;
+                    if (resp.status === 503 || resp.status === 404) {
+                        continue; // Try next live Flash model immediately!
+                    }
+                    if (resp.status === 429 || /quota|exhausted|rate limit|API_KEY_INVALID|403/i.test(errMsg)) {
+                        if (keyEntry.name === envVarName) primaryQuotaHit = true;
+                        break; // Move to backup key!
+                    }
+                } catch (err) {
+                    lastErrMsg = String(err?.message || err || 'Network error');
                 }
             }
-            return { ok: false, error: msg };
         }
+
+        if (primaryQuotaHit && bot && MASTER_ADMIN_ID) {
+            const lastAlert = geminiKeyAlertedAt.get(envVarName) || 0;
+            if (Date.now() - lastAlert > 30 * 60 * 1000) {
+                geminiKeyAlertedAt.set(envVarName, Date.now());
+                const g = NC_GUARDIANS[envVarName];
+                const guardianHeader = g
+                    ? `🛡️ <b>${g.systemEnglishName} ${g.systemTitle}</b> (${g.systemFullTitle})`
+                    : `🤖 <b>${envVarName}</b>`;
+                const plea = g
+                    ? g.quotaPleaBn
+                    : `বস! <b>${envVarName}</b>-এর লিমিট শেষ হয়ে গেছে!`;
+                bot.sendMessage(
+                    MASTER_ADMIN_ID,
+                    `${guardianHeader}\n\n` +
+                    `${plea}\n\n` +
+                    `🔑 <b>Render Env Var:</b> <code>${envVarName}</code>\n` +
+                    `⚙️ <b>স্ট্যাটাস:</b> <code>${lastErrMsg.slice(0, 140).replace(/[<>]/g, '')}</code>\n\n` +
+                    `💡 <i>Render Dashboard → Environment থেকে শুধু <code>${envVarName}</code> আপডেট করে দিন বস — বাকি গার্ডিয়ান আর মূল TrustPay একদম স্মুথ চলছে!</i>`,
+                    { parse_mode: 'HTML' }
+                ).catch(() => {});
+            }
+        }
+        return { ok: false, error: lastErrMsg || 'Gemini request failed' };
     }
 
     // Twice-Daily (Every 12 Hours) Autonomous Self-Audit by Draven + Orin (Runs Offline / Idle ONLY!)
