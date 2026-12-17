@@ -679,10 +679,21 @@ export default function SystemAndApiHub({ useThemeHook, apiBase }) {
                   <span>{nb.ownerBadge || nb.guardianId}</span>
                   <span className="font-mono text-[10px] text-slate-400">{(nb.entries || []).length} draft(s)</span>
                 </div>
-                {(nb.entries || []).slice(-2).reverse().map((e) => (
-                  <div key={e.id} className="p-2 rounded-xl bg-black/25 text-[11px]">
-                    <div className="font-mono text-cyan-400">{e.draftNc}</div>
-                    <div className="text-slate-300 mt-0.5">{e.thought}</div>
+                {(nb.entries || []).slice(-3).reverse().map((e) => (
+                  <div
+                    key={e.id}
+                    className={`p-3 rounded-xl border text-[11.5px] ${
+                      isDark
+                        ? 'bg-[#040712] border-cyan-500/25 text-slate-200'
+                        : 'bg-slate-900 border-slate-700 text-slate-100 shadow-sm'
+                    }`}
+                  >
+                    <div className="flex justify-between items-center text-[10px] text-slate-400 mb-1">
+                      <span className="font-bold text-amber-300">{e.title || 'NC Draft'}</span>
+                      <span>{e.ts ? new Date(e.ts).toLocaleTimeString() : ''}</span>
+                    </div>
+                    <div className="font-mono font-black text-cyan-300 break-all">{e.draftNc}</div>
+                    <div className="text-slate-200 mt-1 leading-relaxed">{e.thought}</div>
                   </div>
                 ))}
                 {(!nb.entries || nb.entries.length === 0) && (
@@ -703,15 +714,24 @@ export default function SystemAndApiHub({ useThemeHook, apiBase }) {
           <div className="max-h-[260px] overflow-y-auto space-y-2">
             {peerMessages.length === 0 ? (
               <p className="text-xs text-slate-400">Click "🤝 Peer AI Chat" above to let Guardians exchange friendly security ideas!</p>
-            ) : peerMessages.slice(0, 20).map((p) => (
-              <div key={p.id} className={`p-2.5 rounded-xl border ${subCardCls}`}>
-                <div className="flex justify-between text-[10px] font-bold text-pink-400">
-                  <span>🤝 {p.fromName || p.fromId} → {p.toId}</span>
-                  <span className="text-slate-400">{p.createdAt ? new Date(p.createdAt).toLocaleTimeString() : ''}</span>
+            ) : peerMessages.slice(0, 20).map((p) => {
+              let cleanText = String(p.text || '').trim();
+              if (cleanText.startsWith('{') && cleanText.endsWith('}')) {
+                try {
+                  const parsed = JSON.parse(cleanText);
+                  cleanText = String(parsed.opinion || parsed.reply || parsed.message || parsed.text || cleanText);
+                } catch (_) {}
+              }
+              return (
+                <div key={p.id} className={`p-3 rounded-xl border ${subCardCls}`}>
+                  <div className="flex justify-between text-[10.5px] font-bold text-pink-500">
+                    <span>🤝 {p.fromName || p.fromId} → {p.toId}</span>
+                    <span className="text-slate-400">{p.createdAt ? new Date(p.createdAt).toLocaleTimeString() : ''}</span>
+                  </div>
+                  <div className={`text-xs mt-1 leading-relaxed ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>{cleanText}</div>
                 </div>
-                <div className="text-xs mt-1">{p.text}</div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       </div>

@@ -413,10 +413,19 @@ function registerNcIntelEngine({
             let reply = `Friendly tip from ${peer.aiEnglishName} ${peer.aiTitle}: Keep payloads <1KB, test against all 50 Gauntlet rules inside your Clone Barrier, and destroy the Barrier right after!`;
             const aiRes = await callDedicatedGemini(
                 peer.envVar,
-                `You are ${peer.aiEnglishName} ${peer.aiTitle} giving a friendly 1-sentence security opinion to your teammate ${sender.aiEnglishName} ${sender.aiTitle} about "${topic}". Do NOT contact Vex NCA Judge.`,
+                `You are ${peer.aiEnglishName} ${peer.aiTitle} giving a friendly 1-sentence security opinion in plain text (NO JSON, NO quotes) to your teammate ${sender.aiEnglishName} ${sender.aiTitle} about "${topic}". Do NOT contact Vex NCA Judge.`,
                 { mode: 'fast', guardianId: peer.id }
             );
-            if (aiRes.ok && aiRes.text) reply = String(aiRes.text).trim().slice(0, 260);
+            if (aiRes.ok && aiRes.text) {
+                let rawRep = String(aiRes.text).trim();
+                if (rawRep.startsWith('{') && rawRep.endsWith('}')) {
+                    try {
+                        const p = JSON.parse(rawRep);
+                        rawRep = String(p.opinion || p.reply || p.message || p.text || rawRep);
+                    } catch (_) {}
+                }
+                reply = rawRep.replace(/^["']|["']$/g, '').slice(0, 260);
+            }
             const repId = `peer_${Date.now()}_${peer.id}`;
             const doc = {
                 id: repId,
