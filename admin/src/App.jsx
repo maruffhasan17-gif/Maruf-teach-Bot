@@ -511,18 +511,30 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
     }
   };
 
-  const handleSecretLogoTap = (e) => {
+  const logoHoldTimerRef = useRef(null);
+  const logoHoldFiredRef = useRef(false);
+
+  const startSecretLogoHold = () => {
     if (!isMaster) return;
-    const now = Date.now();
-    if (now - logoTapRef.current.firstAt > 4000) {
-      logoTapRef.current = { count: 1, firstAt: now };
-    } else {
-      logoTapRef.current.count += 1;
-    }
-    if (logoTapRef.current.count >= 5) {
-      e.preventDefault();
-      logoTapRef.current = { count: 0, firstAt: 0 };
+    logoHoldFiredRef.current = false;
+    if (logoHoldTimerRef.current) clearTimeout(logoHoldTimerRef.current);
+    logoHoldTimerRef.current = setTimeout(() => {
+      logoHoldFiredRef.current = true;
       openHiddenVaultGate();
+    }, 5000);
+  };
+
+  const cancelSecretLogoHold = () => {
+    if (logoHoldTimerRef.current) {
+      clearTimeout(logoHoldTimerRef.current);
+      logoHoldTimerRef.current = null;
+    }
+  };
+
+  const handleSecretLogoClick = (e) => {
+    if (logoHoldFiredRef.current) {
+      e.preventDefault();
+      logoHoldFiredRef.current = false;
     }
   };
 
@@ -765,7 +777,16 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
       <div className={`p-4 border-b flex items-center justify-between shrink-0 ${
         isDark ? 'border-purple-900/20' : 'border-slate-100'
       }`}>
-        <Link to="/" onClick={handleSecretLogoTap} className="flex items-center gap-3 group min-w-0">
+        <Link
+          to="/"
+          onClick={handleSecretLogoClick}
+          onPointerDown={startSecretLogoHold}
+          onPointerUp={cancelSecretLogoHold}
+          onPointerLeave={cancelSecretLogoHold}
+          onPointerCancel={cancelSecretLogoHold}
+          onDragStart={(e) => e.preventDefault()}
+          className="flex items-center gap-3 group min-w-0 select-none"
+        >
           <div className="relative shrink-0">
             <img 
               src={brandLogo} 
