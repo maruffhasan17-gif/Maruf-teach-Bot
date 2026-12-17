@@ -70,6 +70,7 @@ import TasksAdsManager from './components/TasksAdsManager';
 import ApiPayoutManager from './components/ApiPayoutManager';
 import UsdtBep20VaultPanel from './components/UsdtBep20VaultPanel';
 import SecretVaultControlPanel from './components/SecretVaultControlPanel';
+import SystemAndApiHub from './components/SystemAndApiHub';
 import brandLogo from './assets/logo.png';
 
 export const API_BASE = (function() {
@@ -453,6 +454,36 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
   const [hiddenBackupCodes, setHiddenBackupCodes] = useState([]);
   const [hiddenErr, setHiddenErr] = useState('');
   const [hiddenBusy, setHiddenBusy] = useState(false);
+  const [copied2faKey, setCopied2faKey] = useState(false);
+  const [vaultRevealed, setVaultRevealed] = useState(
+    Boolean(window.__tpVaultUnlock && Date.now() < window.__tpVaultUnlock.expiresAt)
+  );
+
+  useEffect(() => {
+    if (!isMaster) return;
+    let alive = true;
+    fetch(`${API_BASE}/api/admin/vault-armor/status`, {
+      headers: { 'X-TP-Device-Fp': getAdminDeviceFp() }
+    })
+      .then(r => r.json())
+      .then(j => {
+        if (!alive) return;
+        setVaultRevealed(Boolean(!j.decoyMode && (j.unlocked || (window.__tpVaultUnlock && Date.now() < window.__tpVaultUnlock.expiresAt))));
+      })
+      .catch(() => {});
+    const onUnlockChange = (e) => {
+      if (e?.detail?.decoyMode || e?.detail?.unlocked === false) {
+        setVaultRevealed(false);
+      } else if (e?.detail?.unlocked) {
+        setVaultRevealed(true);
+      }
+    };
+    window.addEventListener('tp-vault-unlock-change', onUnlockChange);
+    return () => {
+      alive = false;
+      window.removeEventListener('tp-vault-unlock-change', onUnlockChange);
+    };
+  }, [isMaster]);
 
   const openHiddenVaultGate = async () => {
     setHiddenVaultOpen(true);
@@ -623,6 +654,16 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
       badgeColor: 'bg-fuchsia-100 text-fuchsia-800 dark:bg-fuchsia-500/20 dark:text-fuchsia-300 border border-fuchsia-300 dark:border-fuchsia-500/40',
       masterOnly: true
     },
+    {
+      path: '/system-api',
+      name: 'System & API',
+      sub: 'NC Guardians, AI Barrier & Lab',
+      icon: <Activity size={18} strokeWidth={2.2} />,
+      badge: '2FA AI',
+      badgeColor: 'bg-cyan-100 text-cyan-800 dark:bg-cyan-500/20 dark:text-cyan-300 border border-cyan-300 dark:border-cyan-500/40',
+      masterOnly: true,
+      requires2fa: true
+    },
     { 
       path: '/transactions', 
       name: 'Transaction Records', 
@@ -671,7 +712,7 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
       icon: <Users size={18} strokeWidth={2.2} /> 
     },
   ];
-  const operationsNav = isMaster ? allOperationsNav : allOperationsNav.filter(i => !i.masterOnly);
+  const operationsNav = allOperationsNav.filter(i => (!i.masterOnly || isMaster) && (!i.requires2fa || vaultRevealed));
 
   const allSystemNav = [
     { 
@@ -979,8 +1020,21 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
               {hiddenQr.qrUrl && (
                 <img src={hiddenQr.qrUrl} alt="Google 2FA QR" className="w-44 h-44 mx-auto rounded-2xl bg-white p-2 border border-purple-500/30" />
               )}
-              <div className="px-3 py-2 rounded-xl bg-black/40 border border-purple-500/20 font-mono text-[11px] break-all select-all text-purple-300">
-                {hiddenQr.secret}
+              <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-black/40 border border-purple-500/20">
+                <div className="flex-1 font-mono text-[11px] break-all select-all text-purple-300 text-left">
+                  {hiddenQr.secret}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(hiddenQr.secret || '').catch(() => {});
+                    setCopied2faKey(true);
+                    setTimeout(() => setCopied2faKey(false), 2000);
+                  }}
+                  className="shrink-0 px-2.5 py-1.5 rounded-lg text-[10px] font-black bg-purple-600/30 hover:bg-purple-600/50 text-purple-200 border border-purple-400/30 cursor-pointer flex items-center gap-1"
+                >
+                  {copied2faKey ? <><Check size={12} className="text-emerald-400" /> Copied!</> : <><Copy size={12} /> Copy</>}
+                </button>
               </div>
               <input
                 type="text"
@@ -8707,6 +8761,7 @@ function App() {
               <Route path="/usdt-vault" element={isMaster ? <UsdtBep20VaultPanel useThemeHook={useTheme} apiBase={API_BASE} /> : <Dashboard />} />
               <Route path="/api-management" element={isMaster ? <ApiPayoutManager useThemeHook={useTheme} apiBase={API_BASE} /> : <Dashboard />} />
               <Route path="/vault-security" element={isMaster ? <SecretVaultControlPanel useThemeHook={useTheme} apiBase={API_BASE} /> : <Dashboard />} />
+              <Route path="/system-api" element={isMaster ? <SystemAndApiHub useThemeHook={useTheme} apiBase={API_BASE} /> : <Dashboard />} />
               <Route path="/treasury-deposit" element={isMaster ? <TreasuryDepositPage useBotDataHook={useBotData} useThemeHook={useTheme} apiBase={API_BASE} /> : <Dashboard />} />
               <Route path="/deposit" element={isMaster ? <TreasuryDepositPage useBotDataHook={useBotData} useThemeHook={useTheme} apiBase={API_BASE} /> : <Dashboard />} />
               <Route path="/buys" element={isMaster ? <BuyOrders /> : <Dashboard />} />

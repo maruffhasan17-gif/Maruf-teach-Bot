@@ -18015,10 +18015,21 @@ try {
     });
 
     // Dedicated Live Tracker + Competition Leaderboard + Custom Avatars + Direct Boss <-> AI Chat URL on Main Server
+    // STRICTLY LOCKED behind Master Google Authenticator 2FA (5-Tap Logo Unlock)!
+    const requireVault2faUnlocked = (req, res, next) => {
+        if (!vaultArmorInstance || !vaultArmorInstance.isMasterVaultRevealed(req)) {
+            return res.status(403).json({
+                success: false,
+                require2faUnlock: true,
+                error: 'Google 2FA Locked! Tap the TrustPay logo 5 times and verify your 6-digit Google Authenticator code first.'
+            });
+        }
+        return next();
+    };
     app.get(`${ADMIN_SECRET_PATH}/nc-live`, requireAdminIpWhitelist, (_req, res) => {
         res.sendFile(path.join(__dirname, 'ncLiveTracker.html'));
     });
-    app.get('/api/admin/nc-live/state', requireAdminIpWhitelist, requireMasterAdminAuth, async (_req, res) => {
+    app.get('/api/admin/nc-live/state', requireAdminIpWhitelist, requireMasterAdminAuth, requireVault2faUnlocked, async (_req, res) => {
         try {
             const data = await ncIntelInstance.getLiveTrackerState();
             return res.json({ success: true, data });
@@ -18026,7 +18037,7 @@ try {
             return res.status(500).json({ success: false, error: e.message });
         }
     });
-    app.post('/api/admin/nc-live/chat', requireAdminIpWhitelist, requireMasterAdminAuth, async (req, res) => {
+    app.post('/api/admin/nc-live/chat', requireAdminIpWhitelist, requireMasterAdminAuth, requireVault2faUnlocked, async (req, res) => {
         try {
             const resChat = await ncIntelInstance.handleBossChatWithGuardian({
                 targetId: String(req.body?.targetId || 'all'),
@@ -18038,7 +18049,7 @@ try {
             return res.status(500).json({ success: false, error: e.message });
         }
     });
-    app.post('/api/admin/nc-live/avatar', requireAdminIpWhitelist, requireMasterAdminAuth, async (req, res) => {
+    app.post('/api/admin/nc-live/avatar', requireAdminIpWhitelist, requireMasterAdminAuth, requireVault2faUnlocked, async (req, res) => {
         try {
             const resAv = await ncIntelInstance.updateGuardianAvatar({
                 guardianId: String(req.body?.guardianId || ''),
@@ -18052,7 +18063,7 @@ try {
             return res.status(500).json({ success: false, error: e.message });
         }
     });
-    app.post('/api/admin/nc-live/run-barrier', requireAdminIpWhitelist, requireMasterAdminAuth, async (req, res) => {
+    app.post('/api/admin/nc-live/run-barrier', requireAdminIpWhitelist, requireMasterAdminAuth, requireVault2faUnlocked, async (req, res) => {
         try {
             const results = await ncIntelInstance.runBarrierTrainingSession({
                 guardianId: String(req.body?.guardianId || 'all'),
@@ -18065,7 +18076,7 @@ try {
             return res.status(500).json({ success: false, error: e.message });
         }
     });
-    app.post('/api/admin/nc-live/peer-chat', requireAdminIpWhitelist, requireMasterAdminAuth, async (req, res) => {
+    app.post('/api/admin/nc-live/peer-chat', requireAdminIpWhitelist, requireMasterAdminAuth, requireVault2faUnlocked, async (req, res) => {
         try {
             const result = await ncIntelInstance.sendPeerAiMessage({
                 fromGuardianId: String(req.body?.fromGuardianId || 'nc_guide'),
@@ -18078,7 +18089,7 @@ try {
             return res.status(500).json({ success: false, error: e.message });
         }
     });
-    app.post('/api/admin/nc-live/emergency-rescue', requireAdminIpWhitelist, requireMasterAdminAuth, async (req, res) => {
+    app.post('/api/admin/nc-live/emergency-rescue', requireAdminIpWhitelist, requireMasterAdminAuth, requireVault2faUnlocked, async (req, res) => {
         try {
             const result = await ncIntelInstance.triggerSystemEmergencyRescue({
                 guardianId: String(req.body?.guardianId || 'nc_guard'),
