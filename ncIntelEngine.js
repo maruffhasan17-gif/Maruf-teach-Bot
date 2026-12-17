@@ -874,10 +874,10 @@ function registerNcIntelEngine({
         const timeoutMs = mode === 'fast' ? 6500 : 12000;
         const maxTokens = mode === 'fast' ? 240 : 480;
 
-        // 1. Try Ultra-Fast FREE Providers FIRST if configured (10x Groq ~300ms -> 5x Cerebras ~200ms -> 10x OpenRouter :free!)
+        // 1. Try Ultra-Fast LIVE 2026 FREE Providers FIRST (10x Groq GPT-OSS -> 5x Cerebras 3000tok/s -> 10x OpenRouter Gemma-4/GLM-5.3/Nemotron!)
         const groqKeys = collectPoolKeys('GROQ_API_KEY', 10);
         for (let i = 0; i < groqKeys.length; i++) {
-            const model = mode === 'fast' ? 'llama-3.1-8b-instant' : 'llama-3.3-70b-versatile';
+            const model = mode === 'fast' ? 'openai/gpt-oss-20b' : 'openai/gpt-oss-120b';
             const r = await callOpenAiCompatibleProvider({
                 endpoint: 'https://api.groq.com/openai/v1/chat/completions',
                 apiKey: groqKeys[i].key,
@@ -891,7 +891,7 @@ function registerNcIntelEngine({
 
         const cerebrasKeys = collectPoolKeys('CEREBRAS_API_KEY', 5);
         for (let i = 0; i < cerebrasKeys.length; i++) {
-            const model = 'llama-3.3-70b';
+            const model = mode === 'fast' ? 'qwen-3.8-27b' : 'gpt-oss-120b';
             const r = await callOpenAiCompatibleProvider({
                 endpoint: 'https://api.cerebras.ai/v1/chat/completions',
                 apiKey: cerebrasKeys[i].key,
@@ -905,7 +905,7 @@ function registerNcIntelEngine({
 
         const openRouterKeys = collectPoolKeys('OPENROUTER_API_KEY', 10);
         for (let i = 0; i < openRouterKeys.length; i++) {
-            const model = mode === 'fast' ? 'meta-llama/llama-3.3-70b-instruct:free' : 'qwen/qwen3-coder:free';
+            const model = mode === 'fast' ? 'google/gemma-4-31b-it:free' : 'z-ai/glm-5.3:free';
             const r = await callOpenAiCompatibleProvider({
                 endpoint: 'https://openrouter.ai/api/v1/chat/completions',
                 apiKey: openRouterKeys[i].key,

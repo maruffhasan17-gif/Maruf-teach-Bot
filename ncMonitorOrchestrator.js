@@ -272,46 +272,72 @@ function registerNcMonitorOrchestrator({
         const orKey = String(process.env[`OPENROUTER_API_KEY_${orSlot}`] || process.env.OPENROUTER_API_KEY_10 || process.env.OPENROUTER_API_KEY_1 || '').trim();
         const groqKey = String(process.env[`GROQ_API_KEY_${groqSlot}`] || process.env.GROQ_API_KEY_10 || process.env.GROQ_API_KEY_1 || '').trim();
 
-        const orModel = roleType === 'attack'
-            ? 'deepseek/deepseek-r1:free'
-            : (roleType === 'code' ? 'qwen/qwen3-coder:free' : 'meta-llama/llama-3.3-70b-instruct:free');
-        const groqModel = roleType === 'ui_fast' ? 'llama-3.1-8b-instant' : 'llama-3.3-70b-versatile';
+        const orModels = roleType === 'attack'
+            ? ['nvidia/nemotron-3-ultra-550b-a55b:free', 'google/gemma-4-31b-it:free', 'openrouter/free']
+            : (roleType === 'code'
+                ? ['z-ai/glm-5.3:free', 'google/gemma-4-31b-it:free', 'openrouter/free']
+                : ['google/gemma-4-31b-it:free', 'nvidia/nemotron-3.5-lightning:free', 'openrouter/free']);
+        const groqModels = roleType === 'ui_fast'
+            ? ['openai/gpt-oss-20b', 'openai/gpt-oss-120b']
+            : ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'];
+        const cerebrasKey = String(process.env.CEREBRAS_API_KEY_1 || process.env.CEREBRAS_API_KEY_2 || '').trim();
+        const cerebrasModels = ['gpt-oss-120b', 'qwen-3.8-27b'];
 
         if (preferProvider === 'groq' && groqKey) {
-            const r = await callOpenAiCompat({
-                endpoint: 'https://api.groq.com/openai/v1/chat/completions',
-                apiKey: groqKey,
-                model: groqModel,
-                prompt,
-                timeoutMs: 9000,
-                maxTokens: 320
-            });
-            if (r.ok) return { ...r, provider: `groq#${groqSlot}` };
+            for (const gm of groqModels) {
+                const r = await callOpenAiCompat({
+                    endpoint: 'https://api.groq.com/openai/v1/chat/completions',
+                    apiKey: groqKey,
+                    model: gm,
+                    prompt,
+                    timeoutMs: 9000,
+                    maxTokens: 320
+                });
+                if (r.ok) return { ...r, provider: `groq#${groqSlot}` };
+            }
         }
 
         if (orKey) {
-            const r = await callOpenAiCompat({
-                endpoint: 'https://openrouter.ai/api/v1/chat/completions',
-                apiKey: orKey,
-                model: orModel,
-                prompt,
-                timeoutMs: 11000,
-                maxTokens: 340,
-                extraHeaders: { 'HTTP-Referer': 'https://trustpay-bot.com', 'X-Title': 'TrustPay Headmaster Monitor' }
-            });
-            if (r.ok) return { ...r, provider: `openrouter#${orSlot}` };
+            for (const om of orModels) {
+                const r = await callOpenAiCompat({
+                    endpoint: 'https://openrouter.ai/api/v1/chat/completions',
+                    apiKey: orKey,
+                    model: om,
+                    prompt,
+                    timeoutMs: 11000,
+                    maxTokens: 340,
+                    extraHeaders: { 'HTTP-Referer': 'https://trustpay-bot.com', 'X-Title': 'TrustPay Headmaster Monitor' }
+                });
+                if (r.ok) return { ...r, provider: `openrouter#${orSlot}` };
+            }
         }
 
         if (groqKey) {
-            const r = await callOpenAiCompat({
-                endpoint: 'https://api.groq.com/openai/v1/chat/completions',
-                apiKey: groqKey,
-                model: groqModel,
-                prompt,
-                timeoutMs: 9000,
-                maxTokens: 320
-            });
-            if (r.ok) return { ...r, provider: `groq#${groqSlot}` };
+            for (const gm of groqModels) {
+                const r = await callOpenAiCompat({
+                    endpoint: 'https://api.groq.com/openai/v1/chat/completions',
+                    apiKey: groqKey,
+                    model: gm,
+                    prompt,
+                    timeoutMs: 9000,
+                    maxTokens: 320
+                });
+                if (r.ok) return { ...r, provider: `groq#${groqSlot}` };
+            }
+        }
+
+        if (cerebrasKey) {
+            for (const cm of cerebrasModels) {
+                const r = await callOpenAiCompat({
+                    endpoint: 'https://api.cerebras.ai/v1/chat/completions',
+                    apiKey: cerebrasKey,
+                    model: cm,
+                    prompt,
+                    timeoutMs: 8000,
+                    maxTokens: 320
+                });
+                if (r.ok) return { ...r, provider: 'cerebras#1' };
+            }
         }
 
         // Seamless fallback to existing ncIntel multi-key router
