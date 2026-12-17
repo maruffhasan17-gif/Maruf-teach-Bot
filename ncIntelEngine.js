@@ -1,0 +1,597 @@
+/**
+ * ============================================================================
+ * TRUSTPAY MARUF CUSTOM POLYMORPHIC NUMBER-CODE (TP-DSL / NC) &
+ * MIND-CONTROL BEHAVIORAL INTELLIGENCE ENGINE (<1KB/User/Month, Zero-Lag!)
+ * ============================================================================
+ * 1. Maruf's Unique Symbolic Number-Code Codec (`TP-DSL`):
+ *    - Number-word letter indexing: 7 -> 'S', 77 -> 'Se', 7°2°3 -> 'Sev',
+ *      20{2 -> 'W', inverted 7 (ㄥ / *7) -> reversed 'neveS', \4 -> literal '4',
+ *      '.' / '...' -> '=', '..' -> '.', ',' -> space, '(...)' -> code unit,
+ *      '-p' -> literal 'p', currency jump ('$'/'৳'/'€'/'£' + '!N').
+ *    - Polymorphic rotating symbol dialects stored strictly server-side!
+ * 2. Mind-Control Behavioral Guide (<1KB/user/month Delta Storage):
+ *    - Tracks reading rhythm (reader / skimmer / direct), fake task-claim spam,
+ *      tab-minimize abuse, slow-net vs bot distinction, and device FPS health.
+ *    - Auto-applies safe bounded 30-min task cooldown on repeated fake claims
+ *      (NEVER touches normal users, balances, or GRAM Refuel locks!).
+ * 3. Separate Multi-Key Idle-Time Gemini AI Learners:
+ *    - GEMINI_API_KEY_NC    -> Idle-time Polymorphic NC Dialect evolution
+ *    - GEMINI_API_KEY_GUIDE -> Idle-time Unknown Behavioral Anomaly Classifier
+ *    - GEMINI_API_KEY_GUARD -> Idle-time Self-Heal Stuck-Log Diagnostic Advisor
+ *    - Instant Master Telegram DM alert if ANY key hits quota/429 naming the
+ *      EXACT Render Environment Variable to swap!
+ */
+
+const crypto = require('crypto');
+
+const NUMBER_WORDS = {
+    0: 'zero', 1: 'one', 2: 'two', 3: 'three', 4: 'four',
+    5: 'five', 6: 'six', 7: 'seven', 8: 'eight', 9: 'nine',
+    10: 'ten', 11: 'eleven', 12: 'twelve', 13: 'thirteen', 14: 'fourteen',
+    15: 'fifteen', 16: 'sixteen', 17: 'seventeen', 18: 'eighteen', 19: 'nineteen',
+    20: 'twenty'
+};
+
+const SHORT_TOKENS = {
+    TP: 'TrustPay',
+    TE: 'true',
+    FS: 'false',
+    MN: 'million',
+    NC: 'NumberCode'
+};
+
+const CURRENCY_MARKERS = ['$', '৳', '€', '£', '¥'];
+
+// Active polymorphic server-side dialect (rotates automatically during idle server time)
+let activeDialect = {
+    version: 1,
+    eqGlyph: '.',          // '.' or '...'
+    currencyGlyph: '$',    // '$', '৳', '€', '£', '¥'
+    invertPrefix: '*',     // '*7' or 'ㄥ'
+    rotatedAt: Date.now()
+};
+
+function decodeWordSpec(token) {
+    const raw = String(token || '').trim();
+    if (!raw) return '';
+    if (raw === '..') return '.';
+    if (raw === '.' || raw === '...') return '=';
+    // Inline equality operator: e.g. 7.TE or 7...TE -> "s=true", 5.\60 -> "f=60"
+    if (raw.includes('...')) {
+        const idx = raw.indexOf('...');
+        return `${decodeWordSpec(raw.slice(0, idx))}=${decodeWordSpec(raw.slice(idx + 3))}`;
+    }
+    if (raw.includes('.') && !raw.includes('..')) {
+        const idx = raw.indexOf('.');
+        return `${decodeWordSpec(raw.slice(0, idx))}=${decodeWordSpec(raw.slice(idx + 1))}`;
+    }
+    if (raw.startsWith('\\')) return raw.slice(1); // Literal number escape: \4 -> '4'
+    if (raw.startsWith('-') && raw.length >= 2) return raw.slice(1); // Direct letter: -p -> 'p'
+    if (SHORT_TOKENS[raw]) return SHORT_TOKENS[raw];
+
+    // Inverted number word: *7 or ㄥ7 -> reversed spelling ("neves")
+    let inverted = false;
+    let body = raw;
+    if (body.startsWith('*') || body.startsWith('ㄥ') || body.startsWith('Ɫ')) {
+        inverted = true;
+        body = body.slice(1);
+    }
+
+    // Position brace: e.g. 20{2 -> 2nd letter of "twenty" = 'w'
+    const braceMatch = body.match(/^(\d+)\{(\d+)$/);
+    if (braceMatch) {
+        const num = parseInt(braceMatch[1], 10);
+        const pos = parseInt(braceMatch[2], 10);
+        let word = NUMBER_WORDS[num] || '';
+        if (inverted) word = word.split('').reverse().join('');
+        return word[pos - 1] || '';
+    }
+
+    // Degree multi-index: e.g. 7°2°3 -> 1st + 2nd + 3rd letter of "seven" = 'sev'
+    if (body.includes('°')) {
+        const parts = body.split('°').filter(Boolean);
+        const num = parseInt(parts[0], 10);
+        let word = NUMBER_WORDS[num] || '';
+        if (inverted) word = word.split('').reverse().join('');
+        if (!word) return '';
+        let out = word[0] || '';
+        for (let i = 1; i < parts.length; i++) {
+            const p = parseInt(parts[i], 10);
+            if (p >= 1 && p <= word.length) out += word[p - 1];
+        }
+        return out;
+    }
+
+    // Currency positional jump: e.g. 10$5!3 or 10৳5!3 -> 't' + position metadata
+    const currMatch = body.match(/^(\d+)[$৳€£¥](\d+)(?:!(\d+))?$/);
+    if (currMatch) {
+        const num = parseInt(currMatch[1], 10);
+        const takeCount = Math.min(4, Math.max(1, parseInt(currMatch[3] || '1', 10)));
+        let word = NUMBER_WORDS[num] || '';
+        if (inverted) word = word.split('').reverse().join('');
+        return word.slice(0, takeCount);
+    }
+
+    // Repeated same single digit: e.g. 77 -> 'se', 777 -> 'sev'
+    if (/^(\d)\1+$/.test(body)) {
+        const num = parseInt(body[0], 10);
+        let word = NUMBER_WORDS[num] || '';
+        if (inverted) word = word.split('').reverse().join('');
+        return word.slice(0, body.length);
+    }
+
+    // Single number 0..20 -> first letter of its English spelling
+    if (/^\d+$/.test(body)) {
+        const num = parseInt(body, 10);
+        let word = NUMBER_WORDS[num] || '';
+        if (inverted) word = word.split('').reverse().join('');
+        return word[0] || '';
+    }
+
+    return raw;
+}
+
+/**
+ * Decode a Maruf TP-DSL symbolic expression like `(TP?7°2,10$1,\4,TE)`
+ */
+function decodeTpDslExpression(expr) {
+    const str = String(expr || '').trim();
+    const inner = (str.startsWith('(') && str.endsWith(')')) ? str.slice(1, -1) : str;
+    const isTelemetry = inner.startsWith('TP?');
+    const payload = isTelemetry ? inner.slice(3) : inner;
+    const tokens = payload.split(',').map(t => t.trim()).filter(Boolean);
+    const decoded = tokens.map(decodeWordSpec);
+    return { isTelemetry, tokens, decoded, text: decoded.join(' ') };
+}
+
+/**
+ * Encode compact behavioral telemetry / rotating API token into Maruf's Polymorphic TP-DSL!
+ */
+function encodeTpDslTelemetry(metrics = {}, dialect = activeDialect) {
+    const eq = dialect.eqGlyph || '.';
+    const cur = dialect.currencyGlyph || '$';
+    const parts = [];
+    // Compact symbolic fields:
+    // 7 (S=Scroll style), 10 (T=Task spam), 6 (S/F=FPS), 8 (E=Exit/TabSwitch), 9 (N=NetDrops), 20{2 (W=WarningRisk)
+    if (metrics.scrollStyle) {
+        const sc = metrics.scrollStyle === 'reader' ? 'TE' : (metrics.scrollStyle === 'skimmer' ? '7°2' : '4');
+        parts.push(`7${eq}${sc}`);
+    }
+    if (Number.isFinite(Number(metrics.fps)) && Number(metrics.fps) > 0) {
+        parts.push(`5${eq}\\${Math.round(Number(metrics.fps))}`);
+    }
+    if (Number(metrics.fakeTaskClaims || 0) > 0) {
+        parts.push(`10${cur}${Math.min(99, Number(metrics.fakeTaskClaims))}!1`);
+    }
+    if (Number(metrics.tabSwitches || 0) > 0) {
+        parts.push(`8${eq}\\${Math.min(99, Number(metrics.tabSwitches))}`);
+    }
+    if (Number(metrics.netDrops || 0) > 0) {
+        parts.push(`9${eq}\\${Math.min(99, Number(metrics.netDrops))}`);
+    }
+    if (Number(metrics.pageMs || 0) > 0) {
+        parts.push(`20{2${eq}\\${Math.min(9999, Math.round(Number(metrics.pageMs)))}`);
+    }
+    return `(TP?${parts.join(',') || 'TE'})`;
+}
+
+function registerNcIntelEngine({
+    app,
+    db,
+    bot,
+    MASTER_ADMIN_ID,
+    verifyRequestCallerIdentity,
+    requireMasterAdminAuth,
+    checkRateLimit,
+    getClientIp
+}) {
+    const INTEL_COL = 'tp_user_intel';
+    const UNKNOWN_COL = 'tp_intel_unknown_queue';
+    const RULES_DOC_REF = () => db.collection('settings').doc('tp_nc_intel_state');
+
+    // In-memory rotating NC challenge ring + per-user cooldown cache (0 DB reads on hot path!)
+    const activeNcNonces = new Map(); // tokenHash -> { scope, issuedAt, expiresAt }
+    const userCooldownCache = new Map(); // userId -> taskCooldownUntilMs
+    const geminiKeyAlertedAt = new Map(); // envName -> ts (throttle quota alerts to 1x per 30 min)
+    let lastUserTrafficAt = Date.now();
+    let aiRulesState = {
+        fakeTaskTriggerCount: 4,
+        cooldownMinutes: 30,
+        tabSwitchRiskWeight: 12,
+        dialectVersion: 1,
+        learnedHints: []
+    };
+
+    function getMonthKey(ts = Date.now()) {
+        return new Date(ts + 6 * 3600 * 1000).toISOString().slice(0, 7).replace('-', '');
+    }
+
+    function getNcSecret() {
+        return crypto.createHash('sha256').update(String(
+            process.env.TP_API_MASTER_KEY ||
+            process.env.ADMIN_TOKEN_SECRET ||
+            process.env.BOT_TOKEN ||
+            'tp-nc-secret-v1'
+        )).digest();
+    }
+
+    function issueRotatingNcToken(scope = 'miniapp', subjectId = 'global') {
+        const now = Date.now();
+        const salt = crypto.randomBytes(4).toString('hex');
+        const expr = encodeTpDslTelemetry({ fps: 60, pageMs: (now % 997) + 1 }, activeDialect);
+        const sig = crypto.createHmac('sha256', getNcSecret())
+            .update(`${scope}:${subjectId}:${activeDialect.version}:${salt}:${expr}`)
+            .digest('hex')
+            .slice(0, 16);
+        const token = `NC.${activeDialect.version}.${salt}.${sig}`;
+        const h = crypto.createHash('sha256').update(token).digest('hex').slice(0, 20);
+        activeNcNonces.set(h, { scope, subjectId: String(subjectId), issuedAt: now, expiresAt: now + 10 * 60 * 1000 });
+        if (activeNcNonces.size > 2000) {
+            for (const [k, v] of activeNcNonces.entries()) {
+                if (now > v.expiresAt) activeNcNonces.delete(k);
+            }
+        }
+        return { token, dslPreview: expr, dialectVersion: activeDialect.version };
+    }
+
+    function verifyRotatingNcToken(rawToken, scope = 'miniapp', subjectId = 'global') {
+        const t = String(rawToken || '').trim();
+        if (!t.startsWith('NC.')) return false;
+        const h = crypto.createHash('sha256').update(t).digest('hex').slice(0, 20);
+        const rec = activeNcNonces.get(h);
+        if (!rec || Date.now() > rec.expiresAt) return false;
+        if (rec.scope !== scope) return false;
+        if (subjectId !== 'global' && rec.subjectId !== String(subjectId)) return false;
+        return true;
+    }
+
+    // Rotate Polymorphic NC Dialect cleanly during idle time
+    function rotatePolymorphicDialect(source = 'auto') {
+        activeDialect = {
+            version: activeDialect.version + 1,
+            eqGlyph: Math.random() > 0.5 ? '.' : '...',
+            currencyGlyph: CURRENCY_MARKERS[crypto.randomInt(0, CURRENCY_MARKERS.length)],
+            invertPrefix: Math.random() > 0.5 ? '*' : 'ㄥ',
+            rotatedAt: Date.now(),
+            source
+        };
+        aiRulesState.dialectVersion = activeDialect.version;
+    }
+
+    // Multi-Key Gemini Helper with Automatic Quota/429 Telegram DM Alert naming EXACT Env Var!
+    async function callDedicatedGemini(envVarName, promptText) {
+        const apiKey = String(process.env[envVarName] || '').trim();
+        if (!apiKey) {
+            return { ok: false, skipped: true, reason: `Missing ${envVarName}` };
+        }
+        try {
+            const { GoogleGenerativeAI } = require('@google/generative-ai');
+            const genAI = new GoogleGenerativeAI(apiKey);
+            const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
+            const result = await Promise.race([
+                model.generateContent(promptText),
+                new Promise((_, rej) => setTimeout(() => rej(new Error('Gemini timeout')), 15000))
+            ]);
+            const text = result?.response?.text?.() || '';
+            return { ok: true, text };
+        } catch (err) {
+            const msg = String(err?.message || err || '');
+            const isQuotaOrAuth = /429|quota|exhausted|rate limit|API_KEY_INVALID|403|exceeded/i.test(msg);
+            if (isQuotaOrAuth && bot && MASTER_ADMIN_ID) {
+                const lastAlert = geminiKeyAlertedAt.get(envVarName) || 0;
+                if (Date.now() - lastAlert > 30 * 60 * 1000) {
+                    geminiKeyAlertedAt.set(envVarName, Date.now());
+                    const roleLabels = {
+                        GEMINI_API_KEY_NC: 'Number-Code Polymorphic Engine (NC)',
+                        GEMINI_API_KEY_GUIDE: 'Mind-Control Behavioral Guide',
+                        GEMINI_API_KEY_GUARD: 'Vault & Self-Heal Diagnostic Watchdog'
+                    };
+                    const roleLabel = roleLabels[envVarName] || envVarName;
+                    bot.sendMessage(
+                        MASTER_ADMIN_ID,
+                        `⚠️ <b>GEMINI AI API LIMIT EXHAUSTED!</b>\n\n` +
+                        `🤖 <b>মডিউল:</b> <b>${roleLabel}</b>\n` +
+                        `🔑 <b>Render Env Var:</b> <code>${envVarName}</code>\n` +
+                        `❌ <b>কারণ:</b> <code>${msg.slice(0, 160).replace(/[<>]/g, '')}</code>\n\n` +
+                        `💡 <i>Render Dashboard → Environment-এ গিয়ে শুধু <code>${envVarName}</code>-এর পুরোনো কী মুছে নতুন কী বসিয়ে দিন! (বাকি AI ও মূল TrustPay ১০০% স্বাভাবিকভাবে চলতে থাকবে।)</i>`,
+                        { parse_mode: 'HTML' }
+                    ).catch(() => {});
+                }
+            }
+            return { ok: false, error: msg };
+        }
+    }
+
+    // Queue an unknown anomaly or stuck-log diagnostic for IDLE-TIME Gemini AI analysis
+    async function enqueueUnknownForIdleAi(category, payload = {}) {
+        try {
+            const docId = `unk_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+            await db.collection(UNKNOWN_COL).doc(docId).set({
+                id: docId,
+                category: String(category || 'anomaly').slice(0, 40),
+                payload: JSON.stringify(payload).slice(0, 600),
+                status: 'pending',
+                createdAt: Date.now()
+            });
+        } catch (_) {}
+    }
+
+    // Idle-Time Autonomous Background Loop (runs ONLY when no user traffic for >= 20s -> ZERO lag!)
+    setInterval(async () => {
+        if (Date.now() - lastUserTrafficAt < 20000) return;
+        try {
+            // 1. Rotate Polymorphic NC Dialect quietly every 30 min of idle time
+            if (Date.now() - activeDialect.rotatedAt > 30 * 60 * 1000) {
+                rotatePolymorphicDialect('idle_auto');
+                // Optionally consult GEMINI_API_KEY_NC for fresh symbolic hint
+                if (process.env.GEMINI_API_KEY_NC) {
+                    await callDedicatedGemini(
+                        'GEMINI_API_KEY_NC',
+                        `Return ONLY valid compact JSON: {"eq":"."|"...", "cur":"$"|"৳"|"€"|"£"} to pick a fresh polymorphic delimiter for dialect v${activeDialect.version}.`
+                    ).then((r) => {
+                        if (r.ok && r.text) {
+                            const m = r.text.match(/\{[\s\S]*?\}/);
+                            if (m) {
+                                const parsed = JSON.parse(m[0]);
+                                if (parsed.eq === '.' || parsed.eq === '...') activeDialect.eqGlyph = parsed.eq;
+                                if (CURRENCY_MARKERS.includes(parsed.cur)) activeDialect.currencyGlyph = parsed.cur;
+                            }
+                        }
+                    }).catch(() => {});
+                }
+            }
+
+            // 2. Process up to 2 pending unknown behavioral / stuck-log items via dedicated Gemini keys
+            const snap = await db.collection(UNKNOWN_COL).where('status', '==', 'pending').limit(2).get().catch(() => null);
+            if (!snap || snap.empty) return;
+            for (const doc of snap.docs) {
+                const item = doc.data() || {};
+                const envKey = item.category === 'stuck_watchdog' ? 'GEMINI_API_KEY_GUARD' : 'GEMINI_API_KEY_GUIDE';
+                const res = await callDedicatedGemini(
+                    envKey,
+                    `You are TrustPay's bounded security advisor. Analyze this ${item.category} event and return ONLY compact JSON {"classification":"normal|slow_net|beginner|spam","suggestedCooldownMin":0-30,"note":"short 1-line diagnosis"}:\n${item.payload}`
+                );
+                await doc.ref.set({
+                    status: res.ok ? 'resolved' : (res.skipped ? 'skipped_no_key' : 'error'),
+                    aiDiagnosis: String(res.text || res.reason || res.error || '').slice(0, 400),
+                    processedAt: Date.now()
+                }, { merge: true }).catch(() => {});
+
+                if (item.category === 'stuck_watchdog' && res.ok && bot && MASTER_ADMIN_ID) {
+                    bot.sendMessage(
+                        MASTER_ADMIN_ID,
+                        `🩺 <b>TrustPay Self-Heal AI Diagnosis</b>\n<code>${String(res.text || '').slice(0, 500).replace(/[<>]/g, '')}</code>`,
+                        { parse_mode: 'HTML' }
+                    ).catch(() => {});
+                }
+            }
+        } catch (_) {}
+    }, 60000).unref?.();
+
+    // Check if user currently has an active autonomous fake-task cooldown
+    function getUserTaskCooldown(userId) {
+        const strUid = String(userId || '').trim();
+        const until = Number(userCooldownCache.get(strUid) || 0);
+        if (until > Date.now()) {
+            return {
+                blocked: true,
+                remainingMin: Math.max(1, Math.ceil((until - Date.now()) / 60000)),
+                until
+            };
+        }
+        return { blocked: false, remainingMin: 0, until: 0 };
+    }
+
+    // Record a failed/fake task claim attempt from server-side task engine (strictly authoritative!)
+    async function recordTaskClaimOutcome(userId, { success = true, reason = '' } = {}) {
+        const strUid = String(userId || '').trim();
+        if (!strUid) return { cooldownTriggered: false };
+        const monthId = `${strUid}_${getMonthKey()}`;
+        const ref = db.collection(INTEL_COL).doc(monthId);
+        try {
+            const snap = await ref.get();
+            const d = snap.exists ? (snap.data() || {}) : {};
+            const now = Date.now();
+            if (success) {
+                await ref.set({ u: strUid, m: getMonthKey(), okT: Number(d.okT || 0) + 1, fStreak: 0, ts: now }, { merge: true });
+                return { cooldownTriggered: false };
+            }
+            // Ignore genuine network / API errors — only count user-side "not joined / incomplete" spam!
+            if (reason === 'api_error' || reason === 'bot_not_admin') {
+                return { cooldownTriggered: false };
+            }
+            const recentWin = (now - Number(d.fWinAt || 0) < 10 * 60 * 1000) ? Number(d.fStreak || 0) + 1 : 1;
+            const threshold = Math.max(3, Math.min(8, Number(aiRulesState.fakeTaskTriggerCount || 4)));
+            let cooldownUntil = Number(d.tCool || 0);
+            let cooldownTriggered = false;
+            if (recentWin >= threshold) {
+                cooldownUntil = now + (Math.max(10, Math.min(60, Number(aiRulesState.cooldownMinutes || 30))) * 60 * 1000);
+                userCooldownCache.set(strUid, cooldownUntil);
+                cooldownTriggered = true;
+            }
+            const ncSnap = encodeTpDslTelemetry({ fakeTaskClaims: recentWin }, activeDialect);
+            await ref.set({
+                u: strUid,
+                m: getMonthKey(),
+                fStreak: cooldownTriggered ? 0 : recentWin,
+                fWinAt: now,
+                fTot: Number(d.fTot || 0) + 1,
+                tCool: cooldownUntil,
+                nc: ncSnap,
+                ts: now
+            }, { merge: true });
+            return { cooldownTriggered, cooldownUntil };
+        } catch (_) {
+            return { cooldownTriggered: false };
+        }
+    }
+
+    // ==================== PUBLIC / MINIAPP ROUTES ====================
+
+    // 1. Issue fresh rotating NC challenge token for MiniApp session
+    app.get('/api/miniapp/intel/nc-token', (req, res) => {
+        const uid = String(req.query?.userId || 'guest').trim().slice(0, 32);
+        const issued = issueRotatingNcToken('miniapp', uid);
+        return res.json({ success: true, ...issued });
+    });
+
+    // 2. Delta-Only Mind-Control Telemetry Pulse (<1KB/user/month, zero spam on normal actions!)
+    app.post('/api/miniapp/intel/pulse', async (req, res) => {
+        lastUserTrafficAt = Date.now();
+        try {
+            const {
+                userId,
+                scrollStyle,      // 'reader' | 'skimmer' | 'direct'
+                avgFps,           // device measured FPS
+                pageMs,           // average page transition ms
+                tabSwitches = 0,  // minimize/switch count during active task
+                netDrops = 0,     // client offline/timeout drops
+                fakeTaskClaims = 0,
+                graphicsMode = 'auto',
+                tzOffset,
+                ncCode = ''
+            } = req.body || {};
+            const strUid = String(userId || '').trim();
+            if (!strUid || !/^\d+$/.test(strUid)) {
+                return res.status(400).json({ success: false });
+            }
+            if (!checkRateLimit(`intel_pulse_${strUid}`, 12, 60000)) {
+                return res.json({ success: true, skipped: true });
+            }
+            if (!verifyRequestCallerIdentity(req, strUid)) {
+                return res.status(403).json({ success: false });
+            }
+
+            const monthKey = getMonthKey();
+            const docRef = db.collection(INTEL_COL).doc(`${strUid}_${monthKey}`);
+            const snap = await docRef.get().catch(() => null);
+            const prev = snap && snap.exists ? (snap.data() || {}) : {};
+            const now = Date.now();
+
+            // Delta-only check: skip DB write if nothing meaningful changed within 3 minutes!
+            const hasNotableDelta =
+                Number(fakeTaskClaims) > 0 ||
+                Number(tabSwitches) >= 2 ||
+                Number(netDrops) > 0 ||
+                (Number(avgFps) > 0 && Number(avgFps) < 36) ||
+                (scrollStyle && scrollStyle !== prev.ss) ||
+                !snap?.exists;
+
+            const safeFps = Math.max(0, Math.min(144, Math.round(Number(avgFps) || 0)));
+            const safePageMs = Math.max(0, Math.min(15000, Math.round(Number(pageMs) || 0)));
+            const isLowPerfDevice = safeFps > 0 && safeFps < 36;
+            const totalFake = Number(prev.fTot || 0) + Math.min(5, Math.max(0, Number(fakeTaskClaims) || 0));
+            const totalTabSw = Number(prev.tab || 0) + Math.min(10, Math.max(0, Number(tabSwitches) || 0));
+            const totalNetDrops = Number(prev.net || 0) + Math.min(10, Math.max(0, Number(netDrops) || 0));
+
+            // Smart Distinction: Slow network != Spammer!
+            let risk = Math.min(100, (totalFake * 18) + (Math.max(0, totalTabSw - 4) * 5));
+            if (totalNetDrops > 3 && totalFake === 0) {
+                risk = Math.max(0, risk - 15); // Genuine poor internet user — do NOT punish!
+            }
+
+            let tCool = Number(prev.tCool || 0);
+            if (Number(fakeTaskClaims) >= 3 || (Number(fakeTaskClaims) >= 2 && Number(tabSwitches) >= 3)) {
+                tCool = Math.max(tCool, now + 30 * 60 * 1000);
+                userCooldownCache.set(strUid, tCool);
+            } else if (tCool > now) {
+                userCooldownCache.set(strUid, tCool);
+            }
+
+            // Ultra-compact <450-byte monthly record encoded with Maruf's TP-DSL!
+            const encodedNc = encodeTpDslTelemetry({
+                scrollStyle: scrollStyle || prev.ss || 'direct',
+                fps: safeFps || prev.fps || 60,
+                fakeTaskClaims: Number(fakeTaskClaims) || 0,
+                tabSwitches: Number(tabSwitches) || 0,
+                netDrops: Number(netDrops) || 0,
+                pageMs: safePageMs
+            }, activeDialect);
+
+            if (hasNotableDelta || (now - Number(prev.ts || 0) > 180000)) {
+                const compactDoc = {
+                    u: strUid,
+                    m: monthKey,
+                    ss: String(scrollStyle || prev.ss || 'direct').slice(0, 10),
+                    fps: safeFps || Number(prev.fps || 60),
+                    pms: safePageMs || Number(prev.pms || 0),
+                    gm: String(graphicsMode || prev.gm || 'auto').slice(0, 8),
+                    fTot: totalFake,
+                    tab: totalTabSw,
+                    net: totalNetDrops,
+                    tz: Number.isFinite(Number(tzOffset)) ? Number(tzOffset) : Number(prev.tz || -360),
+                    r: risk,
+                    tCool,
+                    nc: encodedNc,
+                    v: activeDialect.version,
+                    ts: now
+                };
+                await docRef.set(compactDoc, { merge: true }).catch(() => {});
+            }
+
+            // Queue unusual hybrid edge cases for idle-time Gemini AI learning
+            if (risk >= 45 && totalNetDrops >= 2) {
+                enqueueUnknownForIdleAi('ambiguous_behavior', {
+                    uid: strUid.slice(-4),
+                    nc: encodedNc,
+                    risk,
+                    netDrops: totalNetDrops
+                }).catch(() => {});
+            }
+
+            return res.json({
+                success: true,
+                nc: encodedNc,
+                suggestLiteMode: isLowPerfDevice && graphicsMode === 'auto',
+                taskCooldownUntil: tCool > now ? tCool : 0,
+                profileType: totalNetDrops > 3 && totalFake === 0 ? 'slow_net' : (scrollStyle || 'normal')
+            });
+        } catch (err) {
+            return res.json({ success: false });
+        }
+    });
+
+    // 3. Master Admin Telemetry Overview & Test Decoder
+    if (requireMasterAdminAuth) {
+        app.get('/api/admin/nc-intel/status', requireMasterAdminAuth, async (req, res) => {
+            try {
+                const sample = encodeTpDslTelemetry({ scrollStyle: 'reader', fps: 60, pageMs: 120 }, activeDialect);
+                return res.json({
+                    success: true,
+                    dialect: activeDialect,
+                    rules: aiRulesState,
+                    sampleEncoded: sample,
+                    sampleDecoded: decodeTpDslExpression(sample),
+                    aiKeysConfigured: {
+                        GEMINI_API_KEY_NC: Boolean(process.env.GEMINI_API_KEY_NC),
+                        GEMINI_API_KEY_GUIDE: Boolean(process.env.GEMINI_API_KEY_GUIDE),
+                        GEMINI_API_KEY_GUARD: Boolean(process.env.GEMINI_API_KEY_GUARD)
+                    }
+                });
+            } catch (e) {
+                return res.status(500).json({ success: false, error: e.message });
+            }
+        });
+    }
+
+    console.log('[NC-Intel] 🧠 Maruf Polymorphic TP-DSL & Mind-Control Behavioral Engine active (<1KB/user/month).');
+
+    return {
+        decodeTpDslExpression,
+        encodeTpDslTelemetry,
+        issueRotatingNcToken,
+        verifyRotatingNcToken,
+        rotatePolymorphicDialect,
+        getUserTaskCooldown,
+        recordTaskClaimOutcome,
+        enqueueUnknownForIdleAi,
+        callDedicatedGemini,
+        markTraffic: () => { lastUserTrafficAt = Date.now(); }
+    };
+}
+
+module.exports = {
+    registerNcIntelEngine,
+    decodeTpDslExpression,
+    encodeTpDslTelemetry
+};

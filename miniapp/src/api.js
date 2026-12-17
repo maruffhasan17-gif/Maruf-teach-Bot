@@ -1085,3 +1085,52 @@ export const claimNftPass = async ({ userId, passType, walletAddress }) => {
         throw new Error(data.error || e.message || 'Failed to mint NFT pass');
     }
 };
+
+// ==================== FREE GOOGLE AUTHENTICATOR 2FA (REPLACES EMAIL RECOVERY) ====================
+export const setupTwoStepTotp = async (userId) => {
+    try {
+        const res = await axios.post(`${API_URL}/api/miniapp/two-step/totp-setup`, { userId }, { timeout: 12000 });
+        return res.data;
+    } catch (e) {
+        throw new Error(e.response?.data?.error || e.message || 'Failed to start Google 2FA setup');
+    }
+};
+
+export const confirmTwoStepTotp = async ({ userId, totpCode }) => {
+    try {
+        const res = await axios.post(`${API_URL}/api/miniapp/two-step/totp-confirm`, { userId, totpCode }, { timeout: 12000 });
+        return res.data;
+    } catch (e) {
+        throw new Error(e.response?.data?.error || e.message || 'Invalid 6-digit code');
+    }
+};
+
+export const disableTwoStepTotp = async ({ userId, totpCode, backupCode }) => {
+    try {
+        const res = await axios.post(`${API_URL}/api/miniapp/two-step/totp-disable`, { userId, totpCode, backupCode }, { timeout: 12000 });
+        return res.data;
+    } catch (e) {
+        throw new Error(e.response?.data?.error || e.message || 'Failed to disable Google 2FA');
+    }
+};
+
+export const resetTwoStepPinWithTotp = async ({ userId, totpCode, backupCode, newPin, pinLength, disablePin }) => {
+    try {
+        const res = await axios.post(`${API_URL}/api/miniapp/two-step/totp-reset-pin`, {
+            userId, totpCode, backupCode, newPin, pinLength, disablePin
+        }, { timeout: 12000 });
+        return res.data;
+    } catch (e) {
+        throw new Error(e.response?.data?.error || e.message || 'Failed to reset PIN with Google 2FA');
+    }
+};
+
+// ==================== MIND-CONTROL BEHAVIORAL PULSE (DELTA-ONLY <1KB/MONTH) ====================
+export const sendMindControlPulse = async (payload) => {
+    try {
+        const res = await axios.post(`${API_URL}/api/miniapp/intel/pulse`, payload, { timeout: 7000 });
+        return res.data;
+    } catch (_) {
+        return { success: false };
+    }
+};

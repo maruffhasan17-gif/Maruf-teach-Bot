@@ -4,6 +4,91 @@
 const HAPTIC_KEY = 'tp_haptic_enabled';
 const SOUND_KEY = 'tp_sound_enabled';
 const SOUND_MUTED_LEGACY_KEY = 'tp_sound_muted';
+const GRAPHICS_MODE_KEY = 'tp_graphics_mode';
+const GRAPHICS_AUTO_TIER_KEY = 'tp_graphics_auto_tier';
+const GRAPHICS_LAST_CHANGE_KEY = 'tp_graphics_last_change_at';
+export const GRAPHICS_COOLDOWN_MS = 10 * 60 * 1000; // Strict 10-minute cooldown
+
+export function getGraphicsMode() {
+  if (typeof window === 'undefined') return 'auto';
+  try {
+    const m = String(localStorage.getItem(GRAPHICS_MODE_KEY) || 'auto').toLowerCase();
+    return ['auto', 'high', 'medium', 'lite'].includes(m) ? m : 'auto';
+  } catch (_) {
+    return 'auto';
+  }
+}
+
+export function getGraphicsCooldownRemainingSec() {
+  if (typeof window === 'undefined') return 0;
+  try {
+    const last = Number(localStorage.getItem(GRAPHICS_LAST_CHANGE_KEY) || 0);
+    if (!last) return 0;
+    const remMs = (last + GRAPHICS_COOLDOWN_MS) - Date.now();
+    return remMs > 0 ? Math.ceil(remMs / 1000) : 0;
+  } catch (_) {
+    return 0;
+  }
+}
+
+export function getEffectiveGraphicsTier() {
+  const mode = getGraphicsMode();
+  if (mode !== 'auto') return mode;
+  if (typeof window === 'undefined') return 'high';
+  try {
+    const autoTier = String(localStorage.getItem(GRAPHICS_AUTO_TIER_KEY) || 'high').toLowerCase();
+    return ['high', 'medium', 'lite'].includes(autoTier) ? autoTier : 'high';
+  } catch (_) {
+    return 'high';
+  }
+}
+
+export function applyGraphicsModeToDom(forceTier = null) {
+  if (typeof document === 'undefined') return 'high';
+  const tier = forceTier || getEffectiveGraphicsTier();
+  try {
+    document.documentElement.dataset.tpGraphics = tier;
+  } catch (_) {}
+  return tier;
+}
+
+export function setAutoDetectedGraphicsTier(tier) {
+  const clean = ['high', 'medium', 'lite'].includes(tier) ? tier : 'high';
+  if (getGraphicsMode() !== 'auto') return getEffectiveGraphicsTier(); // Respect manual user override!
+  try {
+    localStorage.setItem(GRAPHICS_AUTO_TIER_KEY, clean);
+  } catch (_) {}
+  applyGraphicsModeToDom(clean);
+  try {
+    window.dispatchEvent(new CustomEvent('tp:prefs-changed', { detail: { graphicsMode: 'auto', effectiveTier: clean } }));
+  } catch (_) {}
+  return clean;
+}
+
+export function setGraphicsMode(nextMode) {
+  const clean = ['auto', 'high', 'medium', 'lite'].includes(String(nextMode || '').toLowerCase())
+    ? String(nextMode).toLowerCase()
+    : 'auto';
+  const current = getGraphicsMode();
+  if (clean === current) return { ok: true, mode: clean, unchanged: true, cooldownSec: getGraphicsCooldownRemainingSec() };
+
+  const remSec = getGraphicsCooldownRemainingSec();
+  if (remSec > 0) {
+    return { ok: false, mode: current, cooldownSec: remSec };
+  }
+  try {
+    localStorage.setItem(GRAPHICS_MODE_KEY, clean);
+    localStorage.setItem(GRAPHICS_LAST_CHANGE_KEY, String(Date.now()));
+    if (clean === 'auto') {
+      localStorage.removeItem(GRAPHICS_AUTO_TIER_KEY);
+    }
+  } catch (_) {}
+  const effective = applyGraphicsModeToDom();
+  try {
+    window.dispatchEvent(new CustomEvent('tp:prefs-changed', { detail: { graphicsMode: clean, effectiveTier: effective } }));
+  } catch (_) {}
+  return { ok: true, mode: clean, effectiveTier: effective, cooldownSec: Math.ceil(GRAPHICS_COOLDOWN_MS / 1000) };
+}
 
 export function isHapticEnabled() {
   if (typeof window === 'undefined') return true;

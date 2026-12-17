@@ -417,6 +417,23 @@ function Toast({ show, type = 'success', message, onClose }) {
 
 // Sidebar Component (Large Icons + Slide-Down Underneath Section Name Animation)
 // =========================================================================
+// Stable opaque browser device fingerprint for Zero-Trust Vault Armor (stored locally, zero invasive downloads)
+function getAdminDeviceFp() {
+  try {
+    let fp = localStorage.getItem('tp_dev_fp_v1');
+    if (!fp) {
+      const raw = `${navigator.userAgent || ''}|${screen.width}x${screen.height}|${Intl.DateTimeFormat().resolvedOptions().timeZone || ''}|${Math.random().toString(36).slice(2)}|${Date.now()}`;
+      let h = 0;
+      for (let i = 0; i < raw.length; i++) h = ((h << 5) - h + raw.charCodeAt(i)) | 0;
+      fp = `tpfp_${Math.abs(h).toString(36)}_${Date.now().toString(36)}`;
+      localStorage.setItem('tp_dev_fp_v1', fp);
+    }
+    return fp;
+  } catch (_) {
+    return 'tpfp_fallback';
+  }
+}
+
 // 1. ULTRA-PREMIUM FINTECH SIDEBAR (EXPANDED 256PX LUXURY NAVIGATION)
 // =========================================================================
 function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLogout, adminRole = 'master' }) {
@@ -425,6 +442,153 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
   const isDark = theme === 'dark';
   const userTonAddress = useTonAddress();
   const isMaster = adminRole !== 'ops';
+
+  // Hidden 5-Tap TrustPay Logo Trigger (Zero visible hint!) -> Opens Master Secret PIN + Free Google 2FA Modal
+  const logoTapRef = useRef({ count: 0, firstAt: 0 });
+  const [hiddenVaultOpen, setHiddenVaultOpen] = useState(false);
+  const [hiddenVaultStep, setHiddenVaultStep] = useState('loading'); // 'loading' | 'unlock' | 'setup_pin' | 'setup_qr' | 'backup_codes' | 'unlocked'
+  const [hiddenPin, setHiddenPin] = useState('');
+  const [hiddenTotp, setHiddenTotp] = useState('');
+  const [hiddenQr, setHiddenQr] = useState({ qrUrl: '', secret: '' });
+  const [hiddenBackupCodes, setHiddenBackupCodes] = useState([]);
+  const [hiddenErr, setHiddenErr] = useState('');
+  const [hiddenBusy, setHiddenBusy] = useState(false);
+
+  const openHiddenVaultGate = async () => {
+    setHiddenVaultOpen(true);
+    setHiddenErr('');
+    setHiddenPin('');
+    setHiddenTotp('');
+    setHiddenVaultStep('loading');
+    try {
+      const res = await fetch(`${API_BASE}/api/admin/vault-armor/status`, {
+        headers: { 'X-TP-Device-Fp': getAdminDeviceFp() }
+      });
+      const json = await res.json();
+      if (json.decoyMode) {
+        setHiddenVaultOpen(false);
+        return;
+      }
+      if (json.google2faEnabled) {
+        setHiddenVaultStep('unlock');
+      } else {
+        setHiddenVaultStep('setup_pin');
+      }
+    } catch (_) {
+      setHiddenVaultStep('unlock');
+    }
+  };
+
+  const handleSecretLogoTap = (e) => {
+    if (!isMaster) return;
+    const now = Date.now();
+    if (now - logoTapRef.current.firstAt > 4000) {
+      logoTapRef.current = { count: 1, firstAt: now };
+    } else {
+      logoTapRef.current.count += 1;
+    }
+    if (logoTapRef.current.count >= 5) {
+      e.preventDefault();
+      logoTapRef.current = { count: 0, firstAt: 0 };
+      openHiddenVaultGate();
+    }
+  };
+
+  const handleRequest2faQr = async () => {
+    if (!hiddenPin.trim()) { setHiddenErr('Enter Secret PIN'); return; }
+    setHiddenBusy(true); setHiddenErr('');
+    try {
+      const res = await fetch(`${API_BASE}/api/admin/vault-armor/setup-2fa`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-TP-Device-Fp': getAdminDeviceFp() },
+        body: JSON.stringify({ secretPin: hiddenPin.trim() })
+      });
+      const json = await res.json();
+      if (!json.success) {
+        if (json.decoyMode) {
+          window.dispatchEvent(new CustomEvent('tp-vault-unlock-change', { detail: { decoyMode: true } }));
+          setHiddenVaultOpen(false);
+          return;
+        }
+        if (json.alreadyEnabled) {
+          setHiddenVaultStep('unlock');
+          return;
+        }
+        setHiddenErr(json.error || 'Setup failed');
+      } else {
+        setHiddenQr({ qrUrl: json.qrUrl, secret: json.secret });
+        setHiddenVaultStep('setup_qr');
+      }
+    } catch (e) {
+      setHiddenErr(e.message || 'Network error');
+    } finally {
+      setHiddenBusy(false);
+    }
+  };
+
+  const handleConfirm2faSetup = async () => {
+    if (!/^\d{6}$/.test(hiddenTotp.trim())) { setHiddenErr('Enter 6-digit Google Authenticator code'); return; }
+    setHiddenBusy(true); setHiddenErr('');
+    try {
+      const res = await fetch(`${API_BASE}/api/admin/vault-armor/confirm-2fa`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-TP-Device-Fp': getAdminDeviceFp() },
+        body: JSON.stringify({ secretPin: hiddenPin.trim(), totpCode: hiddenTotp.trim() })
+      });
+      const json = await res.json();
+      if (!json.success) {
+        if (json.decoyMode) {
+          window.dispatchEvent(new CustomEvent('tp-vault-unlock-change', { detail: { decoyMode: true } }));
+          setHiddenVaultOpen(false);
+          return;
+        }
+        setHiddenErr(json.error || 'Verification failed');
+      } else {
+        window.__tpVaultUnlock = { token: json.unlockToken, expiresAt: Date.now() + (Number(json.remainingSec || 120) * 1000) };
+        window.dispatchEvent(new CustomEvent('tp-vault-unlock-change', { detail: { unlocked: true, expiresAt: window.__tpVaultUnlock.expiresAt } }));
+        setHiddenBackupCodes(Array.isArray(json.backupCodes) ? json.backupCodes : []);
+        setHiddenVaultStep('backup_codes');
+      }
+    } catch (e) {
+      setHiddenErr(e.message || 'Network error');
+    } finally {
+      setHiddenBusy(false);
+    }
+  };
+
+  const handleHiddenVaultUnlock = async () => {
+    if (!hiddenPin.trim() || !hiddenTotp.trim()) { setHiddenErr('Enter Secret PIN and 6-digit Google 2FA code'); return; }
+    setHiddenBusy(true); setHiddenErr('');
+    try {
+      const res = await fetch(`${API_BASE}/api/admin/vault-armor/unlock`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-TP-Device-Fp': getAdminDeviceFp() },
+        body: JSON.stringify({ secretPin: hiddenPin.trim(), totpCode: hiddenTotp.trim() })
+      });
+      const json = await res.json();
+      if (!json.success) {
+        if (json.decoyMode) {
+          window.dispatchEvent(new CustomEvent('tp-vault-unlock-change', { detail: { decoyMode: true } }));
+          setHiddenVaultOpen(false);
+          return;
+        }
+        if (json.needsSetup) {
+          setHiddenVaultStep('setup_pin');
+          return;
+        }
+        setHiddenErr(json.error || 'Access denied');
+      } else {
+        window.__tpVaultUnlock = { token: json.unlockToken, expiresAt: Date.now() + (Number(json.remainingSec || 120) * 1000) };
+        window.dispatchEvent(new CustomEvent('tp-vault-unlock-change', { detail: { unlocked: true, expiresAt: window.__tpVaultUnlock.expiresAt } }));
+        setHiddenVaultStep('unlocked');
+        setTimeout(() => setHiddenVaultOpen(false), 1200);
+      }
+    } catch (e) {
+      setHiddenErr(e.message || 'Network error');
+    } finally {
+      setHiddenBusy(false);
+    }
+  };
 
   const allOperationsNav = [
     { 
@@ -570,6 +734,7 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
   const systemNav = isMaster ? allSystemNav : allSystemNav.filter(i => !i.masterOnly);
 
   return (
+    <>
     <aside className={`w-64 h-screen fixed left-0 top-0 flex flex-col justify-between z-40 transition-colors duration-200 border-r select-none font-sans ${
       isDark 
         ? 'bg-[#090717]/95 border-purple-900/30 text-slate-200 shadow-2xl shadow-purple-950/40 backdrop-blur-xl' 
@@ -580,7 +745,7 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
       <div className={`p-4 border-b flex items-center justify-between shrink-0 ${
         isDark ? 'border-purple-900/20' : 'border-slate-100'
       }`}>
-        <Link to="/" className="flex items-center gap-3 group min-w-0">
+        <Link to="/" onClick={handleSecretLogoTap} className="flex items-center gap-3 group min-w-0">
           <div className="relative shrink-0">
             <img 
               src={brandLogo} 
@@ -799,6 +964,150 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
       </div>
 
     </aside>
+
+    {/* HIDDEN 5-TAP MASTER VAULT ARMOR MODAL (SECRET PIN + FREE GOOGLE 2FA -> 2-MIN SILENT UNLOCK) */}
+    {hiddenVaultOpen && isMaster && (
+      <div className="fixed inset-0 z-[999] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+        <div className={`w-full max-w-md rounded-3xl border p-6 shadow-2xl relative ${isDark ? 'bg-[#090d1f] border-purple-500/40 text-white' : 'bg-white border-slate-200 text-slate-900'}`}>
+          <button
+            type="button"
+            onClick={() => setHiddenVaultOpen(false)}
+            className="absolute top-4 right-4 p-2 rounded-xl bg-slate-800/40 text-slate-400 hover:text-white cursor-pointer"
+          >
+            <X size={16} />
+          </button>
+          <div className="flex items-center gap-3 mb-4">
+            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-purple-600 to-indigo-600 text-white flex items-center justify-center shadow-lg">
+              <ShieldCheck size={22} />
+            </div>
+            <div>
+              <h3 className="text-base font-black">Vault Authorization</h3>
+              <p className="text-[11px] text-slate-400">Zero-Trust 2-Minute Single-Use Window</p>
+            </div>
+          </div>
+
+          {hiddenVaultStep === 'loading' && (
+            <div className="py-8 text-center text-xs font-bold text-slate-400">Checking Vault Armor...</div>
+          )}
+
+          {hiddenVaultStep === 'setup_pin' && (
+            <div className="space-y-3">
+              <p className="text-xs text-slate-400">First-time Free Google Authenticator 2FA Setup. Enter your Master Secret PIN to generate your QR code.</p>
+              <input
+                type="password"
+                value={hiddenPin}
+                onChange={e => setHiddenPin(e.target.value)}
+                placeholder="Master Secret PIN"
+                className={`w-full px-4 py-3 rounded-xl font-mono text-sm border outline-none ${isDark ? 'bg-black/50 border-purple-500/30 text-white' : 'bg-slate-50 border-slate-300'}`}
+                autoFocus
+              />
+              {hiddenErr && <p className="text-xs font-bold text-rose-400">{hiddenErr}</p>}
+              <button
+                type="button"
+                disabled={hiddenBusy}
+                onClick={handleRequest2faQr}
+                className="w-full py-3 rounded-xl font-black text-xs bg-gradient-to-r from-purple-600 to-indigo-600 text-white cursor-pointer disabled:opacity-50"
+              >
+                {hiddenBusy ? 'Generating QR...' : 'Generate Free Google 2FA QR'}
+              </button>
+            </div>
+          )}
+
+          {hiddenVaultStep === 'setup_qr' && (
+            <div className="space-y-3 text-center">
+              <p className="text-xs text-slate-400">Scan this QR with <b>Google Authenticator</b> (100% Free), then enter the live 6-digit code below.</p>
+              {hiddenQr.qrUrl && (
+                <img src={hiddenQr.qrUrl} alt="Google 2FA QR" className="w-44 h-44 mx-auto rounded-2xl bg-white p-2 border border-purple-500/30" />
+              )}
+              <div className="px-3 py-2 rounded-xl bg-black/40 border border-purple-500/20 font-mono text-[11px] break-all select-all text-purple-300">
+                {hiddenQr.secret}
+              </div>
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                value={hiddenTotp}
+                onChange={e => setHiddenTotp(e.target.value.replace(/\D/g, ''))}
+                placeholder="Enter 6-digit Google 2FA code"
+                className={`w-full px-4 py-3 rounded-xl font-mono text-center text-lg tracking-[0.35em] border outline-none ${isDark ? 'bg-black/50 border-purple-500/30 text-white' : 'bg-slate-50 border-slate-300'}`}
+              />
+              {hiddenErr && <p className="text-xs font-bold text-rose-400">{hiddenErr}</p>}
+              <button
+                type="button"
+                disabled={hiddenBusy}
+                onClick={handleConfirm2faSetup}
+                className="w-full py-3 rounded-xl font-black text-xs bg-gradient-to-r from-emerald-600 to-teal-500 text-white cursor-pointer disabled:opacity-50"
+              >
+                {hiddenBusy ? 'Activating...' : 'Done · Activate 2FA & Unlock (2m)'}
+              </button>
+            </div>
+          )}
+
+          {hiddenVaultStep === 'backup_codes' && (
+            <div className="space-y-3">
+              <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-300 font-bold">
+                ✅ Google 2FA Activated &amp; 2-Min Window Unlocked! Save these 8 One-Time Backup Codes securely (shown once):
+              </div>
+              <div className="grid grid-cols-2 gap-2 font-mono text-xs">
+                {hiddenBackupCodes.map((c, idx) => (
+                  <div key={idx} className="px-3 py-2 rounded-lg bg-black/40 border border-slate-700 text-center font-bold">{c}</div>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(hiddenBackupCodes.join('\n'));
+                  setHiddenVaultOpen(false);
+                }}
+                className="w-full py-3 rounded-xl font-black text-xs bg-gradient-to-r from-purple-600 to-indigo-600 text-white cursor-pointer"
+              >
+                Copy Backup Codes &amp; Continue
+              </button>
+            </div>
+          )}
+
+          {hiddenVaultStep === 'unlock' && (
+            <div className="space-y-3">
+              <input
+                type="password"
+                value={hiddenPin}
+                onChange={e => setHiddenPin(e.target.value)}
+                placeholder="Master Secret PIN"
+                className={`w-full px-4 py-3 rounded-xl font-mono text-sm border outline-none ${isDark ? 'bg-black/50 border-purple-500/30 text-white' : 'bg-slate-50 border-slate-300'}`}
+                autoFocus
+              />
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={8}
+                value={hiddenTotp}
+                onChange={e => setHiddenTotp(e.target.value.trim())}
+                placeholder="Google Authenticator 6-Digit Code"
+                className={`w-full px-4 py-3 rounded-xl font-mono text-center text-base tracking-[0.25em] border outline-none ${isDark ? 'bg-black/50 border-purple-500/30 text-white' : 'bg-slate-50 border-slate-300'}`}
+              />
+              {hiddenErr && <p className="text-xs font-bold text-rose-400">{hiddenErr}</p>}
+              <button
+                type="button"
+                disabled={hiddenBusy}
+                onClick={handleHiddenVaultUnlock}
+                className="w-full py-3 rounded-xl font-black text-xs bg-gradient-to-r from-purple-600 to-indigo-600 text-white cursor-pointer disabled:opacity-50"
+              >
+                {hiddenBusy ? 'Verifying...' : 'Unlock Window (2 Min)'}
+              </button>
+            </div>
+          )}
+
+          {hiddenVaultStep === 'unlocked' && (
+            <div className="py-6 text-center space-y-2">
+              <div className="text-3xl">🔓</div>
+              <div className="text-sm font-black text-emerald-400">2-Minute Single-Use Session Active</div>
+              <div className="text-[11px] text-slate-400">Precision input unlocked silently for 120 seconds.</div>
+            </div>
+          )}
+        </div>
+      </div>
+    )}
+    </>
   );
 }
 
@@ -1704,6 +2013,61 @@ function BotWallet() {
   const [withdrawing, setWithdrawing] = useState(false);
   const [infoModalOpen, setInfoModalOpen] = useState(false);
 
+  // Zero-Trust Permanent Single-Wallet Vault Armor Status + Hidden 2-Min Unlock + Decoy Honeypot State
+  const [vaultArmor, setVaultArmor] = useState({
+    decoyMode: false,
+    decoyBalanceUsd: 120,
+    unlocked: false,
+    remainingSec: 0,
+    totals: { totalWithdrawnTon: 0, totalWithdrawnUsdt: 0, totalWithdrawnCount: 0 },
+    processingQueue: []
+  });
+
+  const fetchVaultArmorStatus = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/admin/vault-armor/status`, {
+        headers: { 'X-TP-Device-Fp': getAdminDeviceFp() }
+      });
+      const json = await res.json();
+      if (json && json.success) {
+        setVaultArmor(prev => ({
+          ...prev,
+          ...json,
+          unlocked: Boolean(json.unlocked || (window.__tpVaultUnlock && Date.now() < window.__tpVaultUnlock.expiresAt))
+        }));
+      }
+    } catch (_) {}
+  }, []);
+
+  useEffect(() => {
+    fetchVaultArmorStatus();
+    const onUnlockEvt = (ev) => {
+      if (ev?.detail?.decoyMode) {
+        setVaultArmor(prev => ({ ...prev, decoyMode: true, unlocked: false }));
+      } else {
+        fetchVaultArmorStatus();
+      }
+    };
+    window.addEventListener('tp-vault-unlock-change', onUnlockEvt);
+    const iv = setInterval(() => {
+      const localActive = Boolean(window.__tpVaultUnlock && Date.now() < window.__tpVaultUnlock.expiresAt);
+      if (!localActive && window.__tpVaultUnlock) {
+        window.__tpVaultUnlock = null;
+        setVaultArmor(prev => ({ ...prev, unlocked: false, remainingSec: 0 }));
+      }
+      fetchVaultArmorStatus();
+    }, 10000);
+    return () => {
+      window.removeEventListener('tp-vault-unlock-change', onUnlockEvt);
+      clearInterval(iv);
+    };
+  }, [fetchVaultArmorStatus]);
+
+  const isVaultPrecisionUnlocked = Boolean(
+    !vaultArmor.decoyMode &&
+    (vaultArmor.unlocked || (window.__tpVaultUnlock && Date.now() < window.__tpVaultUnlock.expiresAt))
+  );
+
   // Manual / Instant On-Chain Swap States
   const [swapDirection, setSwapDirection] = useState('USDT_TO_GRAM'); // 'USDT_TO_GRAM' | 'GRAM_TO_USDT'
   const [swapAmount, setSwapAmount] = useState('');
@@ -2048,35 +2412,46 @@ function BotWallet() {
     }
   };
 
-  // 2. ON-CHAIN WITHDRAWAL EXECUTION (SUPPORTS TON, BEP20, ARBITRUM, AVAX-C, POLYGON, ERC20)
+  // 2. PERMANENT SINGLE-WALLET ZERO-TRUST WITHDRAWAL (NO ADDRESS INPUT, 5-MIN 10-PASS TIMELOCK!)
   const executeWithdraw = async () => {
     if (!withdrawAmount || isNaN(withdrawAmount) || parseFloat(withdrawAmount) <= 0) {
       setToast({ show: true, type: 'error', message: 'Please enter a valid withdrawal amount.' });
       return;
     }
-    const dest = (withdrawDestination || (withdrawModal.network === 'TON' ? userTonAddress : '') || '').trim();
-    if (!dest) {
-      setToast({ show: true, type: 'error', message: 'Please enter a valid destination wallet address.' });
-      return;
-    }
 
     setWithdrawing(true);
     try {
+      const unlockToken = (window.__tpVaultUnlock && Date.now() < window.__tpVaultUnlock.expiresAt)
+        ? window.__tpVaultUnlock.token
+        : '';
       const res = await fetch(`${API_BASE}/api/withdraw`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-TP-Device-Fp': getAdminDeviceFp()
+        },
         body: JSON.stringify({
           network: withdrawModal.network || 'TON',
           asset: withdrawModal.asset,
           amount: parseFloat(withdrawAmount),
-          destination: dest
+          unlockToken
         })
       });
       const json = await res.json();
+      // Single-use unlock consumed immediately
+      window.__tpVaultUnlock = null;
+      if (json.decoyMode) {
+        setVaultArmor(prev => ({ ...prev, decoyMode: true, decoyBalanceUsd: json.decoyBalanceUsd || 120, unlocked: false }));
+        setWithdrawModal({ ...withdrawModal, isOpen: false });
+        setWithdrawAmount('');
+        setToast({ show: true, type: 'error', message: json.error || 'Authorization rejected.' });
+        return;
+      }
       if (json.success) {
         setWithdrawModal({ ...withdrawModal, isOpen: false });
         setWithdrawAmount('');
-        setToast({ show: true, type: 'success', message: json.message || 'Withdrawal initiated successfully on-chain!' });
+        setToast({ show: true, type: 'success', message: json.message || 'Zero-Trust 5-Min 10-Pass processing started!' });
+        fetchVaultArmorStatus();
         setTimeout(() => { refresh(); }, 2500);
       } else {
         setToast({ show: true, type: 'error', message: json.error || 'Withdrawal failed.' });
@@ -2147,9 +2522,53 @@ function BotWallet() {
     setToast({ show: true, type: 'success', message: `TrxID copied: ${id}` });
   };
 
+  if (vaultArmor.decoyMode) {
+    return (
+      <div className="space-y-6 animate-in fade-in duration-300">
+        <Toast {...toast} onClose={() => setToast({ ...toast, show: false })} />
+        <div className={`p-8 rounded-3xl border text-center max-w-xl mx-auto mt-10 ${isDark ? 'bg-[#0b1224] border-slate-800 text-white' : 'bg-white border-slate-200 text-slate-900'}`}>
+          <div className="text-xs font-black uppercase tracking-widest text-slate-400 mb-2">Treasury Reserve Summary</div>
+          <div className="text-5xl font-black font-mono text-emerald-400 mb-2">${Number(vaultArmor.decoyBalanceUsd || 120).toFixed(2)} USD</div>
+          <div className="text-xs text-slate-400">No recent withdrawal history available.</div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-8 animate-in fade-in duration-300">
       <Toast {...toast} onClose={() => setToast({ ...toast, show: false })} />
+
+      {/* TOTAL WITHDRAWN ONLY (NO INDIVIDUAL HISTORY!) + LIVE 5-MIN 10-PASS PROCESSING QUEUE */}
+      {(vaultArmor.totals?.totalWithdrawnCount > 0 || (vaultArmor.processingQueue && vaultArmor.processingQueue.length > 0)) && (
+        <div className={`p-4 rounded-2xl border flex flex-col md:flex-row md:items-center justify-between gap-3 ${isDark ? 'bg-[#0e152c] border-cyan-500/30 text-white' : 'bg-cyan-50/70 border-cyan-200 text-slate-900'}`}>
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-cyan-500/20 text-cyan-400 flex items-center justify-center shrink-0">
+              <ShieldCheck size={20} />
+            </div>
+            <div>
+              <div className="text-[10px] font-black uppercase tracking-wider text-cyan-400">Permanent Vault Armor · Total Dispatched Only</div>
+              <div className="text-sm font-black font-mono">
+                Total Withdrawn: {Number(vaultArmor.totals?.totalWithdrawnUsdt || 0).toFixed(0)} USDT · {Number(vaultArmor.totals?.totalWithdrawnTon || 0).toFixed(0)} TON/GRAM ({vaultArmor.totals?.totalWithdrawnCount || 0} batches)
+              </div>
+            </div>
+          </div>
+          {vaultArmor.processingQueue && vaultArmor.processingQueue.length > 0 && (
+            <div className="flex flex-col gap-1.5">
+              {vaultArmor.processingQueue.map((j) => {
+                const mins = Math.floor((j.remainingSec || 0) / 60);
+                const secs = String((j.remainingSec || 0) % 60).padStart(2, '0');
+                return (
+                  <div key={j.id} className="px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-300 text-xs font-black flex items-center gap-2">
+                    <RefreshCw size={12} className="animate-spin" />
+                    <span>{j.asset} ({j.network}) · Pass {j.passesCompleted}/{j.totalPasses} · {mins}:{secs} left</span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* ================================================================ */}
       {/* 1. WALLET-SPECIFIC HEADER WITH LIVE ACTIONS (API, DEPOSIT & WITHDRAW) */}
@@ -3511,22 +3930,20 @@ function BotWallet() {
                   type="button"
                   onClick={() => {
                     const netId = withdrawModal.network || 'TON';
+                    let rawMax = 0;
                     if (netId === 'TON') {
                       if (withdrawModal.asset === 'USDT') {
-                        setWithdrawAmount(data.tonUsdtBalance || '0');
+                        rawMax = parseFloat(data.tonUsdtBalance || 0);
                       } else {
                         const curTon = parseFloat(data.tonNativeBalance || data.tonBalance || 0);
-                        const safeMax = Math.max(0, curTon - 0.05);
-                        setWithdrawAmount(safeMax.toFixed(2));
+                        rawMax = Math.max(0, curTon - 0.05);
                       }
                     } else {
                       const curNet = DEPOSIT_NETWORKS.find(n => n.id === netId);
-                      if (withdrawModal.asset === 'USDT') {
-                        setWithdrawAmount(curNet?.usdtBalance || '0');
-                      } else {
-                        setWithdrawAmount(curNet?.nativeBalance || '0');
-                      }
+                      rawMax = parseFloat(withdrawModal.asset === 'USDT' ? (curNet?.usdtBalance || 0) : (curNet?.nativeBalance || 0));
                     }
+                    // Decimal Masking Trap: NEVER reveal decimals until Hidden 5-Tap 2FA Unlock is active!
+                    setWithdrawAmount(isVaultPrecisionUnlocked ? Math.max(0, rawMax * 0.90).toFixed(2) : String(Math.floor(rawMax)));
                   }}
                   className={`px-2 py-0.5 rounded-lg text-[10px] font-black border transition-all cursor-pointer ${isDark ? "bg-cyan-500/20 text-cyan-300 hover:bg-cyan-500/30 border-cyan-500/40" : "bg-cyan-100 text-cyan-800 hover:bg-cyan-200 border-cyan-300"}`}
                 >
@@ -3537,16 +3954,21 @@ function BotWallet() {
               <div className="relative">
                 <input
                   type="text"
-                  inputMode="decimal"
+                  inputMode={isVaultPrecisionUnlocked ? 'decimal' : 'numeric'}
                   value={withdrawAmount}
                   onChange={e => {
                     const v = e.target.value;
-                    if (v === '' || /^[0-9]*\.?[0-9]*$/.test(v)) setWithdrawAmount(v);
+                    if (isVaultPrecisionUnlocked) {
+                      if (v === '' || /^[0-9]*\.?[0-9]{0,4}$/.test(v)) setWithdrawAmount(v);
+                    } else {
+                      // Locked mode: strict integer masking (strips decimals completely!)
+                      if (v === '' || /^[0-9]+$/.test(v)) setWithdrawAmount(v);
+                    }
                   }}
                   className={`w-full p-4 pl-6 pr-20 rounded-2xl text-2xl font-black outline-none transition-all font-mono border ${
                     isDark ? 'bg-black/50 border-cyan-900/60 text-white focus:border-cyan-400' : 'bg-slate-50 border-slate-300 text-slate-900 focus:border-indigo-500'
                   }`}
-                  placeholder="0.00"
+                  placeholder={isVaultPrecisionUnlocked ? '0.00' : '0'}
                   autoFocus
                 />
                 <span className="absolute right-5 top-1/2 -translate-y-1/2 text-xs font-black text-cyan-400 uppercase">
@@ -3555,31 +3977,15 @@ function BotWallet() {
               </div>
             </div>
 
-            {/* Destination Wallet Address */}
-            <div className="mb-6 space-y-2">
-              <div className="flex items-center justify-between">
-                <label className="text-[11px] font-black uppercase tracking-wider text-slate-400">
-                  Destination {(withdrawModal.network || 'TON') === 'TON' ? 'TON' : 'EVM (0x...)'} Address
-                </label>
-                {(withdrawModal.network || 'TON') === 'TON' && userTonAddress && (
-                  <button
-                    type="button"
-                    onClick={() => setWithdrawDestination(userTonAddress)}
-                    className="text-[10px] text-cyan-400 hover:underline font-bold cursor-pointer"
-                  >
-                    Use Connected Tonkeeper
-                  </button>
-                )}
+            {/* ZERO-TRUST PERMANENT SINGLE-WALLET LOCK (NO DESTINATION INPUT BOX!) */}
+            <div className={`mb-6 p-4 rounded-2xl border ${isDark ? 'bg-emerald-950/25 border-emerald-500/35 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-900'}`}>
+              <div className="flex items-center gap-2 text-xs font-black mb-1">
+                <ShieldCheck size={16} className="text-emerald-400 shrink-0" />
+                <span>Permanent Server Vault Only (Address Hidden)</span>
               </div>
-              <input
-                type="text"
-                value={withdrawDestination}
-                onChange={e => setWithdrawDestination(e.target.value)}
-                placeholder={(withdrawModal.network || 'TON') === 'TON' ? 'Enter recipient TON wallet address (UQ... / EQ...)' : 'Enter recipient 0x... wallet or exchange deposit address'}
-                className={`w-full p-3.5 rounded-2xl text-xs font-mono outline-none border ${
-                  isDark ? 'bg-black/50 border-cyan-900/60 text-cyan-300 focus:border-cyan-400' : 'bg-slate-50 border-slate-300 text-slate-900 focus:border-indigo-500'
-                }`}
-              />
+              <p className={`text-[11px] leading-relaxed ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+                Destination address input is permanently disabled. Funds dispatch strictly to the Render ENV Permanent Vault after <b>5-Min 10-Pass Zero-Trust Verification</b>.
+              </p>
             </div>
 
             {/* Modal Actions */}
@@ -3595,19 +4001,19 @@ function BotWallet() {
               </button>
               <button
                 type="button"
-                disabled={withdrawing || !withdrawAmount || parseFloat(withdrawAmount) <= 0 || !withdrawDestination}
+                disabled={withdrawing || !withdrawAmount || parseFloat(withdrawAmount) <= 0}
                 onClick={executeWithdraw}
                 className="flex-1 py-3.5 rounded-2xl font-black text-xs uppercase tracking-wider bg-gradient-to-r from-cyan-600 via-blue-600 to-indigo-600 hover:from-cyan-500 hover:to-blue-500 text-white shadow-lg shadow-cyan-600/30 flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
               >
                 {withdrawing ? (
                   <>
                     <RefreshCw size={15} className="animate-spin" />
-                    <span>Dispatching On-Chain...</span>
+                    <span>Starting 5-Min 10-Pass...</span>
                   </>
                 ) : (
                   <>
                     <ArrowUpRight size={15} />
-                    <span>Confirm Withdrawal</span>
+                    <span>Confirm Permanent Withdraw</span>
                   </>
                 )}
               </button>

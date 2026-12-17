@@ -10,14 +10,20 @@ import {
   Download,
   Sparkles,
   Info,
-  X
+  X,
+  Gauge,
+  Clock
 } from 'lucide-react';
 import {
   isHapticEnabled,
   setHapticEnabled,
   isSoundEnabled,
   setSoundEnabled,
-  installGlobalHapticGuard
+  installGlobalHapticGuard,
+  getGraphicsMode,
+  setGraphicsMode,
+  getEffectiveGraphicsTier,
+  getGraphicsCooldownRemainingSec
 } from '../utils/appPreferences';
 import brandLogo from '../assets/trustpaylogo.webp?inline';
 import sakuraBranchArt from '../assets/sakura-branch-art.webp';
@@ -35,8 +41,48 @@ export default function SettingsPage({ lang = 'en', darkMode = false }) {
 
   const [hapticOn, setHapticOn] = useState(() => isHapticEnabled());
   const [soundOn, setSoundOn] = useState(() => isSoundEnabled());
+  const [graphicsMode, setGraphicsModeState] = useState(() => getGraphicsMode());
+  const [effectiveTier, setEffectiveTier] = useState(() => getEffectiveGraphicsTier());
+  const [gfxCooldownSec, setGfxCooldownSec] = useState(() => getGraphicsCooldownRemainingSec());
+  const [gfxNotice, setGfxNotice] = useState('');
   const [homeStatus, setHomeStatus] = useState('unknown'); // 'added' | 'missed' | 'unknown' | 'unsupported'
   const [shortcutFeedback, setShortcutFeedback] = useState(null); // { type: 'info' | 'success', text: string }
+
+  useEffect(() => {
+    const iv = setInterval(() => {
+      setGfxCooldownSec(getGraphicsCooldownRemainingSec());
+      setEffectiveTier(getEffectiveGraphicsTier());
+    }, 1000);
+    return () => clearInterval(iv);
+  }, []);
+
+  const handleSelectGraphics = (mode) => {
+    playSound('tap');
+    const res = setGraphicsMode(mode);
+    if (!res.ok) {
+      const m = Math.floor((res.cooldownSec || 0) / 60);
+      const s = String((res.cooldownSec || 0) % 60).padStart(2, '0');
+      setGfxNotice(
+        lang === 'bn'
+          ? `গ্রাফিক্স মোড পরিবর্তনের পর ১০ মিনিট কুলডাউন থাকে। বাকি আছে ${m}:${s}`
+          : `Graphics change locked for 10m cooldown. Wait ${m}:${s}`
+      );
+      return;
+    }
+    if (res.unchanged) return;
+    setGraphicsModeState(res.mode);
+    setEffectiveTier(res.effectiveTier || res.mode);
+    setGfxCooldownSec(res.cooldownSec || 600);
+    setGfxNotice(
+      lang === 'bn'
+        ? `গ্রাফিক্স মোড "${res.mode.toUpperCase()}" অ্যাপ্লাই হচ্ছে...`
+        : `Applying "${res.mode.toUpperCase()}" graphics mode...`
+    );
+    playSound('success');
+    setTimeout(() => {
+      try { window.location.reload(); } catch (_) {}
+    }, 450);
+  };
 
   useEffect(() => {
     installGlobalHapticGuard();
@@ -307,7 +353,89 @@ export default function SettingsPage({ lang = 'en', darkMode = false }) {
         </div>
       </div>
 
-      {/* 3. Option 3: Apps — Telegram Home Screen Shortcut Card */}
+      {/* 3. Option 3: Adaptive Graphics & Performance Mode (Auto / High / Medium / Lite + 10m Cooldown) */}
+      <div className={`relative overflow-hidden rounded-[26px] border p-4 transition-all ${
+        darkMode
+          ? 'bg-[#0E1425]/95 border-cyan-400/20 shadow-[0_14px_34px_-14px_rgba(0,0,0,0.6)]'
+          : 'bg-white/95 border-cyan-200/80 shadow-[0_12px_30px_-14px_rgba(14,165,233,0.16)]'
+      }`}>
+        <div className="flex items-center justify-between gap-3 mb-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className={`w-11 h-11 rounded-[18px] border flex items-center justify-center shrink-0 ${
+              darkMode
+                ? 'bg-cyan-500/15 border-cyan-400/30 text-cyan-300'
+                : 'bg-cyan-50 border-cyan-200 text-cyan-700'
+            }`}>
+              <Gauge size={20} strokeWidth={2.2} />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className={`font-black text-[14px] leading-tight ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
+                  {lang === 'bn' ? 'গ্রাফিক্স ও পারফরম্যান্স' : 'Graphics & Performance'}
+                </span>
+                <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase border bg-cyan-500/15 text-cyan-600 dark:text-cyan-300 border-cyan-500/30">
+                  {graphicsMode === 'auto'
+                    ? `AUTO (${effectiveTier.toUpperCase()})`
+                    : graphicsMode.toUpperCase()}
+                </span>
+              </div>
+              <p className={`text-[11px] font-medium mt-0.5 leading-snug ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                {lang === 'bn'
+                  ? 'Auto থাকলে সিস্টেম নিজেই ফোনের FPS বুঝে স্মুথ রাখে (চেঞ্জের পর ১০মি. লক)'
+                  : 'Auto adapts FPS for 1GB–16GB RAM phones (10m cooldown per switch)'}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-4 gap-1.5">
+          {[
+            { id: 'auto', label: lang === 'bn' ? 'অটো' : 'Auto' },
+            { id: 'high', label: lang === 'bn' ? 'হাই' : 'High' },
+            { id: 'medium', label: lang === 'bn' ? 'মিডিয়াম' : 'Medium' },
+            { id: 'lite', label: lang === 'bn' ? 'লাইট' : 'Lite' }
+          ].map((opt) => {
+            const active = graphicsMode === opt.id;
+            const locked = !active && gfxCooldownSec > 0;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                disabled={locked}
+                onClick={() => handleSelectGraphics(opt.id)}
+                style={active ? { background: brandGrad } : undefined}
+                className={`h-9 rounded-2xl text-[11.5px] font-black border transition-all cursor-pointer touch-manipulation ${
+                  active
+                    ? 'text-white border-transparent shadow-md'
+                    : locked
+                      ? (darkMode ? 'bg-white/[0.03] border-white/[0.06] text-slate-500 opacity-50 cursor-not-allowed' : 'bg-slate-50 border-slate-200 text-slate-400 opacity-60 cursor-not-allowed')
+                      : (darkMode ? 'bg-white/[0.05] border-white/[0.1] text-slate-200 hover:bg-white/[0.1]' : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-violet-50')
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {gfxCooldownSec > 0 && (
+          <div className={`mt-2.5 flex items-center justify-center gap-1.5 text-[10.5px] font-bold ${darkMode ? 'text-amber-300' : 'text-amber-700'}`}>
+            <Clock size={12} />
+            <span>
+              {lang === 'bn'
+                ? `পরবর্তী পরিবর্তনের জন্য অপেক্ষা করুন: ${Math.floor(gfxCooldownSec / 60)}:${String(gfxCooldownSec % 60).padStart(2, '0')}`
+                : `Next graphics switch unlocks in ${Math.floor(gfxCooldownSec / 60)}:${String(gfxCooldownSec % 60).padStart(2, '0')}`}
+            </span>
+          </div>
+        )}
+        {gfxNotice && (
+          <p className={`mt-2 text-center text-[11px] font-bold ${darkMode ? 'text-cyan-300' : 'text-cyan-700'}`}>
+            {gfxNotice}
+          </p>
+        )}
+      </div>
+
+      {/* 4. Option 4: Apps — Telegram Home Screen Shortcut Card */}
       <div className={`relative overflow-hidden rounded-[26px] border p-4 transition-all ${
         darkMode
           ? 'bg-[#0E1425]/95 border-violet-400/20 shadow-[0_14px_34px_-14px_rgba(0,0,0,0.6)]'

@@ -1015,5 +1015,35 @@ html.dark .tp-skel {
   animation: tpAuroraFireHue 3.8s ease-in-out infinite;
 }
 
+/* ==================== ADAPTIVE GRAPHICS PERFORMANCE TIERS (1GB–16GB RAM SMOOTH ENGINE) ==================== */
+/* Lite Mode: Strips expensive GPU blurs, large box-shadows & continuous decorative animations */
+html[data-tp-graphics="lite"] *,
+html[data-tp-graphics="lite"] *::before,
+html[data-tp-graphics="lite"] *::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  scroll-behavior: auto !important;
+}
+html[data-tp-graphics="lite"] .animate-pulse,
+html[data-tp-graphics="lite"] .animate-bounce,
+html[data-tp-graphics="lite"] .animate-ping,
+html[data-tp-graphics="lite"] .tp-mythic-fire-hue,
+html[data-tp-graphics="lite"] .tp-aurora-fire-hue {
+  animation: none !important;
+}
+html[data-tp-graphics="lite"] [class*="blur-"] {
+  filter: none !important;
+}
+html[data-tp-graphics="lite"] [class*="shadow-"] {
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08) !important;
+}
+
+/* Medium Mode: Reduces heavy blurs while keeping smooth transitions */
+html[data-tp-graphics="medium"] [class*="backdrop-blur"] {
+  backdrop-filter: blur(4px) !important;
+  -webkit-backdrop-filter: blur(4px) !important;
+}
+
+
 
 

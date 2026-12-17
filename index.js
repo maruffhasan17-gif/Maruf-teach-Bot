@@ -3,6 +3,21 @@ const TelegramBot = require('node-telegram-bot-api');
 const path = require('path');
 const fs = require('fs');
 const express = require('express');
+const {
+    generateTotpSecret,
+    encryptTotpSecret,
+    decryptTotpSecret,
+    verifyTotpCode,
+    buildOtpAuthUri,
+    buildQrImageUrl,
+    generateBackupRecoveryCodes,
+    consumeBackupRecoveryCode
+} = require('./totpEngine');
+const { registerNcIntelEngine } = require('./ncIntelEngine');
+const { registerVaultArmorEngine } = require('./vaultArmorEngine');
+let ncIntelInstance = null;
+let vaultArmorInstance = null;
+const pendingUserTotpSetups = new Map();
 const roundBdt = (val) => Math.round(((Number(val) || 0) + Number.EPSILON) * 100) / 100;
 const formatBdt = (val) => roundBdt(val).toFixed(2);
 const escapeHtml = (str) => {
@@ -5472,6 +5487,8 @@ app.get('/api/miniapp/user/:id', async (req, res) => {
             photoUrl: data.photoUrl || data.photo_url || null,
             twoStepEnabled: Boolean(data.twoStepEnabled && data.twoStepPinHash),
             twoStepLength: Number(data.twoStepLength) === 6 ? 6 : 4,
+            twoStepTotpEnabled: Boolean(data.twoStepTotpEnabled && data.twoStepTotpSecretEnc),
+            twoStepBackupCodesRemaining: Array.isArray(data.twoStepBackupCodeHashes) ? data.twoStepBackupCodeHashes.length : 0,
             twoStepRecoveryEmail: data.twoStepRecoveryEmail ? maskEmailAddress(data.twoStepRecoveryEmail) : '',
             hasTwoStepRecoveryEmail: Boolean(data.twoStepRecoveryEmail),
             twoStepEmailVerified: Boolean(data.twoStepEmailVerified && data.twoStepRecoveryEmail),
@@ -5855,11 +5872,6 @@ app.post('/api/miniapp/two-step', async (req, res) => {
             if (!checkCurrent.ok) {
                 return res.status(400).json({ error: 'Please enter your current PIN correctly to change it.' });
             }
-        } else {
-            // Mandatory Step 1: User MUST verify & link their recovery email BEFORE enabling 2-Step PIN!
-            if (!userData.twoStepRecoveryEmail || !userData.twoStepEmailVerified) {
-                return res.status(400).json({ error: 'Please verify your email first before activating 2-Step PIN.' });
-            }
         }
 
         const pinHash = hashTwoStepPin(strUserId, cleanPin);
@@ -5886,6 +5898,209 @@ app.post('/api/miniapp/two-step', async (req, res) => {
     } catch (e) {
         console.error("POST /api/miniapp/two-step error:", e);
         return res.status(500).json({ error: e.message });
+    }
+});
+
+// ==================== 100% FREE GOOGLE AUTHENTICATOR 2FA (REPLACES EMAIL RECOVERY) ====================
+app.post('/api/miniapp/two-step/totp-setup', async (req, res) => {
+    try {
+        const { userId } = req.body || {};
+        const strUid = String(userId || '').trim();
+        if (!strUid || strUid === '123456789' || !/^\d+$/.test(strUid)) {
+            return res.status(400).json({ success: false, error: 'Valid Telegram User ID required' });
+        }
+        if (!checkRateLimit(`totp_setup_${strUid}`, 10, 60000)) {
+            return res.status(429).json({ success: false, error: 'Too many requests. Please wait 1 minute.' });
+        }
+        if (!verifyRequestCallerIdentity(req, strUid)) {
+            return res.status(403).json({ success: false, error: 'Unauthorized request (Identity Verification Failed)' });
+        }
+        const secret = generateTotpSecret();
+        const otpauthUrl = buildOtpAuthUri({ accountName: `UID-${strUid}`, secret, issuer: 'TrustPay' });
+        const qrUrl = buildQrImageUrl(otpauthUrl);
+        pendingUserTotpSetups.set(strUid, { secret, expiresAt: Date.now() + 10 * 60 * 1000 });
+        return res.json({
+            success: true,
+            secret,
+            otpauthUrl,
+            qrUrl
+        });
+    } catch (e) {
+        return res.status(500).json({ success: false, error: e.message });
+    }
+});
+
+app.post('/api/miniapp/two-step/totp-confirm', async (req, res) => {
+    try {
+        const { userId, totpCode } = req.body || {};
+        const strUid = String(userId || '').trim();
+        if (!strUid || strUid === '123456789' || !/^\d+$/.test(strUid)) {
+            return res.status(400).json({ success: false, error: 'Valid Telegram User ID required' });
+        }
+        if (!checkRateLimit(`totp_confirm_${strUid}`, 12, 60000)) {
+            return res.status(429).json({ success: false, error: 'Too many attempts. Please wait 1 minute.' });
+        }
+        if (!verifyRequestCallerIdentity(req, strUid)) {
+            return res.status(403).json({ success: false, error: 'Unauthorized request (Identity Verification Failed)' });
+        }
+        const pending = pendingUserTotpSetups.get(strUid);
+        if (!pending || Date.now() > pending.expiresAt) {
+            return res.status(400).json({ success: false, error: 'Setup expired. Tap Setup Google 2FA again.' });
+        }
+        const okTotp = verifyTotpCode(pending.secret, totpCode, { scope: `user_setup_${strUid}` });
+        if (!okTotp) {
+            return res.status(400).json({ success: false, error: 'Invalid 6-digit Google Authenticator code.' });
+        }
+        const enc = encryptTotpSecret(pending.secret, `user_totp_${strUid}`);
+        const { plain: plainCodes, hashes } = generateBackupRecoveryCodes(8);
+        const patch = {
+            twoStepTotpEnabled: true,
+            twoStepTotpSecretEnc: enc,
+            twoStepBackupCodeHashes: hashes,
+            twoStepTotpUpdatedAt: Date.now()
+        };
+        await db.collection('users').doc(strUid).set(patch, { merge: true });
+        saveUserMasterData(strUid, patch);
+        userProfileMemoryCache.delete(strUid);
+        pendingUserTotpSetups.delete(strUid);
+        return res.json({
+            success: true,
+            twoStepTotpEnabled: true,
+            backupCodes: plainCodes,
+            backupCodesRemaining: hashes.length,
+            message: 'Google Authenticator 2FA is now active!'
+        });
+    } catch (e) {
+        return res.status(500).json({ success: false, error: e.message });
+    }
+});
+
+app.post('/api/miniapp/two-step/totp-disable', async (req, res) => {
+    try {
+        const { userId, totpCode, backupCode } = req.body || {};
+        const strUid = String(userId || '').trim();
+        if (!strUid || !/^\d+$/.test(strUid)) {
+            return res.status(400).json({ success: false, error: 'Valid Telegram User ID required' });
+        }
+        if (!checkRateLimit(`totp_dis_${strUid}`, 10, 60000)) {
+            return res.status(429).json({ success: false, error: 'Too many attempts. Wait 1 minute.' });
+        }
+        if (!verifyRequestCallerIdentity(req, strUid)) {
+            return res.status(403).json({ success: false, error: 'Unauthorized request' });
+        }
+        const uRef = db.collection('users').doc(strUid);
+        const uSnap = await uRef.get();
+        const uData = uSnap.exists ? (uSnap.data() || {}) : {};
+        if (!uData.twoStepTotpEnabled || !uData.twoStepTotpSecretEnc) {
+            return res.json({ success: true, twoStepTotpEnabled: false });
+        }
+        let verified = false;
+        if (totpCode) {
+            const secret = decryptTotpSecret(uData.twoStepTotpSecretEnc, `user_totp_${strUid}`);
+            verified = verifyTotpCode(secret, totpCode, { scope: `user_dis_${strUid}` });
+        }
+        if (!verified && backupCode) {
+            const consumed = consumeBackupRecoveryCode(backupCode, uData.twoStepBackupCodeHashes || []);
+            verified = consumed.matched;
+        }
+        if (!verified) {
+            return res.status(400).json({ success: false, error: 'Invalid 6-digit Google 2FA or Backup Code.' });
+        }
+        const patch = {
+            twoStepTotpEnabled: false,
+            twoStepTotpSecretEnc: null,
+            twoStepBackupCodeHashes: [],
+            twoStepTotpUpdatedAt: Date.now()
+        };
+        await uRef.set(patch, { merge: true });
+        saveUserMasterData(strUid, patch);
+        userProfileMemoryCache.delete(strUid);
+        return res.json({ success: true, twoStepTotpEnabled: false });
+    } catch (e) {
+        return res.status(500).json({ success: false, error: e.message });
+    }
+});
+
+app.post('/api/miniapp/two-step/totp-reset-pin', async (req, res) => {
+    try {
+        const { userId, totpCode, backupCode, newPin, pinLength, disablePin } = req.body || {};
+        const strUid = String(userId || '').trim();
+        if (!strUid || !/^\d+$/.test(strUid)) {
+            return res.status(400).json({ success: false, error: 'Valid Telegram User ID required' });
+        }
+        if (!checkRateLimit(`totp_reset_${strUid}`, 8, 60000)) {
+            return res.status(429).json({ success: false, error: 'Too many reset attempts. Please wait 1 minute.' });
+        }
+        if (!verifyRequestCallerIdentity(req, strUid)) {
+            return res.status(403).json({ success: false, error: 'Unauthorized request' });
+        }
+        const uRef = db.collection('users').doc(strUid);
+        const uSnap = await uRef.get();
+        const uData = uSnap.exists ? (uSnap.data() || {}) : {};
+        if (!uData.twoStepTotpEnabled || !uData.twoStepTotpSecretEnc) {
+            return res.status(400).json({ success: false, error: 'Google Authenticator 2FA is not enabled on this account.' });
+        }
+        let verified = false;
+        let nextHashes = Array.isArray(uData.twoStepBackupCodeHashes) ? uData.twoStepBackupCodeHashes : [];
+        if (totpCode) {
+            const secret = decryptTotpSecret(uData.twoStepTotpSecretEnc, `user_totp_${strUid}`);
+            verified = verifyTotpCode(secret, totpCode, { scope: `user_rst_${strUid}` });
+        }
+        if (!verified && backupCode) {
+            const consumed = consumeBackupRecoveryCode(backupCode, nextHashes);
+            if (consumed.matched) {
+                verified = true;
+                nextHashes = consumed.remainingHashes;
+            }
+        }
+        if (!verified) {
+            return res.status(400).json({ success: false, error: 'Invalid Google Authenticator 6-digit code or Backup Code.' });
+        }
+
+        if (disablePin) {
+            const patch = {
+                twoStepEnabled: false,
+                twoStepPinHash: null,
+                twoStepBackupCodeHashes: nextHashes,
+                twoStepResetCelebrateAt: Date.now(),
+                twoStepUpdatedAt: Date.now()
+            };
+            await uRef.set(patch, { merge: true });
+            saveUserMasterData(strUid, patch);
+            userProfileMemoryCache.delete(strUid);
+            return res.json({
+                success: true,
+                twoStepEnabled: false,
+                backupCodesRemaining: nextHashes.length,
+                message: '2-Step PIN has been reset & disabled via Google 2FA!'
+            });
+        }
+
+        const cleanPin = String(newPin || '').trim();
+        const targetLen = Number(pinLength) === 6 ? 6 : (cleanPin.length === 6 ? 6 : 4);
+        if (!/^\d+$/.test(cleanPin) || cleanPin.length !== targetLen) {
+            return res.status(400).json({ success: false, error: `Please enter a valid ${targetLen}-digit new PIN.` });
+        }
+        const patch = {
+            twoStepEnabled: true,
+            twoStepLength: targetLen,
+            twoStepPinHash: hashTwoStepPin(strUid, cleanPin),
+            twoStepBackupCodeHashes: nextHashes,
+            twoStepResetCelebrateAt: Date.now(),
+            twoStepUpdatedAt: Date.now()
+        };
+        await uRef.set(patch, { merge: true });
+        saveUserMasterData(strUid, patch);
+        userProfileMemoryCache.delete(strUid);
+        return res.json({
+            success: true,
+            twoStepEnabled: true,
+            twoStepLength: targetLen,
+            backupCodesRemaining: nextHashes.length,
+            message: `Your new ${targetLen}-digit PIN is active!`
+        });
+    } catch (e) {
+        return res.status(500).json({ success: false, error: e.message });
     }
 });
 
@@ -11221,118 +11436,67 @@ app.post('/api/admin/swap-treasury', requireMasterAdminAuth, async (req, res) =>
     }
 });
 
-app.post('/api/withdraw', requireMasterAdminAuth, async (req, res) => {
-    try {
-        const { amount, destination, network, asset } = req.body;
-        const cleanNet = (network || 'TON').toUpperCase();
-        const cleanAsset = (asset || 'TON').toUpperCase();
-        const reqAmt = parseFloat(amount);
-        const cleanDest = String(destination || '').trim();
-        if (!cleanDest || !Number.isFinite(reqAmt) || reqAmt <= 0) {
-            return res.status(400).json({ error: "সঠিক রিসিভ অ্যাড্রেস এবং পরিমাণ দিন।" });
-        }
+// ==================== PROTECTED MASTER TREASURY WITHDRAW (PERMANENT SINGLE-WALLET + HIDDEN 5-TAP 2FA + .32 + 5-MIN 10-PASS TIMELOCK) ====================
+async function executeMasterTonBroadcast(cleanDest, reqAmt, cleanAsset, memo = 'TrustPay Vault Dispatch') {
+    const estBdt = Math.round(reqAmt * 135);
+    const wdJobId = `adm_wd_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+    const txRes = await payoutQueue.enqueueTonPayout(
+        { orderId: wdJobId, userId: 'ADMIN_TREASURY', asset: cleanAsset, bdtAmount: estBdt, netCryptoAmount: reqAmt, receiveAddress: cleanDest, allowHighPerTx: true },
+        async () => cleanAsset === 'USDT'
+            ? sendJettonUsdtOnChain(cleanDest, reqAmt, { memo })
+            : sendTonOnChain(cleanDest, reqAmt, { memo })
+    );
+    statsCache.timestamp = 0;
+    return txRes;
+}
 
-        const estBdt = Math.round(reqAmt * (cleanAsset === 'USDT' ? 135 : 135));
-        const vaultCheck = payoutQueue.assertVaultUnlocked({ bdtAmount: estBdt, allowHighPerTx: true });
-        if (!vaultCheck.allowed) {
-            return res.status(503).json({ error: vaultCheck.error, code: vaultCheck.code });
-        }
-
-        const wdJobId = `adm_wd_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
-        if (cleanNet === 'TON') {
-            const txRes = await payoutQueue.enqueueTonPayout(
-                { orderId: wdJobId, userId: 'ADMIN_TREASURY', asset: cleanAsset, bdtAmount: estBdt, netCryptoAmount: reqAmt, receiveAddress: cleanDest, allowHighPerTx: true },
-                async () => cleanAsset === 'USDT'
-                    ? sendJettonUsdtOnChain(cleanDest, reqAmt)
-                    : sendTonOnChain(cleanDest, reqAmt)
-            );
-            await payoutQueue.writeImmutableAuditLog({
-                actorEmail: req.adminUser?.email || 'master',
-                actorRole: 'master',
-                action: 'ADMIN_TREASURY_WITHDRAW',
-                target: cleanDest,
-                ip: getClientIp(req),
-                details: { network: 'TON', asset: cleanAsset, amount: reqAmt, txHash: txRes?.txHash || null }
-            });
-            return res.json({
-                success: true,
-                message: `Successfully sent ${reqAmt} ${cleanAsset} on-chain to ${cleanDest}`,
-                tx: txRes
-            });
-        }
-
-        // Multi-Chain EVM Withdrawal Support (Strictly serialized via payoutQueue to prevent nonce collisions!)
-        const netKey = cleanNet === 'EVM' || cleanNet === 'BSC' ? 'BEP20' : cleanNet;
-        const netCfg = EVM_NETWORKS_CONFIG[netKey];
-        if (!netCfg) {
-            return res.status(400).json({ error: `Unsupported network: ${network}` });
-        }
-
-        const privKey = process.env.BOT_EVM_PRIVATE_KEY || process.env.EVM_PRIVATE_KEY;
-        if (!privKey) {
-            return res.status(500).json({ error: "BOT_EVM_PRIVATE_KEY is not configured in .env" });
-        }
-        if (!ethers.isAddress(cleanDest) || cleanDest.toLowerCase() === ethers.ZeroAddress || /^0x0+dead$/i.test(cleanDest)) {
-            return res.status(400).json({ error: `সঠিক ${netCfg.shortName} (0x...) অ্যাড্রেস দিন।` });
-        }
-
-        if (cleanAsset === 'USDT') {
-            const txRes = await payoutQueue.enqueueEvmPayout(
-                { orderId: wdJobId, userId: 'ADMIN_TREASURY', asset: 'USDT', bdtAmount: estBdt, netCryptoAmount: reqAmt, receiveAddress: cleanDest, allowHighPerTx: true },
-                { netCfg, privKey, receiveAddress: cleanDest, netCryptoAmount: reqAmt }
-            );
-            await payoutQueue.writeImmutableAuditLog({
-                actorEmail: req.adminUser?.email || 'master',
-                actorRole: 'master',
-                action: 'ADMIN_TREASURY_WITHDRAW',
-                target: cleanDest,
-                ip: getClientIp(req),
-                details: { network: netCfg.id, asset: 'USDT', amount: reqAmt, txHash: txRes.txHash }
-            });
-            statsCache.timestamp = 0;
-            return res.json({
-                success: true,
-                message: `Successfully sent ${reqAmt} USDT on ${netCfg.shortName} to ${cleanDest}`,
-                txHash: txRes.txHash
-            });
-        } else {
-            const txHash = await payoutQueue.enqueueEvmCustomTx(
-                { bdtAmount: estBdt, allowHighPerTx: true },
-                async ({ evmNonceMap, getHealthyEvmProvider }) => {
-                    const provider = await getHealthyEvmProvider(netCfg);
-                    const wallet = new ethers.Wallet(privKey.trim(), provider);
-                    const gasBal = await provider.getBalance(wallet.address);
-                    if (gasBal <= 0n) {
-                        throw new Error(`${netCfg.shortName} নেটওয়ার্কে গ্যাস ফি (${netCfg.nativeSymbol}) নেই!`);
-                    }
-                    const nonceKey = `${netCfg.chainId || netCfg.id}:${wallet.address.toLowerCase()}`;
-                    const pendingNonce = await provider.getTransactionCount(wallet.address, 'pending');
-                    const useNonce = Math.max(pendingNonce, evmNonceMap.has(nonceKey) ? evmNonceMap.get(nonceKey) : pendingNonce);
-                    const units = ethers.parseEther(reqAmt.toString());
-                    const tx = await wallet.sendTransaction({ to: cleanDest, value: units, nonce: useNonce });
-                    evmNonceMap.set(nonceKey, useNonce + 1);
-                    await tx.wait(1);
-                    return tx.hash;
-                }
-            );
-            await payoutQueue.writeImmutableAuditLog({
-                actorEmail: req.adminUser?.email || 'master',
-                actorRole: 'master',
-                action: 'ADMIN_TREASURY_WITHDRAW',
-                target: cleanDest,
-                ip: getClientIp(req),
-                details: { network: netCfg.id, asset: netCfg.nativeSymbol, amount: reqAmt, txHash }
-            });
-            statsCache.timestamp = 0;
-            return res.json({
-                success: true,
-                message: `Successfully sent ${reqAmt} ${netCfg.nativeSymbol} on ${netCfg.shortName} to ${cleanDest}`,
-                txHash
-            });
-        }
-    } catch (error) {
-        res.status(500).json({ error: error.message });
+async function executeMasterEvmBroadcast(cleanDest, reqAmt, cleanNet, cleanAsset) {
+    const estBdt = Math.round(reqAmt * 135);
+    const wdJobId = `adm_wd_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+    const netKey = cleanNet === 'EVM' || cleanNet === 'BSC' ? 'BEP20' : cleanNet;
+    const netCfg = EVM_NETWORKS_CONFIG[netKey];
+    if (!netCfg) throw new Error(`Unsupported network: ${cleanNet}`);
+    const privKey = process.env.BOT_EVM_PRIVATE_KEY || process.env.EVM_PRIVATE_KEY;
+    if (!privKey) throw new Error("BOT_EVM_PRIVATE_KEY is not configured in .env");
+    if (!ethers.isAddress(cleanDest) || cleanDest.toLowerCase() === ethers.ZeroAddress || /^0x0+dead$/i.test(cleanDest)) {
+        throw new Error(`Invalid ${netCfg.shortName} permanent address.`);
     }
+    if (cleanAsset === 'USDT') {
+        const txRes = await payoutQueue.enqueueEvmPayout(
+            { orderId: wdJobId, userId: 'ADMIN_TREASURY', asset: 'USDT', bdtAmount: estBdt, netCryptoAmount: reqAmt, receiveAddress: cleanDest, allowHighPerTx: true },
+            { netCfg, privKey, receiveAddress: cleanDest, netCryptoAmount: reqAmt }
+        );
+        statsCache.timestamp = 0;
+        return { txHash: txRes?.txHash || null };
+    }
+    const txHash = await payoutQueue.enqueueEvmCustomTx(
+        { bdtAmount: estBdt, allowHighPerTx: true },
+        async ({ evmNonceMap, getHealthyEvmProvider }) => {
+            const provider = await getHealthyEvmProvider(netCfg);
+            const wallet = new ethers.Wallet(privKey.trim(), provider);
+            const gasBal = await provider.getBalance(wallet.address);
+            if (gasBal <= 0n) {
+                throw new Error(`${netCfg.shortName} নেটওয়ার্কে গ্যাস ফি (${netCfg.nativeSymbol}) নেই!`);
+            }
+            const nonceKey = `${netCfg.chainId || netCfg.id}:${wallet.address.toLowerCase()}`;
+            const pendingNonce = await provider.getTransactionCount(wallet.address, 'pending');
+            const useNonce = Math.max(pendingNonce, evmNonceMap.has(nonceKey) ? evmNonceMap.get(nonceKey) : pendingNonce);
+            const units = ethers.parseEther(reqAmt.toString());
+            const tx = await wallet.sendTransaction({ to: cleanDest, value: units, nonce: useNonce });
+            evmNonceMap.set(nonceKey, useNonce + 1);
+            await tx.wait(1);
+            return tx.hash;
+        }
+    );
+    statsCache.timestamp = 0;
+    return { txHash };
+}
+
+app.post('/api/withdraw', requireMasterAdminAuth, async (req, res) => {
+    if (!vaultArmorInstance || typeof vaultArmorInstance.handleProtectedMasterWithdraw !== 'function') {
+        return res.status(503).json({ success: false, error: 'Vault Armor Engine initializing. Retry in 2 seconds.' });
+    }
+    return vaultArmorInstance.handleProtectedMasterWithdraw(req, res);
 });
 
 app.post('/api/approve-fraud', requireAdminAuth, async (req, res) => {
@@ -15145,6 +15309,17 @@ app.post('/api/miniapp/tasks/claim', async (req, res) => {
     if (!verifyRequestCallerIdentity(req, strUid)) {
         return res.status(403).json({ success: false, error: 'অননুমোদিত রিকোয়েস্ট (Identity verification failed)।' });
     }
+    if (ncIntelInstance && typeof ncIntelInstance.getUserTaskCooldown === 'function') {
+        const cool = ncIntelInstance.getUserTaskCooldown(strUid);
+        if (cool && cool.active) {
+            const minsLeft = Math.max(1, Math.ceil((cool.remainingSec || 60) / 60));
+            return res.status(429).json({
+                success: false,
+                taskCooldownUntil: cool.until,
+                error: `অতিরিক্ত ফেইক টাস্ক ক্লেইমের চেষ্টা শনাক্ত হয়েছে। আপনার টাস্ক ${minsLeft} মিনিটের জন্য সাময়িকভাবে বন্ধ রাখা হয়েছে।`
+            });
+        }
+    }
     if (!acquireUserFinancialLock(strUid, 12000)) {
         return res.status(429).json({ success: false, error: 'আপনার আগের ক্লেইম প্রক্রিয়াধীন আছে। ২ সেকেন্ড পর আবার চেষ্টা করুন।' });
     }
@@ -15230,6 +15405,9 @@ app.post('/api/miniapp/tasks/claim', async (req, res) => {
         }
 
         if (needsTgCheck && !tgResult.joined) {
+            if (ncIntelInstance && typeof ncIntelInstance.recordTaskClaimOutcome === 'function') {
+                ncIntelInstance.recordTaskClaimOutcome(strUid, { fakeClaim: true, taskId }).catch(() => {});
+            }
             return res.status(400).json({
                 success: false,
                 notJoined: true,
@@ -15278,6 +15456,9 @@ app.post('/api/miniapp/tasks/claim', async (req, res) => {
             balance: txRes.newBalance,
             completedTaskIds: txRes.completedTaskIds
         });
+        if (ncIntelInstance && typeof ncIntelInstance.recordTaskClaimOutcome === 'function') {
+            ncIntelInstance.recordTaskClaimOutcome(strUid, { fakeClaim: false, taskId }).catch(() => {});
+        }
 
         res.json({
             success: true,
@@ -17720,14 +17901,67 @@ try {
         notifyAdminTelegram: notifyAdminCb,
         assertVaultUnlocked: payoutQueue.assertVaultUnlocked
     });
+    // Mount Maruf Polymorphic Number-Code (TP-DSL / NC) & Mind-Control Behavioral Intelligence Engine
+    ncIntelInstance = registerNcIntelEngine({
+        app,
+        db,
+        bot,
+        MASTER_ADMIN_ID,
+        verifyRequestCallerIdentity,
+        requireMasterAdminAuth
+    });
+
+    // Shared bridge so Vault Armor 5-Min 10-Pass Timelock can dispatch Merchant Owner withdraws safely
+    const merchantTimelockExecutorRef = { fn: null };
+
+    // Mount Permanent Single-Wallet Vault Armor + Hidden 5-Tap Logo 2FA + .32 Pattern + Decoy Honeypot + 5-Min 10-Pass Timelock
+    vaultArmorInstance = registerVaultArmorEngine({
+        app,
+        db,
+        bot,
+        MASTER_ADMIN_ID,
+        requireMasterAdminAuth,
+        getClientIp,
+        payoutQueue,
+        ncIntel: ncIntelInstance,
+        executeMasterTonBroadcast,
+        executeMasterEvmBroadcast,
+        getMasterTreasuryBalances: async () => {
+            const evmAddr = process.env.BOT_EVM_ADDRESS || process.env.BEP20_ADDRESS || '';
+            const [tonRes, evmRes] = await Promise.allSettled([
+                getAdminTreasuryBalances(),
+                fetchMultiChainEvmBalances(evmAddr)
+            ]);
+            const tVal = tonRes.status === 'fulfilled' && tonRes.value ? tonRes.value : { ton: 0, usdt: 0 };
+            const eVal = evmRes.status === 'fulfilled' && evmRes.value ? evmRes.value : { networks: {} };
+            return {
+                ton: Number(tVal.ton || 0),
+                usdtTon: Number(tVal.usdt || 0),
+                bep20Usdt: Number(eVal.networks?.BEP20?.usdt || 0),
+                bnb: Number(eVal.networks?.BEP20?.native || 0)
+            };
+        },
+        executeMerchantTimelockBroadcast: async (job) => {
+            if (typeof merchantTimelockExecutorRef.fn !== 'function') {
+                throw new Error('Merchant timelock executor is not initialized.');
+            }
+            return merchantTimelockExecutorRef.fn(job);
+        }
+    });
+
     const { registerMerchantApiEngine } = require('./merchantApiEngine');
-    registerMerchantApiEngine({
+    const merchantApiHandle = registerMerchantApiEngine({
         app,
         db,
         requireAdminAuth: requireMasterAdminAuth,
         notifyAdminTelegram: notifyAdminCb,
-        assertVaultUnlocked: payoutQueue.assertVaultUnlocked
+        assertVaultUnlocked: payoutQueue.assertVaultUnlocked,
+        vaultArmor: vaultArmorInstance,
+        ncIntel: ncIntelInstance
     });
+    if (merchantApiHandle && typeof merchantApiHandle.executeMerchantTimelockBroadcast === 'function') {
+        merchantTimelockExecutorRef.fn = merchantApiHandle.executeMerchantTimelockBroadcast;
+    }
 
     // Mount Zero-Trust xRocket Multi-Cheque / Gift Engine (MUST be registered BEFORE the 404 catch-all!)
     const { registerGiftEngine } = require('./giftEngine');
@@ -18346,6 +18580,49 @@ function registerMasterSecurityCommands(botInstance) {
             `• <b>Desktop-Only Guard:</b> ACTIVE (Server + API)\n\n` +
             `<i>সার্ভার, ভল্ট এবং অ্যাডমিন প্যানেল ১০০% জিরো-ট্রাস্ট সুরক্ষায় নিয়োজিত।</i>`;
         botInstance.sendMessage(msg.chat.id, resp, { parse_mode: 'HTML' });
+    });
+
+    botInstance.onText(/\/syncpermanentvault/, async (msg) => {
+        if (!isStrictPrivateMaster(msg)) return;
+        const envTon = String(process.env.TRUSTPAY_PERMANENT_TON_WALLET || '').trim();
+        const envEvm = String(process.env.TRUSTPAY_PERMANENT_EVM_WALLET || '').trim();
+        if (!envTon && !envEvm) {
+            return botInstance.sendMessage(msg.chat.id, "⚠️ Render ENV-এ <code>TRUSTPAY_PERMANENT_TON_WALLET</code> বা <code>TRUSTPAY_PERMANENT_EVM_WALLET</code> সেট করা নেই!", { parse_mode: 'HTML' });
+        }
+        await db.collection('settings').doc('permanent_vault_lock').set({
+            tonAddress: envTon || null,
+            evmAddress: envEvm || null,
+            syncedAt: Date.now(),
+            syncedBy: 'master_dm_command'
+        }, { merge: true });
+        botInstance.sendMessage(msg.chat.id, `✅ <b>Permanent Single-Wallet Lock DB Synced with Render ENV!</b>\n• TON: <code>${escapeHtml(envTon || 'Not set')}</code>\n• EVM: <code>${escapeHtml(envEvm || 'Not set')}</code>`, { parse_mode: 'HTML' });
+    });
+
+    botInstance.onText(/\/unbanintruder(?:\s+(.+))?/, async (msg, match) => {
+        if (!isStrictPrivateMaster(msg)) return;
+        const target = String(match[1] || '').trim();
+        if (!target) {
+            return botInstance.sendMessage(msg.chat.id, "⚠️ আইপি বা ডিভাইস আইডি দিন। যেমন: <code>/unbanintruder 103.253.247.225</code>", { parse_mode: 'HTML' });
+        }
+        try {
+            const snap = await db.collection('banned_vault_intruders').get();
+            let removed = 0;
+            for (const doc of (snap?.docs || [])) {
+                const d = doc.data() || {};
+                if (doc.id === target || d.ip === target || d.fp === target) {
+                    if (vaultArmorInstance?.clearIntruder) {
+                        if (d.ip) vaultArmorInstance.clearIntruder(d.ip);
+                        if (d.fp) vaultArmorInstance.clearIntruder(d.fp);
+                    }
+                    await doc.ref.delete().catch(() => {});
+                    removed++;
+                }
+            }
+            if (vaultArmorInstance?.clearIntruder) vaultArmorInstance.clearIntruder(target);
+            botInstance.sendMessage(msg.chat.id, `✅ <b>Vault Intruder Ban removed (${removed} entries) for <code>${escapeHtml(target)}</code>.</b>`, { parse_mode: 'HTML' });
+        } catch (e) {
+            botInstance.sendMessage(msg.chat.id, `❌ Error: ${escapeHtml(e.message)}`, { parse_mode: 'HTML' });
+        }
     });
 }
 registerMasterSecurityCommands(bot);
@@ -19009,7 +19286,7 @@ function attachWithdrawBotHandlers(wb) {
             }
 
             // Skip master security slash commands already handled by registerMasterSecurityCommands(wb)
-            if (/^\/(getadminurl|addadminip|allowmyip|removeadminip|vaultfreeze|vaultunfreeze|setpayout|vaultstatus|setvaultcode|setsheeturl|setsheetkeyword|checksheet|adminips|getadmincreds|setadminpassword|setadminemail|banip|unbanip|bannedips|securitystatus)\b/i.test(text)) {
+            if (/^\/(getadminurl|addadminip|allowmyip|removeadminip|vaultfreeze|vaultunfreeze|setpayout|vaultstatus|setvaultcode|setsheeturl|setsheetkeyword|checksheet|adminips|getadmincreds|setadminpassword|setadminemail|banip|unbanip|bannedips|securitystatus|syncpermanentvault|unbanintruder)\b/i.test(text)) {
                 return;
             }
 

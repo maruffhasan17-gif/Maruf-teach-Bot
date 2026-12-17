@@ -21,6 +21,34 @@ const axios = require('axios');
 const { ethers } = require('ethers');
 const { mnemonicNew, mnemonicToPrivateKey } = require('@ton/crypto');
 const { WalletContractV4, internal, SendMode, toNano, beginCell, Address, external, storeMessage } = require('@ton/ton');
+const {
+  generateTotpSecret,
+  encryptTotpSecret,
+  decryptTotpSecret,
+  verifyTotpCode,
+  buildOtpAuthUri,
+  buildQrImageUrl,
+  generateBackupRecoveryCodes
+} = require('./totpEngine');
+
+function hashMerchantPin(apiId, pin) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(`${apiId}:${String(pin || '').trim()}`, salt, 32).toString('hex');
+  return `mpin$${salt}$${derived}`;
+}
+
+function verifyMerchantPin(apiId, inputPin, storedHash) {
+  if (!inputPin || !storedHash || !String(storedHash).startsWith('mpin$')) return false;
+  const parts = String(storedHash).split('$');
+  if (parts.length !== 3 || !parts[1] || !parts[2]) return false;
+  try {
+    const derived = crypto.scryptSync(`${apiId}:${String(inputPin).trim()}`, parts[1], 32);
+    const expected = Buffer.from(parts[2], 'hex');
+    return derived.length === expected.length && crypto.timingSafeEqual(derived, expected);
+  } catch (_) {
+    return false;
+  }
+}
 
 const BSC_RPC_URLS = [
   'https://bsc.publicnode.com',
@@ -503,12 +531,13 @@ async function sendUsdtBep20FromIsolatedWallet(usdtSecretEnc, toAddress, amountU
 }
 
 // ==================== MAIN ENGINE REGISTRATION ====================
-function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTelegram, assertVaultUnlocked }) {
+function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTelegram, assertVaultUnlocked, vaultArmor, ncIntel }) {
   const MERCHANTS_COL = 'tp_merchant_apis';
   const CODES_COL = 'tp_merchant_deposit_codes';
   const CLAIMED_COL = 'tp_merchant_claimed_txs';
   const TXS_COL = 'tp_merchant_txs';
   const PORTAL_SESSIONS_COL = 'tp_merchant_portal_sessions';
+  const pendingMerchant2faSetups = new Map(); // apiId -> { secret, uid, expiresAt }
 
   const getPortalBotToken = () => String(process.env.MERCHANT_PORTAL_BOT_TOKEN || '').trim();
   const getPortalPublicUrl = () => {
@@ -1501,6 +1530,11 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
             totalSuccessWithdraws: Number(d.totalSuccessWithdraws || 0),
             maxWithdrawGram: Number(d.maxWithdrawGram || 500),
             maxWithdrawUsdt: Number(d.maxWithdrawUsdt || 500),
+            ownerTelegramId: d.ownerTelegramId || '',
+            permanentGramLocked: Boolean(d.permanentGramAddress),
+            permanentUsdtLocked: Boolean(d.permanentUsdtAddress),
+            withdrawPinLocked: Boolean(d.withdrawPinHash),
+            totpEnabled: Boolean(d.totpEnabled && d.totpSecretEnc),
             createdAt: d.createdAt || 0,
             lastActivityAt: d.lastActivityAt || 0,
             lastHitAt: d.lastHitAt || 0
@@ -1532,6 +1566,26 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
       const rawPortalSecret = generatePortalSecretKey();
       const wallets = await generateIsolatedWallets();
 
+      // Optional Immutable Permanent Receiving Addresses, Owner Telegram ID & 6-Digit Secret Code (Locked Forever Once Set!)
+      const ownerTelegramId = String(req.body?.ownerTelegramId || '').trim();
+      if (ownerTelegramId && !/^\d{5,20}$/.test(ownerTelegramId)) {
+        return res.status(400).json({ success: false, error: 'Owner Telegram ID must be a valid numeric ID.' });
+      }
+      const permanentGramAddress = String(req.body?.permanentGramAddress || '').trim();
+      if (permanentGramAddress) {
+        try { Address.parse(permanentGramAddress); } catch (_) {
+          return res.status(400).json({ success: false, error: 'Invalid Permanent TON/GRAM receiving address.' });
+        }
+      }
+      const permanentUsdtAddress = String(req.body?.permanentUsdtAddress || '').trim();
+      if (permanentUsdtAddress && !ethers.isAddress(permanentUsdtAddress)) {
+        return res.status(400).json({ success: false, error: 'Invalid Permanent BEP20 USDT receiving address.' });
+      }
+      const rawWithdrawPin = String(req.body?.withdrawPin || '').trim();
+      if (rawWithdrawPin && !/^\d{6}$/.test(rawWithdrawPin)) {
+        return res.status(400).json({ success: false, error: 'Secret Withdraw Code must be exactly 6 digits.' });
+      }
+
       const docData = {
         apiId,
         name,
@@ -1540,6 +1594,13 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
         webhookSecretEnc: encryptSecret(rawWebhookSecret),
         portalSecretHash: sha256Hex(rawPortalSecret),
         portalSecretMasked: maskPortalSecret(rawPortalSecret),
+        ownerTelegramId: ownerTelegramId || null,
+        permanentGramAddress: permanentGramAddress || null,
+        permanentUsdtAddress: permanentUsdtAddress || null,
+        withdrawPinHash: rawWithdrawPin ? hashMerchantPin(apiId, rawWithdrawPin) : null,
+        permanentLockedAt: (permanentGramAddress || permanentUsdtAddress || rawWithdrawPin) ? now : null,
+        totpEnabled: false,
+        totpSecretEnc: null,
         status: 'active',
         expiryPlan: planKey,
         expiresAt,
@@ -1988,6 +2049,11 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
           gramWalletAddress: m.gramWalletAddress,
           usdtWalletAddress: m.usdtWalletAddress,
           tokenContract: BSC_USDT_CONTRACT,
+          ownerTelegramId: m.ownerTelegramId || null,
+          permanentGramLocked: Boolean(m.permanentGramAddress),
+          permanentUsdtLocked: Boolean(m.permanentUsdtAddress),
+          withdrawPinLocked: Boolean(m.withdrawPinHash),
+          totpEnabled: Boolean(m.totpEnabled && m.totpSecretEnc),
           balanceGram: roundCrypto(m.balanceGram || 0, 6),
           balanceUsdt: roundCrypto(m.balanceUsdt || 0, 6),
           onChainGram: live.onChainGram,
@@ -2005,7 +2071,128 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
     }
   });
 
-  // 4. Approved Merchant Self-Withdraw (GRAM or USDT BEP20 from own isolated wallet)
+  // 3B. Merchant Portal Free Google Authenticator 2FA Setup & Confirm
+  app.post('/api/portal/2fa/setup', requirePortalTelegramUser, async (req, res) => {
+    try {
+      const uid = req.portalTgUser.id;
+      const sSnap = await db.collection(PORTAL_SESSIONS_COL)
+        .where('telegramUserId', '==', uid).where('status', '==', 'approved').limit(1).get();
+      if (!sSnap || sSnap.empty) return res.status(403).json({ success: false, error: 'Not approved.' });
+      const session = sSnap.docs[0].data();
+      const mSnap = await db.collection(MERCHANTS_COL).doc(session.apiId).get();
+      if (!mSnap.exists) return res.status(404).json({ success: false, error: 'API not found.' });
+      const m = mSnap.data() || {};
+      if (m.ownerTelegramId && String(m.ownerTelegramId) !== String(uid)) {
+        return res.status(403).json({ success: false, error: 'Only the registered Owner Telegram ID can configure 2FA.' });
+      }
+      const secret = generateTotpSecret();
+      const otpauthUrl = buildOtpAuthUri({ accountName: m.name || session.apiId, secret, issuer: 'TrustPay-Merchant' });
+      const qrUrl = buildQrImageUrl(otpauthUrl);
+      pendingMerchant2faSetups.set(session.apiId, { secret, uid: String(uid), expiresAt: Date.now() + 10 * 60 * 1000 });
+      return res.json({ success: true, secret, otpauthUrl, qrUrl });
+    } catch (e) {
+      return res.status(500).json({ success: false, error: e.message });
+    }
+  });
+
+  app.post('/api/portal/2fa/confirm', requirePortalTelegramUser, async (req, res) => {
+    try {
+      const uid = req.portalTgUser.id;
+      const sSnap = await db.collection(PORTAL_SESSIONS_COL)
+        .where('telegramUserId', '==', uid).where('status', '==', 'approved').limit(1).get();
+      if (!sSnap || sSnap.empty) return res.status(403).json({ success: false, error: 'Not approved.' });
+      const session = sSnap.docs[0].data();
+      const pending = pendingMerchant2faSetups.get(session.apiId);
+      if (!pending || pending.uid !== String(uid) || Date.now() > pending.expiresAt) {
+        return res.status(400).json({ success: false, error: '2FA setup expired. Start setup again.' });
+      }
+      const ok2fa = verifyTotpCode(pending.secret, req.body?.totpCode, { scope: `m2fa_setup_${session.apiId}` });
+      if (!ok2fa) return res.status(400).json({ success: false, error: 'Invalid 6-digit code.' });
+      const enc = encryptTotpSecret(pending.secret, `merchant_totp_${session.apiId}`);
+      const { plain: plainCodes, hashes } = generateBackupRecoveryCodes(8);
+      await db.collection(MERCHANTS_COL).doc(session.apiId).set({
+        totpEnabled: true,
+        totpSecretEnc: enc,
+        totpBackupCodeHashes: hashes,
+        ownerTelegramId: String(uid),
+        totpEnabledAt: Date.now()
+      }, { merge: true });
+      pendingMerchant2faSetups.delete(session.apiId);
+      return res.json({ success: true, totpEnabled: true, backupCodes: plainCodes });
+    } catch (e) {
+      return res.status(500).json({ success: false, error: e.message });
+    }
+  });
+
+  // 3C. One-Time Immutable Lock of Permanent Receiving Addresses + 6-Digit Secret Code (NEVER editable once locked!)
+  app.post('/api/portal/lock-permanent-once', requirePortalTelegramUser, async (req, res) => {
+    try {
+      const uid = req.portalTgUser.id;
+      const sSnap = await db.collection(PORTAL_SESSIONS_COL)
+        .where('telegramUserId', '==', uid).where('status', '==', 'approved').limit(1).get();
+      if (!sSnap || sSnap.empty) return res.status(403).json({ success: false, error: 'Not approved.' });
+      const session = sSnap.docs[0].data();
+      const mRef = db.collection(MERCHANTS_COL).doc(session.apiId);
+      const mSnap = await mRef.get();
+      if (!mSnap.exists) return res.status(404).json({ success: false, error: 'API not found.' });
+      const m = mSnap.data() || {};
+      if (m.ownerTelegramId && String(m.ownerTelegramId) !== String(uid)) {
+        return res.status(403).json({ success: false, error: 'Owner Telegram ID mismatch.' });
+      }
+      const patch = {};
+      if (!m.ownerTelegramId) patch.ownerTelegramId = String(uid);
+
+      const pGram = String(req.body?.permanentGramAddress || '').trim();
+      if (pGram) {
+        if (m.permanentGramAddress) {
+          return res.status(403).json({ success: false, error: 'Permanent GRAM address is already locked and can NEVER be changed!' });
+        }
+        try { Address.parse(pGram); } catch (_) {
+          return res.status(400).json({ success: false, error: 'Invalid TON/GRAM permanent address.' });
+        }
+        patch.permanentGramAddress = pGram;
+      }
+
+      const pUsdt = String(req.body?.permanentUsdtAddress || '').trim();
+      if (pUsdt) {
+        if (m.permanentUsdtAddress) {
+          return res.status(403).json({ success: false, error: 'Permanent BEP20 address is already locked and can NEVER be changed!' });
+        }
+        if (!ethers.isAddress(pUsdt)) {
+          return res.status(400).json({ success: false, error: 'Invalid BEP20 permanent address.' });
+        }
+        patch.permanentUsdtAddress = pUsdt;
+      }
+
+      const rawPin = String(req.body?.withdrawPin || '').trim();
+      if (rawPin) {
+        if (m.withdrawPinHash) {
+          return res.status(403).json({ success: false, error: 'Secret 6-digit code is already locked and can NEVER be changed or reset!' });
+        }
+        if (!/^\d{6}$/.test(rawPin)) {
+          return res.status(400).json({ success: false, error: 'Secret code must be exactly 6 digits.' });
+        }
+        patch.withdrawPinHash = hashMerchantPin(session.apiId, rawPin);
+      }
+
+      if (Object.keys(patch).length === 0) {
+        return res.status(400).json({ success: false, error: 'Provide permanent address(es) or 6-digit secret code to lock.' });
+      }
+      patch.permanentLockedAt = Date.now();
+      await mRef.set(patch, { merge: true });
+      return res.json({
+        success: true,
+        permanentGramLocked: Boolean(m.permanentGramAddress || patch.permanentGramAddress),
+        permanentUsdtLocked: Boolean(m.permanentUsdtAddress || patch.permanentUsdtAddress),
+        withdrawPinLocked: Boolean(m.withdrawPinHash || patch.withdrawPinHash),
+        message: '🔒 Permanently locked! Receiving address & 6-digit code can NEVER be modified.'
+      });
+    } catch (e) {
+      return res.status(500).json({ success: false, error: e.message });
+    }
+  });
+
+  // 4. Approved Merchant Self-Withdraw (Permanent Single-Wallet + Owner TG ID + 6-Digit PIN + Google 2FA + 5-Min 10-Pass Timelock!)
   app.post('/api/portal/withdraw', requirePortalTelegramUser, async (req, res) => {
     const uid = req.portalTgUser.id;
     if (!checkRateLimit(`portal_wd_${uid}`)) {
@@ -2035,8 +2222,30 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
     if (m.expiresAt && Date.now() > Number(m.expiresAt)) {
       return res.status(401).json({ success: false, error: 'This API plan has expired. Contact TrustPay Admin.' });
     }
+
+    // ZERO-TRUST RULE 1: Bound Owner Telegram ID check
+    if (m.ownerTelegramId && String(m.ownerTelegramId) !== String(uid)) {
+      return res.status(403).json({ success: false, error: 'Zero-Trust Block: Only the bound Owner Telegram ID can withdraw.' });
+    }
+
+    // ZERO-TRUST RULE 2: Immutable 6-Digit Secret Code check (if configured)
+    if (m.withdrawPinHash) {
+      const inputPin = String(req.body?.withdrawPin || '').trim();
+      if (!verifyMerchantPin(session.apiId, inputPin, m.withdrawPinHash)) {
+        return res.status(403).json({ success: false, error: 'Invalid 6-digit Secret Withdraw Code.' });
+      }
+    }
+
+    // ZERO-TRUST RULE 3: Mandatory Free Google Authenticator 2FA check (if enabled)
+    if (m.totpEnabled && m.totpSecretEnc) {
+      const secret = decryptTotpSecret(m.totpSecretEnc, `merchant_totp_${session.apiId}`);
+      const ok2fa = verifyTotpCode(secret, req.body?.totpCode, { scope: `mwd_${session.apiId}` });
+      if (!ok2fa) {
+        return res.status(403).json({ success: false, error: 'Invalid 6-digit Google Authenticator 2FA code.' });
+      }
+    }
+
     const asset = String(req.body?.asset || '').toUpperCase();
-    const toAddress = String(req.body?.toAddress || '').trim();
     const amount = roundCrypto(Number(req.body?.amount || 0), 6);
 
     if (asset !== 'GRAM' && asset !== 'USDT') {
@@ -2045,6 +2254,21 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
     if (!Number.isFinite(amount) || amount <= 0) {
       return res.status(400).json({ success: false, error: 'Enter a valid amount.' });
     }
+
+    // ZERO-TRUST RULE 4: Immutable Permanent Single-Wallet Lock (NO custom address override allowed!)
+    const lockedDest = asset === 'GRAM' ? String(m.permanentGramAddress || '').trim() : String(m.permanentUsdtAddress || '').trim();
+    if (!lockedDest) {
+      return res.status(400).json({
+        success: false,
+        code: 'PERMANENT_ADDRESS_REQUIRED',
+        error: `Please lock your Permanent ${asset} Receiving Address & 6-Digit Secret Code once before withdrawing.`
+      });
+    }
+    if (req.body?.toAddress && String(req.body.toAddress).trim() !== '' && String(req.body.toAddress).trim().toLowerCase() !== lockedDest.toLowerCase()) {
+      return res.status(403).json({ success: false, error: 'Zero-Trust Block: Custom destination addresses are forbidden. Funds can ONLY go to your Permanent Vault.' });
+    }
+    const toAddress = lockedDest;
+
     if (asset === 'GRAM') {
       try {
         const parsed = Address.parse(toAddress);
@@ -2083,7 +2307,7 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
     const lastWdTs = Number(lastApiWithdrawAt.get(session.apiId) || 0);
     if (Date.now() - lastWdTs < 10000) {
       const waitSec = Math.ceil((10000 - (Date.now() - lastWdTs)) / 1000);
-      return res.status(429).json({ success: false, error: `Please wait ${waitSec}s for the previous on-chain transaction to finalize.` });
+      return res.status(429).json({ success: false, error: `Please wait ${waitSec}s before queuing another withdrawal.` });
     }
     if (asset === 'USDT' && global.__trustPayUsdtBep20Engine && await global.__trustPayUsdtBep20Engine.isTrustPayDepositAddress(toAddress).catch(() => false)) {
       return res.status(400).json({ success: false, error: 'Security Block: Cannot withdraw to TrustPay internal deposit or master vault wallets.' });
@@ -2094,7 +2318,6 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
     const txDocId = `pwd_${session.apiId}_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
     const txRef = db.collection(TXS_COL).doc(txDocId);
     const balField = asset === 'GRAM' ? 'balanceGram' : 'balanceUsdt';
-    const wdField = asset === 'GRAM' ? 'totalWithdrawnGram' : 'totalWithdrawnUsdt';
     const dailyUsedField = asset === 'GRAM' ? 'dailyWithdrawnGram' : 'dailyWithdrawnUsdt';
     const dailyCapField = asset === 'GRAM' ? 'dailyLimitGram' : 'dailyLimitUsdt';
     const todayKey = new Date().toISOString().slice(0, 10);
@@ -2114,7 +2337,6 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
         if (curDailyUsed + amount > dailyCap) {
           return { dailyExceeded: true, dailyCap, dailyUsed: roundCrypto(curDailyUsed, 6) };
         }
-        // Zero-Trust: NEVER allow withdrawing more than BOTH confirmed ledger AND confirmed on-chain funds
         const spendable = Math.min(curLedger, availableOnChain);
         if (spendable < amount) return { insufficient: true, available: roundCrypto(spendable, 6) };
         const nextLedger = roundCrypto(Math.max(0, curLedger - amount), 6);
@@ -2134,9 +2356,9 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
           asset,
           network: asset === 'GRAM' ? 'TON' : 'BEP20',
           externalUserId: `owner:${uid}`,
-          toAddress,
+          toAddress: '[PERMANENT_LOCKED]',
           amount,
-          status: 'processing',
+          status: 'timelock_processing',
           createdAt: Date.now()
         });
         return { ok: true };
@@ -2155,58 +2377,118 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
         return res.status(400).json({ success: false, error: `Insufficient verified ${asset} balance (Available: ${deductRes.available}).` });
       }
 
-      try {
-        const sent = asset === 'GRAM'
-          ? await sendGramFromIsolatedWallet(m.gramSecretEnc, toAddress, amount, `${m.name} Owner Withdraw`)
-          : await sendUsdtBep20FromIsolatedWallet(m.usdtSecretEnc, toAddress, amount);
-
-        await db.runTransaction(async (t) => {
-          const snap = await t.get(mRef);
-          const curM = snap.data() || {};
-          t.set(mRef, {
-            [wdField]: roundCrypto(Number(curM[wdField] || 0) + amount, 6),
-            totalSuccessWithdraws: Number(curM.totalSuccessWithdraws || 0) + 1,
-            lastActivityAt: Date.now()
-          }, { merge: true });
-          t.set(txRef, { status: 'completed', txHash: sent.txHash, explorerUrl: sent.explorerUrl, completedAt: Date.now() }, { merge: true });
-        }, `merchant:${session.apiId}`);
-
-        return res.json({ success: true, txHash: sent.txHash, explorerUrl: sent.explorerUrl, amount, asset });
-      } catch (broadcastErr) {
-        if (broadcastErr.broadcasted && broadcastErr.txHash) {
-          await txRef.set({
-            status: 'pending_confirmation',
-            txHash: broadcastErr.txHash,
-            explorerUrl: broadcastErr.explorerUrl || '',
-            error: broadcastErr.message,
-            updatedAt: Date.now()
-          }, { merge: true }).catch(() => {});
-          return res.status(202).json({
-            success: true,
-            pendingConfirmation: true,
-            txHash: broadcastErr.txHash,
-            explorerUrl: broadcastErr.explorerUrl || '',
-            amount,
-            asset
-          });
-        }
-        // ZERO-TRUST: Additive refund (+ amount) under merchant lock — NEVER overwrite with stale prevLedger!
-        await db.runTransaction(async (t) => {
-          const snap = await t.get(mRef);
-          const curM = snap.data() || {};
-          const curDaily = curM.dailyResetDate === todayKey ? Number(curM[dailyUsedField] || 0) : 0;
-          t.set(mRef, {
-            [balField]: roundCrypto(Number(curM[balField] || 0) + amount, 6),
-            [dailyUsedField]: roundCrypto(Math.max(0, curDaily - amount), 6)
-          }, { merge: true });
-          t.set(txRef, { status: 'failed_refunded', error: broadcastErr.message, failedAt: Date.now() }, { merge: true });
-        }, `merchant:${session.apiId}`);
-        return res.status(400).json({ success: false, error: broadcastErr.message });
+      // ZERO-TRUST RULE 5: Persisted 5-Minute 10-Pass Timelock Processing (NEVER instant!)
+      if (vaultArmor && typeof vaultArmor.enqueueTimelockWithdraw === 'function') {
+        const tlJob = await vaultArmor.enqueueTimelockWithdraw({
+          kind: 'merchant_owner',
+          network: asset === 'GRAM' ? 'TON' : 'BEP20',
+          asset,
+          amount,
+          permanentDestination: toAddress,
+          actorEmail: `merchant:${session.apiId}:tg_${uid}`,
+          actorIp: req.ip || 'portal',
+          merchantApiId: session.apiId,
+          merchantTxDocId: txDocId,
+          merchantOwnerTgId: String(uid)
+        });
+        return res.json({
+          success: true,
+          processing: true,
+          timelockId: tlJob.id,
+          executeAfterSec: 300,
+          passesTotal: 10,
+          amount,
+          asset,
+          message: `🛡️ Zero-Trust 5-Min 10-Pass verification started. ${amount} ${asset} will dispatch to your Permanent Vault after 10/10 passes!`
+        });
       }
+
+      // Fallback should never happen in normal runtime, fail-closed & refund!
+      await db.runTransaction(async (t) => {
+        const snap = await t.get(mRef);
+        const curM = snap.data() || {};
+        t.set(mRef, { [balField]: roundCrypto(Number(curM[balField] || 0) + amount, 6) }, { merge: true });
+        t.set(txRef, { status: 'failed_refunded', error: 'VaultArmor Timelock offline' }, { merge: true });
+      }, `merchant:${session.apiId}`);
+      return res.status(503).json({ success: false, error: 'Timelock security queue temporarily unavailable.' });
     } finally {
       withdrawLocks.delete(session.apiId);
     }
   });
+
+  // Callback invoked strictly by VaultArmorEngine AFTER all 10/10 passes (5 minutes) succeed!
+  async function executeMerchantTimelockBroadcast(job) {
+    const apiId = String(job.merchantApiId || '');
+    const txDocId = String(job.merchantTxDocId || '');
+    const asset = String(job.asset || '').toUpperCase();
+    const amount = roundCrypto(Number(job.amount || 0), 6);
+    const mRef = db.collection(MERCHANTS_COL).doc(apiId);
+    const txRef = db.collection(TXS_COL).doc(txDocId);
+    const balField = asset === 'GRAM' ? 'balanceGram' : 'balanceUsdt';
+    const wdField = asset === 'GRAM' ? 'totalWithdrawnGram' : 'totalWithdrawnUsdt';
+    const dailyUsedField = asset === 'GRAM' ? 'dailyWithdrawnGram' : 'dailyWithdrawnUsdt';
+    const todayKey = new Date().toISOString().slice(0, 10);
+
+    const mSnap = await mRef.get();
+    if (!mSnap.exists || mSnap.data()?.status !== 'active') {
+      throw new Error('Merchant API inactive at timelock dispatch.');
+    }
+    const m = mSnap.data();
+    const lockedDest = asset === 'GRAM' ? String(m.permanentGramAddress || '').trim() : String(m.permanentUsdtAddress || '').trim();
+    if (!lockedDest || lockedDest.toLowerCase() !== String(job.permanentDestination || '').trim().toLowerCase()) {
+      throw new Error('Permanent address mismatch at final 10/10 pass!');
+    }
+    try {
+      const sent = asset === 'GRAM'
+        ? await sendGramFromIsolatedWallet(m.gramSecretEnc, lockedDest, amount, `${m.name} Permanent Vault`)
+        : await sendUsdtBep20FromIsolatedWallet(m.usdtSecretEnc, lockedDest, amount);
+
+      await db.runTransaction(async (t) => {
+        const snap = await t.get(mRef);
+        const curM = snap.data() || {};
+        t.set(mRef, {
+          [wdField]: roundCrypto(Number(curM[wdField] || 0) + amount, 6),
+          totalSuccessWithdraws: Number(curM.totalSuccessWithdraws || 0) + 1,
+          lastActivityAt: Date.now()
+        }, { merge: true });
+        t.set(txRef, { status: 'completed', txHash: sent.txHash, explorerUrl: sent.explorerUrl, completedAt: Date.now() }, { merge: true });
+      }, `merchant:${apiId}`);
+
+      if (job.merchantOwnerTgId) {
+        sendPortalBotMessage(
+          job.merchantOwnerTgId,
+          `✅ <b>Zero-Trust Permanent Withdraw Completed!</b>\n\n` +
+          `💎 <b>Amount:</b> <code>${amount} ${asset}</code>\n` +
+          `🛡️ <b>Security:</b> 10/10 Verification Passes Completed\n` +
+          `🔗 <b>TX:</b> <a href="${sent.explorerUrl}">View on Explorer</a>`,
+          true
+        ).catch(() => {});
+      }
+      return sent;
+    } catch (broadcastErr) {
+      if (broadcastErr.broadcasted && broadcastErr.txHash) {
+        await txRef.set({
+          status: 'pending_confirmation',
+          txHash: broadcastErr.txHash,
+          explorerUrl: broadcastErr.explorerUrl || '',
+          error: broadcastErr.message,
+          updatedAt: Date.now()
+        }, { merge: true }).catch(() => {});
+        return { txHash: broadcastErr.txHash, explorerUrl: broadcastErr.explorerUrl || '' };
+      }
+      await db.runTransaction(async (t) => {
+        const snap = await t.get(mRef);
+        const curM = snap.data() || {};
+        const curDaily = curM.dailyResetDate === todayKey ? Number(curM[dailyUsedField] || 0) : 0;
+        t.set(mRef, {
+          [balField]: roundCrypto(Number(curM[balField] || 0) + amount, 6),
+          [dailyUsedField]: roundCrypto(Math.max(0, curDaily - amount), 6)
+        }, { merge: true });
+        t.set(txRef, { status: 'failed_refunded', error: broadcastErr.message, failedAt: Date.now() }, { merge: true });
+      }, `merchant:${apiId}`);
+      throw broadcastErr;
+    }
+  }
 
   // ==================== ADMIN PORTAL APPROVAL & SECRET ROTATION ROUTES ====================
 
@@ -2325,7 +2607,8 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
     }
   });
 
-  console.log('🔐 TrustPay Multi-Tenant Merchant API + Secret Portal Engine mounted!');
+  console.log('🔐 TrustPay Multi-Tenant Merchant API + Permanent Vault + 2FA + 5-Min Timelock Engine mounted!');
+  return { executeMerchantTimelockBroadcast };
 }
 
 module.exports = { registerMerchantApiEngine };
