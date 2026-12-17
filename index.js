@@ -915,7 +915,7 @@ app.use(cors({
         'Content-Type', 'Authorization', 'X-Admin-Token', 'X-Telegram-Init-Data',
         'X-Webhook-Secret', 'X-API-Key', 'X-Signature', 'X-Timestamp',
         'X-TP-API-KEY', 'X-TP-TIMESTAMP', 'X-TP-NONCE', 'X-TP-SIGNATURE', 'X-TP-BOT-SIGNATURE',
-        'X-TP-Device-Fp', 'X-TP-Device-Uid', 'X-TP-Client-Ts', 'Cache-Control', 'Pragma'
+        'X-TP-Device-Fp', 'X-TP-Device-Uid', 'X-TP-Client-Ts', 'X-TP-Admin-Pass', 'Cache-Control', 'Pragma'
     ],
     credentials: false,
     maxAge: 86400
@@ -9753,9 +9753,45 @@ function isIpAllowedForAdmin(ip) {
     return isClientAllowedAdmin(ip);
 }
 
+// Verify Rotating Maruf Number-Code Cryptographic Desktop Pass (from Boss's Private Chrome Extension!)
+// Header format: X-TP-Admin-Pass: (TP?NC,7.TE,<tsSec>,<hmacSha256Hex>) — Secret NEVER travels over the wire!
+function verifyDesktopAdminPassHeader(req) {
+    const secret = String(process.env.TRUSTPAY_ADMIN_PASS_KEY || '').trim();
+    if (!secret || secret.length < 12) return false;
+    const raw = String(req.headers['x-tp-admin-pass'] || '').trim();
+    if (!raw || !raw.startsWith('(TP?NC,7.TE,') || !raw.endsWith(')')) return false;
+    const ua = String(req.headers['user-agent'] || '');
+    if (/android|iphone|ipad|ipod|iemobile|opera mini|mobile/i.test(ua)) return false; // Desktop-only!
+    const inner = raw.slice('(TP?NC,7.TE,'.length, -1);
+    const parts = inner.split(',');
+    if (parts.length !== 2) return false;
+    const tsSec = parseInt(parts[0], 10);
+    const providedHex = String(parts[1] || '').toLowerCase();
+    if (!Number.isFinite(tsSec) || !/^[a-f0-9]{64}$/.test(providedHex)) return false;
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (Math.abs(nowSec - tsSec) > 240) return false; // 4-minute replay-proof window!
+    const expectedHex = crypto
+        .createHmac('sha256', secret)
+        .update(`TP-NC-ADMIN-PASS:${tsSec}`)
+        .digest('hex');
+    const a = Buffer.from(providedHex, 'hex');
+    const b = Buffer.from(expectedHex, 'hex');
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
 // Strict IP Whitelist Middleware: Immediately blocks non-whitelisted IPs from accessing Admin with REAL 404
+// (Automatically recognizes Boss's Desktop Chrome Extension rotating Number-Code Pass even if IP rotates 100 crore times!)
 function requireAdminIpWhitelist(req, res, next) {
     const clientIp = getClientIp(req);
+
+    // 1. Check Boss's Private Desktop Extension Cryptographic Number-Code Pass FIRST!
+    if (!bannedIps.has(clientIp) && verifyDesktopAdminPassHeader(req)) {
+        if (clientIp && !allowedAdminIps.has(clientIp)) {
+            allowedAdminIps.add(clientIp); // Seamlessly trust Boss's new rotating IP for assets/sub-requests!
+            console.log(`[AdminSecurity] 🛡️ Desktop NC Extension Pass verified! Auto-trusted rotating IP: ${clientIp}`);
+        }
+        return next();
+    }
 
     if (!isClientAllowedAdmin(clientIp)) {
         console.warn(`[AdminSecurity] 🚨 404 DECOY SERVED TO UNAUTHORIZED/BANNED IP: ${clientIp} -> ${req.method} ${req.originalUrl}`);
