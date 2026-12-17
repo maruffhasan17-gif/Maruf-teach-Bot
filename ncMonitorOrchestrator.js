@@ -67,31 +67,54 @@ function collectNumberedEnvKeys(prefix, maxCount = 10) {
     return out;
 }
 
-// ==================== 3-STAGE MICROSECOND API VIRUS & PAYLOAD SANITIZER ====================
-// Runs synchronously in <0.1ms BEFORE Merchant/Admin API logic touches DB or Vault!
+// ==================== 3-STAGE MICROSECOND GLOBAL VIRUS & LINK PAYLOAD SANITIZER ====================
+// Runs synchronously in <0.1ms across ALL TrustPay Official Links, Gift Links, MiniApp, Merchant & Admin APIs!
+// Safely ignores base64 `data:image/...` uploads (e.g. Custom Gift Card Studio / Avatars) so ZERO legitimate users are ever blocked!
+const GLOBAL_VIRUS_STATS = {
+    inspected: 0,
+    killed: 0,
+    lastAvgUs: 12,
+    lastBlockedPath: ''
+};
+
 function run3StageApiVirusFilter(req) {
     const startedNs = process.hrtime.bigint();
-    const rawStr = JSON.stringify({
-        q: req?.query || {},
-        b: req?.body || {},
-        p: req?.path || ''
-    }).slice(0, 16000);
+    const rawUrl = String(req?.originalUrl || req?.url || req?.path || '');
+    let decodedUrl = rawUrl;
+    try { decodedUrl = decodeURIComponent(rawUrl); } catch (_) {}
 
-    // Stage 1: Malware / Script / Shell / Base64-Exec Signature Killer
-    const stage1Bad = /(<script\b|javascript:|onerror\s*=|onload\s*=|eval\s*\(|Function\s*\(|child_process|\/bin\/sh|powershell\s+-e|cmd\.exe|wget\s+http|curl\s+http)/i;
-    if (stage1Bad.test(rawStr)) {
+    // Strip huge safe data:image/* base64 strings before scanning so Gift Card Studio / Avatar uploads never false-trigger!
+    let bodyStr = '';
+    try {
+        if (req?.body && typeof req.body === 'object') {
+            bodyStr = JSON.stringify(req.body).replace(/data:image\/[a-zA-Z0-9+.-]+;base64,[A-Za-z0-9+/=]+/g, '[IMG_DATA]').slice(0, 20000);
+        } else if (typeof req?.body === 'string') {
+            bodyStr = req.body.slice(0, 20000);
+        }
+    } catch (_) {}
+
+    let queryStr = '';
+    try {
+        queryStr = JSON.stringify(req?.query || {}).slice(0, 4000);
+    } catch (_) {}
+
+    const combined = `${decodedUrl}\n${queryStr}\n${bodyStr}`;
+
+    // Stage 1: Malware / Script / XSS / Shell / Malicious URL Scheme Killer
+    const stage1Bad = /(<script\b|javascript\s*:|vbscript\s*:|data\s*:\s*text\/html|onerror\s*=|onload\s*=|eval\s*\(|Function\s*\(|child_process|\/bin\/sh|powershell\s+-e|cmd\.exe|wget\s+http|curl\s+http)/i;
+    if (stage1Bad.test(combined)) {
         return {
             clean: false,
             killedAtStage: 1,
-            stageName: 'Stage-1 Malware/Script Signature Killer',
-            reason: 'Blocked executable script/shell payload signature',
+            stageName: 'Stage-1 Malware/Script/XSS Link Killer',
+            reason: 'Blocked executable script, shell, or malicious link scheme',
             durationUs: Number((process.hrtime.bigint() - startedNs) / 1000n)
         };
     }
 
     // Stage 2: SQLi / NoSQL / Prototype Pollution Sanitizer
-    const stage2Bad = /(__proto__|constructor\.prototype|;\s*drop\s+table|\bunion\s+select\b|\bor\s+1\s*=\s*1\b|\$where|\$ne\s*:\s*null)/i;
-    if (stage2Bad.test(rawStr)) {
+    const stage2Bad = /(__proto__|constructor\.prototype|;\s*drop\s+table|\bunion\s+(?:all\s+)?select\b|\bor\s+1\s*=\s*1\b|\$where|\$ne\s*:\s*null)/i;
+    if (stage2Bad.test(combined)) {
         return {
             clean: false,
             killedAtStage: 2,
@@ -101,13 +124,13 @@ function run3StageApiVirusFilter(req) {
         };
     }
 
-    // Stage 3: Payload Size & Structural Sanity Guard
-    if (rawStr.length > 15500 || /\u0000/.test(rawStr)) {
+    // Stage 3: Null-Byte & Path Traversal Link Integrity Gate
+    if (/\u0000|%00/i.test(rawUrl + combined) || /(?:^|[\\/])\.\.(?:[\\/]|$)/.test(decodedUrl)) {
         return {
             clean: false,
             killedAtStage: 3,
-            stageName: 'Stage-3 Null-Byte & Flood Integrity Gate',
-            reason: 'Blocked null-byte or oversized payload',
+            stageName: 'Stage-3 Null-Byte & Path Traversal Gate',
+            reason: 'Blocked null-byte or directory traversal link payload',
             durationUs: Number((process.hrtime.bigint() - startedNs) / 1000n)
         };
     }
@@ -116,6 +139,35 @@ function run3StageApiVirusFilter(req) {
         clean: true,
         killedAtStage: 0,
         durationUs: Number((process.hrtime.bigint() - startedNs) / 1000n)
+    };
+}
+
+function createGlobalVirusFilterMiddleware({ onVirusKilled = null } = {}) {
+    return function globalTrustPayVirusFilter(req, res, next) {
+        // Skip static asset files (.js, .css, .png, .jpg, .svg, .ico, .woff2) for zero overhead!
+        const p = String(req.path || '');
+        if (/\.(?:js|css|png|jpg|jpeg|webp|gif|svg|ico|woff2?|ttf|map)$/i.test(p)) {
+            return next();
+        }
+        const check = run3StageApiVirusFilter(req);
+        GLOBAL_VIRUS_STATS.inspected += 1;
+        GLOBAL_VIRUS_STATS.lastAvgUs = check.durationUs;
+        if (!check.clean) {
+            GLOBAL_VIRUS_STATS.killed += 1;
+            GLOBAL_VIRUS_STATS.lastBlockedPath = p.slice(0, 80);
+            if (typeof onVirusKilled === 'function') {
+                try { onVirusKilled(req, check); } catch (_) {}
+            }
+            if (p.startsWith('/api/')) {
+                return res.status(400).json({
+                    success: false,
+                    blockedBy: check.stageName,
+                    error: 'Request neutralized by TrustPay Global 3-Stage Virus Filter.'
+                });
+            }
+            return res.status(400).type('text/plain').send('400 Bad Request — Blocked by TrustPay Security Filter.');
+        }
+        return next();
     };
 }
 
@@ -173,11 +225,7 @@ function registerNcMonitorOrchestrator({
             hardcoreModeActive: false,
             probesBlocked: 0
         },
-        virusFilterStats: {
-            inspected: 0,
-            killed: 0,
-            lastAvgUs: 12
-        },
+        virusFilterStats: GLOBAL_VIRUS_STATS,
         upgradeMicroPause: {
             paused: false,
             targetSystem: null,
@@ -853,5 +901,6 @@ function registerNcMonitorOrchestrator({
 module.exports = {
     registerNcMonitorOrchestrator,
     run3StageApiVirusFilter,
+    createGlobalVirusFilterMiddleware,
     TEN_RATING_KEYS
 };

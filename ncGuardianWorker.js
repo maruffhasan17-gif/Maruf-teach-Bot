@@ -25,7 +25,7 @@ const express = require('express');
 const axios = require('axios');
 const { getSupabaseFirestore } = require('./supabase_firestore_engine');
 const { registerNcIntelEngine } = require('./ncIntelEngine');
-const { registerNcMonitorOrchestrator } = require('./ncMonitorOrchestrator');
+const { registerNcMonitorOrchestrator, createGlobalVirusFilterMiddleware } = require('./ncMonitorOrchestrator');
 
 const supabaseUrl = String(process.env.SUPABASE_URL || 'https://piieczrpdqfoswerqgtl.supabase.co').trim();
 const supabaseKey = String(
@@ -79,6 +79,7 @@ const dmBotShim = {
 
 const app = express();
 app.use(express.json({ limit: '128kb' }));
+app.use(createGlobalVirusFilterMiddleware());
 
 // Mount NC Intel Engine in Dedicated Worker Mode (runs Rex VSG, Kael UBG, Zane BSG + Vex NCA 50-Rule Arbiter 24/7!)
 const ncWorker = registerNcIntelEngine({

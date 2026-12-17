@@ -14,7 +14,7 @@ const {
     consumeBackupRecoveryCode
 } = require('./totpEngine');
 const { registerNcIntelEngine } = require('./ncIntelEngine');
-const { registerNcMonitorOrchestrator } = require('./ncMonitorOrchestrator');
+const { registerNcMonitorOrchestrator, createGlobalVirusFilterMiddleware } = require('./ncMonitorOrchestrator');
 const { registerVaultArmorEngine } = require('./vaultArmorEngine');
 let ncIntelInstance = null;
 let vaultArmorInstance = null;
@@ -1911,8 +1911,24 @@ app.use(express.json({
         if (buf && buf.length) req.rawBody = buf.toString('utf8');
     }
 }));
-// Run SQLi / Prototype Pollution / Null-byte guard AFTER express.json() so req.body is actually inspected!
+// Run SQLi / Prototype Pollution / Null-byte guard + Global 3-Stage Microsecond Virus Filter AFTER express.json()!
+// Protects EVERY TrustPay Official Link, Gift Link, MiniApp API, Merchant API & Admin API automatically!
 app.use(runInputSanitizationGuard);
+app.use(createGlobalVirusFilterMiddleware({
+    onVirusKilled: (req, check) => {
+        const ip = typeof getClientIp === 'function' ? getClientIp(req) : 'unknown';
+        console.warn(`[3StageVirusFilter] 🦠 KILLED at Stage ${check.killedAtStage} on ${req.path} from ${ip} (${check.durationUs}µs)`);
+        if (typeof sendSecurityAlert === 'function') {
+            sendSecurityAlert(
+                `🦠 <b>3-STAGE VIRUS FILTER NEUTRALIZED THREAT!</b>\n\n` +
+                `🛡 <b>Stage:</b> <code>${escapeHtml(check.stageName)}</code>\n` +
+                `📍 <b>Link/Path:</b> <code>${escapeHtml(String(req.path || '').slice(0, 120))}</code>\n` +
+                `🌐 <b>IP:</b> <code>${escapeHtml(ip)}</code>\n` +
+                `⚡ <b>Speed:</b> <code>${check.durationUs} µs</code>`
+            ).catch(() => {});
+        }
+    }
+}));
 
 // Express syntax error fallback
 app.use((err, req, res, next) => {
@@ -18112,8 +18128,7 @@ try {
         isDedicatedWorker: false
     });
 
-    // Attach 3-Stage Microsecond Virus & Payload Filter BEFORE Merchant API routes!
-    app.use('/api/v1', ncMonitorInstance.apiVirusFilterMiddleware);
+    // Global 3-Stage Virus Filter is already active across ALL TrustPay links & APIs (including /api/v1, /gift, /api/miniapp, /api/admin)!
 
     // 2FA-Locked Admin Monitor Orchestrator Routes (Instant "Upgrade Data", 3-AI Tactical Barrier, Read-Only Audit!)
     app.get('/api/admin/nc-live/monitor/snapshot', requireAdminIpWhitelist, requireMasterAdminAuth, requireVault2faUnlocked, async (req, res) => {
