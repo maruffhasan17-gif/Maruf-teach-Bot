@@ -83,8 +83,17 @@ let activeDialect = {
 };
 
 function decodeWordSpec(token) {
-    const raw = String(token || '').trim();
+    let raw = String(token || '').trim();
     if (!raw) return '';
+    // MARUF HASH-CHAFF RULE 1: `#4t578432042~!@#...` -> ONLY `#` + the 1 immediate signal char hugging `#` (`#4`) is real; everything else until `,`/space is pure decoy junk!
+    if (raw.startsWith('#')) {
+        return raw.length >= 2 ? raw.slice(0, 2) : '#';
+    }
+    // MARUF HASH-CHAFF RULE 2: `\42#1xyz999` or `7°2#noise` -> strip all trailing `#...` decoy chaff before decoding!
+    const hashIdx = raw.indexOf('#');
+    if (hashIdx > 0) {
+        raw = raw.slice(0, hashIdx);
+    }
     if (raw === '..') return '.';
     if (raw === '.' || raw === '...') return '=';
     // Inline equality operator: e.g. 7.TE or 7...TE -> "s=true", 5.\60 -> "f=60"
@@ -175,21 +184,34 @@ function decodeTpDslExpression(expr) {
     return { isTelemetry, tokens, decoded, text: decoded.join(' ') };
 }
 
+function makePolymorphicChaff(len = 5) {
+    const chars = 'abcdefghjkmnpqrstuvwxyz23456789~@!^_';
+    let out = '';
+    for (let i = 0; i < len; i++) {
+        out += chars[crypto.randomInt(0, chars.length)];
+    }
+    return out;
+}
+
 /**
- * Encode compact behavioral telemetry / rotating API token into Maruf's Polymorphic TP-DSL!
+ * Encode compact behavioral telemetry / rotating API token into Maruf's Polymorphic TP-DSL with #Chaff decoy noise!
  */
 function encodeTpDslTelemetry(metrics = {}, dialect = activeDialect) {
     const eq = dialect.eqGlyph || '.';
     const cur = dialect.currencyGlyph || '$';
     const parts = [];
-    // Compact symbolic fields:
-    // 7 (S=Scroll style), 10 (T=Task spam), 6 (S/F=FPS), 8 (E=Exit/TabSwitch), 9 (N=NetDrops), 20{2 (W=WarningRisk)
+    // Compact symbolic fields + Maruf #Slot<Junk> & trailing #Chaff decoy injection:
+    // 7 (S=Scroll style), 10 (T=Task spam), 5 (F=FPS), 8 (E=Exit/TabSwitch), 9 (N=NetDrops), 20{2 (W=WarningRisk), #N<junk> (API/Wallet slot)
+    if (Number.isFinite(Number(metrics.apiSlot))) {
+        const slotDigit = String(Math.max(0, Math.min(9, Math.round(Number(metrics.apiSlot)))));
+        parts.push(`#${slotDigit}${makePolymorphicChaff(6)}`);
+    }
     if (metrics.scrollStyle) {
         const sc = metrics.scrollStyle === 'reader' ? 'TE' : (metrics.scrollStyle === 'skimmer' ? '7°2' : '4');
         parts.push(`7${eq}${sc}`);
     }
     if (Number.isFinite(Number(metrics.fps)) && Number(metrics.fps) > 0) {
-        parts.push(`5${eq}\\${Math.round(Number(metrics.fps))}`);
+        parts.push(`5${eq}\\${Math.round(Number(metrics.fps))}#${makePolymorphicChaff(3)}`);
     }
     if (Number(metrics.fakeTaskClaims || 0) > 0) {
         parts.push(`10${cur}${Math.min(99, Number(metrics.fakeTaskClaims))}!1`);
@@ -201,7 +223,7 @@ function encodeTpDslTelemetry(metrics = {}, dialect = activeDialect) {
         parts.push(`9${eq}\\${Math.min(99, Number(metrics.netDrops))}`);
     }
     if (Number(metrics.pageMs || 0) > 0) {
-        parts.push(`20{2${eq}\\${Math.min(9999, Math.round(Number(metrics.pageMs)))}`);
+        parts.push(`20{2${eq}\\${Math.min(9999, Math.round(Number(metrics.pageMs)))}#${makePolymorphicChaff(3)}`);
     }
     return `(TP?${parts.join(',') || 'TE'})`;
 }
@@ -460,7 +482,7 @@ function registerNcIntelEngine({
         'Financial Zero-Trust: atomic transactions, per-user mutex lock, additive refunds (never overwrite stale balance), permanent single-wallet dual-match.',
         'Anti-Replay & Auth: HMAC-SHA256 rotating passes, RFC 6238 TOTP ±1 step replay-blocked, 5-min 10-pass timelock with DM kill-switch.',
         'Smart Performance: <1KB/user/month delta telemetry, zero-lag passive listeners, Lite FPS mode on low-RAM phones, separate Worker server.',
-        'Maruf TP-DSL Mastery: compact numeric-word indexing (7=s, 77=se, 7°2°3=sev, 20{2=w, *7=reverse, \\4=literal 4, .=eq, ..=dot, ,=space).'
+        'Maruf TP-DSL Mastery: compact numeric-word indexing (7=s, 77=se, 7°2°3=sev, 20{2=w, *7=reverse, \\4=literal 4, .=eq, ..=dot, ,=space, #4<junk>=slot 4 ignoring decoy chaff).'
     ];
 
     // Read-Only Safe Architecture Digest (exposed ONLY to Render-ENV authenticated AIs inside Barrier Training!)
