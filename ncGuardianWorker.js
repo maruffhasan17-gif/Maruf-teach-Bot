@@ -122,6 +122,49 @@ app.post('/api/nc-arena/simulate-attack', requireArenaKey, async (req, res) => {
     }
 });
 
+// Dedicated Live Tracker + Competition Leaderboard + Custom Avatars + Direct Boss <-> AI Chat URL!
+// Open at: https://your-worker-url/nc-live?key=YOUR_NC_ARENA_KEY
+app.get('/nc-live', requireArenaKey, (_req, res) => {
+    res.sendFile(path.join(__dirname, 'ncLiveTracker.html'));
+});
+
+app.get('/api/nc-live/state', requireArenaKey, async (_req, res) => {
+    try {
+        const data = await ncWorker.getLiveTrackerState();
+        return res.json({ success: true, data });
+    } catch (e) {
+        return res.status(500).json({ success: false, error: e.message });
+    }
+});
+
+app.post('/api/nc-live/chat', requireArenaKey, async (req, res) => {
+    try {
+        const resChat = await ncWorker.handleBossChatWithGuardian({
+            targetId: String(req.body?.targetId || 'all'),
+            message: String(req.body?.message || '')
+        });
+        if (!resChat.ok) return res.status(400).json({ success: false, error: resChat.error });
+        return res.json({ success: true, replies: resChat.replies });
+    } catch (e) {
+        return res.status(500).json({ success: false, error: e.message });
+    }
+});
+
+app.post('/api/nc-live/avatar', requireArenaKey, async (req, res) => {
+    try {
+        const resAv = await ncWorker.updateGuardianAvatar({
+            guardianId: String(req.body?.guardianId || ''),
+            target: String(req.body?.target || 'system'),
+            avatarUrl: String(req.body?.avatarUrl || ''),
+            autoGenerate: Boolean(req.body?.autoGenerate)
+        });
+        if (!resAv.ok) return res.status(400).json({ success: false, error: resAv.error });
+        return res.json({ success: true, ...resAv });
+    } catch (e) {
+        return res.status(500).json({ success: false, error: e.message });
+    }
+});
+
 // Tiny Health Endpoint (keeps Render Free/Paid Web Service green!)
 app.get(['/', '/health'], async (_req, res) => {
     const brains = await ncWorker.getGuardianBrainsSnapshot().catch(() => []);

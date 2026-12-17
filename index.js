@@ -17966,6 +17966,45 @@ try {
         }
     });
 
+    // Dedicated Live Tracker + Competition Leaderboard + Custom Avatars + Direct Boss <-> AI Chat URL on Main Server
+    app.get(`${ADMIN_SECRET_PATH}/nc-live`, requireAdminIpWhitelist, (_req, res) => {
+        res.sendFile(path.join(__dirname, 'ncLiveTracker.html'));
+    });
+    app.get('/api/admin/nc-live/state', requireAdminIpWhitelist, requireMasterAdminAuth, async (_req, res) => {
+        try {
+            const data = await ncIntelInstance.getLiveTrackerState();
+            return res.json({ success: true, data });
+        } catch (e) {
+            return res.status(500).json({ success: false, error: e.message });
+        }
+    });
+    app.post('/api/admin/nc-live/chat', requireAdminIpWhitelist, requireMasterAdminAuth, async (req, res) => {
+        try {
+            const resChat = await ncIntelInstance.handleBossChatWithGuardian({
+                targetId: String(req.body?.targetId || 'all'),
+                message: String(req.body?.message || '')
+            });
+            if (!resChat.ok) return res.status(400).json({ success: false, error: resChat.error });
+            return res.json({ success: true, replies: resChat.replies });
+        } catch (e) {
+            return res.status(500).json({ success: false, error: e.message });
+        }
+    });
+    app.post('/api/admin/nc-live/avatar', requireAdminIpWhitelist, requireMasterAdminAuth, async (req, res) => {
+        try {
+            const resAv = await ncIntelInstance.updateGuardianAvatar({
+                guardianId: String(req.body?.guardianId || ''),
+                target: String(req.body?.target || 'system'),
+                avatarUrl: String(req.body?.avatarUrl || ''),
+                autoGenerate: Boolean(req.body?.autoGenerate)
+            });
+            if (!resAv.ok) return res.status(400).json({ success: false, error: resAv.error });
+            return res.json({ success: true, ...resAv });
+        } catch (e) {
+            return res.status(500).json({ success: false, error: e.message });
+        }
+    });
+
     // Shared bridge so Vault Armor 5-Min 10-Pass Timelock can dispatch Merchant Owner withdraws safely
     const merchantTimelockExecutorRef = { fn: null };
 

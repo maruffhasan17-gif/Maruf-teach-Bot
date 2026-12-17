@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TrustPay NC Live Tracker · Leaderboard &amp; Boss Chat</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif;
+      background: #050712;
+      color: #e2e8f0;
+      min-height: 100vh;
+      padding: 16px;
+    }
+    .wrap { max-width: 1380px; margin: 0 auto; }
+    .topbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 16px 20px; border-radius: 22px;
+      background: linear-gradient(115deg, rgba(109,40,217,0.28), rgba(236,72,153,0.16), rgba(14,165,233,0.16));
+      border: 1px solid rgba(168,85,247,0.38);
+      margin-bottom: 16px;
+    }
+    .topbar h1 { font-size: 20px; font-weight: 900; color: #fff; }
+    .topbar p { font-size: 12px; color: #cbd5e1; margin-top: 3px; }
+    .btn {
+      border: none; border-radius: 12px; padding: 9px 14px; font-size: 12px; font-weight: 800;
+      cursor: pointer; color: #fff; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;
+    }
+    .btn:active { transform: scale(.97); }
+    .btn-primary { background: linear-gradient(100deg, #6d28d9, #ec4899); }
+    .btn-cyan { background: linear-gradient(100deg, #0284c7, #06b6d4); }
+    .btn-ghost { background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.15); }
+    .layout { display: grid; grid-template-columns: 1.25fr 1fr; gap: 16px; }
+    @media (max-width: 980px) { .layout { grid-template-columns: 1fr; } }
+    .card {
+      background: #0b1022; border: 1px solid rgba(148,163,184,0.16); border-radius: 20px; padding: 16px;
+    }
+    .card-head {
+      display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;
+    }
+    .card-head h2 { font-size: 15px; font-weight: 900; color: #fff; }
+    .pill {
+      padding: 3px 9px; border-radius: 999px; font-size: 10px; font-weight: 900; text-transform: uppercase;
+    }
+    .p-live { background: rgba(16,185,129,.18); color: #34d399; border: 1px solid rgba(16,185,129,.4); }
+    .p-gold { background: rgba(245,158,11,.2); color: #fbbf24; border: 1px solid rgba(245,158,11,.45); }
+    .p-pink { background: rgba(236,72,153,.18); color: #f472b6; border: 1px solid rgba(236,72,153,.4); }
+
+    /* Leaderboard Row */
+    .lb-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 12px; border-radius: 16px; margin-bottom: 10px;
+      background: #080c1b; border: 1px solid rgba(148,163,184,0.14);
+    }
+    .lb-row.rank-1 {
+      background: linear-gradient(120deg, rgba(245,158,11,0.14), rgba(109,40,217,0.14));
+      border-color: rgba(251,191,36,0.45);
+    }
+    .lb-row.arbiter-row {
+      background: linear-gradient(120deg, rgba(236,72,153,0.16), rgba(109,40,217,0.14));
+      border-color: rgba(244,114,182,0.45);
+    }
+    .av-pair { display: flex; align-items: center; gap: 6px; shrink: 0; }
+    .av {
+      width: 48px; height: 48px; border-radius: 14px; object-fit: cover;
+      border: 2px solid rgba(139,92,246,0.55); background: #040711; cursor: pointer;
+    }
+    .av.ai { width: 42px; height: 42px; border-color: rgba(236,72,153,0.6); }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+    /* Chat Box */
+    .chat-box {
+      height: 370px; overflow-y: auto; padding: 10px; border-radius: 14px;
+      background: #060916; border: 1px solid rgba(148,163,184,0.14);
+      display: flex; flex-direction: column; gap: 10px; margin-bottom: 10px;
+    }
+    .msg { max-width: 88%; padding: 10px 13px; border-radius: 16px; font-size: 12.5px; line-height: 1.45; }
+    .msg.boss {
+      align-self: flex-end;
+      background: linear-gradient(110deg, #6d28d9, #8b5cf6);
+      color: #fff; border-bottom-right-radius: 4px;
+    }
+    .msg.guardian {
+      align-self: flex-start;
+      background: #111833; border: 1px solid rgba(139,92,246,0.3);
+      color: #e2e8f0; border-bottom-left-radius: 4px;
+    }
+    .msg-meta { font-size: 10px; font-weight: 800; opacity: .78; margin-bottom: 4px; display: flex; align-items: center; gap: 6px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+    .chip {
+      font-size: 11px; padding: 5px 10px; border-radius: 999px; cursor: pointer;
+      background: rgba(139,92,246,0.16); border: 1px solid rgba(139,92,246,0.35); color: #ddd6fe; font-weight: 700;
+    }
+    .chat-form { display: flex; gap: 8px; }
+    select, input[type="text"] {
+      background: #080c1b; border: 1px solid rgba(148,163,184,0.25); color: #fff;
+      border-radius: 12px; padding: 10px 12px; font-size: 12.5px; outline: none;
+    }
+    select:focus, input[type="text"]:focus { border-color: #a855f7; }
+
+    /* Live Feed */
+    .feed { max-height: 290px; overflow-y: auto; }
+    .feed-row {
+      padding: 8px 6px; border-bottom: 1px solid rgba(255,255,255,0.06); font-size: 11.5px;
+    }
+    .feed-row:last-child { border-bottom: none; }
+
+    /* Avatar Modal */
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(2,6,23,.78); backdrop-filter: blur(6px);
+      display: none; align-items: center; justify-content: center; z-index: 99; padding: 14px;
+    }
+    .modal-bg.open { display: flex; }
+    .modal-card {
+      width: 100%; max-width: 420px; background: #0c1226; border: 1px solid rgba(168,85,247,.4);
+      border-radius: 22px; padding: 20px;
+    }
+    .toast {
+      position: fixed; top: 14px; right: 14px; z-index: 120; padding: 10px 16px; border-radius: 12px;
+      background: #10b981; color: #fff; font-weight: 800; font-size: 12px; display: none;
+    }
+    .toast.err { background: #e11d48; }
+  </style>
+</head>
+<body>
+  <div id="toast" class="toast"></div>
+  <div class="wrap">
+    <div class="topbar">
+      <div>
+        <h1>⚡ TrustPay NC Live Tracker · Leaderboard &amp; Boss Chat</h1>
+        <p id="sub-status">Live Guardian Activity · Competition Rankings · Custom Profile Avatars · Direct Boss ↔ AI Chat</p>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <a id="arena-link" href="#" class="btn btn-cyan">🛡️ Open 50-Rule Test Lab</a>
+        <button class="btn btn-ghost" onclick="loadLive(true)">🔄 Sync</button>
+      </div>
+    </div>
+
+    <div class="layout">
+      <!-- LEFT COLUMN: COMPETITION LEADERBOARD + LIVE ACTIVITY STREAM -->
+      <div style="display:flex;flex-direction:column;gap:16px;">
+        <div class="card">
+          <div class="card-head">
+            <h2>🏆 Guardian Upgrade Competition Leaderboard</h2>
+            <span class="pill p-gold">Tap Avatar to Customize</span>
+          </div>
+          <div id="leaderboard-list"><p style="color:#64748b;font-size:12px;">Loading live leaderboard...</p></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>📡 Real-Time System &amp; AI Activity Tracker</h2>
+            <span class="pill p-live">LIVE 4s</span>
+          </div>
+          <div class="feed" id="live-feed"><p style="color:#64748b;font-size:12px;">Waiting for live signals...</p></div>
+        </div>
+      </div>
+
+      <!-- RIGHT COLUMN: DIRECT BOSS <-> GUARDIAN / AI LIVE CHAT -->
+      <div class="card" style="display:flex;flex-direction:column;">
+        <div class="card-head">
+          <h2>💬 Direct Boss ↔ Guardian &amp; AI Chat</h2>
+          <span class="pill p-pink">Morale Boost Ready</span>
+        </div>
+        <div style="margin-bottom:10px;display:flex;align-items:center;gap:8px;">
+          <label style="font-size:11px;font-weight:800;color:#94a3b8;">Talk to:</label>
+          <select id="chat-target" style="flex:1;">
+            <option value="all">🔥 ALL SQUAD (Rex + Kael + Zane)</option>
+            <option value="nc_vault">🛡️ Rex VSG &amp; Vex NCA (Vault &amp; Arbiter)</option>
+            <option value="nc_guide">👁️ Kael UBG &amp; Nyx BGA (User Behavior)</option>
+            <option value="nc_guard">⚔️ Zane BSG &amp; Orin SBA (Backend &amp; Bugs)</option>
+          </select>
+        </div>
+
+        <div class="chat-box" id="chat-box">
+          <div style="text-align:center;color:#64748b;font-size:12px;margin-top:40px;">Say hi or cheer your Guardians!</div>
+        </div>
+
+        <div class="chips">
+          <span class="chip" onclick="quickSend('সাবাশ টিম! দারুণ কাজ করছো, এগিয়ে যাও! 🔥')">🔥 সাবাশ টিম! এগিয়ে যাও!</span>
+          <span class="chip" onclick="quickSend('আজকের সিকিউরিটি আর কম্পিটিশনের খবর কী?')">🛡️ আজকের খবর কী?</span>
+          <span class="chip" onclick="quickSend('তোমাদের কার লেভেল সবচেয়ে বেশি আর বাগ আছে কি?')">⚔️ বাগ ও লেভেল রিপোর্ট</span>
+        </div>
+
+        <div class="chat-form">
+          <input id="chat-input" type="text" style="flex:1;" placeholder="বস, মেসেজ বা উৎসাহ লিখুন..." onkeydown="if(event.key==='Enter') sendChat()" />
+          <button id="btn-send" class="btn btn-primary" onclick="sendChat()">Send 🚀</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CUSTOM PROFILE AVATAR MODAL (URL OR AUTO-GENERATE CYBER PORTRAIT) -->
+  <div id="avatar-modal" class="modal-bg" onclick="if(event.target===this) closeAvatarModal()">
+    <div class="modal-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <h3 id="av-modal-title" style="font-size:15px;font-weight:900;color:#fff;">Customize Avatar</h3>
+        <button class="btn btn-ghost" style="padding:5px 10px;" onclick="closeAvatarModal()">✕</button>
+      </div>
+      <div style="text-align:center;margin-bottom:12px;">
+        <img id="av-preview" src="" alt="Preview" style="width:86px;height:86px;border-radius:20px;border:2px solid #a855f7;object-fit:cover;background:#040711;" />
+      </div>
+      <input id="av-url-input" type="text" style="width:100%;margin-bottom:10px;" placeholder="Paste custom image URL (https://...)" />
+      <div style="display:flex;gap:8px;">
+        <button class="btn btn-cyan" style="flex:1;justify-content:center;" onclick="saveAvatar(true)">⚡ Auto-Generate</button>
+        <button class="btn btn-primary" style="flex:1;justify-content:center;" onclick="saveAvatar(false)">💾 Save Link</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const key = params.get('key') || '';
+    const isAdminPath = window.location.pathname.includes('/admin') || !window.location.pathname.startsWith('/nc-live');
+    const apiBase = isAdminPath ? '/api/admin/nc-live' : '/api/nc-live';
+    const arenaHref = isAdminPath
+      ? window.location.pathname.replace(/\/nc-live\/?$/, '/nc-arena')
+      : `/nc-arena${key ? '?key=' + encodeURIComponent(key) : ''}`;
+    document.getElementById('arena-link').href = arenaHref;
+
+    let editTarget = { guardianId: '', target: 'system' };
+
+    function esc(s) {
+      return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+    function toast(msg, err = false) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = 'toast' + (err ? ' err' : '');
+      el.style.display = 'block';
+      clearTimeout(el._t);
+      el._t = setTimeout(() => { el.style.display = 'none'; }, 3200);
+    }
+
+    async function callApi(path, method = 'GET', body = null) {
+      const sep = path.includes('?') ? '&' : '?';
+      const url = `${apiBase}${path}${key ? sep + 'key=' + encodeURIComponent(key) : ''}`;
+      const opts = { method, headers: { 'Content-Type': 'application/json' } };
+      if (body) opts.body = JSON.stringify(body);
+      const r = await fetch(url, opts);
+      return r.json();
+    }
+
+    function openAvatarModal(guardianId, target, title, currentUrl) {
+      editTarget = { guardianId, target };
+      document.getElementById('av-modal-title').textContent = `Avatar · ${title}`;
+      document.getElementById('av-preview').src = currentUrl || '';
+      document.getElementById('av-url-input').value = (currentUrl && currentUrl.startsWith('http')) ? currentUrl : '';
+      document.getElementById('avatar-modal').classList.add('open');
+    }
+    function closeAvatarModal() {
+      document.getElementById('avatar-modal').classList.remove('open');
+    }
+    async function saveAvatar(autoGenerate) {
+      const avatarUrl = document.getElementById('av-url-input').value.trim();
+      const res = await callApi('/avatar', 'POST', { ...editTarget, avatarUrl, autoGenerate });
+      if (!res.success) return toast(res.error || 'Avatar update failed', true);
+      toast('🎨 Profile Avatar updated!');
+      closeAvatarModal();
+      loadLive();
+    }
+
+    async function loadLive(notify = false) {
+      try {
+        const res = await callApi('/state');
+        if (!res.success) {
+          document.getElementById('leaderboard-list').innerHTML = `<p style="color:#fb7185;font-weight:800;">🔒 ${esc(res.error || 'Access denied. Add ?key=YOUR_NC_ARENA_KEY')}</p>`;
+          return;
+        }
+        const d = res.data;
+        document.getElementById('sub-status').textContent = `Dialect v${d.dialect?.version || 1} · Live Tracker Connected · 4 Isolated Guardian Brains`;
+
+        const medals = ['🥇', '🥈', '🥉'];
+        const lbHtml = (d.leaderboard || []).map((g, i) => `
+          <div class="lb-row ${i === 0 ? 'rank-1' : ''}">
+            <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+              <div style="font-size:20px;width:26px;text-align:center;">${medals[i] || ('#' + (i + 1))}</div>
+              <div class="av-pair">
+                <img class="av" src="${esc(g.avatarUrl)}" title="Tap to edit ${esc(g.systemEnglishName)} avatar"
+                     onclick="openAvatarModal('${esc(g.id)}','system','${esc(g.systemEnglishName)} ${esc(g.systemTitle)}','${esc(g.avatarUrl)}')" />
+                <img class="av ai" src="${esc(g.aiAvatarUrl)}" title="Tap to edit ${esc(g.aiEnglishName)} avatar"
+                     onclick="openAvatarModal('${esc(g.id)}','ai','${esc(g.aiEnglishName)} ${esc(g.aiTitle)}','${esc(g.aiAvatarUrl)}')" />
+              </div>
+              <div style="min-width:0;">
+                <div style="font-size:14px;font-weight:900;color:#fff;">
+                  ${esc(g.systemEnglishName)} ${esc(g.systemTitle)} ${g.level}
+                  <span style="color:#c084fc;font-size:12px;">+ ${esc(g.aiEnglishName)} ${esc(g.aiTitle)} ${g.level}</span>
+                </div>
+                <div class="mono" style="font-size:10.5px;color:#94a3b8;margin-top:2px;">
+                  Last: <b style="color:#34d399;">${esc(g.lastSerialApproved)}</b> · Morale: <b style="color:#fbbf24;">${g.morale || 100}%</b> · 🏆 ${g.weeklyWins || 0}W
+                </div>
+              </div>
+            </div>
+            <div style="text-align:right;shrink:0;">
+              <div class="mono" style="font-size:17px;font-weight:900;color:#38bdf8;">${g.weeklyScore || 0}</div>
+              <div style="font-size:9.5px;color:#64748b;font-weight:800;">WEEKLY PTS</div>
+            </div>
+          </div>`).join('');
+
+        const arb = d.arbiter || {};
+        const arbHtml = `
+          <div class="lb-row arbiter-row">
+            <div style="display:flex;align-items:center;gap:12px;">
+              <div style="font-size:18px;width:26px;text-align:center;">🔴</div>
+              <img class="av" src="${esc(arb.avatarUrl)}" title="Tap to edit Vex NCA avatar"
+                   onclick="openAvatarModal('nc_arbiter','system','Vex NCA Arbiter','${esc(arb.avatarUrl)}')" />
+              <div>
+                <div style="font-size:14px;font-weight:900;color:#fff;">Vex NCA ${arb.level || 1} <span class="pill p-pink" style="margin-left:4px;">50-Rule Judge</span></div>
+                <div class="mono" style="font-size:10.5px;color:#f9a8d4;margin-top:2px;">
+                  Bugs Caught: <b>${arb.bugsCaught || 0}</b> · Approved: <b>${arb.totalApproved || 0}</b> · Blocked: <b>${arb.totalRejected || 0}</b>
+                </div>
+              </div>
+            </div>
+            <div style="text-align:right;">
+              <div class="mono" style="font-size:17px;font-weight:900;color:#f472b6;">Lv.${arb.level || 1}</div>
+              <div style="font-size:9.5px;color:#f9a8d4;font-weight:800;">ARBITER</div>
+            </div>
+          </div>`;
+
+        document.getElementById('leaderboard-list').innerHTML = lbHtml + arbHtml;
+
+        // Live Feed
+        const logs = d.liveLog || [];
+        document.getElementById('live-feed').innerHTML = logs.length ? logs.map(l => `
+          <div class="feed-row">
+            <div style="display:flex;justify-content:space-between;font-size:10px;color:#64748b;">
+              <b style="color:#a78bfa;">${esc(l.actor)} · ${esc(l.stage)}</b>
+              <span>${new Date(l.ts).toLocaleTimeString()}</span>
+            </div>
+            <div style="margin-top:2px;color:#e2e8f0;">${esc(l.message)}</div>
+            ${l.ncCode ? `<div class="mono" style="font-size:10px;color:#38bdf8;margin-top:2px;word-break:break-all;">${esc(l.ncCode)}</div>` : ''}
+          </div>`).join('') : '<p style="color:#64748b;font-size:12px;">No live events yet.</p>';
+
+        // Chat History
+        const chats = d.chatHistory || [];
+        const box = document.getElementById('chat-box');
+        const wasAtBottom = (box.scrollHeight - box.scrollTop - box.clientHeight) < 80;
+        if (chats.length) {
+          box.innerHTML = chats.map(m => `
+            <div class="msg ${m.sender === 'boss' ? 'boss' : 'guardian'}">
+              <div class="msg-meta">
+                ${m.avatarUrl ? `<img src="${esc(m.avatarUrl)}" style="width:18px;height:18px;border-radius:6px;object-fit:cover;" />` : ''}
+                <span>${esc(m.senderName || m.sender)}</span>
+                ${m.moraleBoosted ? '<span style="color:#fbbf24;">⚡ +5 Morale!</span>' : ''}
+              </div>
+              <div>${esc(m.text)}</div>
+              ${m.ncSalute ? `<div class="mono" style="font-size:9.5px;color:#38bdf8;margin-top:4px;opacity:.85;">${esc(m.ncSalute)}</div>` : ''}
+            </div>`).join('');
+          if (wasAtBottom) box.scrollTop = box.scrollHeight;
+        }
+        if (notify) toast('⚡ Live Tracker Synced!');
+      } catch (e) {
+        if (notify) toast('Sync error: ' + e.message, true);
+      }
+    }
+
+    function quickSend(txt) {
+      document.getElementById('chat-input').value = txt;
+      sendChat();
+    }
+
+    async function sendChat() {
+      const inp = document.getElementById('chat-input');
+      const msg = inp.value.trim();
+      if (!msg) return;
+      const targetId = document.getElementById('chat-target').value;
+      const btn = document.getElementById('btn-send');
+      btn.disabled = true;
+      inp.value = '';
+      try {
+        const res = await callApi('/chat', 'POST', { targetId, message: msg });
+        if (!res.success) return toast(res.error || 'Chat failed', true);
+        await loadLive();
+        const box = document.getElementById('chat-box');
+        box.scrollTop = box.scrollHeight;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    loadLive();
+    setInterval(() => loadLive(false), 4000);
+  </script>
+</body>
+</html>

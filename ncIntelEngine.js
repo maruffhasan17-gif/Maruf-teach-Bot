@@ -296,6 +296,31 @@ function registerNcIntelEngine({
     const CHECKER_QUEUE_COL = 'tp_nc_checker_queue';
     const APPROVED_LATEST_COL = 'tp_nc_approved_latest';
     const WEEKLY_WINNERS_COL = 'tp_nc_weekly_winners';
+    const BOSS_CHAT_COL = 'tp_nc_boss_chat';
+
+    function generateGuardianSvgAvatar(label, subtitle, seed = 0) {
+        const palettes = [
+            ['#6d28d9', '#ec4899', '#38bdf8'],
+            ['#0ea5e9', '#10b981', '#a855f7'],
+            ['#f59e0b', '#ef4444', '#8b5cf6'],
+            ['#e11d48', '#7c3aed', '#06b6d4'],
+            ['#14b8a6', '#3b82f6', '#f472b6']
+        ];
+        const pal = palettes[Math.abs(Number(seed || 0)) % palettes.length];
+        const initials = String(label || 'TP').slice(0, 2).toUpperCase();
+        const sub = String(subtitle || 'NC').slice(0, 4).toUpperCase();
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">` +
+            `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">` +
+            `<stop offset="0%" stop-color="${pal[0]}"/><stop offset="55%" stop-color="${pal[1]}"/><stop offset="100%" stop-color="${pal[2]}"/>` +
+            `</linearGradient></defs>` +
+            `<rect width="128" height="128" rx="30" fill="#070b1a"/>` +
+            `<rect x="4" y="4" width="120" height="120" rx="26" fill="none" stroke="url(#g)" stroke-width="4"/>` +
+            `<polygon points="64,16 106,36 98,84 64,112 30,84 22,36" fill="url(#g)" fill-opacity="0.22" stroke="url(#g)" stroke-width="2.5"/>` +
+            `<text x="64" y="68" text-anchor="middle" fill="#ffffff" font-family="Arial,sans-serif" font-weight="900" font-size="34">${initials}</text>` +
+            `<text x="64" y="92" text-anchor="middle" fill="${pal[2]}" font-family="monospace" font-weight="900" font-size="13">${sub}</text>` +
+            `</svg>`;
+        return `data:image/svg+xml;base64,${Buffer.from(svg, 'utf8').toString('base64')}`;
+    }
     const arenaLiveLog = []; // Real-time ring buffer (max 60 events) streamed to Live NC Arena Test Lab!
     function pushArenaLog(actor, stage, message, ncCode = '') {
         arenaLiveLog.unshift({
@@ -1294,6 +1319,7 @@ function registerNcIntelEngine({
 
     async function getGuardianBrainsSnapshot() {
         const out = [];
+        let idx = 0;
         for (const g of Object.values(NC_GUARDIANS)) {
             const { data } = await getOrInitGuardianBrain(g);
             out.push({
@@ -1303,11 +1329,146 @@ function registerNcIntelEngine({
                 weeklyScore: Number(data.weeklyScore || 0),
                 totalApproved: Number(data.totalApproved || 0),
                 weeklyWins: Number(data.weeklyWins || 0),
+                morale: Number(data.morale || 100),
+                avatarUrl: data.avatarUrl || generateGuardianSvgAvatar(g.systemEnglishName, g.systemTitle, idx),
+                aiAvatarUrl: data.aiAvatarUrl || generateGuardianSvgAvatar(g.aiEnglishName, g.aiTitle, idx + 2),
                 lastSerialApproved: data.lastSerialApproved || 'None',
                 lastSubmitDate: data.lastSubmitDate || 'Never'
             });
+            idx++;
         }
         return out;
+    }
+
+    async function updateGuardianAvatar({ guardianId, target = 'system', avatarUrl = '', autoGenerate = false }) {
+        const validIds = ['nc_vault', 'nc_guide', 'nc_guard', 'nc_arbiter'];
+        if (!validIds.includes(String(guardianId))) {
+            return { ok: false, error: 'Unknown Guardian ID.' };
+        }
+        let finalUrl = String(avatarUrl || '').trim();
+        if (autoGenerate || !finalUrl) {
+            const g = Object.values(NC_GUARDIANS).find(x => x.id === guardianId);
+            const seed = crypto.randomInt(0, 999);
+            if (guardianId === 'nc_arbiter') {
+                finalUrl = generateGuardianSvgAvatar('VX', 'NCA', seed);
+            } else if (g) {
+                finalUrl = target === 'ai'
+                    ? generateGuardianSvgAvatar(g.aiEnglishName, g.aiTitle, seed)
+                    : generateGuardianSvgAvatar(g.systemEnglishName, g.systemTitle, seed);
+            }
+        } else if (!/^https?:\/\/.+/i.test(finalUrl) && !finalUrl.startsWith('data:image/')) {
+            return { ok: false, error: 'Provide a valid https:// image URL or click Auto-Generate.' };
+        }
+        const field = target === 'ai' && guardianId !== 'nc_arbiter' ? 'aiAvatarUrl' : 'avatarUrl';
+        await db.collection(GUARDIAN_BRAINS_COL).doc(guardianId).set({
+            [field]: finalUrl.slice(0, 6000),
+            updatedAt: Date.now()
+        }, { merge: true });
+        pushArenaLog(guardianId, 'AVATAR', `Updated ${target} profile portrait!`);
+        return { ok: true, guardianId, target, avatarUrl: finalUrl };
+    }
+
+    // Direct Boss <-> Guardian & AI Chat (Encouragement + Live Status + TP-DSL Salute!)
+    async function handleBossChatWithGuardian({ targetId = 'nc_vault', message = '' }) {
+        const cleanMsg = String(message || '').trim().slice(0, 400);
+        if (!cleanMsg) return { ok: false, error: 'Message cannot be empty.' };
+
+        const now = Date.now();
+        const isEncouragement = /(shabash|sabas|সাবাশ|ভালো|দারুণ|এগিয়ে|বস|good|great|proud|nice|awesome|best|keep going|উৎসাহ|জোস)/i.test(cleanMsg);
+        const bossMsgId = `chat_${now}_boss`;
+        await db.collection(BOSS_CHAT_COL).doc(bossMsgId).set({
+            id: bossMsgId,
+            sender: 'boss',
+            senderName: 'Boss Maruf',
+            targetId,
+            text: cleanMsg,
+            createdAt: now
+        }).catch(() => {});
+
+        pushArenaLog('Boss Maruf', 'BOSS_CHAT', `Sent to ${targetId}: "${cleanMsg.slice(0, 120)}"`);
+
+        const targets = targetId === 'all'
+            ? Object.values(NC_GUARDIANS)
+            : Object.values(NC_GUARDIANS).filter(g => g.id === targetId || (targetId === 'nc_arbiter' && g.id === 'nc_vault'));
+
+        const replies = [];
+        for (const g of (targets.length ? targets : [NC_GUARDIANS.GEMINI_API_KEY_NC])) {
+            const { ref: bRef, data: brain } = await getOrInitGuardianBrain(g);
+            const lv = Number(brain.level || 1);
+            let nextMorale = Number(brain.morale || 100);
+            if (isEncouragement) {
+                nextMorale = Math.min(999, nextMorale + 5);
+                await bRef.set({ morale: nextMorale, updatedAt: Date.now() }, { merge: true }).catch(() => {});
+            }
+
+            const badge = `${formatGuardianBadge(g, lv)} & ${formatAiBadge(g, lv)}`;
+            let replyText = '';
+            if (process.env[g.envVar]) {
+                const aiRes = await callDedicatedGemini(
+                    g.envVar,
+                    `You are ${g.aiEnglishName} ${g.aiTitle} ${lv} speaking together with your system partner ${g.systemEnglishName} ${g.systemTitle} ${lv} directly to your creator "Boss Maruf". ` +
+                    `Your current Level is ${lv}, Weekly Score is ${brain.weeklyScore || 0}, Morale is ${nextMorale}, role: ${g.roleBn}. ` +
+                    `Reply to Boss Maruf's message warmly, fiercely loyal, concise (2-3 short lines), in the same language Boss used (Bengali/Banglish or English). ` +
+                    `Boss Maruf says: "${cleanMsg}"`
+                );
+                if (aiRes.ok && aiRes.text) {
+                    replyText = String(aiRes.text).trim().slice(0, 500);
+                }
+            }
+            if (!replyText) {
+                replyText = isEncouragement
+                    ? `স্যালুট বস মারুফ! 🔥 আপনার উৎসাহ পেয়ে আমাদের মোরাল এখন ${nextMorale}%! আমি ${formatGuardianBadge(g, lv)} আর আমার বন্ধু ${formatAiBadge(g, lv)} — ট্রাস্টপের নিরাপত্তা পাহারায় ২৪/৭ প্রস্তুত! (লাইভ AI উত্তরের জন্য Render-এ ${g.envVar} বসালেই আরো স্মার্ট রিপ্লাই দেবো!)`
+                    : `রিপোর্টিং বস! 🛡️ ${formatGuardianBadge(g, lv)} & ${formatAiBadge(g, lv)} অনলাইন আছি (Level ${lv}, Weekly Score ${brain.weeklyScore || 0})। আমাদের দায়িত্ব (${g.roleBn}) ১০০% চালু আছে!`;
+            }
+
+            const ncSalute = encodeSentenceToTpDsl(`NC ${g.systemEnglishName} salute Boss`);
+            const repId = `chat_${Date.now()}_${g.id}`;
+            const repDoc = {
+                id: repId,
+                sender: 'guardian',
+                guardianId: g.id,
+                senderName: badge,
+                avatarUrl: brain.aiAvatarUrl || generateGuardianSvgAvatar(g.aiEnglishName, g.aiTitle, 2),
+                text: replyText,
+                ncSalute,
+                moraleBoosted: isEncouragement,
+                morale: nextMorale,
+                createdAt: Date.now()
+            };
+            await db.collection(BOSS_CHAT_COL).doc(repId).set(repDoc).catch(() => {});
+            pushArenaLog(badge, 'AI_REPLY', replyText.slice(0, 140), ncSalute);
+            replies.push(repDoc);
+        }
+
+        return { ok: true, replies };
+    }
+
+    async function getLiveTrackerState() {
+        const [arena, chatSnap] = await Promise.all([
+            getArenaLiveState(),
+            db.collection(BOSS_CHAT_COL).get().catch(() => null)
+        ]);
+        const arbiterWithAvatar = {
+            ...(arena.arbiter || {}),
+            avatarUrl: arena.arbiter?.avatarUrl || generateGuardianSvgAvatar('VX', 'NCA', 3)
+        };
+        const leaderboard = [...(arena.guardians || [])].sort(
+            (a, b) => (Number(b.weeklyScore || 0) - Number(a.weeklyScore || 0)) ||
+                      (Number(b.level || 1) - Number(a.level || 1)) ||
+                      (Number(b.totalApproved || 0) - Number(a.totalApproved || 0))
+        );
+        const chatHistory = (chatSnap?.docs || [])
+            .map(d => d.data())
+            .sort((a, b) => Number(a.createdAt || 0) - Number(b.createdAt || 0))
+            .slice(-40);
+        return {
+            dialect: arena.dialect,
+            arbiter: arbiterWithAvatar,
+            leaderboard,
+            recentQueue: (arena.queue || []).slice(0, 10),
+            liveLog: arena.liveLog || [],
+            chatHistory
+        };
     }
 
     // Red-Team Attack Simulation for Live NC Arena Test Lab (Boss & Tom can test Vex NCA live!)
@@ -1410,6 +1571,9 @@ function registerNcIntelEngine({
         addConstitutionRule,
         getGuardianBrainsSnapshot,
         getArenaLiveState,
+        getLiveTrackerState,
+        updateGuardianAvatar,
+        handleBossChatWithGuardian,
         getGuardiansStatus,
         enqueueUnknownForIdleAi,
         callDedicatedGemini,
