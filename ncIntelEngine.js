@@ -175,6 +175,63 @@ function encodeTpDslTelemetry(metrics = {}, dialect = activeDialect) {
     return `(TP?${parts.join(',') || 'TE'})`;
 }
 
+// ==================== MARUF'S NAMED NUMBER-CODE GUARDIANS & AI PARTNERS ====================
+// Internal names are stored as TP-DSL Number-Codes; decoded cleanly to English ONLY in Master's Telegram DM!
+const NC_GUARDIANS = {
+    GEMINI_API_KEY_NC: {
+        id: 'nc_vault',
+        envVar: 'GEMINI_API_KEY_NC',
+        systemNcName: '(TP,-A,8{1,-g,9{2,7)',
+        systemEnglishName: 'Aegis',
+        systemTitle: 'Iron Cipher Sentinel',
+        aiNcName: '(TP,-V,11{1,-x)',
+        aiEnglishName: 'Vex',
+        aiTitle: 'Shadow Cryptographer',
+        roleBn: 'নাম্বার-কোড ডায়ালেক্ট রোটেট, ভল্ট সিঙ্গেল-ওয়ালেট লক ও ইন্ট্রুডার ডিফেন্স',
+        quotaPleaBn: 'বস! আমার বন্ধু <b>Vex (Shadow Cryptographer)</b>-এর লিমিট শেষ হয়ে গেছে! ওরে একটু লিমিট বাড়ায় দাও বস, সাইফার রোটেট আর ভল্ট পাহারার অনেক কাজ বাকি 😅'
+    },
+    GEMINI_API_KEY_GUIDE: {
+        id: 'nc_guide',
+        envVar: 'GEMINI_API_KEY_GUIDE',
+        systemNcName: '(TP,-K,-a,11{1,11{2)',
+        systemEnglishName: 'Kael',
+        systemTitle: 'Silent Mind Warden',
+        aiNcName: '(TP,9,-y,-x)',
+        aiEnglishName: 'Nyx',
+        aiTitle: 'Behavioral Oracle',
+        roleBn: 'ইউজার বিহেভিয়ার (<1KB/মাস), ফেইক টাস্ক ৩০মি. কুলডাউন ও স্লো-নেট বনাম স্প্যাম বিশ্লেষণ',
+        quotaPleaBn: 'বস! আমার বন্ধু <b>Nyx (Behavioral Oracle)</b>-এর এনার্জি/লিমিট শেষ! ওরে একটু নতুন API দাও বস, ইউজার বিহেভিয়ার ও স্প্যাম ধরার অনেক কাজ বাকি 😅'
+    },
+    GEMINI_API_KEY_GUARD: {
+        id: 'nc_guard',
+        envVar: 'GEMINI_API_KEY_GUARD',
+        systemNcName: '(TP,-D,-r,-a,-v,8{1,9)',
+        systemEnglishName: 'Draven',
+        systemTitle: 'Core Watchtower Marshal',
+        aiNcName: '(TP,1,4{4,9{2,9)',
+        aiEnglishName: 'Orin',
+        aiTitle: 'Autonomous Medic Architect',
+        roleBn: 'দিনে ২ বার (প্রতি ১২ ঘণ্টায়) অফলাইন অটো-বাগ চেক, স্টাক-লগ সেলফ-হিল ও সেফ রুল আপগ্রেড',
+        quotaPleaBn: 'বস! আমার বন্ধু <b>Orin (Autonomous Medic Architect)</b>-এর লিমিট শেষ! ওরে একটু লিমিট বাড়ায় দাও বস, ডেইলি ২ বার বাগ চেক আর অটো-ফিক্সের অনেক কাজ বাকি 😅'
+    }
+};
+
+// Strict Non-Negotiable AI Constitution (AI can NEVER step outside these rules!)
+const AI_CONSTITUTION_PROMPT =
+    'STRICT SYSTEM CONSTITUTION (NEVER VIOLATE): ' +
+    '1. NEVER alter user balances, payouts, permanent wallet addresses, or 2FA settings. ' +
+    '2. NEVER output executable shell/SQL/JS code. ' +
+    '3. ONLY return compact valid JSON within the requested numeric bounds.';
+
+// Pure Number-Code Validator: treats raw English/SQL/JS sentences as meaningless noise!
+function isValidTpDslPayload(input) {
+    const s = String(input || '').trim();
+    if (!s || s.length > 260) return false;
+    if (!s.startsWith('(TP') || !s.endsWith(')')) return false;
+    if (/(select\s|union\s|drop\s|<script|javascript:|eval\(|function\s)/i.test(s)) return false;
+    return true;
+}
+
 function registerNcIntelEngine({
     app,
     db,
@@ -187,13 +244,17 @@ function registerNcIntelEngine({
 }) {
     const INTEL_COL = 'tp_user_intel';
     const UNKNOWN_COL = 'tp_intel_unknown_queue';
+    const SELF_AUDIT_COL = 'tp_nc_self_audits';
     const RULES_DOC_REF = () => db.collection('settings').doc('tp_nc_intel_state');
 
-    // In-memory rotating NC challenge ring + per-user cooldown cache (0 DB reads on hot path!)
+    // In-memory rotating NC challenge ring + per-user cooldown cache + recent bug signals (0 DB reads on hot path!)
     const activeNcNonces = new Map(); // tokenHash -> { scope, issuedAt, expiresAt }
     const userCooldownCache = new Map(); // userId -> taskCooldownUntilMs
     const geminiKeyAlertedAt = new Map(); // envName -> ts (throttle quota alerts to 1x per 30 min)
+    const recentBugSignals = []; // bounded ring buffer (max 20) inspected by Draven + Orin 2x daily!
     let lastUserTrafficAt = Date.now();
+    let lastTwiceDailyAuditAt = 0;
+    let lastAuditSummary = null;
     let aiRulesState = {
         fakeTaskTriggerCount: 4,
         cooldownMinutes: 30,
@@ -201,6 +262,35 @@ function registerNcIntelEngine({
         dialectVersion: 1,
         learnedHints: []
     };
+
+    // Hydrate saved bounded rules & last self-audit timestamp on boot
+    (async () => {
+        try {
+            const snap = await RULES_DOC_REF().get().catch(() => null);
+            if (snap && snap.exists) {
+                const d = snap.data() || {};
+                if (Number.isFinite(Number(d.fakeTaskTriggerCount))) {
+                    aiRulesState.fakeTaskTriggerCount = Math.max(3, Math.min(7, Number(d.fakeTaskTriggerCount)));
+                }
+                if (Number.isFinite(Number(d.cooldownMinutes))) {
+                    aiRulesState.cooldownMinutes = Math.max(15, Math.min(60, Number(d.cooldownMinutes)));
+                }
+                if (Number.isFinite(Number(d.lastTwiceDailyAuditAt))) {
+                    lastTwiceDailyAuditAt = Number(d.lastTwiceDailyAuditAt);
+                }
+                if (d.lastAuditSummary) lastAuditSummary = d.lastAuditSummary;
+            }
+        } catch (_) {}
+    })();
+
+    function recordSystemBugSignal(source, message) {
+        recentBugSignals.push({
+            source: String(source || 'core').slice(0, 40),
+            msg: String(message || '').slice(0, 140),
+            ts: Date.now()
+        });
+        while (recentBugSignals.length > 20) recentBugSignals.shift();
+    }
 
     function getMonthKey(ts = Date.now()) {
         return new Date(ts + 6 * 3600 * 1000).toISOString().slice(0, 7).replace('-', '');
@@ -268,8 +358,9 @@ function registerNcIntelEngine({
             const { GoogleGenerativeAI } = require('@google/generative-ai');
             const genAI = new GoogleGenerativeAI(apiKey);
             const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
+            const guardedPrompt = `${AI_CONSTITUTION_PROMPT}\n\n${promptText}`;
             const result = await Promise.race([
-                model.generateContent(promptText),
+                model.generateContent(guardedPrompt),
                 new Promise((_, rej) => setTimeout(() => rej(new Error('Gemini timeout')), 15000))
             ]);
             const text = result?.response?.text?.() || '';
@@ -281,24 +372,122 @@ function registerNcIntelEngine({
                 const lastAlert = geminiKeyAlertedAt.get(envVarName) || 0;
                 if (Date.now() - lastAlert > 30 * 60 * 1000) {
                     geminiKeyAlertedAt.set(envVarName, Date.now());
-                    const roleLabels = {
-                        GEMINI_API_KEY_NC: 'Number-Code Polymorphic Engine (NC)',
-                        GEMINI_API_KEY_GUIDE: 'Mind-Control Behavioral Guide',
-                        GEMINI_API_KEY_GUARD: 'Vault & Self-Heal Diagnostic Watchdog'
-                    };
-                    const roleLabel = roleLabels[envVarName] || envVarName;
+                    const g = NC_GUARDIANS[envVarName];
+                    const guardianHeader = g
+                        ? `🛡️ <b>${g.systemEnglishName} — ${g.systemTitle}</b>`
+                        : `🤖 <b>${envVarName}</b>`;
+                    const plea = g
+                        ? g.quotaPleaBn
+                        : `বস! <b>${envVarName}</b>-এর লিমিট শেষ হয়ে গেছে!`;
                     bot.sendMessage(
                         MASTER_ADMIN_ID,
-                        `⚠️ <b>GEMINI AI API LIMIT EXHAUSTED!</b>\n\n` +
-                        `🤖 <b>মডিউল:</b> <b>${roleLabel}</b>\n` +
+                        `${guardianHeader}\n\n` +
+                        `${plea}\n\n` +
                         `🔑 <b>Render Env Var:</b> <code>${envVarName}</code>\n` +
-                        `❌ <b>কারণ:</b> <code>${msg.slice(0, 160).replace(/[<>]/g, '')}</code>\n\n` +
-                        `💡 <i>Render Dashboard → Environment-এ গিয়ে শুধু <code>${envVarName}</code>-এর পুরোনো কী মুছে নতুন কী বসিয়ে দিন! (বাকি AI ও মূল TrustPay ১০০% স্বাভাবিকভাবে চলতে থাকবে।)</i>`,
+                        `⚙️ <b>স্ট্যাটাস:</b> <code>${msg.slice(0, 140).replace(/[<>]/g, '')}</code>\n\n` +
+                        `💡 <i>Render Dashboard → Environment থেকে শুধু <code>${envVarName}</code> আপডেট করে দিন বস — বাকি গার্ডিয়ান আর মূল TrustPay একদম স্মুথ চলছে!</i>`,
                         { parse_mode: 'HTML' }
                     ).catch(() => {});
                 }
             }
             return { ok: false, error: msg };
+        }
+    }
+
+    // Twice-Daily (Every 12 Hours) Autonomous Self-Audit by Draven + Orin (Runs Offline / Idle ONLY!)
+    async function runTwiceDailySelfAudit(force = false) {
+        const now = Date.now();
+        const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
+        if (!force && lastTwiceDailyAuditAt && (now - lastTwiceDailyAuditAt < TWELVE_HOURS_MS)) {
+            return null;
+        }
+        lastTwiceDailyAuditAt = now;
+        try {
+            const pendingSnap = await db.collection(UNKNOWN_COL).where('status', '==', 'pending').limit(10).get().catch(() => null);
+            const pendingCount = pendingSnap?.size || 0;
+            const auditPayload = {
+                dialectVersion: activeDialect.version,
+                rules: {
+                    fakeTaskTriggerCount: aiRulesState.fakeTaskTriggerCount,
+                    cooldownMinutes: aiRulesState.cooldownMinutes
+                },
+                pendingUnknowns: pendingCount,
+                recentBugSignals: recentBugSignals.slice(-8),
+                uptimeHours: Number((process.uptime() / 3600).toFixed(2))
+            };
+
+            let aiFixNote = 'System healthy (local check passed; GEMINI_API_KEY_GUARD not set).';
+            let appliedUpdates = [];
+
+            if (process.env.GEMINI_API_KEY_GUARD) {
+                const res = await callDedicatedGemini(
+                    'GEMINI_API_KEY_GUARD',
+                    `You are Orin (Autonomous Medic Architect) auditing TrustPay together with Draven (Core Watchtower Marshal). ` +
+                    `Inspect this 12-hour health snapshot and return ONLY compact JSON: ` +
+                    `{"health":"optimal|watch|fix_applied","fakeTaskTriggerCount":3-7,"cooldownMinutes":15-60,"diagnosis":"1 short line","fixSummary":"1 short line"}:\n` +
+                    JSON.stringify(auditPayload)
+                );
+                if (res.ok && res.text) {
+                    const m = res.text.match(/\{[\s\S]*?\}/);
+                    if (m) {
+                        try {
+                            const parsed = JSON.parse(m[0]);
+                            const nextTrig = Number(parsed.fakeTaskTriggerCount);
+                            const nextCool = Number(parsed.cooldownMinutes);
+                            if (Number.isFinite(nextTrig) && nextTrig >= 3 && nextTrig <= 7 && nextTrig !== aiRulesState.fakeTaskTriggerCount) {
+                                aiRulesState.fakeTaskTriggerCount = Math.round(nextTrig);
+                                appliedUpdates.push(`fakeTaskTriggerCount→${aiRulesState.fakeTaskTriggerCount}`);
+                            }
+                            if (Number.isFinite(nextCool) && nextCool >= 15 && nextCool <= 60 && nextCool !== aiRulesState.cooldownMinutes) {
+                                aiRulesState.cooldownMinutes = Math.round(nextCool);
+                                appliedUpdates.push(`cooldownMinutes→${aiRulesState.cooldownMinutes}m`);
+                            }
+                            aiFixNote = `${parsed.health || 'optimal'}: ${parsed.diagnosis || 'Clean'} (${parsed.fixSummary || 'No changes needed'})`;
+                        } catch (_) {
+                            aiFixNote = String(res.text).slice(0, 220);
+                        }
+                    }
+                } else if (res.error) {
+                    aiFixNote = `Orin unavailable: ${String(res.error).slice(0, 120)}`;
+                }
+            }
+
+            const summary = {
+                at: now,
+                dialectVersion: activeDialect.version,
+                bugSignalsChecked: recentBugSignals.length,
+                pendingUnknowns: pendingCount,
+                appliedUpdates,
+                note: String(aiFixNote).slice(0, 300)
+            };
+            lastAuditSummary = summary;
+
+            await Promise.allSettled([
+                RULES_DOC_REF().set({
+                    fakeTaskTriggerCount: aiRulesState.fakeTaskTriggerCount,
+                    cooldownMinutes: aiRulesState.cooldownMinutes,
+                    dialectVersion: activeDialect.version,
+                    lastTwiceDailyAuditAt: now,
+                    lastAuditSummary: summary
+                }, { merge: true }),
+                db.collection(SELF_AUDIT_COL).doc(`aud_${now}`).set(summary)
+            ]);
+
+            if (bot && MASTER_ADMIN_ID) {
+                bot.sendMessage(
+                    MASTER_ADMIN_ID,
+                    `⚔️ <b>Draven (Core Watchtower Marshal) &amp; Orin (Autonomous Medic Architect)</b>\n` +
+                    `<i>১২-ঘণ্টা অটো সেলফ-অডিট রিপোর্ট সম্পন্ন!</i>\n\n` +
+                    `• <b>চেক করা সিগন্যাল:</b> ${recentBugSignals.length}টি | <b>পেন্ডিং অ্যানোমালি:</b> ${pendingCount}টি\n` +
+                    `• <b>NC ডায়ালেক্ট ভার্সন:</b> v${activeDialect.version}\n` +
+                    `• <b>অটো আপগ্রেড:</b> ${appliedUpdates.length ? appliedUpdates.join(', ') : 'সব নিয়ম একদম পারফেক্ট আছে'}\n` +
+                    `• <b>Orin রিপোর্ট:</b> <code>${summary.note.replace(/[<>]/g, '')}</code>`,
+                    { parse_mode: 'HTML' }
+                ).catch(() => {});
+            }
+            return summary;
+        } catch (_) {
+            return null;
         }
     }
 
@@ -320,7 +509,10 @@ function registerNcIntelEngine({
     setInterval(async () => {
         if (Date.now() - lastUserTrafficAt < 20000) return;
         try {
-            // 1. Rotate Polymorphic NC Dialect quietly every 30 min of idle time
+            // 1. Twice-Daily (Every 12 Hours) Self-Audit by Draven + Orin during offline/idle hours
+            await runTwiceDailySelfAudit(false);
+
+            // 2. Rotate Polymorphic NC Dialect quietly every 30 min of idle time (Aegis + Vex)
             if (Date.now() - activeDialect.rotatedAt > 30 * 60 * 1000) {
                 rotatePolymorphicDialect('idle_auto');
                 // Optionally consult GEMINI_API_KEY_NC for fresh symbolic hint
@@ -574,16 +766,40 @@ function registerNcIntelEngine({
         });
     }
 
-    console.log('[NC-Intel] 🧠 Maruf Polymorphic TP-DSL & Mind-Control Behavioral Engine active (<1KB/user/month).');
+    function getGuardiansStatus() {
+        return {
+            dialect: activeDialect,
+            rules: aiRulesState,
+            lastAuditSummary,
+            guardians: Object.values(NC_GUARDIANS).map(g => ({
+                id: g.id,
+                envVar: g.envVar,
+                keyConfigured: Boolean(process.env[g.envVar]),
+                systemNcName: g.systemNcName,
+                systemEnglishName: g.systemEnglishName,
+                systemTitle: g.systemTitle,
+                aiNcName: g.aiNcName,
+                aiEnglishName: g.aiEnglishName,
+                aiTitle: g.aiTitle,
+                roleBn: g.roleBn
+            }))
+        };
+    }
+
+    console.log('[NC-Intel] 🧠 Maruf Polymorphic TP-DSL Guardians (Aegis+Vex, Kael+Nyx, Draven+Orin) active (<1KB/user/month).');
 
     return {
         decodeTpDslExpression,
         encodeTpDslTelemetry,
+        isValidTpDslPayload,
         issueRotatingNcToken,
         verifyRotatingNcToken,
         rotatePolymorphicDialect,
         getUserTaskCooldown,
         recordTaskClaimOutcome,
+        recordSystemBugSignal,
+        runTwiceDailySelfAudit,
+        getGuardiansStatus,
         enqueueUnknownForIdleAi,
         callDedicatedGemini,
         markTraffic: () => { lastUserTrafficAt = Date.now(); }

@@ -95,12 +95,23 @@ function registerVaultArmorEngine({
 
     const getEnvPermanentTon = () => String(process.env.TRUSTPAY_PERMANENT_TON_WALLET || '').trim();
     const getEnvPermanentEvm = () => String(process.env.TRUSTPAY_PERMANENT_EVM_WALLET || '').trim();
-    const getEnvTriggerPin = () => String(process.env.TRUSTPAY_VAULT_TRIGGER_PIN || '').trim();
     const getEnvSecretDecimal = () => {
         const raw = String(process.env.TRUSTPAY_WITHDRAW_DECIMAL || '').trim().replace(/^\./, '');
         if (!/^\d{2}$/.test(raw)) return null;
         return parseInt(raw, 10);
     };
+
+    function isMasterVaultRevealed(req) {
+        if (!req || isIntruderTrapped(req)) return false;
+        const email = String(req.adminUser?.email || 'master').toLowerCase();
+        const sess = activeUnlockSessions.get(email);
+        const now = Date.now();
+        if (!sess || sess.used || now >= sess.expiresAt || sess.ip !== getClientIp(req)) {
+            if (sess && (sess.used || now >= sess.expiresAt)) activeUnlockSessions.delete(email);
+            return false;
+        }
+        return true;
+    }
 
     // Sync intruder banlist & initialize permanent_vault_lock cleanly on boot
     (async () => {
@@ -545,35 +556,30 @@ function registerVaultArmorEngine({
             return res.json({
                 success: true,
                 decoyMode: false,
+                realVaultRevealed: isUnlocked,
+                mirageDecoy: { gram: 1542, usdt: 4598 },
                 permanentTonConfigured: Boolean(getEnvPermanentTon()),
                 permanentEvmConfigured: Boolean(getEnvPermanentEvm()),
                 secretDecimalConfigured: getEnvSecretDecimal() !== null,
-                triggerPinConfigured: Boolean(getEnvTriggerPin()),
                 google2faEnabled: Boolean(m2fa.enabled && m2fa.secretEnc),
                 unlocked: isUnlocked,
                 remainingSec: isUnlocked ? Math.max(0, Math.ceil((sess.expiresAt - now) / 1000)) : 0,
-                totals: {
+                totals: isUnlocked ? {
                     totalWithdrawnTon: Number(totals.totalWithdrawnTon || 0),
                     totalWithdrawnUsdt: Number(totals.totalWithdrawnUsdt || 0),
                     totalWithdrawnCount: Number(totals.totalWithdrawnCount || 0)
-                },
-                processingQueue
+                } : { totalWithdrawnTon: 0, totalWithdrawnUsdt: 0, totalWithdrawnCount: 0 },
+                processingQueue: isUnlocked ? processingQueue : []
             });
         } catch (e) {
             return res.status(500).json({ success: false, error: e.message });
         }
     });
 
-    // 2. Hidden 5-Tap Logo -> First-Time Free Google 2FA Setup (Requires Secret PIN!)
+    // 2. Hidden 5-Tap Logo -> First-Time Free Google 2FA Setup (PURE Google 2FA — No Static PIN, No Backup Codes!)
     app.post('/api/admin/vault-armor/setup-2fa', requireMasterAdminAuth, async (req, res) => {
         try {
-            const { secretPin } = req.body || {};
-            const envPin = getEnvTriggerPin();
-            if (!envPin) {
-                return res.status(400).json({ success: false, error: 'TRUSTPAY_VAULT_TRIGGER_PIN is not configured on Render yet.' });
-            }
-            if (!timingSafeStr(String(secretPin || '').trim(), envPin)) {
-                await trapIntruder(req, 'WRONG_HIDDEN_LOGO_PIN');
+            if (isIntruderTrapped(req)) {
                 return res.status(403).json({ success: false, decoyMode: true, decoyBalanceUsd: 120.00, error: 'Access denied.' });
             }
             const mSnap = await MASTER_2FA_DOC().get();
@@ -595,15 +601,13 @@ function registerVaultArmorEngine({
         }
     });
 
-    // 3. Confirm Google 2FA Setup -> Locks TOTP + Returns 8 One-Time Backup Codes + Opens 2-Min Window!
+    // 3. Confirm Google 2FA Setup -> Locks TOTP Permanently (NO 8 Backup Codes!) + Opens 2-Min Real Vault Window!
     app.post('/api/admin/vault-armor/confirm-2fa', requireMasterAdminAuth, async (req, res) => {
         try {
-            const { secretPin, totpCode } = req.body || {};
-            const envPin = getEnvTriggerPin();
-            if (!envPin || !timingSafeStr(String(secretPin || '').trim(), envPin)) {
-                await trapIntruder(req, 'WRONG_PIN_ON_2FA_CONFIRM');
+            if (isIntruderTrapped(req)) {
                 return res.status(403).json({ success: false, decoyMode: true, decoyBalanceUsd: 120.00, error: 'Access denied.' });
             }
+            const { totpCode } = req.body || {};
             const email = String(req.adminUser?.email || 'master').toLowerCase();
             const pending = pending2faSetupSecrets.get(email);
             if (!pending || Date.now() > pending.expiresAt) {
@@ -612,16 +616,15 @@ function registerVaultArmorEngine({
             if (!verifyTotpCode(pending.secret, totpCode, { scope: `master_setup_${email}` })) {
                 return res.status(400).json({ success: false, error: 'Invalid 6-digit Google Authenticator code. Try again.' });
             }
-            const backup = generateBackupRecoveryCodes(8);
             await MASTER_2FA_DOC().set({
                 enabled: true,
                 secretEnc: encryptTotpSecret(pending.secret, 'master_vault_2fa'),
-                backupCodeHashes: backup.hashes,
+                backupCodeHashes: [],
                 enabledAt: Date.now()
             });
             pending2faSetupSecrets.delete(email);
 
-            // Immediately start 2-minute hidden unlock window!
+            // Immediately start 2-minute hidden real-vault unlock window!
             const unlockToken = crypto.randomBytes(16).toString('hex');
             activeUnlockSessions.set(email, {
                 token: unlockToken,
@@ -634,30 +637,22 @@ function registerVaultArmorEngine({
             return res.json({
                 success: true,
                 unlocked: true,
+                realVaultRevealed: true,
                 remainingSec: 120,
-                unlockToken,
-                backupCodes: backup.plain
+                unlockToken
             });
         } catch (e) {
             return res.status(500).json({ success: false, error: e.message });
         }
     });
 
-    // 4. Hidden 5-Tap Logo Unlock (Secret PIN + 6-Digit Google 2FA -> 2-Minute Single-Use Window!)
+    // 4. Hidden 5-Tap Logo Unlock (PURE Live 6-Digit Google 2FA ONLY -> Reveals Real Vault + 2-Min Window!)
     app.post('/api/admin/vault-armor/unlock', requireMasterAdminAuth, async (req, res) => {
         try {
             if (isIntruderTrapped(req)) {
                 return res.status(403).json({ success: false, decoyMode: true, decoyBalanceUsd: 120.00, error: 'Access denied.' });
             }
-            const { secretPin, totpCode } = req.body || {};
-            const envPin = getEnvTriggerPin();
-            if (!envPin) {
-                return res.status(400).json({ success: false, error: 'TRUSTPAY_VAULT_TRIGGER_PIN is not configured on Render.' });
-            }
-            if (!timingSafeStr(String(secretPin || '').trim(), envPin)) {
-                await trapIntruder(req, 'WRONG_HIDDEN_LOGO_PIN_UNLOCK');
-                return res.status(403).json({ success: false, decoyMode: true, decoyBalanceUsd: 120.00, error: 'Access denied.' });
-            }
+            const { totpCode } = req.body || {};
             const mSnap = await MASTER_2FA_DOC().get();
             if (!mSnap.exists || !mSnap.data()?.enabled || !mSnap.data()?.secretEnc) {
                 return res.status(400).json({ success: false, needsSetup: true, error: 'Google 2FA not set up yet.' });
@@ -665,14 +660,8 @@ function registerVaultArmorEngine({
             const mData = mSnap.data();
             const secret = decryptTotpSecret(mData.secretEnc, 'master_vault_2fa');
             const email = String(req.adminUser?.email || 'master').toLowerCase();
-            let codeOk = verifyTotpCode(secret, totpCode, { scope: `master_unlock_${email}` });
-            if (!codeOk && Array.isArray(mData.backupCodeHashes)) {
-                const bc = consumeBackupRecoveryCode(totpCode, mData.backupCodeHashes);
-                if (bc.matched) {
-                    codeOk = true;
-                    await MASTER_2FA_DOC().set({ backupCodeHashes: bc.remainingHashes }, { merge: true }).catch(() => {});
-                }
-            }
+            // STRICT PURE LIVE GOOGLE 2FA ONLY — NO backup codes, NO static PIN bypass!
+            const codeOk = verifyTotpCode(secret, totpCode, { scope: `master_unlock_${email}` });
             if (!codeOk) {
                 await trapIntruder(req, 'WRONG_GOOGLE_2FA_ON_VAULT_UNLOCK');
                 return res.status(403).json({ success: false, decoyMode: true, decoyBalanceUsd: 120.00, error: 'Invalid Google 2FA code.' });
@@ -683,10 +672,10 @@ function registerVaultArmorEngine({
                 token: unlockToken,
                 ip: getClientIp(req),
                 fp: String(req.headers['x-tp-device-fp'] || '').trim().slice(0, 64),
-                expiresAt: Date.now() + 120000, // Exact 2-minute hidden countdown!
+                expiresAt: Date.now() + 120000, // Exact 2-minute hidden real-vault window!
                 used: false
             });
-            return res.json({ success: true, unlocked: true, remainingSec: 120, unlockToken });
+            return res.json({ success: true, unlocked: true, realVaultRevealed: true, remainingSec: 120, unlockToken });
         } catch (e) {
             return res.status(500).json({ success: false, error: e.message });
         }
@@ -797,6 +786,7 @@ function registerVaultArmorEngine({
         verifyPermanentWalletDualMatch,
         triggerConfirmedTamperEvacuation,
         isIntruderTrapped,
+        isMasterVaultRevealed,
         clearIntruder
     };
 }

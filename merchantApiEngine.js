@@ -2109,16 +2109,16 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
       const ok2fa = verifyTotpCode(pending.secret, req.body?.totpCode, { scope: `m2fa_setup_${session.apiId}` });
       if (!ok2fa) return res.status(400).json({ success: false, error: 'Invalid 6-digit code.' });
       const enc = encryptTotpSecret(pending.secret, `merchant_totp_${session.apiId}`);
-      const { plain: plainCodes, hashes } = generateBackupRecoveryCodes(8);
+      // PURE Live Google Authenticator 2FA ONLY (NO 8 one-time backup codes!)
       await db.collection(MERCHANTS_COL).doc(session.apiId).set({
         totpEnabled: true,
         totpSecretEnc: enc,
-        totpBackupCodeHashes: hashes,
+        totpBackupCodeHashes: [],
         ownerTelegramId: String(uid),
         totpEnabledAt: Date.now()
       }, { merge: true });
       pendingMerchant2faSetups.delete(session.apiId);
-      return res.json({ success: true, totpEnabled: true, backupCodes: plainCodes });
+      return res.json({ success: true, totpEnabled: true });
     } catch (e) {
       return res.status(500).json({ success: false, error: e.message });
     }
@@ -2236,13 +2236,18 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
       }
     }
 
-    // ZERO-TRUST RULE 3: Mandatory Free Google Authenticator 2FA check (if enabled)
-    if (m.totpEnabled && m.totpSecretEnc) {
-      const secret = decryptTotpSecret(m.totpSecretEnc, `merchant_totp_${session.apiId}`);
-      const ok2fa = verifyTotpCode(secret, req.body?.totpCode, { scope: `mwd_${session.apiId}` });
-      if (!ok2fa) {
-        return res.status(403).json({ success: false, error: 'Invalid 6-digit Google Authenticator 2FA code.' });
-      }
+    // ZERO-TRUST RULE 3: MANDATORY Live Google Authenticator 2FA on EVERY Merchant Withdraw (NO bypass, NO backup codes!)
+    if (!m.totpEnabled || !m.totpSecretEnc) {
+      return res.status(403).json({
+        success: false,
+        code: 'GOOGLE_2FA_REQUIRED',
+        error: 'Zero-Trust Security: You MUST enable Google Authenticator 2FA before any withdrawal.'
+      });
+    }
+    const secret = decryptTotpSecret(m.totpSecretEnc, `merchant_totp_${session.apiId}`);
+    const ok2fa = verifyTotpCode(secret, req.body?.totpCode, { scope: `mwd_${session.apiId}` });
+    if (!ok2fa) {
+      return res.status(403).json({ success: false, error: 'Invalid 6-digit Google Authenticator 2FA code.' });
     }
 
     const asset = String(req.body?.asset || '').toUpperCase();

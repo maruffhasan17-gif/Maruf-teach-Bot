@@ -10823,23 +10823,49 @@ app.get('/api/stats', async (req, res) => {
     const isMasterCaller = req.adminUser?.role === 'master';
     const forceRefresh = req.query.refresh === 'true' || req.query.force === '1';
     const redactStatsForRole = (payload) => {
-        if (isMasterCaller || !payload) return payload;
-        return {
-            ...payload,
-            tonBalance: '0.00',
-            tonNativeBalance: '0.00',
-            tonUsdtBalance: '0.00',
-            gramBalance: '0.00',
-            evmBalance: '0.00',
-            bep20UsdtBalance: '0.00',
-            arbitrumUsdtBalance: '0.00',
-            avaxUsdtBalance: '0.00',
-            polygonUsdtBalance: '0.00',
-            erc20UsdtBalance: '0.00',
-            networkBalances: {},
-            evmAddress: '',
-            tonAddress: ''
-        };
+        if (!payload) return payload;
+        if (!isMasterCaller) {
+            return {
+                ...payload,
+                treasuryMirageMode: true,
+                tonBalance: '0.00',
+                tonNativeBalance: '0.00',
+                tonUsdtBalance: '0.00',
+                gramBalance: '0.00',
+                evmBalance: '0.00',
+                bep20UsdtBalance: '0.00',
+                arbitrumUsdtBalance: '0.00',
+                avaxUsdtBalance: '0.00',
+                polygonUsdtBalance: '0.00',
+                erc20UsdtBalance: '0.00',
+                networkBalances: {},
+                evmAddress: '',
+                tonAddress: ''
+            };
+        }
+        // ZERO-TRUST TREASURY MIRAGE: Until Boss enters live Google 2FA via 5-Tap Logo,
+        // NEVER send real wallet addresses or real treasury balances over the network!
+        const revealed = Boolean(vaultArmorInstance && typeof vaultArmorInstance.isMasterVaultRevealed === 'function' && vaultArmorInstance.isMasterVaultRevealed(req));
+        if (!revealed) {
+            return {
+                ...payload,
+                treasuryMirageMode: true,
+                tonBalance: '1542.000',
+                tonNativeBalance: '1542.000',
+                gramBalance: '1542.000',
+                tonUsdtBalance: '4598.00',
+                evmBalance: '0.00',
+                bep20UsdtBalance: '0.00',
+                arbitrumUsdtBalance: '0.00',
+                avaxUsdtBalance: '0.00',
+                polygonUsdtBalance: '0.00',
+                erc20UsdtBalance: '0.00',
+                networkBalances: {},
+                evmAddress: '',
+                tonAddress: ''
+            };
+        }
+        return { ...payload, treasuryMirageMode: false };
     };
     if (!forceRefresh && statsCache.data && (now - statsCache.timestamp < 8000)) {
         return res.json(redactStatsForRole(statsCache.data));
@@ -15311,8 +15337,8 @@ app.post('/api/miniapp/tasks/claim', async (req, res) => {
     }
     if (ncIntelInstance && typeof ncIntelInstance.getUserTaskCooldown === 'function') {
         const cool = ncIntelInstance.getUserTaskCooldown(strUid);
-        if (cool && cool.active) {
-            const minsLeft = Math.max(1, Math.ceil((cool.remainingSec || 60) / 60));
+        if (cool && cool.blocked) {
+            const minsLeft = Math.max(1, Number(cool.remainingMin || 1));
             return res.status(429).json({
                 success: false,
                 taskCooldownUntil: cool.until,
@@ -15406,7 +15432,7 @@ app.post('/api/miniapp/tasks/claim', async (req, res) => {
 
         if (needsTgCheck && !tgResult.joined) {
             if (ncIntelInstance && typeof ncIntelInstance.recordTaskClaimOutcome === 'function') {
-                ncIntelInstance.recordTaskClaimOutcome(strUid, { fakeClaim: true, taskId }).catch(() => {});
+                ncIntelInstance.recordTaskClaimOutcome(strUid, { success: false, reason: 'not_joined' }).catch(() => {});
             }
             return res.status(400).json({
                 success: false,
@@ -15457,7 +15483,7 @@ app.post('/api/miniapp/tasks/claim', async (req, res) => {
             completedTaskIds: txRes.completedTaskIds
         });
         if (ncIntelInstance && typeof ncIntelInstance.recordTaskClaimOutcome === 'function') {
-            ncIntelInstance.recordTaskClaimOutcome(strUid, { fakeClaim: false, taskId }).catch(() => {});
+            ncIntelInstance.recordTaskClaimOutcome(strUid, { success: true }).catch(() => {});
         }
 
         res.json({
@@ -18624,6 +18650,39 @@ function registerMasterSecurityCommands(botInstance) {
             botInstance.sendMessage(msg.chat.id, `❌ Error: ${escapeHtml(e.message)}`, { parse_mode: 'HTML' });
         }
     });
+
+    botInstance.onText(/\/ncguardians/, async (msg) => {
+        if (!isStrictPrivateMaster(msg)) return;
+        if (!ncIntelInstance || typeof ncIntelInstance.getGuardiansStatus !== 'function') {
+            return botInstance.sendMessage(msg.chat.id, "⚠️ NC Intel Engine initializing...");
+        }
+        const st = ncIntelInstance.getGuardiansStatus();
+        const lines = st.guardians.map((g, i) =>
+            `<b>${i + 1}. ${escapeHtml(g.systemEnglishName)} — ${escapeHtml(g.systemTitle)}</b>\n` +
+            `   • NC Code: <code>${escapeHtml(g.systemNcName)}</code>\n` +
+            `   • AI বন্ধু: <b>${escapeHtml(g.aiEnglishName)} (${escapeHtml(g.aiTitle)})</b>\n` +
+            `   • AI NC Code: <code>${escapeHtml(g.aiNcName)}</code>\n` +
+            `   • ENV Key: <code>${escapeHtml(g.envVar)}</code> — ${g.keyConfigured ? '✅ Active' : '⚠️ Missing'}\n` +
+            `   • কাজ: <i>${escapeHtml(g.roleBn)}</i>`
+        ).join('\n\n');
+        const auditLine = st.lastAuditSummary
+            ? `🩺 <b>সর্বশেষ সেলফ-অডিট:</b> ${new Date(st.lastAuditSummary.at).toLocaleString()} — <code>${escapeHtml(st.lastAuditSummary.note)}</code>`
+            : `🩺 <b>সেলফ-অডিট:</b> প্রতি ১২ ঘণ্টায় (দিনে ২ বার) অটো চলবে (ম্যানুয়াল চালাতে: <code>/runselfaudit</code>)`;
+        botInstance.sendMessage(
+            msg.chat.id,
+            `🛡️ <b>TrustPay Number-Code Guardians Squad (Dialect v${st.dialect?.version || 1})</b>\n\n${lines}\n\n${auditLine}`,
+            { parse_mode: 'HTML' }
+        );
+    });
+
+    botInstance.onText(/\/runselfaudit/, async (msg) => {
+        if (!isStrictPrivateMaster(msg)) return;
+        if (!ncIntelInstance || typeof ncIntelInstance.runTwiceDailySelfAudit !== 'function') {
+            return botInstance.sendMessage(msg.chat.id, "⚠️ NC Intel Engine initializing...");
+        }
+        await botInstance.sendMessage(msg.chat.id, "⚔️ <b>Draven &amp; Orin সেলফ-অডিট শুরু করছে...</b>", { parse_mode: 'HTML' });
+        await ncIntelInstance.runTwiceDailySelfAudit(true);
+    });
 }
 registerMasterSecurityCommands(bot);
 
@@ -19286,7 +19345,7 @@ function attachWithdrawBotHandlers(wb) {
             }
 
             // Skip master security slash commands already handled by registerMasterSecurityCommands(wb)
-            if (/^\/(getadminurl|addadminip|allowmyip|removeadminip|vaultfreeze|vaultunfreeze|setpayout|vaultstatus|setvaultcode|setsheeturl|setsheetkeyword|checksheet|adminips|getadmincreds|setadminpassword|setadminemail|banip|unbanip|bannedips|securitystatus|syncpermanentvault|unbanintruder)\b/i.test(text)) {
+            if (/^\/(getadminurl|addadminip|allowmyip|removeadminip|vaultfreeze|vaultunfreeze|setpayout|vaultstatus|setvaultcode|setsheeturl|setsheetkeyword|checksheet|adminips|getadmincreds|setadminpassword|setadminemail|banip|unbanip|bannedips|securitystatus|syncpermanentvault|unbanintruder|ncguardians|runselfaudit)\b/i.test(text)) {
                 return;
             }
 
