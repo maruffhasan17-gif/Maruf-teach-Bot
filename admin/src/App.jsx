@@ -500,26 +500,11 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
         setHiddenVaultOpen(false);
         return;
       }
-      if (json.google2faEnabled) {
-        setHiddenVaultStep('unlock');
-      } else {
-        // First-time PURE Free Google Authenticator 2FA Setup — directly fetch QR (no static PIN!)
-        const qrRes = await fetch(`${API_BASE}/api/admin/vault-armor/setup-2fa`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-TP-Device-Fp': getAdminDeviceFp() },
-          body: JSON.stringify({})
-        });
-        const qrJson = await qrRes.json();
-        if (qrJson.success) {
-          setHiddenQr({ qrUrl: qrJson.qrUrl, secret: qrJson.secret });
-          setHiddenVaultStep('setup_qr');
-        } else if (qrJson.alreadyEnabled) {
-          setHiddenVaultStep('unlock');
-        } else {
-          setHiddenErr(qrJson.error || 'Could not initialize Google 2FA');
-          setHiddenVaultStep('unlock');
-        }
+      // ZERO-KEY ADMIN PANEL: NEVER show any QR or Setup Key in Admin Panel — ONLY ask for the live 6-digit Google 2FA code!
+      if (!json.google2faEnabled) {
+        setHiddenErr('2FA Key is not set in Server ENV yet. Enter code once configured.');
       }
+      setHiddenVaultStep('unlock');
     } catch (_) {
       setHiddenVaultStep('unlock');
     }
@@ -1014,59 +999,16 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
             <div className="py-8 text-center text-xs font-bold text-slate-400">Checking Vault Armor...</div>
           )}
 
-          {hiddenVaultStep === 'setup_qr' && (
-            <div className="space-y-3 text-center">
-              <p className="text-xs text-slate-400">First-Time Free <b>Google Authenticator 2FA</b> Setup. Scan QR or copy key, then enter the live 6-digit code.</p>
-              {hiddenQr.qrUrl && (
-                <img src={hiddenQr.qrUrl} alt="Google 2FA QR" className="w-44 h-44 mx-auto rounded-2xl bg-white p-2 border border-purple-500/30" />
-              )}
-              <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-black/40 border border-purple-500/20">
-                <div className="flex-1 font-mono text-[11px] break-all select-all text-purple-300 text-left">
-                  {hiddenQr.secret}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigator.clipboard?.writeText(hiddenQr.secret || '').catch(() => {});
-                    setCopied2faKey(true);
-                    setTimeout(() => setCopied2faKey(false), 2000);
-                  }}
-                  className="shrink-0 px-2.5 py-1.5 rounded-lg text-[10px] font-black bg-purple-600/30 hover:bg-purple-600/50 text-purple-200 border border-purple-400/30 cursor-pointer flex items-center gap-1"
-                >
-                  {copied2faKey ? <><Check size={12} className="text-emerald-400" /> Copied!</> : <><Copy size={12} /> Copy</>}
-                </button>
-              </div>
-              <input
-                type="text"
-                inputMode="numeric"
-                maxLength={6}
-                value={hiddenTotp}
-                onChange={e => setHiddenTotp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                placeholder="Enter 6-digit Google 2FA code"
-                className={`w-full px-4 py-3 rounded-xl font-mono text-center text-lg tracking-[0.35em] border outline-none ${isDark ? 'bg-black/50 border-purple-500/30 text-white' : 'bg-slate-50 border-slate-300'}`}
-                autoFocus
-              />
-              {hiddenErr && <p className="text-xs font-bold text-rose-400">{hiddenErr}</p>}
-              <button
-                type="button"
-                disabled={hiddenBusy || hiddenTotp.length !== 6}
-                onClick={handleConfirm2faSetup}
-                className="w-full py-3 rounded-xl font-black text-xs bg-gradient-to-r from-emerald-600 to-teal-500 text-white cursor-pointer disabled:opacity-50"
-              >
-                {hiddenBusy ? 'Activating...' : 'Done · Activate Google 2FA & Reveal Vault'}
-              </button>
-            </div>
-          )}
-
           {hiddenVaultStep === 'unlock' && (
             <div className="space-y-3">
-              <p className="text-xs text-slate-400 text-center">Enter live <b>Google Authenticator</b> 6-digit code to reveal real Treasury for your full Admin session.</p>
+              <p className="text-xs text-slate-400 text-center">Enter live <b>Google Authenticator</b> 6-digit code to unlock Real Vault &amp; System &amp; API.</p>
               <input
                 type="text"
                 inputMode="numeric"
                 maxLength={6}
                 value={hiddenTotp}
                 onChange={e => setHiddenTotp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                onKeyDown={e => { if (e.key === 'Enter' && hiddenTotp.length === 6) handleHiddenVaultUnlock(); }}
                 placeholder="123456"
                 className={`w-full px-4 py-3.5 rounded-xl font-mono text-center text-xl tracking-[0.4em] border outline-none ${isDark ? 'bg-black/50 border-purple-500/30 text-white' : 'bg-slate-50 border-slate-300'}`}
                 autoFocus
@@ -1078,7 +1020,7 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
                 onClick={handleHiddenVaultUnlock}
                 className="w-full py-3 rounded-xl font-black text-xs bg-gradient-to-r from-purple-600 to-indigo-600 text-white cursor-pointer disabled:opacity-50"
               >
-                {hiddenBusy ? 'Verifying 2FA...' : 'Verify Google 2FA & Reveal Real Vault'}
+                {hiddenBusy ? 'Verifying 2FA...' : 'Verify Google 2FA & Unlock Vault'}
               </button>
             </div>
           )}

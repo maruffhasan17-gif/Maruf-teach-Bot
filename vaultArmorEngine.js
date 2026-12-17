@@ -95,6 +95,8 @@ function registerVaultArmorEngine({
 
     const getEnvPermanentTon = () => String(process.env.TRUSTPAY_PERMANENT_TON_WALLET || '').trim();
     const getEnvPermanentEvm = () => String(process.env.TRUSTPAY_PERMANENT_EVM_WALLET || '').trim();
+    const getEnvMaster2faSecret = () => String(process.env.MASTER_VAULT_2FA_SECRET || '').trim().toUpperCase().replace(/[^A-Z2-7]/g, '');
+    const unlockFailTracker = new Map(); // ip -> { count, firstAt }
     const getEnvSecretDecimal = () => {
         const raw = String(process.env.TRUSTPAY_WITHDRAW_DECIMAL || '').trim().replace(/^\./, '');
         if (!/^\d{2}$/.test(raw)) return null;
@@ -561,7 +563,7 @@ function registerVaultArmorEngine({
                 permanentTonConfigured: Boolean(getEnvPermanentTon()),
                 permanentEvmConfigured: Boolean(getEnvPermanentEvm()),
                 secretDecimalConfigured: getEnvSecretDecimal() !== null,
-                google2faEnabled: Boolean(m2fa.enabled && m2fa.secretEnc),
+                google2faEnabled: Boolean(getEnvMaster2faSecret() || (m2fa.enabled && m2fa.secretEnc)),
                 unlocked: isUnlocked,
                 remainingSec: isUnlocked ? Math.max(0, Math.ceil((sess.expiresAt - now) / 1000)) : 0,
                 totals: isUnlocked ? {
@@ -576,97 +578,62 @@ function registerVaultArmorEngine({
         }
     });
 
-    // 2. Hidden 5-Tap Logo -> First-Time Free Google 2FA Setup (PURE Google 2FA — No Static PIN, No Backup Codes!)
-    app.post('/api/admin/vault-armor/setup-2fa', requireMasterAdminAuth, async (req, res) => {
-        try {
-            if (isIntruderTrapped(req)) {
-                return res.status(403).json({ success: false, decoyMode: true, decoyBalanceUsd: 120.00, error: 'Access denied.' });
-            }
-            const mSnap = await MASTER_2FA_DOC().get();
-            if (mSnap.exists && mSnap.data()?.enabled && mSnap.data()?.secretEnc) {
-                return res.status(400).json({ success: false, alreadyEnabled: true, error: 'Master Google 2FA is already enabled.' });
-            }
-            const email = String(req.adminUser?.email || 'master').toLowerCase();
-            const secret = generateTotpSecret(20);
-            pending2faSetupSecrets.set(email, { secret, expiresAt: Date.now() + 10 * 60 * 1000 });
-            const otpauthUri = buildOtpAuthUri({ secret, accountName: `MasterVault(${email})`, issuer: 'TrustPay Vault' });
-            return res.json({
-                success: true,
-                secret,
-                otpauthUri,
-                qrUrl: buildQrImageUrl(otpauthUri)
-            });
-        } catch (e) {
-            return res.status(500).json({ success: false, error: e.message });
-        }
+    // 2 & 3. ZERO-KEY ADMIN PANEL POLICY: Setup QR / Secret Key display is PERMANENTLY DISABLED on Admin Panel!
+    // Master 2FA Secret lives EXCLUSIVELY in Render Environment Variable (`MASTER_VAULT_2FA_SECRET`) — NEVER exposed in Admin UI!
+    app.post('/api/admin/vault-armor/setup-2fa', requireMasterAdminAuth, (_req, res) => {
+        return res.status(403).json({
+            success: false,
+            error: '2FA Key is strictly server-managed (never shown in Admin Panel). Enter your 6-digit Google Authenticator code.'
+        });
     });
 
-    // 3. Confirm Google 2FA Setup -> Locks TOTP Permanently (NO 8 Backup Codes!) + Opens 2-Min Real Vault Window!
-    app.post('/api/admin/vault-armor/confirm-2fa', requireMasterAdminAuth, async (req, res) => {
-        try {
-            if (isIntruderTrapped(req)) {
-                return res.status(403).json({ success: false, decoyMode: true, decoyBalanceUsd: 120.00, error: 'Access denied.' });
-            }
-            const { totpCode } = req.body || {};
-            const email = String(req.adminUser?.email || 'master').toLowerCase();
-            const pending = pending2faSetupSecrets.get(email);
-            if (!pending || Date.now() > pending.expiresAt) {
-                return res.status(400).json({ success: false, error: '2FA setup session expired. Tap the logo 5 times again.' });
-            }
-            if (!verifyTotpCode(pending.secret, totpCode, { scope: `master_setup_${email}` })) {
-                return res.status(400).json({ success: false, error: 'Invalid 6-digit Google Authenticator code. Try again.' });
-            }
-            await MASTER_2FA_DOC().set({
-                enabled: true,
-                secretEnc: encryptTotpSecret(pending.secret, 'master_vault_2fa'),
-                backupCodeHashes: [],
-                enabledAt: Date.now()
-            });
-            pending2faSetupSecrets.delete(email);
-
-            // Full Admin Session Unlock (12 hours, bound to Boss's exact IP — stays active until Logout or manual Lock!)
-            const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
-            const unlockToken = crypto.randomBytes(16).toString('hex');
-            activeUnlockSessions.set(email, {
-                token: unlockToken,
-                ip: getClientIp(req),
-                fp: String(req.headers['x-tp-device-fp'] || '').trim().slice(0, 64),
-                expiresAt: Date.now() + SESSION_TTL_MS,
-                used: false
-            });
-
-            return res.json({
-                success: true,
-                unlocked: true,
-                realVaultRevealed: true,
-                remainingSec: Math.floor(SESSION_TTL_MS / 1000),
-                unlockToken
-            });
-        } catch (e) {
-            return res.status(500).json({ success: false, error: e.message });
-        }
+    app.post('/api/admin/vault-armor/confirm-2fa', requireMasterAdminAuth, (_req, res) => {
+        return res.status(403).json({
+            success: false,
+            error: '2FA setup is disabled on Admin Panel. Use your live 6-digit Google Authenticator code.'
+        });
     });
 
-    // 4. Hidden 5-Tap Logo Unlock (PURE Live 6-Digit Google 2FA ONLY -> Reveals Real Vault for FULL Admin Session!)
+    // 4. Hidden 5-Tap Logo Unlock (PURE Live 6-Digit Google 2FA ONLY -> Reveals Real Vault & System & API for FULL Admin Session!)
     app.post('/api/admin/vault-armor/unlock', requireMasterAdminAuth, async (req, res) => {
         try {
             if (isIntruderTrapped(req)) {
                 return res.status(403).json({ success: false, decoyMode: true, decoyBalanceUsd: 120.00, error: 'Access denied.' });
             }
             const { totpCode } = req.body || {};
-            const mSnap = await MASTER_2FA_DOC().get();
-            if (!mSnap.exists || !mSnap.data()?.enabled || !mSnap.data()?.secretEnc) {
-                return res.status(400).json({ success: false, needsSetup: true, error: 'Google 2FA not set up yet.' });
+            let secret = getEnvMaster2faSecret();
+            if (!secret) {
+                const mSnap = await MASTER_2FA_DOC().get();
+                if (mSnap.exists && mSnap.data()?.enabled && mSnap.data()?.secretEnc) {
+                    secret = decryptTotpSecret(mSnap.data().secretEnc, 'master_vault_2fa');
+                }
             }
-            const mData = mSnap.data();
-            const secret = decryptTotpSecret(mData.secretEnc, 'master_vault_2fa');
+            if (!secret) {
+                return res.status(400).json({
+                    success: false,
+                    error: 'Google 2FA code required — set MASTER_VAULT_2FA_SECRET in Render Environment first.'
+                });
+            }
             const email = String(req.adminUser?.email || 'master').toLowerCase();
-            // STRICT PURE LIVE GOOGLE 2FA ONLY — NO backup codes, NO static PIN bypass!
+            const ip = getClientIp(req);
+            // STRICT PURE LIVE GOOGLE 2FA ONLY — NO backup codes, NO static PIN, NO panel QR leak!
             const codeOk = verifyTotpCode(secret, totpCode, { scope: `master_unlock_${email}` });
             if (!codeOk) {
-                await trapIntruder(req, 'WRONG_GOOGLE_2FA_ON_VAULT_UNLOCK');
-                return res.status(403).json({ success: false, decoyMode: true, decoyBalanceUsd: 120.00, error: 'Invalid Google 2FA code.' });
+                const now = Date.now();
+                const prev = unlockFailTracker.get(ip) || { count: 0, firstAt: now };
+                const count = (now - prev.firstAt < 10 * 60 * 1000) ? prev.count + 1 : 1;
+                unlockFailTracker.set(ip, { count, firstAt: count === 1 ? now : prev.firstAt });
+                if (count >= 3) {
+                    unlockFailTracker.delete(ip);
+                    await trapIntruder(req, 'WRONG_GOOGLE_2FA_3X_ON_VAULT_UNLOCK');
+                    return res.status(403).json({ success: false, decoyMode: true, decoyBalanceUsd: 120.00, error: 'Invalid Google 2FA code.' });
+                }
+                return res.status(400).json({
+                    success: false,
+                    error: `Invalid 6-digit Google 2FA code (${3 - count} attempt(s) left).`
+                });
             }
+            unlockFailTracker.delete(ip);
 
             const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // Full Admin Session while Boss stays logged in!
             const unlockToken = crypto.randomBytes(16).toString('hex');
