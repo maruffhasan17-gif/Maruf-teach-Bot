@@ -76,14 +76,14 @@ const ncWorker = registerNcIntelEngine({
 
 // Tiny Health Endpoint (keeps Render Free/Paid Web Service green!)
 app.get(['/', '/health'], async (_req, res) => {
-    const st = ncWorker.getGuardiansStatus();
+    const brains = await ncWorker.getGuardianBrainsSnapshot().catch(() => []);
     return res.json({
         ok: true,
         service: 'TrustPay Dedicated NC Guardians Worker',
-        dialectVersion: st.dialect?.version || 1,
-        guardians: st.guardians.map(g => ({
-            name: `${g.systemEnglishName} (${g.systemTitle})`,
-            ai: `${g.aiEnglishName} (${g.aiTitle})`,
+        guardians: brains.map(g => ({
+            system: `${g.systemEnglishName} ${g.systemTitle} ${g.level}`,
+            ai: `${g.aiEnglishName} ${g.aiTitle} ${g.level}`,
+            lastSerial: g.lastSerialApproved,
             keyReady: g.keyConfigured
         })),
         uptimeSec: Math.round(process.uptime())

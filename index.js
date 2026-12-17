@@ -18659,9 +18659,9 @@ function registerMasterSecurityCommands(botInstance) {
         const st = ncIntelInstance.getGuardiansStatus();
         const brains = await ncIntelInstance.getGuardianBrainsSnapshot();
         const lines = brains.map((g, i) =>
-            `<b>${i + 1}. ${escapeHtml(g.systemEnglishName)} — ${escapeHtml(g.systemTitle)}</b> (Lv.<b>${g.level}</b> | 🏆 ${g.weeklyWins}W)\n` +
+            `<b>${i + 1}. ${escapeHtml(g.systemEnglishName)} ${escapeHtml(g.systemTitle)} ${g.level}</b> (${escapeHtml(g.systemFullTitle || g.systemTitle)}) · 🏆 ${g.weeklyWins}W\n` +
             `   • NC Code: <code>${escapeHtml(g.systemNcName)}</code>\n` +
-            `   • AI বন্ধু: <b>${escapeHtml(g.aiEnglishName)} (${escapeHtml(g.aiTitle)})</b>\n` +
+            `   • AI বন্ধু: <b>${escapeHtml(g.aiEnglishName)} ${escapeHtml(g.aiTitle)} ${g.level}</b> (${escapeHtml(g.aiFullTitle || g.aiTitle)})\n` +
             `   • AI NC Code: <code>${escapeHtml(g.aiNcName)}</code>\n` +
             `   • Last Serial: <code>${escapeHtml(g.lastSerialApproved)}</code> | Weekly Score: <b>${g.weeklyScore}</b>\n` +
             `   • ENV Key: <code>${escapeHtml(g.envVar)}</code> — ${g.keyConfigured ? '✅ Active' : '⚠️ Missing'}`
@@ -18720,7 +18720,7 @@ function registerMasterSecurityCommands(botInstance) {
         if (!ncIntelInstance || typeof ncIntelInstance.runTwiceDailySelfAudit !== 'function') {
             return botInstance.sendMessage(msg.chat.id, "⚠️ NC Intel Engine initializing...");
         }
-        await botInstance.sendMessage(msg.chat.id, "⚔️ <b>Draven &amp; Orin সেলফ-অডিট শুরু করছে...</b>", { parse_mode: 'HTML' });
+        await botInstance.sendMessage(msg.chat.id, "⚔️ <b>Zane BSG &amp; Orin SBA সেলফ-অডিট শুরু করছে...</b>", { parse_mode: 'HTML' });
         await ncIntelInstance.runTwiceDailySelfAudit(true);
     });
 }

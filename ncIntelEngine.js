@@ -175,46 +175,60 @@ function encodeTpDslTelemetry(metrics = {}, dialect = activeDialect) {
     return `(TP?${parts.join(',') || 'TE'})`;
 }
 
-// ==================== MARUF'S NAMED NUMBER-CODE GUARDIANS & AI PARTNERS ====================
+// ==================== MARUF'S SHORT NAMED NUMBER-CODE GUARDIANS & AI PARTNERS ====================
+// Short <=5-letter names + short acronym title + dynamic Level (e.g. "Rex VSG 1", "Kael UBG 1", "Zane BSG 1")
 // Internal names are stored as TP-DSL Number-Codes; decoded cleanly to English ONLY in Master's Telegram DM!
 const NC_GUARDIANS = {
     GEMINI_API_KEY_NC: {
         id: 'nc_vault',
         envVar: 'GEMINI_API_KEY_NC',
-        systemNcName: '(TP,-A,8{1,-g,9{2,7)',
-        systemEnglishName: 'Aegis',
-        systemTitle: 'Iron Cipher Sentinel',
+        systemNcName: '(TP,-R,8{1,-x)',
+        systemEnglishName: 'Rex',
+        systemTitle: 'VSG',
+        systemFullTitle: 'Vault Security Guard',
         aiNcName: '(TP,-V,11{1,-x)',
         aiEnglishName: 'Vex',
-        aiTitle: 'Shadow Cryptographer',
+        aiTitle: 'NCA',
+        aiFullTitle: 'Number-Code AI',
         roleBn: 'নাম্বার-কোড ডায়ালেক্ট রোটেট, ভল্ট সিঙ্গেল-ওয়ালেট লক ও ইন্ট্রুডার ডিফেন্স',
-        quotaPleaBn: 'বস! আমার বন্ধু <b>Vex (Shadow Cryptographer)</b>-এর লিমিট শেষ হয়ে গেছে! ওরে একটু লিমিট বাড়ায় দাও বস, সাইফার রোটেট আর ভল্ট পাহারার অনেক কাজ বাকি 😅'
+        quotaPleaBn: 'বস! আমার বন্ধু <b>Vex NCA</b>-এর লিমিট শেষ হয়ে গেছে! ওরে একটু লিমিট বাড়ায় দাও বস, সাইফার রোটেট আর ভল্ট পাহারার অনেক কাজ বাকি 😅'
     },
     GEMINI_API_KEY_GUIDE: {
         id: 'nc_guide',
         envVar: 'GEMINI_API_KEY_GUIDE',
         systemNcName: '(TP,-K,-a,11{1,11{2)',
         systemEnglishName: 'Kael',
-        systemTitle: 'Silent Mind Warden',
+        systemTitle: 'UBG',
+        systemFullTitle: 'User Behavior Guard',
         aiNcName: '(TP,9,-y,-x)',
         aiEnglishName: 'Nyx',
-        aiTitle: 'Behavioral Oracle',
+        aiTitle: 'BGA',
+        aiFullTitle: 'Behavior Guide AI',
         roleBn: 'ইউজার বিহেভিয়ার (<1KB/মাস), ফেইক টাস্ক ৩০মি. কুলডাউন ও স্লো-নেট বনাম স্প্যাম বিশ্লেষণ',
-        quotaPleaBn: 'বস! আমার বন্ধু <b>Nyx (Behavioral Oracle)</b>-এর এনার্জি/লিমিট শেষ! ওরে একটু নতুন API দাও বস, ইউজার বিহেভিয়ার ও স্প্যাম ধরার অনেক কাজ বাকি 😅'
+        quotaPleaBn: 'বস! আমার বন্ধু <b>Nyx BGA</b>-এর এনার্জি/লিমিট শেষ! ওরে একটু নতুন API দাও বস, ইউজার বিহেভিয়ার ও স্প্যাম ধরার অনেক কাজ বাকি 😅'
     },
     GEMINI_API_KEY_GUARD: {
         id: 'nc_guard',
         envVar: 'GEMINI_API_KEY_GUARD',
-        systemNcName: '(TP,-D,-r,-a,-v,8{1,9)',
-        systemEnglishName: 'Draven',
-        systemTitle: 'Core Watchtower Marshal',
+        systemNcName: '(TP,0{1,-a,9,8{1)',
+        systemEnglishName: 'Zane',
+        systemTitle: 'BSG',
+        systemFullTitle: 'Backend Security Guard',
         aiNcName: '(TP,1,4{4,9{2,9)',
         aiEnglishName: 'Orin',
-        aiTitle: 'Autonomous Medic Architect',
+        aiTitle: 'SBA',
+        aiFullTitle: 'System Bug AI',
         roleBn: 'দিনে ২ বার (প্রতি ১২ ঘণ্টায়) অফলাইন অটো-বাগ চেক, স্টাক-লগ সেলফ-হিল ও সেফ রুল আপগ্রেড',
-        quotaPleaBn: 'বস! আমার বন্ধু <b>Orin (Autonomous Medic Architect)</b>-এর লিমিট শেষ! ওরে একটু লিমিট বাড়ায় দাও বস, ডেইলি ২ বার বাগ চেক আর অটো-ফিক্সের অনেক কাজ বাকি 😅'
+        quotaPleaBn: 'বস! আমার বন্ধু <b>Orin SBA</b>-এর লিমিট শেষ! ওরে একটু লিমিট বাড়ায় দাও বস, ডেইলি ২ বার বাগ চেক আর অটো-ফিক্সের অনেক কাজ বাকি 😅'
     }
 };
+
+function formatGuardianBadge(g, level = 1) {
+    return `${g.systemEnglishName} ${g.systemTitle} ${Number(level || 1)}`;
+}
+function formatAiBadge(g, level = 1) {
+    return `${g.aiEnglishName} ${g.aiTitle} ${Number(level || 1)}`;
+}
 
 // Strict Non-Negotiable AI Constitution (AI can NEVER step outside these rules!)
 const AI_CONSTITUTION_PROMPT =
@@ -460,7 +474,7 @@ function registerNcIntelEngine({
                     geminiKeyAlertedAt.set(envVarName, Date.now());
                     const g = NC_GUARDIANS[envVarName];
                     const guardianHeader = g
-                        ? `🛡️ <b>${g.systemEnglishName} — ${g.systemTitle}</b>`
+                        ? `🛡️ <b>${g.systemEnglishName} ${g.systemTitle}</b> (${g.systemFullTitle})`
                         : `🤖 <b>${envVarName}</b>`;
                     const plea = g
                         ? g.quotaPleaBn
@@ -562,7 +576,7 @@ function registerNcIntelEngine({
             if (bot && MASTER_ADMIN_ID) {
                 bot.sendMessage(
                     MASTER_ADMIN_ID,
-                    `⚔️ <b>Draven (Core Watchtower Marshal) &amp; Orin (Autonomous Medic Architect)</b>\n` +
+                    `⚔️ <b>Zane BSG &amp; Orin SBA</b> (Backend Security Guard &amp; System Bug AI)\n` +
                     `<i>১২-ঘণ্টা অটো সেলফ-অডিট রিপোর্ট সম্পন্ন!</i>\n\n` +
                     `• <b>চেক করা সিগন্যাল:</b> ${recentBugSignals.length}টি | <b>পেন্ডিং অ্যানোমালি:</b> ${pendingCount}টি\n` +
                     `• <b>NC ডায়ালেক্ট ভার্সন:</b> v${activeDialect.version}\n` +
@@ -708,7 +722,7 @@ function registerNcIntelEngine({
                 ]);
 
                 results.push({
-                    guardian: `${guardian.systemEnglishName} + ${guardian.aiEnglishName}`,
+                    guardian: `${formatGuardianBadge(guardian, nextLevel)} & ${formatAiBadge(guardian, nextLevel)}`,
                     approved: true,
                     approveCode,
                     newLevel: nextLevel,
@@ -773,9 +787,9 @@ function registerNcIntelEngine({
                 bot.sendMessage(
                     MASTER_ADMIN_ID,
                     `👑 <b>সাপ্তাহিক সেরা সিকিউরিটি গার্ডিয়ান অ্যাওয়ার্ড!</b>\n\n` +
-                    `🎉 এই সপ্তাহের বিজয়ী: <b>${champ.g.systemEnglishName} — ${champ.g.systemTitle}</b> এবং তার AI বন্ধু <b>${champ.g.aiEnglishName} (${champ.g.aiTitle})</b>!\n` +
+                    `🎉 এই সপ্তাহের বিজয়ী: <b>${formatGuardianBadge(champ.g, champ.data.level)}</b> এবং তার AI বন্ধু <b>${formatAiBadge(champ.g, champ.data.level)}</b>!\n` +
                     `⭐ <b>সাপ্তাহিক স্কোর:</b> ${Number(champ.data.weeklyScore || 0)} | <b>লেভেল:</b> Level ${Number(champ.data.level || 1)}\n\n` +
-                    `🛡️ <i>Master NC Arbiter-এর পক্ষ থেকে বিজয়ী টিমকে স্যালুট! নতুন সপ্তাহের প্রতিযোগিতা শুরু হলো!</i>`,
+                    `🛡️ <i>Rex VSG &amp; Vex NCA (Master NC Arbiter)-এর পক্ষ থেকে বিজয়ী টিমকে স্যালুট! নতুন সপ্তাহের প্রতিযোগিতা শুরু হলো!</i>`,
                     { parse_mode: 'HTML' }
                 ).catch(() => {});
             }
@@ -1093,7 +1107,7 @@ function registerNcIntelEngine({
         return out;
     }
 
-    console.log('[NC-Intel] 🧠 Maruf Polymorphic TP-DSL Guardians (Aegis+Vex, Kael+Nyx, Draven+Orin) active (<1KB/user/month).');
+    console.log('[NC-Intel] 🧠 Maruf Short-Name Guardians (Rex VSG + Vex NCA, Kael UBG + Nyx BGA, Zane BSG + Orin SBA) active (<1KB/user/month).');
 
     return {
         decodeTpDslExpression,
