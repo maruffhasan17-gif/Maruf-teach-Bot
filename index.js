@@ -9835,9 +9835,9 @@ async function sendAdmin2FACode(code, clientIp = 'Unknown', userAgent = 'Unknown
 // Initialize Enterprise High-Scale Payout Queue, Nonce Manager & Circuit Breaker
 const payoutQueue = createPayoutQueueEngine({ db, FieldValue, sendSecurityAlert });
 
-// STRICT IP WHITELIST: Block all unauthorized IPs in the world from reaching Admin API & Settings
+// STRICT IP WHITELIST: Block all unauthorized IPs in the world from reaching Admin API (POST /api/settings is IP-whitelisted directly on the POST handler so public read-only GET /api/settings still works for MiniApp users!)
 app.use('/api/admin', requireAdminIpWhitelist);
-app.use(['/api/stats', '/api/withdraw', '/api/approve-fraud', '/api/transactions', '/api/settings'], requireAdminIpWhitelist);
+app.use(['/api/stats', '/api/withdraw', '/api/approve-fraud', '/api/transactions'], requireAdminIpWhitelist);
 
 app.post('/api/admin/login', async (req, res) => {
     try {
@@ -15677,7 +15677,7 @@ app.get('/api/admin/mock-trxs', requireAdminAuth, async (req, res) => {
     }
 });
 
-app.post('/api/settings', requireMasterAdminAuth, async (req, res) => {
+app.post('/api/settings', requireAdminIpWhitelist, requireMasterAdminAuth, async (req, res) => {
     try {
         await saveConfig(req.body);
         await payoutQueue.writeImmutableAuditLog({
