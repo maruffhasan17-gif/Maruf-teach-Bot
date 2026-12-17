@@ -26,6 +26,7 @@ const axios = require('axios');
 const { getSupabaseFirestore } = require('./supabase_firestore_engine');
 const { registerNcIntelEngine } = require('./ncIntelEngine');
 const { registerNcMonitorOrchestrator, createGlobalVirusFilterMiddleware } = require('./ncMonitorOrchestrator');
+const { registerNcCommunityEngine } = require('./ncCommunityEngine');
 
 const supabaseUrl = String(process.env.SUPABASE_URL || 'https://piieczrpdqfoswerqgtl.supabase.co').trim();
 const supabaseKey = String(
@@ -101,6 +102,9 @@ const ncMonitor = registerNcMonitorOrchestrator({
     getDataChannelId: () => String(process.env.DATA_GROUP_ID || MASTER_ADMIN_ID).trim(),
     isDedicatedWorker: true
 });
+
+// Mount 6-AI Community & Unique Symbol Decode Workshop
+const ncCommunity = registerNcCommunityEngine({ db, ncIntel: ncWorker });
 
 // Protected Live Visual Test Lab Website (Open at: https://your-worker-url/nc-arena?key=YOUR_NC_ARENA_KEY)
 app.get('/nc-arena', requireArenaKey, (_req, res) => {
@@ -260,6 +264,43 @@ app.post('/api/nc-live/monitor/verify-ban', requireArenaKey, async (req, res) =>
             userId: String(req.body?.userId || ''),
             systemFinding: String(req.body?.systemFinding || 'Abnormal pattern')
         });
+        return res.json({ success: true, ...result });
+    } catch (e) {
+        return res.status(500).json({ success: false, error: e.message });
+    }
+});
+
+// ==================== 6-AI COMMUNITY & UNIQUE SYMBOL DECODE WORKSHOP ====================
+app.get('/api/nc-live/community/state', requireArenaKey, async (_req, res) => {
+    try {
+        const data = await ncCommunity.getCommunityState();
+        return res.json({ success: true, data });
+    } catch (e) {
+        return res.status(500).json({ success: false, error: e.message });
+    }
+});
+
+app.post('/api/nc-live/community/message', requireArenaKey, async (req, res) => {
+    try {
+        const result = await ncCommunity.postBossCommunityMessage({
+            message: String(req.body?.message || ''),
+            inviteDecodeHands: req.body?.inviteDecodeHands !== false
+        });
+        if (!result.ok) return res.status(400).json({ success: false, error: result.error });
+        return res.json({ success: true, ...result });
+    } catch (e) {
+        return res.status(500).json({ success: false, error: e.message });
+    }
+});
+
+app.post('/api/nc-live/community/hand-decision', requireArenaKey, async (req, res) => {
+    try {
+        const result = await ncCommunity.handleBossHandDecision({
+            memberId: String(req.body?.memberId || 'all'),
+            decision: String(req.body?.decision || 'accept'),
+            sampleAmount: String(req.body?.sampleAmount || '1000 USDT')
+        });
+        if (!result.ok) return res.status(400).json({ success: false, error: result.error });
         return res.json({ success: true, ...result });
     } catch (e) {
         return res.status(500).json({ success: false, error: e.message });

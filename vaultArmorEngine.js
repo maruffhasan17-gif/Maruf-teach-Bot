@@ -78,7 +78,9 @@ function registerVaultArmorEngine({
     executeMasterTonBroadcast,
     executeMasterEvmBroadcast,
     getMasterTreasuryBalances,
-    executeMerchantTimelockBroadcast
+    executeMerchantTimelockBroadcast,
+    onIntruderTrapped = null,
+    onAlertDispatch = null
 }) {
     const PERM_DOC = () => db.collection('settings').doc('permanent_vault_lock');
     const MASTER_2FA_DOC = () => db.collection('settings').doc('master_vault_2fa');
@@ -179,16 +181,19 @@ function registerVaultArmorEngine({
                 details
             }).catch(() => {});
         }
-        if (bot && MASTER_ADMIN_ID) {
-            bot.sendMessage(
-                MASTER_ADMIN_ID,
-                `🚨 <b>VAULT HONEYPOT TRAP TRIGGERED!</b>\n\n` +
-                `⚠️ <b>কারণ:</b> <code>${escapeHtml(reason)}</code>\n` +
-                `🌐 <b>IP:</b> <code>${escapeHtml(ip)}</code>\n` +
-                `🖥️ <b>Device Hash:</b> <code>${escapeHtml(fp || 'N/A')}</code>\n` +
-                `🎭 <b>অ্যাকশন:</b> আক্রমণকারীকে <b>Fake $120.00 Decoy Mode</b>-এ আটকে রাখা হয়েছে + Rotating Security Layer আপগ্রেড হয়েছে! আসল ফান্ড ১০০% নিরাপদ।`,
-                { parse_mode: 'HTML' }
-            ).catch(() => {});
+        if (typeof onIntruderTrapped === 'function') {
+            try { await onIntruderTrapped(ip, req, reason, details); } catch (_) {}
+        }
+        const alertHtml =
+            `🚨 <b>VAULT INTRUSION LOCKOUT TRIGGERED!</b>\n\n` +
+            `⚠️ <b>কারণ:</b> <code>${escapeHtml(reason)}</code>\n` +
+            `🌐 <b>ব্যানকৃত IP:</b> <code>${escapeHtml(ip)}</code>\n` +
+            `🖥️ <b>Device Hash:</b> <code>${escapeHtml(fp || 'N/A')}</code>\n` +
+            `🔒 <b>অ্যাকশন:</b> সেশন তৎক্ষণাৎ বাতিল + IP স্থায়ীভাবে ব্যান + পুরো Admin Panel <b>404 Not Found</b> লকআউট করা হয়েছে! (টেস্ট করে থাকলে <code>/clearvaulttrap</code> পাঠান)`;
+        if (typeof onAlertDispatch === 'function') {
+            Promise.resolve(onAlertDispatch(alertHtml)).catch(() => {});
+        } else if (bot && MASTER_ADMIN_ID) {
+            bot.sendMessage(MASTER_ADMIN_ID, alertHtml, { parse_mode: 'HTML' }).catch(() => {});
         }
     }
 
@@ -690,14 +695,14 @@ function registerVaultArmorEngine({
             const now = Date.now();
             if (!sess || sess.used || now >= sess.expiresAt || sess.ip !== getClientIp(req) || (unlockToken && !timingSafeStr(unlockToken, sess.token))) {
                 await trapIntruder(req, 'WITHDRAW_WITHOUT_GOOGLE_2FA_SESSION', { amount: reqAmt, asset: cleanAsset });
-                return res.status(403).json({ success: false, decoyMode: true, decoyBalanceUsd: 120.00, error: 'Vault withdraw verification failed.' });
+                return res.status(403).json({ success: false, hardLockout: true, decoyMode: true, decoyBalanceUsd: 120.00, error: 'Vault withdraw verification failed.' });
             }
             // Keep session active while Boss remains logged into TrustPay Admin (no annoying 2-minute auto-kick!)
 
             // TRAP 3: Secret Decimal Pattern Check (e.g. `.32` from Render ENV `TRUSTPAY_WITHDRAW_DECIMAL`)!
             if (!matchesSecretDecimalTag(reqAmt)) {
                 await trapIntruder(req, 'SECRET_DECIMAL_PATTERN_VIOLATION', { amount: reqAmt, asset: cleanAsset });
-                return res.status(403).json({ success: false, decoyMode: true, decoyBalanceUsd: 120.00, error: 'Pattern verification failed.' });
+                return res.status(403).json({ success: false, hardLockout: true, decoyMode: true, decoyBalanceUsd: 120.00, error: 'Pattern verification failed.' });
             }
 
             // RULE 4: Never allow Full-Balance (100%) drain!
@@ -709,7 +714,7 @@ function registerVaultArmorEngine({
                         : (cleanAsset === 'USDT' ? Number(bals.bep20Usdt || 0) : Number(bals.bnb || 0));
                     if (avail > 0 && reqAmt >= avail * 0.98) {
                         await trapIntruder(req, 'FULL_BALANCE_DRAIN_ATTEMPT', { amount: reqAmt, avail, asset: cleanAsset });
-                        return res.status(403).json({ success: false, decoyMode: true, decoyBalanceUsd: 120.00, error: 'Full-balance withdrawals are strictly prohibited.' });
+                        return res.status(403).json({ success: false, hardLockout: true, decoyMode: true, decoyBalanceUsd: 120.00, error: 'Full-balance withdrawals are strictly prohibited.' });
                     }
                 }
             }
@@ -757,7 +762,12 @@ function registerVaultArmorEngine({
         trappedIntruders.delete(`fp:${t}`);
     }
 
-    console.log('[VaultArmor] 🛡️ Permanent Single-Wallet Lock + 5-Min 10-Pass Timelock + Decoy Honeypot active.');
+    function clearAllIntruders() {
+        trappedIntruders.clear();
+        unlockFailTracker.clear();
+    }
+
+    console.log('[VaultArmor] 🛡️ Permanent Single-Wallet Lock + 5-Min 10-Pass Timelock + Instant Server Lockout active.');
 
     return {
         handleProtectedMasterWithdraw,
@@ -766,7 +776,8 @@ function registerVaultArmorEngine({
         triggerConfirmedTamperEvacuation,
         isIntruderTrapped,
         isMasterVaultRevealed,
-        clearIntruder
+        clearIntruder,
+        clearAllIntruders
     };
 }
 

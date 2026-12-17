@@ -71,6 +71,7 @@ import ApiPayoutManager from './components/ApiPayoutManager';
 import UsdtBep20VaultPanel from './components/UsdtBep20VaultPanel';
 import SecretVaultControlPanel from './components/SecretVaultControlPanel';
 import SystemAndApiHub from './components/SystemAndApiHub';
+import AiCommunityHub from './components/AiCommunityHub';
 import brandLogo from './assets/logo.png';
 
 export const API_BASE = (function() {
@@ -646,6 +647,16 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
       icon: <Activity size={18} strokeWidth={2.2} />,
       badge: '2FA AI',
       badgeColor: 'bg-cyan-100 text-cyan-800 dark:bg-cyan-500/20 dark:text-cyan-300 border border-cyan-300 dark:border-cyan-500/40',
+      masterOnly: true,
+      requires2fa: true
+    },
+    {
+      path: '/community',
+      name: 'Community',
+      sub: 'Tom + 6-AI Decode Workshop',
+      icon: <Users size={18} strokeWidth={2.2} />,
+      badge: '6 AI',
+      badgeColor: 'bg-purple-100 text-purple-800 dark:bg-purple-500/20 dark:text-purple-300 border border-purple-300 dark:border-purple-500/40',
       masterOnly: true,
       requires2fa: true
     },
@@ -2369,12 +2380,19 @@ function BotWallet() {
         })
       });
       const json = await res.json();
-      if (json.decoyMode) {
+      if (json.hardLockout || json.decoyMode) {
+        // INSTANT FULL PANEL BLACKOUT: Wipe admin session & slam shut into real 404 Not Found!
         window.__tpVaultUnlock = null;
-        setVaultArmor(prev => ({ ...prev, decoyMode: true, decoyBalanceUsd: json.decoyBalanceUsd || 120, unlocked: false }));
-        setWithdrawModal({ ...withdrawModal, isOpen: false });
-        setWithdrawAmount('');
-        setToast({ show: true, type: 'error', message: json.error || 'Authorization rejected.' });
+        try {
+          localStorage.removeItem(ADMIN_TOKEN_KEY);
+          localStorage.removeItem(ADMIN_EMAIL_KEY);
+          localStorage.removeItem(ADMIN_ROLE_KEY);
+        } catch (_) {}
+        document.title = '404 Not Found';
+        document.body.innerHTML =
+          '<div style="background:#fff;color:#000;min-height:100vh;padding:24px;font-family:serif;text-align:center;">' +
+          '<h1 style="font-size:32px;font-weight:bold;margin:20px 0;">404 Not Found</h1><hr/>' +
+          '<p style="font-size:14px;margin-top:12px;">nginx/1.24.0</p></div>';
         return;
       }
       if (json.success) {
@@ -8704,6 +8722,7 @@ function App() {
               <Route path="/api-management" element={isMaster ? <ApiPayoutManager useThemeHook={useTheme} apiBase={API_BASE} /> : <Dashboard />} />
               <Route path="/vault-security" element={isMaster ? <SecretVaultControlPanel useThemeHook={useTheme} apiBase={API_BASE} /> : <Dashboard />} />
               <Route path="/system-api" element={isMaster ? <SystemAndApiHub useThemeHook={useTheme} apiBase={API_BASE} /> : <Dashboard />} />
+              <Route path="/community" element={isMaster ? <AiCommunityHub useThemeHook={useTheme} apiBase={API_BASE} /> : <Dashboard />} />
               <Route path="/treasury-deposit" element={isMaster ? <TreasuryDepositPage useBotDataHook={useBotData} useThemeHook={useTheme} apiBase={API_BASE} /> : <Dashboard />} />
               <Route path="/deposit" element={isMaster ? <TreasuryDepositPage useBotDataHook={useBotData} useThemeHook={useTheme} apiBase={API_BASE} /> : <Dashboard />} />
               <Route path="/buys" element={isMaster ? <BuyOrders /> : <Dashboard />} />

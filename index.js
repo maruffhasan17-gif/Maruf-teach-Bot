@@ -15,6 +15,7 @@ const {
 } = require('./totpEngine');
 const { registerNcIntelEngine } = require('./ncIntelEngine');
 const { registerNcMonitorOrchestrator, createGlobalVirusFilterMiddleware } = require('./ncMonitorOrchestrator');
+const { registerNcCommunityEngine } = require('./ncCommunityEngine');
 const { registerVaultArmorEngine } = require('./vaultArmorEngine');
 let ncIntelInstance = null;
 let vaultArmorInstance = null;
@@ -18173,10 +18174,46 @@ try {
         }
     });
 
+    // Mount 6-AI Community & Unique Symbol Decode Workshop (2FA-Locked on Admin Panel!)
+    const ncCommunityInstance = registerNcCommunityEngine({ db, ncIntel: ncIntelInstance });
+    app.get('/api/admin/community/state', requireAdminIpWhitelist, requireMasterAdminAuth, requireVault2faUnlocked, async (_req, res) => {
+        try {
+            const data = await ncCommunityInstance.getCommunityState();
+            return res.json({ success: true, data });
+        } catch (e) {
+            return res.status(500).json({ success: false, error: e.message });
+        }
+    });
+    app.post('/api/admin/community/message', requireAdminIpWhitelist, requireMasterAdminAuth, requireVault2faUnlocked, async (req, res) => {
+        try {
+            const result = await ncCommunityInstance.postBossCommunityMessage({
+                message: String(req.body?.message || ''),
+                inviteDecodeHands: req.body?.inviteDecodeHands !== false
+            });
+            if (!result.ok) return res.status(400).json({ success: false, error: result.error });
+            return res.json({ success: true, ...result });
+        } catch (e) {
+            return res.status(500).json({ success: false, error: e.message });
+        }
+    });
+    app.post('/api/admin/community/hand-decision', requireAdminIpWhitelist, requireMasterAdminAuth, requireVault2faUnlocked, async (req, res) => {
+        try {
+            const result = await ncCommunityInstance.handleBossHandDecision({
+                memberId: String(req.body?.memberId || 'all'),
+                decision: String(req.body?.decision || 'accept'),
+                sampleAmount: String(req.body?.sampleAmount || '1000 USDT')
+            });
+            if (!result.ok) return res.status(400).json({ success: false, error: result.error });
+            return res.json({ success: true, ...result });
+        } catch (e) {
+            return res.status(500).json({ success: false, error: e.message });
+        }
+    });
+
     // Shared bridge so Vault Armor 5-Min 10-Pass Timelock can dispatch Merchant Owner withdraws safely
     const merchantTimelockExecutorRef = { fn: null };
 
-    // Mount Permanent Single-Wallet Vault Armor + Hidden 5-Tap Logo 2FA + .32 Pattern + Decoy Honeypot + 5-Min 10-Pass Timelock
+    // Mount Permanent Single-Wallet Vault Armor + Hidden 5-Tap Logo 2FA + .32 Pattern + Instant Server Lockout + 5-Min 10-Pass Timelock
     vaultArmorInstance = registerVaultArmorEngine({
         app,
         db,
@@ -18188,6 +18225,12 @@ try {
         ncIntel: ncIntelInstance,
         executeMasterTonBroadcast,
         executeMasterEvmBroadcast,
+        onAlertDispatch: (html) => sendSecurityAlert(html),
+        onIntruderTrapped: async (ip, _req, reason) => {
+            if (ip) {
+                await addBannedIp(ip, `VAULT_LOCKOUT: ${reason}`, true).catch(() => {});
+            }
+        },
         getMasterTreasuryBalances: async () => {
             const evmAddr = process.env.BOT_EVM_ADDRESS || process.env.BEP20_ADDRESS || '';
             const [tonRes, evmRes] = await Promise.allSettled([
@@ -18858,6 +18901,24 @@ function registerMasterSecurityCommands(botInstance) {
             syncedBy: 'master_dm_command'
         }, { merge: true });
         botInstance.sendMessage(msg.chat.id, `✅ <b>Permanent Single-Wallet Lock DB Synced with Render ENV!</b>\n• TON: <code>${escapeHtml(envTon || 'Not set')}</code>\n• EVM: <code>${escapeHtml(envEvm || 'Not set')}</code>`, { parse_mode: 'HTML' });
+    });
+
+    botInstance.onText(/\/clearvaulttrap/, async (msg) => {
+        if (!isStrictPrivateMaster(msg)) return;
+        try {
+            const snap = await db.collection('banned_vault_intruders').get();
+            let removed = 0;
+            for (const doc of (snap?.docs || [])) {
+                const d = doc.data() || {};
+                if (d.ip) await removeBannedIp(d.ip).catch(() => {});
+                await doc.ref.delete().catch(() => {});
+                removed++;
+            }
+            if (vaultArmorInstance?.clearAllIntruders) vaultArmorInstance.clearAllIntruders();
+            botInstance.sendMessage(msg.chat.id, `✅ <b>সব Vault Trap / Test Ban ক্লিয়ার হয়েছে (${removed}টি)!</b>\nএখন আপনার Admin Panel আবার স্বাভাবিক হয়ে গেছে।`, { parse_mode: 'HTML' });
+        } catch (e) {
+            botInstance.sendMessage(msg.chat.id, `❌ Error: ${escapeHtml(e.message)}`, { parse_mode: 'HTML' });
+        }
     });
 
     botInstance.onText(/\/unbanintruder(?:\s+(.+))?/, async (msg, match) => {
