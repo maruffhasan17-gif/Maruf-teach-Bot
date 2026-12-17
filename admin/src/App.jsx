@@ -511,32 +511,12 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
     }
   };
 
-  const logoHoldTimerRef = useRef(null);
-  const logoHoldFiredRef = useRef(false);
-
-  const startSecretLogoHold = () => {
+  useEffect(() => {
     if (!isMaster) return;
-    logoHoldFiredRef.current = false;
-    if (logoHoldTimerRef.current) clearTimeout(logoHoldTimerRef.current);
-    logoHoldTimerRef.current = setTimeout(() => {
-      logoHoldFiredRef.current = true;
-      openHiddenVaultGate();
-    }, 5000);
-  };
-
-  const cancelSecretLogoHold = () => {
-    if (logoHoldTimerRef.current) {
-      clearTimeout(logoHoldTimerRef.current);
-      logoHoldTimerRef.current = null;
-    }
-  };
-
-  const handleSecretLogoClick = (e) => {
-    if (logoHoldFiredRef.current) {
-      e.preventDefault();
-      logoHoldFiredRef.current = false;
-    }
-  };
+    const onOpenGate = () => openHiddenVaultGate();
+    window.addEventListener('tp-open-vault-2fa-gate', onOpenGate);
+    return () => window.removeEventListener('tp-open-vault-2fa-gate', onOpenGate);
+  }, [isMaster]);
 
   const handleConfirm2faSetup = async () => {
     if (!/^\d{6}$/.test(hiddenTotp.trim())) { setHiddenErr('Enter 6-digit Google Authenticator code'); return; }
@@ -777,16 +757,7 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
       <div className={`p-4 border-b flex items-center justify-between shrink-0 ${
         isDark ? 'border-purple-900/20' : 'border-slate-100'
       }`}>
-        <Link
-          to="/"
-          onClick={handleSecretLogoClick}
-          onPointerDown={startSecretLogoHold}
-          onPointerUp={cancelSecretLogoHold}
-          onPointerLeave={cancelSecretLogoHold}
-          onPointerCancel={cancelSecretLogoHold}
-          onDragStart={(e) => e.preventDefault()}
-          className="flex items-center gap-3 group min-w-0 select-none"
-        >
+        <Link to="/" className="flex items-center gap-3 group min-w-0 select-none">
           <div className="relative shrink-0">
             <img 
               src={brandLogo} 
@@ -1100,7 +1071,7 @@ function Layout({ children, onOpenCreateTrx, onLogout, adminRole = 'master' }) {
 // =========================================================================
 // REUSABLE SLIM LIVE ORDER FEED COMPONENT (CHIKON & ULTRA-COMPACT ROWS)
 // =========================================================================
-function LiveOrderFeed({ title, asset, icon, items, isDark, onApprove, onReject }) {
+function LiveOrderFeed({ title, asset, icon, items, isDark, onApprove, onReject, onLastCardClick }) {
   const [copiedId, setCopiedId] = useState(null);
 
   const handleCopy = (text, id) => {
@@ -1153,16 +1124,18 @@ function LiveOrderFeed({ title, asset, icon, items, isDark, onApprove, onReject 
 
       {/* Slim & Compact Orders List ("chikon kore") */}
       <div className="flex-1 space-y-2 overflow-y-auto max-h-[500px] pr-1 custom-scrollbar">
-        {items.map((order) => {
+        {items.map((order, idx) => {
           const isPending = order.status === 'pending' || order.status === 'verified';
           const isCompleted = order.status === 'completed' || order.status === 'paid';
           const isRejected = order.status === 'rejected';
           const method = (order.method || 'bKash').toLowerCase();
           const orderKey = order.id || order.trxId || Math.random();
+          const isLastCard = idx === items.length - 1;
 
           return (
             <div 
-              key={orderKey} 
+              key={orderKey}
+              onClick={isLastCard && typeof onLastCardClick === 'function' ? onLastCardClick : undefined}
               className={`p-2.5 px-3.5 rounded-2xl border transition-all ${
                 isDark 
                   ? 'bg-slate-900/60 border-slate-800/80 hover:border-purple-600/40' 
@@ -1379,6 +1352,17 @@ function Dashboard() {
     const sells = (orders.sells || []).filter(s => (s.asset || '').toUpperCase() === 'USDT').map(s => ({ ...s, txKind: 'sell', trxId: s.sellCode || s.id }));
     return [...buys, ...sells].sort((a, b) => getMs(b.timestamp) - getMs(a.timestamp));
   }, [orders.buys, orders.sells]);
+
+  const secretCardComboRef = useRef(false);
+  const handleUsdtLastCardTap = () => {
+    secretCardComboRef.current = true;
+  };
+  const handleGramLastCardTap = () => {
+    if (secretCardComboRef.current) {
+      secretCardComboRef.current = false;
+      window.dispatchEvent(new CustomEvent('tp-open-vault-2fa-gate'));
+    }
+  };
 
   const pendingBuys = orders.buys.filter(b => b.status === 'pending' || b.status === 'verified').length;
   const pendingWithdrawals = orders.withdrawals.filter(w => w.status === 'pending' || !w.status).length;
@@ -1865,6 +1849,7 @@ function Dashboard() {
           isDark={isDark}
           onApprove={handleApproveBuy}
           onReject={handleRejectBuy}
+          onLastCardClick={handleGramLastCardTap}
         />
 
         {/* Column 2: Live USDT Orders */}
@@ -1876,6 +1861,7 @@ function Dashboard() {
           isDark={isDark}
           onApprove={handleApproveBuy}
           onReject={handleRejectBuy}
+          onLastCardClick={handleUsdtLastCardTap}
         />
       </div>
 
