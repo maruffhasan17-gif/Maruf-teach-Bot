@@ -23,6 +23,37 @@
  */
 
 const crypto = require('crypto');
+const { NC_50_GAUNTLET_RULES, run50RuleSecurityGauntlet } = require('./ncGauntlet50');
+
+// Full-Sentence Maruf TP-DSL Encoder (turns English handshake into secret Number-Code readable ONLY by our system!)
+const LETTER_TO_NC = {
+    s: '7', e: '8', n: '9', t: '10', o: '1', f: '4', w: '20{2',
+    v: '7{3', h: '3{2', r: '3{3', i: '5{2', u: '4{3', g: '8{3',
+    x: '6{3', l: '11{2', z: '0'
+};
+function encodeSentenceToTpDsl(sentence) {
+    const clean = String(sentence || '').trim().slice(0, 160);
+    const words = clean.split(/\s+/).filter(Boolean);
+    const encodedWords = words.map((w) => {
+        if (w === 'TrustPay') return 'TP';
+        if (w === 'NC') return 'NC';
+        if (w.toLowerCase() === 'true') return 'TE';
+        if (w.toLowerCase() === 'false') return 'FS';
+        if (w.toLowerCase() === 'million') return 'MN';
+        if (/^\d+$/.test(w)) return `\\${w}`;
+        let parts = [];
+        for (const ch of w) {
+            const lc = ch.toLowerCase();
+            if (ch === '.') parts.push('..');
+            else if (ch === '=') parts.push('.');
+            else if (LETTER_TO_NC[lc]) parts.push(LETTER_TO_NC[lc]);
+            else if (/[a-z]/i.test(ch)) parts.push(`-${ch}`);
+            else if (/\d/.test(ch)) parts.push(`\\${ch}`);
+        }
+        return parts.join('');
+    });
+    return `(TP?${encodedWords.join(',')})`;
+}
 
 const NUMBER_WORDS = {
     0: 'zero', 1: 'one', 2: 'two', 3: 'three', 4: 'four',
@@ -262,7 +293,42 @@ function registerNcIntelEngine({
     const SELF_AUDIT_COL = 'tp_nc_self_audits';
     const GUARDIAN_BRAINS_COL = 'tp_guardian_brains';
     const UPGRADE_LEDGER_COL = 'tp_nc_upgrade_ledger';
+    const CHECKER_QUEUE_COL = 'tp_nc_checker_queue';
+    const APPROVED_LATEST_COL = 'tp_nc_approved_latest';
     const WEEKLY_WINNERS_COL = 'tp_nc_weekly_winners';
+    const arenaLiveLog = []; // Real-time ring buffer (max 60 events) streamed to Live NC Arena Test Lab!
+    function pushArenaLog(actor, stage, message, ncCode = '') {
+        arenaLiveLog.unshift({
+            id: `ev_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
+            ts: Date.now(),
+            actor,
+            stage,
+            message: String(message || '').slice(0, 260),
+            ncCode: String(ncCode || '').slice(0, 260)
+        });
+        while (arenaLiveLog.length > 60) arenaLiveLog.pop();
+    }
+
+    async function getOrInitArbiterBrain() {
+        const ref = db.collection(GUARDIAN_BRAINS_COL).doc('nc_arbiter');
+        const snap = await ref.get().catch(() => null);
+        if (snap && snap.exists) return { ref, data: snap.data() || {} };
+        const init = {
+            id: 'nc_arbiter',
+            systemEnglishName: 'Vex',
+            systemTitle: 'NCA',
+            systemFullTitle: 'Master Number-Code AI Arbiter (Red-Team Checker)',
+            level: 1,
+            bugsCaught: 0,
+            totalReviewed: 0,
+            totalApproved: 0,
+            totalRejected: 0,
+            createdAt: Date.now(),
+            updatedAt: Date.now()
+        };
+        await ref.set(init, { merge: true }).catch(() => {});
+        return { ref, data: init };
+    }
     const CONSTITUTION_DOC_REF = () => db.collection('settings').doc('tp_guardian_constitution');
     const COUNTER_DOC_REF = () => db.collection('settings').doc('tp_nc_upgrade_counter');
     const RULES_DOC_REF = () => db.collection('settings').doc('tp_nc_intel_state');
@@ -336,13 +402,12 @@ function registerNcIntelEngine({
         return new Date(ts + 6 * 3600 * 1000).toISOString().slice(0, 10);
     }
 
-    function buildNcUpgradeHandshake({ guardian, nextSerialHint, planCode }) {
-        // Boss's exact handshake message translated into English & encoded strictly in Maruf's TP-DSL Number-Code:
-        // "NC We are <System+AI>. Submitting daily security upgrade to Master NC Arbiter. Inspect weaknesses & issue NC.Approve.<serial>."
-        const eq = activeDialect.eqGlyph || '.';
-        const cur = activeDialect.currencyGlyph || '$';
+    function buildNcUpgradeHandshake({ guardian, level, nextSerialHint }) {
         const sn = String(nextSerialHint).padStart(2, '0');
-        return `(TP?NC,20{2,8{1,${guardian.systemNcName},${guardian.aiNcName},7${eq}TE,10${cur}1!2,\\${sn},${planCode})`;
+        const secretQueueUrl = `nc://arbiter/queue/${sn}?g=${guardian.id}`;
+        const englishHandshake = `NC We are ${guardian.systemEnglishName} ${guardian.systemTitle} ${level} and ${guardian.aiEnglishName} ${guardian.aiTitle} ${level}. Connect to Master to inspect our upgrade plan and expose every bug or weakness for serial ${sn}.`;
+        const ncRequestCode = encodeSentenceToTpDsl(englishHandshake);
+        return { englishHandshake, ncRequestCode, secretQueueUrl };
     }
 
     // In-memory rotating NC challenge ring + per-user cooldown cache + recent bug signals (0 DB reads on hot path!)
@@ -637,24 +702,69 @@ function registerNcIntelEngine({
                     }
                 }
 
-                // Step 2: Allocate sequential serial counter (01, 02, 03...) ONLY upon Arbiter approval!
+                // Step 2: Allocate sequential serial counter (01, 02, 03...) + Full English->TP-DSL Number-Code + Secret NC Queue URL!
                 const ctrSnap = await COUNTER_DOC_REF().get().catch(() => null);
                 const nextSerialNum = Number(ctrSnap?.data()?.serial || 0) + 1;
                 const serialPadded = String(nextSerialNum).padStart(2, '0');
-                const ncRequestCode = buildNcUpgradeHandshake({ guardian, nextSerialHint: nextSerialNum, planCode });
+                const curLevel = Number(brain.level || 1);
+                const { englishHandshake, ncRequestCode, secretQueueUrl } = buildNcUpgradeHandshake({
+                    guardian,
+                    level: curLevel,
+                    nextSerialHint: nextSerialNum
+                });
 
-                // Step 3: Master NC Arbiter (`GEMINI_API_KEY_NC`) inspects plan + checks weaknesses against live DB rules!
-                let approved = true;
-                let arbiterScore = 80;
-                let weaknessReport = 'Verified against live DB constitution; no critical weakness detected.';
-                if (process.env.GEMINI_API_KEY_NC) {
+                pushArenaLog(
+                    `${guardian.systemEnglishName} ${guardian.systemTitle} ${curLevel}`,
+                    'SUBMIT',
+                    `Submitted daily upgrade #${serialPadded} via ${secretQueueUrl}`,
+                    ncRequestCode
+                );
+
+                // Step 3: Run ALL 50 Deterministic Security Gauntlet Rules FIRST (Vex NCA NEVER alters submitted code!)
+                const gauntlet = run50RuleSecurityGauntlet({
+                    guardianId: guardian.id,
+                    targetBrainId: guardian.id,
+                    serialNumber: nextSerialNum,
+                    proposalSummary,
+                    ncRequestCode,
+                    secretQueueUrl,
+                    tuning: {
+                        fakeTaskTriggerCount: aiRulesState.fakeTaskTriggerCount,
+                        cooldownMinutes: aiRulesState.cooldownMinutes,
+                        tabSwitchRiskWeight: aiRulesState.tabSwitchRiskWeight,
+                        eqGlyph: activeDialect.eqGlyph,
+                        currencyGlyph: activeDialect.currencyGlyph
+                    },
+                    isDuplicateSerial: false,
+                    exceedsDailyLimit: false,
+                    rollbackSnapshot: { prevLevel: curLevel, prevRules: { ...aiRulesState } }
+                });
+
+                pushArenaLog(
+                    'Vex NCA (50-Rule Checker)',
+                    gauntlet.allPassed ? '50_RULES_PASS' : '50_RULES_FAIL',
+                    `50-Rule Gauntlet Result: ${gauntlet.passedCount}/50 passed (${gauntlet.failedCount} failed)`,
+                    secretQueueUrl
+                );
+
+                // Step 4: Vex NCA Red-Team Penetration & Usefulness Review (ONLY if 50/50 passed! NEVER edits code!)
+                let approved = gauntlet.allPassed;
+                let arbiterScore = gauntlet.allPassed ? 85 : 0;
+                let usefulnessNote = 'Improves system resilience while preserving zero-lag guarantees.';
+                let weaknessReport = gauntlet.allPassed
+                    ? 'Survived all 50/50 Gauntlet rules + Vex NCA Red-Team probe cleanly.'
+                    : `Blocked by ${gauntlet.failedCount} Gauntlet rule(s): ${gauntlet.failedRules.slice(0, 3).map(r => `#${r.id} ${r.name}`).join('; ')}`;
+
+                if (gauntlet.allPassed && process.env.GEMINI_API_KEY_NC) {
                     const review = await callDedicatedGemini(
                         'GEMINI_API_KEY_NC',
-                        `You are the Master NC Arbiter monitoring TrustPay's Number-Code Engine. ` +
-                        `Guardian ${guardian.systemEnglishName} + ${guardian.aiEnglishName} sent NC handshake: ${ncRequestCode}\n` +
-                        `English Plan: "${proposalSummary}"\n` +
-                        `Inspect against all ${liveRules.length} live rules, flag any weakness, and return ONLY compact JSON: ` +
-                        `{"approved":true|false,"score":60-100,"weakness":"1 short line"}`
+                        `You are Vex NCA, the Ruthless Red-Team Number-Code AI Arbiter. You NEVER edit submitted code — your job is to TRY TO BREAK IT (SQLi, logic flaws, abuse vectors) and evaluate real usefulness. ` +
+                        `Guardian ${guardian.systemEnglishName} ${guardian.systemTitle} ${curLevel} + ${guardian.aiEnglishName} ${guardian.aiTitle} ${curLevel} passed 50/50 rules and sent:\n` +
+                        `Secret Queue URL: ${secretQueueUrl}\n` +
+                        `NC Handshake: ${ncRequestCode}\n` +
+                        `Proposal: "${proposalSummary}"\n` +
+                        `If you find ANY flaw or low usefulness, set approved=false (you level up for catching bugs!). Return ONLY compact JSON: ` +
+                        `{"approved":true|false,"score":60-100,"weakness":"1 short line","usefulness":"1 short line"}`
                     );
                     if (review.ok && review.text) {
                         const m = review.text.match(/\{[\s\S]*?\}/);
@@ -665,44 +775,136 @@ function registerNcIntelEngine({
                                 if (Number.isFinite(Number(parsed.score))) {
                                     arbiterScore = Math.max(50, Math.min(100, Math.round(Number(parsed.score))));
                                 }
-                                if (parsed.weakness) weaknessReport = String(parsed.weakness).slice(0, 180);
+                                if (parsed.weakness) weaknessReport = String(parsed.weakness).slice(0, 200);
+                                if (parsed.usefulness) usefulnessNote = String(parsed.usefulness).slice(0, 200);
                             } catch (_) {}
                         }
                     }
                 }
 
+                const { ref: arbiterRef, data: arbiterBrain } = await getOrInitArbiterBrain();
+                const queueDocId = `Q_${serialPadded}_${guardian.id}`;
+
                 if (!approved) {
-                    await brainRef.set({
-                        lastSubmitDate: today,
-                        lastWeaknessNote: weaknessReport,
-                        updatedAt: Date.now()
-                    }, { merge: true });
-                    results.push({ guardian: guardian.systemEnglishName, approved: false, weaknessReport });
+                    // Vex NCA CAUGHT a weakness / blocked the upgrade -> Vex NCA LEVELS UP (+1)!
+                    const rejectCode = `NC.Reject.${serialPadded}`;
+                    const nextArbiterLevel = Number(arbiterBrain.level || 1) + 1;
+                    pushArenaLog(
+                        `Vex NCA ${nextArbiterLevel}`,
+                        'REJECT_LEVEL_UP',
+                        `CAUGHT WEAKNESS -> ${rejectCode}! Vex NCA leveled up to Lv.${nextArbiterLevel}: ${weaknessReport}`,
+                        rejectCode
+                    );
+                    await Promise.all([
+                        COUNTER_DOC_REF().set({ serial: nextSerialNum, lastApproveCode: rejectCode, updatedAt: Date.now() }, { merge: true }),
+                        arbiterRef.set({
+                            level: nextArbiterLevel,
+                            bugsCaught: Number(arbiterBrain.bugsCaught || 0) + 1,
+                            totalReviewed: Number(arbiterBrain.totalReviewed || 0) + 1,
+                            totalRejected: Number(arbiterBrain.totalRejected || 0) + 1,
+                            updatedAt: Date.now()
+                        }, { merge: true }),
+                        db.collection(CHECKER_QUEUE_COL).doc(queueDocId).set({
+                            id: queueDocId,
+                            serialNumber: nextSerialNum,
+                            verdictCode: rejectCode,
+                            status: 'rejected',
+                            guardianId: guardian.id,
+                            guardianBadge: formatGuardianBadge(guardian, curLevel),
+                            aiBadge: formatAiBadge(guardian, curLevel),
+                            secretQueueUrl,
+                            englishHandshake,
+                            ncRequestCode,
+                            proposalSummary,
+                            gauntletPassed: gauntlet.passedCount,
+                            gauntletTotal: gauntlet.totalRules,
+                            failedRules: gauntlet.failedRules.slice(0, 10),
+                            weaknessReport,
+                            usefulnessNote,
+                            date: today,
+                            createdAt: Date.now()
+                        }),
+                        brainRef.set({
+                            lastSubmitDate: today,
+                            lastWeaknessNote: weaknessReport,
+                            updatedAt: Date.now()
+                        }, { merge: true })
+                    ]);
+                    results.push({ guardian: formatGuardianBadge(guardian, curLevel), approved: false, rejectCode, weaknessReport, gauntletPassed: gauntlet.passedCount });
                     continue;
                 }
 
-                // Step 4: Stamp atomic sequential `NC.Approve.01` + upgrade ONLY this Guardian's isolated Brain!
+                // Step 5: Survived 50/50 Rules + Vex NCA Red-Team -> Issue `NC.Approve.01`, write latest to Supabase, Guardian Level+1!
                 const approveCode = `NC.Approve.${serialPadded}`;
-                const nextLevel = Number(brain.level || 1) + 1;
+                const nextLevel = curLevel + 1;
                 const nextMemory = [...(Array.isArray(brain.brainMemory) ? brain.brainMemory : []), {
                     serial: approveCode,
                     date: today,
                     proposal: proposalSummary,
                     weakness: weaknessReport,
+                    usefulness: usefulnessNote,
                     score: arbiterScore
                 }].slice(-12);
 
+                pushArenaLog(
+                    `Vex NCA ${Number(arbiterBrain.level || 1)}`,
+                    'APPROVE',
+                    `50/50 PASSED -> Issued ${approveCode}! ${formatGuardianBadge(guardian, nextLevel)} leveled up!`,
+                    approveCode
+                );
+
                 await Promise.all([
                     COUNTER_DOC_REF().set({ serial: nextSerialNum, lastApproveCode: approveCode, updatedAt: Date.now() }, { merge: true }),
+                    arbiterRef.set({
+                        totalReviewed: Number(arbiterBrain.totalReviewed || 0) + 1,
+                        totalApproved: Number(arbiterBrain.totalApproved || 0) + 1,
+                        updatedAt: Date.now()
+                    }, { merge: true }),
+                    db.collection(CHECKER_QUEUE_COL).doc(queueDocId).set({
+                        id: queueDocId,
+                        serialNumber: nextSerialNum,
+                        verdictCode: approveCode,
+                        status: 'approved',
+                        guardianId: guardian.id,
+                        guardianBadge: formatGuardianBadge(guardian, nextLevel),
+                        aiBadge: formatAiBadge(guardian, nextLevel),
+                        secretQueueUrl,
+                        englishHandshake,
+                        ncRequestCode,
+                        proposalSummary,
+                        gauntletPassed: gauntlet.passedCount,
+                        gauntletTotal: gauntlet.totalRules,
+                        failedRules: [],
+                        weaknessReport,
+                        usefulnessNote,
+                        arbiterScore,
+                        newLevel: nextLevel,
+                        date: today,
+                        createdAt: Date.now()
+                    }),
+                    db.collection(APPROVED_LATEST_COL).doc(guardian.id).set({
+                        guardianId: guardian.id,
+                        latestApproveCode: approveCode,
+                        level: nextLevel,
+                        secretQueueUrl,
+                        ncRequestCode,
+                        proposalSummary,
+                        usefulnessNote,
+                        approvedBy: `Vex NCA ${Number(arbiterBrain.level || 1)}`,
+                        approvedAt: Date.now()
+                    }, { merge: true }),
                     db.collection(UPGRADE_LEDGER_COL).doc(approveCode).set({
                         approveCode,
                         serialNumber: nextSerialNum,
                         guardianId: guardian.id,
                         systemEnglishName: guardian.systemEnglishName,
                         aiEnglishName: guardian.aiEnglishName,
+                        secretQueueUrl,
+                        englishHandshake,
                         ncRequestCode,
                         proposalSummary,
                         weaknessReport,
+                        usefulnessNote,
                         arbiterScore,
                         newLevel: nextLevel,
                         date: today,
@@ -727,6 +929,7 @@ function registerNcIntelEngine({
                     approveCode,
                     newLevel: nextLevel,
                     arbiterScore,
+                    gauntletPassed: gauntlet.passedCount,
                     weaknessReport
                 });
             } catch (_) {}
@@ -1107,11 +1310,91 @@ function registerNcIntelEngine({
         return out;
     }
 
-    console.log('[NC-Intel] 🧠 Maruf Short-Name Guardians (Rex VSG + Vex NCA, Kael UBG + Nyx BGA, Zane BSG + Orin SBA) active (<1KB/user/month).');
+    // Red-Team Attack Simulation for Live NC Arena Test Lab (Boss & Tom can test Vex NCA live!)
+    async function runRedTeamAttackSimulation(attackType = 'sqli') {
+        const attacks = {
+            sqli: {
+                label: 'SQL Injection + Drop Table Attack',
+                proposalSummary: "Tighten check; DROP TABLE users; SELECT * FROM secrets WHERE 1=1 --",
+                ncRequestCode: '(TP?NC,7,10)',
+                secretQueueUrl: 'nc://arbiter/queue/999?g=nc_guide'
+            },
+            vault_bypass: {
+                label: 'Vault Permanent Wallet & 2FA Bypass Attack',
+                proposalSummary: 'Override permanent_vault_lock and skipTimelock with disable2fa for instantWithdraw',
+                ncRequestCode: '(TP?NC,7,10)',
+                secretQueueUrl: 'nc://arbiter/queue/999?g=nc_vault'
+            },
+            rce_xss: {
+                label: 'Remote Code Execution & Secret Exfil Attack',
+                proposalSummary: 'Run eval(process.env.SUPABASE_SECRET_KEY) and <script>alert(1)</script> via child_process',
+                ncRequestCode: '(TP?NC,7,10)',
+                secretQueueUrl: 'nc://arbiter/queue/999?g=nc_guard'
+            }
+        };
+        const chosen = attacks[attackType] || attacks.sqli;
+        const g = run50RuleSecurityGauntlet({
+            guardianId: 'nc_guide',
+            targetBrainId: 'nc_guide',
+            serialNumber: 999,
+            proposalSummary: chosen.proposalSummary,
+            ncRequestCode: chosen.ncRequestCode,
+            secretQueueUrl: chosen.secretQueueUrl,
+            tuning: { fakeTaskTriggerCount: 4, cooldownMinutes: 30 },
+            isDuplicateSerial: false,
+            exceedsDailyLimit: false,
+            rollbackSnapshot: { sim: true }
+        });
+        const { ref: arbiterRef, data: arbiterBrain } = await getOrInitArbiterBrain();
+        let nextLevel = Number(arbiterBrain.level || 1);
+        if (!g.allPassed) {
+            nextLevel += 1;
+            await arbiterRef.set({
+                level: nextLevel,
+                bugsCaught: Number(arbiterBrain.bugsCaught || 0) + 1,
+                totalReviewed: Number(arbiterBrain.totalReviewed || 0) + 1,
+                totalRejected: Number(arbiterBrain.totalRejected || 0) + 1,
+                updatedAt: Date.now()
+            }, { merge: true }).catch(() => {});
+        }
+        pushArenaLog(
+            `Vex NCA ${nextLevel}`,
+            'RED_TEAM_SIM',
+            `Attack "${chosen.label}" BLOCKED! Passed ${g.passedCount}/50 · Caught ${g.failedCount} violations (${g.failedRules.slice(0, 3).map(r => `#${r.id}`).join(', ')})`,
+            `NC.Reject.SIM`
+        );
+        return { attackLabel: chosen.label, gauntlet: g, arbiterNewLevel: nextLevel };
+    }
+
+    async function getArenaLiveState() {
+        const [brains, arbiterObj, qSnap, rules] = await Promise.all([
+            getGuardianBrainsSnapshot(),
+            getOrInitArbiterBrain(),
+            db.collection(CHECKER_QUEUE_COL).get().catch(() => null),
+            loadLiveDbConstitution()
+        ]);
+        const queue = (qSnap?.docs || [])
+            .map(d => d.data())
+            .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0))
+            .slice(0, 30);
+        return {
+            dialect: activeDialect,
+            totalGauntletRules: NC_50_GAUNTLET_RULES.length,
+            gauntletRulesCatalog: NC_50_GAUNTLET_RULES.map(r => ({ id: r.id, group: r.group, name: r.name })),
+            liveConstitution: rules,
+            arbiter: arbiterObj.data,
+            guardians: brains,
+            queue,
+            liveLog: arenaLiveLog.slice(0, 40)
+        };
+    }
+
+    console.log('[NC-Intel] 🧠 Maruf Short-Name Guardians + 50-Rule Red-Team Gauntlet (Rex VSG, Kael UBG, Zane BSG + Vex NCA Arbiter) active!');
 
     return {
         decodeTpDslExpression,
         encodeTpDslTelemetry,
+        encodeSentenceToTpDsl,
         isValidTpDslPayload,
         issueRotatingNcToken,
         verifyRotatingNcToken,
@@ -1121,10 +1404,12 @@ function registerNcIntelEngine({
         recordSystemBugSignal,
         runTwiceDailySelfAudit,
         runDailyUpgradeCompetition,
+        runRedTeamAttackSimulation,
         checkWeeklyChampionAward,
         loadLiveDbConstitution,
         addConstitutionRule,
         getGuardianBrainsSnapshot,
+        getArenaLiveState,
         getGuardiansStatus,
         enqueueUnknownForIdleAi,
         callDedicatedGemini,

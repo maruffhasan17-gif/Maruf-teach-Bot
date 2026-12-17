@@ -17937,6 +17937,35 @@ try {
         requireMasterAdminAuth
     });
 
+    // Protected Live NC Arena Test Lab endpoints on Main Server (IP-Whitelisted + Master Auth!)
+    app.get(`${ADMIN_SECRET_PATH}/nc-arena`, requireAdminIpWhitelist, (_req, res) => {
+        res.sendFile(path.join(__dirname, 'ncArenaLab.html'));
+    });
+    app.get('/api/admin/nc-arena/state', requireAdminIpWhitelist, requireMasterAdminAuth, async (_req, res) => {
+        try {
+            const data = await ncIntelInstance.getArenaLiveState();
+            return res.json({ success: true, data });
+        } catch (e) {
+            return res.status(500).json({ success: false, error: e.message });
+        }
+    });
+    app.post('/api/admin/nc-arena/run-competition', requireAdminIpWhitelist, requireMasterAdminAuth, async (_req, res) => {
+        try {
+            const results = await ncIntelInstance.runDailyUpgradeCompetition(true);
+            return res.json({ success: true, results });
+        } catch (e) {
+            return res.status(500).json({ success: false, error: e.message });
+        }
+    });
+    app.post('/api/admin/nc-arena/simulate-attack', requireAdminIpWhitelist, requireMasterAdminAuth, async (req, res) => {
+        try {
+            const result = await ncIntelInstance.runRedTeamAttackSimulation(String(req.body?.attackType || 'sqli'));
+            return res.json({ success: true, result });
+        } catch (e) {
+            return res.status(500).json({ success: false, error: e.message });
+        }
+    });
+
     // Shared bridge so Vault Armor 5-Min 10-Pass Timelock can dispatch Merchant Owner withdraws safely
     const merchantTimelockExecutorRef = { fn: null };
 

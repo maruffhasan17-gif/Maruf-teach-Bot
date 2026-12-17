@@ -19,6 +19,8 @@
  */
 
 require('dotenv').config({ override: true });
+const path = require('path');
+const crypto = require('crypto');
 const express = require('express');
 const axios = require('axios');
 const { getSupabaseFirestore } = require('./supabase_firestore_engine');
@@ -40,6 +42,20 @@ if (!supabaseUrl || !supabaseKey) {
 const { db } = getSupabaseFirestore({ supabaseUrl, supabaseKey });
 const MASTER_ADMIN_ID = String(process.env.MASTER_ADMIN_ID || '8799135330').trim();
 const BOT_TOKEN = String(process.env.BOT_TOKEN || '').trim();
+const NC_ARENA_KEY = String(process.env.NC_ARENA_KEY || '').trim();
+
+function requireArenaKey(req, res, next) {
+    if (!NC_ARENA_KEY) {
+        return res.status(503).json({ success: false, error: 'Set NC_ARENA_KEY in Server 2 Environment Variables to unlock Test Lab.' });
+    }
+    const supplied = String(req.query?.key || req.headers['x-nc-arena-key'] || '').trim();
+    const a = Buffer.from(supplied, 'utf8');
+    const b = Buffer.from(NC_ARENA_KEY, 'utf8');
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+        return res.status(403).json({ success: false, error: 'Unauthorized NC Arena key.' });
+    }
+    return next();
+}
 
 // Lightweight HTTP-only Telegram DM sender (NO polling — ZERO 409 conflict with Main Bot!)
 const dmBotShim = {
@@ -63,7 +79,7 @@ const dmBotShim = {
 const app = express();
 app.use(express.json({ limit: '128kb' }));
 
-// Mount NC Intel Engine in Dedicated Worker Mode (runs Aegis+Vex, Kael+Nyx, Draven+Orin 24/7!)
+// Mount NC Intel Engine in Dedicated Worker Mode (runs Rex VSG, Kael UBG, Zane BSG + Vex NCA 50-Rule Arbiter 24/7!)
 const ncWorker = registerNcIntelEngine({
     app,
     db,
@@ -72,6 +88,38 @@ const ncWorker = registerNcIntelEngine({
     verifyRequestCallerIdentity: () => false,
     requireMasterAdminAuth: null,
     isDedicatedWorker: true
+});
+
+// Protected Live Visual Test Lab Website (Open at: https://your-worker-url/nc-arena?key=YOUR_NC_ARENA_KEY)
+app.get('/nc-arena', requireArenaKey, (_req, res) => {
+    res.sendFile(path.join(__dirname, 'ncArenaLab.html'));
+});
+
+app.get('/api/nc-arena/state', requireArenaKey, async (_req, res) => {
+    try {
+        const data = await ncWorker.getArenaLiveState();
+        return res.json({ success: true, data });
+    } catch (e) {
+        return res.status(500).json({ success: false, error: e.message });
+    }
+});
+
+app.post('/api/nc-arena/run-competition', requireArenaKey, async (_req, res) => {
+    try {
+        const results = await ncWorker.runDailyUpgradeCompetition(true);
+        return res.json({ success: true, results });
+    } catch (e) {
+        return res.status(500).json({ success: false, error: e.message });
+    }
+});
+
+app.post('/api/nc-arena/simulate-attack', requireArenaKey, async (req, res) => {
+    try {
+        const result = await ncWorker.runRedTeamAttackSimulation(String(req.body?.attackType || 'sqli'));
+        return res.json({ success: true, result });
+    } catch (e) {
+        return res.status(500).json({ success: false, error: e.message });
+    }
 });
 
 // Tiny Health Endpoint (keeps Render Free/Paid Web Service green!)
@@ -92,5 +140,5 @@ app.get(['/', '/health'], async (_req, res) => {
 
 const PORT = Number(process.env.PORT || 4100);
 app.listen(PORT, () => {
-    console.log(`🛡️ [NC-Worker] Dedicated Guardians Server online on port ${PORT} (Shared Supabase DB, Zero Main-Server Load!)`);
+    console.log(`🛡️ [NC-Worker] Dedicated Guardians Server + Live 50-Rule Test Lab online on port ${PORT}`);
 });
