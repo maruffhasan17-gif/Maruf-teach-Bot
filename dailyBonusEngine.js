@@ -110,6 +110,8 @@ function registerDailyBonusEngine({
     checkUserAccountActive,
     saveUserMasterData,
     getWebAppUrl,
+    getClientIp,
+    MASTER_ADMIN_ID = process.env.MASTER_ADMIN_ID || '8799135330',
     invalidateLeaderboardCache
 }) {
     const E = {
@@ -330,6 +332,10 @@ function registerDailyBonusEngine({
         if (!checkRateLimit(`dbonus_claim_${strUid}`, 10, 60000)) {
             return res.status(429).json({ success: false, error: 'একটু অপেক্ষা করে আবার চেষ্টা করুন।' });
         }
+        const clientIp = typeof getClientIp === 'function' ? getClientIp(req) : (req.ip || 'unknown');
+        if (!checkRateLimit(`dbonus_ip_${clientIp}`, 25, 60000)) {
+            return res.status(429).json({ success: false, error: 'একই নেটওয়ার্ক থেকে খুব বেশি চেষ্টা করা হয়েছে। একটু পর চেষ্টা করুন।' });
+        }
         if (!verifyRequestCallerIdentity(req, strUid)) {
             return res.status(403).json({ success: false, error: 'অননুমোদিত রিকোয়েস্ট (Identity verification failed)।' });
         }
@@ -337,6 +343,11 @@ function registerDailyBonusEngine({
         const activeCheck = await checkUserAccountActive(strUid);
         if (!activeCheck.ok) {
             return res.status(403).json({ success: false, error: activeCheck.error });
+        }
+        // Require an existing registered user document (blocks stub-account farming!)
+        const regSnap = await db.collection('users').doc(strUid).get().catch(() => null);
+        if (!regSnap || !regSnap.exists) {
+            return res.status(403).json({ success: false, error: 'অ্যাকাউন্ট পাওয়া যায়নি। প্রথমে TrustPay অ্যাপে সাইন-ইন করুন।' });
         }
 
         if (!acquireUserFinancialLock(strUid, 12000)) {
@@ -514,8 +525,8 @@ function registerDailyBonusEngine({
         }
     });
 
-    // 5. OWNER-ONLY TELEGRAM COMMAND: /setstreak <days> [userId] (Master Admin 8799135330 private chat only!)
-    const OWNER_UID = '8799135330';
+    // 5. OWNER-ONLY TELEGRAM COMMAND: /setstreak <days> [userId] (Master Admin private chat only!)
+    const OWNER_UID = String(MASTER_ADMIN_ID || '8799135330');
     if (bot && typeof bot.onText === 'function') {
         bot.onText(/^\/setstreak(?:\s+(\d+))?(?:\s+(\d+))?$/i, async (msg, match) => {
             const senderId = String(msg?.from?.id || '');

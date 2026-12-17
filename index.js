@@ -749,15 +749,39 @@ async function loadConfig() {
     } catch(e) { console.error("Config load error:", e); }
 }
 loadConfig();
+const ALLOWED_BOT_CONFIG_KEYS = new Set([
+    'adminBkash', 'adminNagad', 'adminRocket', 'adminUpay',
+    'adminGroupId', 'withdrawGroupId', 'payoutGroupId', 'dataGroupId', 'logGroupId',
+    'withdrawEnabled', 'bkashWithdrawEnabled', 'nagadWithdrawEnabled',
+    'withdrawDisabledNotice', 'bkashDisabledNotice', 'nagadDisabledNotice',
+    'buyRateUsdt', 'buyRateGram', 'buyRateTon', 'sellRateUsdt', 'sellRateGram', 'sellRateTon',
+    'minBuyBdt', 'maxBuyBdt', 'minWithdrawBdt', 'maxWithdrawBdt',
+    'maintenanceMode', 'maintenanceMessage', 'supportUsername', 'officialChannel', 'payoutChannel',
+    'monetagZoneId', 'adsgramBlockId', 'adsgramRewardBdt', 'referralRewardBdt', 'welcomeBonusBdt',
+    'autoSwapEnabled', 'autoPayoutEnabled', 'tonBuyMargin', 'usdtBuyMargin', 'gramBuyMargin',
+    'bKashNumber', 'nagadNumber', 'bkashNumber', 'bkashAgent', 'nagadAgent', 'noticeText', 'bannerText'
+]);
 async function saveConfig(newConf) {
-    if (newConf.withdrawEnabled !== undefined) newConf.withdrawEnabled = Boolean(newConf.withdrawEnabled);
-    if (newConf.bkashWithdrawEnabled !== undefined) newConf.bkashWithdrawEnabled = Boolean(newConf.bkashWithdrawEnabled);
-    if (newConf.nagadWithdrawEnabled !== undefined) newConf.nagadWithdrawEnabled = Boolean(newConf.nagadWithdrawEnabled);
-    botConfig = { ...botConfig, ...newConf };
+    if (!newConf || typeof newConf !== 'object' || Array.isArray(newConf)) return;
+    const filtered = {};
+    for (const [k, v] of Object.entries(newConf)) {
+        if (!ALLOWED_BOT_CONFIG_KEYS.has(k)) continue;
+        if (k === 'withdrawEnabled' || k === 'bkashWithdrawEnabled' || k === 'nagadWithdrawEnabled' || k === 'maintenanceMode' || k === 'autoSwapEnabled' || k === 'autoPayoutEnabled') {
+            filtered[k] = Boolean(v);
+        } else if (typeof v === 'string') {
+            filtered[k] = v.slice(0, 1000);
+        } else if (typeof v === 'number' && Number.isFinite(v)) {
+            filtered[k] = v;
+        } else if (typeof v === 'boolean') {
+            filtered[k] = v;
+        }
+    }
+    if (Object.keys(filtered).length === 0) return;
+    botConfig = { ...botConfig, ...filtered };
     try {
         fs.writeFileSync(path.join(__dirname, 'config.json'), JSON.stringify(botConfig, null, 2), 'utf8');
     } catch (_) {}
-    try { await db.collection('settings').doc('config').set(botConfig, { merge: true }); } catch(e) {}
+    try { await db.collection('settings').doc('config').set(filtered, { merge: true }); } catch(e) {}
 }
 
 
@@ -1123,7 +1147,7 @@ function runInputSanitizationGuard(req, res, next) {
     const p2 = req.query ? sanitizeInputPayload(req.query) : false;
     const p3 = req.params ? sanitizeInputPayload(req.params) : false;
     const lowerPath = String(req.path || '').toLowerCase();
-    if ((p1 || p2 || p3) && (lowerPath.startsWith('/api/admin') || lowerPath.startsWith('/api/miniapp/') || lowerPath.startsWith('/api/v1/') || lowerPath.startsWith('/api/portal/') || lowerPath.startsWith('/api/two-step'))) {
+    if ((p1 || p2 || p3) && (lowerPath.startsWith('/api/admin') || lowerPath.startsWith('/api/miniapp/') || lowerPath.startsWith('/api/v1/') || lowerPath.startsWith('/api/portal/') || lowerPath.startsWith('/api/two-step') || lowerPath === '/api/settings' || lowerPath === '/api/withdraw')) {
         const ip = getClientIp(req);
         console.warn(`[SQLiShield] 🚨 Blocked injection probe on ${req.path} from IP ${ip}`);
         if (typeof sendSecurityAlert === 'function') {
@@ -1233,7 +1257,7 @@ function verifyTelegramInitData(initDataString, botToken) {
         if (bufA.length !== bufB.length || !crypto.timingSafeEqual(bufA, bufB)) return null;
         const authDate = parseInt(urlParams.get('auth_date') || '0', 10);
         const now = Math.floor(Date.now() / 1000);
-        if (!authDate || authDate > now + 300 || now - authDate > 86400 * 7) return null;
+        if (!authDate || authDate > now + 300 || now - authDate > 86400) return null;
         const userJson = urlParams.get('user');
         return userJson ? JSON.parse(userJson) : null;
     } catch (_) {
@@ -1280,13 +1304,6 @@ async function checkUserAccountActive(userId) {
     }
     const uData = userDoc.data() || {};
 
-    // Auto-clear any legacy false-positive automated balance restriction
-    if (uData.status === 'restricted' && !uData.restrictedUntil && String(uData.restrictReason || '').includes('অসামঞ্জস্যপূর্ণ')) {
-        uData.status = 'active';
-        uData.restrictReason = null;
-        userRef.set({ status: 'active', restrictReason: null }, { merge: true }).catch(() => {});
-    }
-
     const isBanned = uData.status === 'banned' || Boolean(uData.isBanned);
     const isRestricted = uData.status === 'restricted' && (!uData.restrictedUntil || new Date(uData.restrictedUntil) > new Date());
     if (isBanned) {
@@ -1329,13 +1346,6 @@ async function auditBalanceProvenance(userId, requestedAmount = 0, actionType = 
         }
     }
 
-    // Auto-clear any legacy false-positive automated balance restriction before evaluating fresh ledger
-    if (uData.status === 'restricted' && !uData.restrictedUntil && String(uData.restrictReason || '').includes('অসামঞ্জস্যপূর্ণ')) {
-        uData.status = 'active';
-        uData.restrictReason = null;
-        await userRef.set({ status: 'active', restrictReason: null }, { merge: true }).catch(() => {});
-    }
-    
     // 1. Status Check
     const isBanned = uData.status === 'banned' || Boolean(uData.isBanned);
     const isRestricted = uData.status === 'restricted' && (!uData.restrictedUntil || new Date(uData.restrictedUntil) > new Date());
@@ -1402,7 +1412,8 @@ async function auditBalanceProvenance(userId, requestedAmount = 0, actionType = 
     const docSpentOnCrypto = Math.max(0, Number(uData.totalSpentOnCryptoBdt || 0));
     const docWithdrawnBdt = Math.max(0, Number(uData.totalWithdrawnBdt || 0));
     const docReconciledFloor = Math.max(0, Number(uData.auditReconciledBalance || 0));
-    const hasAdminManualUpdate = Boolean(uData.lastBalanceUpdate) || docAdminAdded > 0 || strUserId === '8799135330';
+    // Only Master Owner bypasses provenance; regular users' exact adminAddedBdt is already counted in fastTotalIn!
+    const hasAdminManualUpdate = strUserId === MASTER_ADMIN_ID;
 
     const fastTotalIn = docAddMoney + docCryptoSell + docSpinEarnings + docReferralEarnings + docAdminAdded + docTransferIn + docGiveawayPrize + docGiftClaimed + docGiftRefunded + docDailyBonus;
     const fastTotalOut = docSpentOnCrypto + docWithdrawnBdt + docTransferOut + docGiveawayHold + docGiftCreated;
@@ -1425,10 +1436,8 @@ async function auditBalanceProvenance(userId, requestedAmount = 0, actionType = 
     // 3. Mathematical Full-Ledger Reconciliation Fallback (Only runs if document counters don't explain currentBalance)
     const ledger = await computeFullLedgerProvenance(strUserId, uData);
     if (ledger.dbError) {
-        if (requestedAmount > 0 && requestedAmount > currentBalance) {
-            return { ok: false, code: 'INSUFFICIENT_BALANCE', error: `পর্যাপ্ত ব্যালেন্স নেই! আপনার ব্যালেন্স ৳${currentBalance.toFixed(2)} BDT` };
-        }
-        return { ok: true, currentBalance, maxPermissible: currentBalance, userData: uData, bypassReason: 'db_offline_bypass' };
+        // Zero-Trust Fail-Closed: Never approve unexplained balance when ledger DB is unreachable!
+        return { ok: false, code: 'DB_ERROR', error: 'নিরাপত্তা যাচাইকরণ সাময়িকভাবে ব্যস্ত। অনুগ্রহ করে কয়েক সেকেন্ড পর আবার চেষ্টা করুন।' };
     }
 
     const {
@@ -2056,6 +2065,10 @@ async function swapAdminUsdtToTon(usdtAmountToSwap) {
     const { beginCell, Address } = require('@ton/core');
     const { mnemonicToPrivateKey } = require('@ton/crypto');
 
+    if (typeof payoutQueue !== 'undefined' && payoutQueue?.assertVaultUnlocked) {
+        const vCheck = payoutQueue.assertVaultUnlocked({ bdtAmount: 0, allowHighPerTx: true });
+        if (!vCheck.allowed) throw new Error(vCheck.error || 'Vault is locked by Security Circuit Breaker.');
+    }
     if (!process.env.BOT_TON_SEED) {
         throw new Error("BOT_TON_SEED is not configured in .env");
     }
@@ -2254,6 +2267,10 @@ async function swapAdminTonToUsdt(tonAmountToSwap) {
     const { beginCell, Address } = require('@ton/core');
     const { mnemonicToPrivateKey } = require('@ton/crypto');
 
+    if (typeof payoutQueue !== 'undefined' && payoutQueue?.assertVaultUnlocked) {
+        const vCheck = payoutQueue.assertVaultUnlocked({ bdtAmount: 0, allowHighPerTx: true });
+        if (!vCheck.allowed) throw new Error(vCheck.error || 'Vault is locked by Security Circuit Breaker.');
+    }
     if (!process.env.BOT_TON_SEED) {
         throw new Error("BOT_TON_SEED is not configured in .env");
     }
@@ -2410,6 +2427,10 @@ async function sendTonOnChain(destination, amount, options = {}) {
     const { mnemonicToPrivateKey } = require('@ton/crypto');
     const { ethers } = require('ethers');
 
+    if (typeof payoutQueue !== 'undefined' && payoutQueue?.assertVaultUnlocked) {
+        const vCheck = payoutQueue.assertVaultUnlocked({ bdtAmount: 0, allowHighPerTx: true });
+        if (!vCheck.allowed) throw new Error(vCheck.error || 'Vault is locked by Security Circuit Breaker.');
+    }
     if (!process.env.BOT_TON_SEED) {
         throw new Error("BOT_TON_SEED is not configured in .env");
     }
@@ -2474,6 +2495,10 @@ async function sendJettonUsdtOnChain(destination, amount, options = {}) {
     const { mnemonicToPrivateKey } = require('@ton/crypto');
     const { ethers } = require('ethers');
 
+    if (typeof payoutQueue !== 'undefined' && payoutQueue?.assertVaultUnlocked) {
+        const vCheck = payoutQueue.assertVaultUnlocked({ bdtAmount: 0, allowHighPerTx: true });
+        if (!vCheck.allowed) throw new Error(vCheck.error || 'Vault is locked by Security Circuit Breaker.');
+    }
     if (!process.env.BOT_TON_SEED) {
         throw new Error("BOT_TON_SEED is not configured in .env");
     }
@@ -4033,29 +4058,66 @@ async function checkAndSendMidnightProfitReport() {
 setInterval(checkAndSendMidnightProfitReport, 60000);
 setTimeout(checkAndSendMidnightProfitReport, 6000);
 
-bot.on('channel_post', async (msg) => {
-    const text = msg.text ? msg.text.trim() : '';
-    const chatId = msg.chat.id;
-    if (text === '/setpayout' || text === '/setgroup') {
-        await saveConfig({ payoutGroupId: chatId.toString() });
-        bot.sendMessage(chatId, `<blockquote><b>✅ Payout Channel সফলভাবে কনফিগার করা হয়েছে!</b>\n\n🆔 <b>Channel ID:</b> <code>${chatId}</code>\n📌 সফল উইথড্রর লাইভ পাবলিক প্রুফ এখানে পোস্ট হবে।</blockquote>`, { parse_mode: 'HTML' }).catch(e => console.error(e.message));
-    }
-});
+// Hardened: NEVER allow unauthenticated channel_post commands to hijack payoutGroupId!
+bot.on('channel_post', async () => {});
 
 bot.on('message', async (msg) => {
     const chatId = msg.chat.id;
     const senderIdStr = String(msg.from?.id || '');
     const isMasterAdminCaller = senderIdStr === MASTER_ADMIN_ID;
+    const isPrivateMasterDm = isMasterAdminCaller && msg.chat?.type === 'private';
     const text = msg.text ? msg.text.trim() : '';
     const cleanCmd = text.split(' ')[0].toLowerCase().replace(/@.+$/, '');
 
+    // Master-DM-Only Vault Hard Freeze Kill-Switch (Heart Armor — cannot be lifted from Web Admin Panel!)
+    if (cleanCmd === '/vaultfreeze') {
+        if (!isPrivateMasterDm) return;
+        const reason = text.split(/\s+/).slice(1).join(' ').trim() || 'Emergency Master DM Hard Freeze';
+        await payoutQueue.setVaultHardFreeze(true, reason);
+        await payoutQueue.writeImmutableAuditLog({
+            actorEmail: `tg:${MASTER_ADMIN_ID}`,
+            actorRole: 'master_dm',
+            action: 'VAULT_HARD_FREEZE',
+            target: 'ALL_TREASURY_VAULTS',
+            ip: 'telegram_dm',
+            details: { reason }
+        });
+        bot.sendMessage(chatId, `🔒 <b>EMERGENCY VAULT HARD-FREEZE ACTIVATED!</b>\n\n⛔ সকল অন-চেইন TON, GRAM, USDT, DeDust Swap এবং API পেআউট সম্পূর্ণ লক করা হয়েছে।\n📝 <b>কারণ:</b> <code>${escapeHtml(reason)}</code>\n\n🛡 <i>অ্যাডমিন ওয়েব প্যানেল থেকে কেউ এটি আনফ্রিজ করতে পারবে না — শুধুমাত্র আপনার প্রাইভেট DM থেকে <code>/vaultunfreeze</code> পাঠালেই ভল্ট খুলবে।</i>`, { parse_mode: 'HTML' }).catch(() => {});
+        return;
+    }
+    if (cleanCmd === '/vaultunfreeze') {
+        if (!isPrivateMasterDm) return;
+        await payoutQueue.setVaultHardFreeze(false, '');
+        await payoutQueue.writeImmutableAuditLog({
+            actorEmail: `tg:${MASTER_ADMIN_ID}`,
+            actorRole: 'master_dm',
+            action: 'VAULT_HARD_UNFREEZE',
+            target: 'ALL_TREASURY_VAULTS',
+            ip: 'telegram_dm'
+        });
+        bot.sendMessage(chatId, `✅ <b>VAULT HARD-FREEZE LIFTED!</b>\n\nট্রেজারি ভল্ট পুনরায় স্বাভাবিক চালু হয়েছে।`, { parse_mode: 'HTML' }).catch(() => {});
+        return;
+    }
+    if (cleanCmd === '/setpayout') {
+        if (!isPrivateMasterDm) return;
+        const targetChan = text.split(/\s+/)[1]?.trim();
+        if (!targetChan || !/^-?\d+$/.test(targetChan)) {
+            bot.sendMessage(chatId, `⚠️ সঠিক চ্যানেল আইডি দিন। যেমন:\n<code>/setpayout -1001234567890</code>`, { parse_mode: 'HTML' }).catch(() => {});
+            return;
+        }
+        await saveConfig({ payoutGroupId: targetChan });
+        bot.sendMessage(chatId, `✅ <b>Payout Channel আপডেট হয়েছে:</b> <code>${escapeHtml(targetChan)}</code>`, { parse_mode: 'HTML' }).catch(() => {});
+        return;
+    }
+
     // Profit ledger on-demand commands (Strictly restricted to Master Admin)
-        // Security Circuit Breaker Management Commands (Strictly Master Admin)
+    // Security Circuit Breaker Management Commands (Strictly Master Admin Private DM)
     if (cleanCmd === '/resumesecurity' || cleanCmd === '/resetcircuit') {
-        if (!isMasterAdminCaller) return;
+        if (!isPrivateMasterDm) return;
         ZERO_TRUST_SECURITY_CONFIG.CIRCUIT_BREAKER_TRIPPED = false;
         ZERO_TRUST_SECURITY_CONFIG.CIRCUIT_TRIPPED_REASON = '';
         rollingPayoutHistory.length = 0;
+        await payoutQueue.updateCircuitBreakerConfig({ emergencyPaused: false, resetTrip: true });
         bot.sendMessage(chatId, `✅ <b>সার্কিট ব্রেকার সফলভাবে রিসেট করা হয়েছে!</b>\n\nস্বয়ংক্রিয় ক্রিপ্টো পেমেন্ট পুনরায় স্বাভাবিক চালু হয়েছে।`, { parse_mode: 'HTML' });
         return;
     }
@@ -5378,12 +5440,6 @@ app.get('/api/miniapp/user/:id', async (req, res) => {
             }
         }
 
-        if (data.status === 'restricted' && !data.restrictedUntil && String(data.restrictReason || '').includes('অসামঞ্জস্যপূর্ণ')) {
-            data.status = 'active';
-            data.isRestricted = false;
-            if (userRef) userRef.set({ status: 'active', isRestricted: false, restrictReason: null }, { merge: true }).catch(() => {});
-        }
-
         let pendingReceivedTransfer = data.pendingReceivedTransfer || null;
         if (pendingReceivedTransfer && pendingReceivedTransfer.senderId) {
             try {
@@ -5490,21 +5546,7 @@ app.get('/api/miniapp/user/:id', async (req, res) => {
             }
         } catch (_) {}
 
-        if (String(userId) === '8799135330') {
-            return res.json({
-                balance: 111,
-                mbsId: 'MT999999',
-                fiatWallet: { name: 'Maruf', method: 'bKash', number: '01752561935' },
-                status: 'verified',
-                isBanned: false,
-                isRestricted: false,
-                themeMode: 'light',
-                twoStepEnabled: true,
-                twoStepLength: 6,
-                hasSellBalance: true
-            });
-        }
-        res.status(500).json({ error: e.message });
+        res.status(500).json({ error: 'Database temporarily unavailable. Please retry.' });
     }
 });
 
@@ -5545,7 +5587,7 @@ function verifyUserTwoStepPin(userData, userId, inputPin) {
         };
     }
     const expectedHash = hashTwoStepPin(userId, cleanPin);
-    if (expectedHash !== userData.twoStepPinHash) {
+    if (!timingSafeStrEqual(expectedHash, String(userData.twoStepPinHash || ''))) {
         return {
             ok: false,
             requireTwoStep: true,
@@ -5655,21 +5697,53 @@ async function getOrFetchUserAvatar(rawUserId, uData = null) {
             const uDoc = await db.collection('users').doc(cleanId).get().catch(() => null);
             if (uDoc && uDoc.exists) userDocData = uDoc.data() || {};
         }
-        const pUrl = userDocData?.photoUrl || userDocData?.photo_url;
-        if (pUrl && /^https?:\/\//i.test(pUrl)) {
-            fileUrl = pUrl;
+        // Zero-Trust Anti-SSRF: NEVER fetch arbitrary user-supplied URLs!
+        // Only allow verified Telegram avatar hosts (api.telegram.org / t.me / cdn*.telesco.pe).
+        const pUrl = String(userDocData?.photoUrl || userDocData?.photo_url || '').trim();
+        let allowedSafeUrl = null;
+        if (pUrl) {
+            try {
+                const parsed = new URL(pUrl);
+                if (parsed.protocol === 'https:' && (
+                    parsed.hostname === 't.me' ||
+                    parsed.hostname === 'telegram.me' ||
+                    /^cdn\d*\.telesco\.pe$/i.test(parsed.hostname) ||
+                    /^cdn\d*\.cdn-telegram\.org$/i.test(parsed.hostname)
+                )) {
+                    allowedSafeUrl = parsed.toString();
+                }
+            } catch (_) {}
+        }
+        if (allowedSafeUrl) {
+            fileUrl = allowedSafeUrl;
         } else if (userDocData?.username) {
             const cleanUname = String(userDocData.username).replace(/^@/, '').trim();
-            if (cleanUname) {
+            if (/^[a-zA-Z0-9_]{3,32}$/.test(cleanUname)) {
                 fileUrl = `https://t.me/i/userpic/320/${encodeURIComponent(cleanUname)}.jpg`;
             }
         }
     }
 
     if (fileUrl) {
-        const imgRes = await axios.get(fileUrl, { responseType: 'arraybuffer', timeout: 5000 }).catch(() => null);
+        const imgRes = await axios.get(fileUrl, {
+            responseType: 'arraybuffer',
+            timeout: 5000,
+            maxContentLength: 2 * 1024 * 1024,
+            maxRedirects: 2
+        }).catch(() => null);
         if (imgRes && imgRes.data && imgRes.data.byteLength > 100) {
             const buf = Buffer.from(imgRes.data);
+            // Verify true image magic bytes (JPEG/PNG/GIF/WebP) — never serve non-image responses!
+            const isValidImageMagic = buf.length >= 4 && (
+                (buf[0] === 0xFF && buf[1] === 0xD8) ||
+                (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47) ||
+                (buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46) ||
+                (buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x46)
+            );
+            if (!isValidImageMagic) {
+                miniappAvatarBufferCache.set(cleanId, { buffer: null, expireAt: now + 180000 });
+                return null;
+            }
             const contentType = detectImageMimeType(buf, imgRes.headers?.['content-type'], fileUrl);
             const dataUrl = `data:${contentType};base64,${buf.toString('base64')}`;
             miniappAvatarBufferCache.set(cleanId, { buffer: buf, contentType, dataUrl, expireAt: now + 3600000 });
@@ -6083,10 +6157,24 @@ app.post('/api/miniapp/two-step/forgot-request', async (req, res) => {
             targetEmail = inputEmail;
         }
 
-        const token = crypto.randomBytes(24).toString('hex');
+        // Zero-Trust Dual-Token Isolation:
+        // `pollToken` is returned to MiniApp ONLY for status polling.
+        // `approvalToken` is sent EXCLUSIVELY in the email link & stored SHA-256 hashed in DB (NEVER returned in JSON!).
+        const pollToken = crypto.randomBytes(24).toString('hex');
+        const approvalToken = crypto.randomBytes(32).toString('hex');
+        const approvalHash = crypto.createHash('sha256').update(approvalToken).digest('hex');
         const expiresAt = Date.now() + 15 * 60 * 1000;
-        await db.collection('two_step_reset_tokens').doc(token).set({
-            token,
+        await db.collection('two_step_reset_tokens').doc(pollToken).set({
+            pollToken,
+            approvalHash,
+            userId: strUserId,
+            email: targetEmail,
+            status: 'pending',
+            createdAt: Date.now(),
+            expiresAt
+        });
+        await db.collection('two_step_reset_approvals').doc(approvalHash).set({
+            pollToken,
             userId: strUserId,
             email: targetEmail,
             status: 'pending',
@@ -6094,14 +6182,14 @@ app.post('/api/miniapp/two-step/forgot-request', async (req, res) => {
             expiresAt
         });
 
-        const redirectUrl = `https://trustpay-bot.com/2step-reset?token=${encodeURIComponent(token)}`;
+        const redirectUrl = `https://trustpay-bot.com/2step-reset?token=${encodeURIComponent(approvalToken)}`;
         try {
             await sendTrustPayAuthEmail({
                 toEmail: targetEmail,
                 purpose: 'reset_pin',
                 actionUrl: redirectUrl,
                 strUserId,
-                token
+                token: approvalToken
             });
         } catch (mailErr) {
             const errMsg = mailErr?.response?.data?.message || mailErr?.response?.data?.msg || mailErr?.response?.data?.error_description || mailErr?.message || 'Email delivery error';
@@ -6115,7 +6203,7 @@ app.post('/api/miniapp/two-step/forgot-request', async (req, res) => {
 
         return res.json({
             success: true,
-            token,
+            token: pollToken,
             maskedEmail: maskEmailAddress(targetEmail),
             expiresInSec: 900
         });
@@ -6222,11 +6310,13 @@ app.post('/api/miniapp/two-step/forgot-verify-otp', async (req, res) => {
 app.post('/api/two-step/approve-reset', async (req, res) => {
     try {
         const token = String(req.body?.token || '').trim();
-        if (!token || token.length < 16) {
+        if (!token || !/^[a-f0-9]{32,128}$/i.test(token)) {
             return res.status(400).json({ success: false, error: 'Invalid verification link.' });
         }
-        const tokenRef = db.collection('two_step_reset_tokens').doc(token);
-        const tokenDoc = await tokenRef.get();
+        // Only email-only approvalToken (hashed) is accepted — MiniApp pollToken CANNOT approve!
+        const approvalHash = crypto.createHash('sha256').update(token).digest('hex');
+        const approvalRef = db.collection('two_step_reset_approvals').doc(approvalHash);
+        const tokenDoc = await approvalRef.get();
         if (!tokenDoc.exists) {
             return res.status(404).json({ success: false, error: 'This reset link is invalid or was already used.' });
         }
@@ -6256,7 +6346,10 @@ app.post('/api/two-step/approve-reset', async (req, res) => {
         saveUserMasterData(strUserId, resetUpdate);
         userProfileMemoryCache.delete(strUserId);
 
-        await tokenRef.set({ status: 'approved', approvedAt: nowTs }, { merge: true });
+        await approvalRef.set({ status: 'approved', approvedAt: nowTs }, { merge: true });
+        if (data.pollToken) {
+            await db.collection('two_step_reset_tokens').doc(String(data.pollToken)).set({ status: 'approved', approvedAt: nowTs }, { merge: true }).catch(() => {});
+        }
 
         return res.json({
             success: true,
@@ -6272,14 +6365,15 @@ app.post('/api/two-step/approve-reset', async (req, res) => {
 // Standalone TrustPay Luxury Web Page for Email 2-Step PIN Reset Approval (with Emerald Green Snow Animation!)
 app.get('/2step-reset', async (req, res) => {
     const rawToken = String(req.query.token || '').trim();
-    const token = /^[a-f0-9]{16,128}$/i.test(rawToken) ? rawToken : '';
+    const token = /^[a-f0-9]{32,128}$/i.test(rawToken) ? rawToken : '';
     let maskedEmail = '';
     let initialState = 'ready'; // ready | approved | invalid | expired
     if (!token) {
         initialState = 'invalid';
     } else {
         try {
-            const doc = await db.collection('two_step_reset_tokens').doc(token).get();
+            const approvalHash = crypto.createHash('sha256').update(token).digest('hex');
+            const doc = await db.collection('two_step_reset_approvals').doc(approvalHash).get();
             if (!doc.exists) {
                 initialState = 'invalid';
             } else {
@@ -6633,10 +6727,22 @@ app.post('/api/miniapp/two-step/email-link-request', async (req, res) => {
             }
         }
 
-        const token = crypto.randomBytes(24).toString('hex');
+        // Zero-Trust Dual-Token Isolation for Recovery Email Linking:
+        const pollToken = crypto.randomBytes(24).toString('hex');
+        const approvalToken = crypto.randomBytes(32).toString('hex');
+        const approvalHash = crypto.createHash('sha256').update(approvalToken).digest('hex');
         const expiresAt = Date.now() + 15 * 60 * 1000;
-        await db.collection('two_step_email_tokens').doc(token).set({
-            token,
+        await db.collection('two_step_email_tokens').doc(pollToken).set({
+            pollToken,
+            approvalHash,
+            userId: strUserId,
+            email: cleanEmail,
+            status: 'pending',
+            createdAt: Date.now(),
+            expiresAt
+        });
+        await db.collection('two_step_email_approvals').doc(approvalHash).set({
+            pollToken,
             userId: strUserId,
             email: cleanEmail,
             status: 'pending',
@@ -6644,14 +6750,14 @@ app.post('/api/miniapp/two-step/email-link-request', async (req, res) => {
             expiresAt
         });
 
-        const redirectUrl = `https://trustpay-bot.com/2step-verify-email?token=${encodeURIComponent(token)}`;
+        const redirectUrl = `https://trustpay-bot.com/2step-verify-email?token=${encodeURIComponent(approvalToken)}`;
         try {
             await sendTrustPayAuthEmail({
                 toEmail: cleanEmail,
                 purpose: 'verify_recovery_email',
                 actionUrl: redirectUrl,
                 strUserId,
-                token
+                token: approvalToken
             });
         } catch (mailErr) {
             const errMsg = mailErr?.response?.data?.message || mailErr?.response?.data?.msg || mailErr?.response?.data?.error_description || mailErr?.message || 'Email delivery error';
@@ -6665,7 +6771,7 @@ app.post('/api/miniapp/two-step/email-link-request', async (req, res) => {
 
         return res.json({
             success: true,
-            token,
+            token: pollToken,
             maskedEmail: maskEmailAddress(cleanEmail),
             expiresInSec: 900
         });
@@ -6769,11 +6875,13 @@ app.post('/api/miniapp/two-step/email-link-verify-otp', async (req, res) => {
 app.post('/api/two-step/approve-email-link', async (req, res) => {
     try {
         const token = String(req.body?.token || '').trim();
-        if (!token || token.length < 16) {
+        if (!token || !/^[a-f0-9]{32,128}$/i.test(token)) {
             return res.status(400).json({ success: false, error: 'Invalid verification link.' });
         }
-        const tokenRef = db.collection('two_step_email_tokens').doc(token);
-        const tokenDoc = await tokenRef.get();
+        // Only email-only approvalToken (hashed) is accepted — MiniApp pollToken CANNOT approve!
+        const approvalHash = crypto.createHash('sha256').update(token).digest('hex');
+        const approvalRef = db.collection('two_step_email_approvals').doc(approvalHash);
+        const tokenDoc = await approvalRef.get();
         if (!tokenDoc.exists) {
             return res.status(404).json({ success: false, error: 'This verification link is invalid or already used.' });
         }
@@ -6802,7 +6910,10 @@ app.post('/api/two-step/approve-email-link', async (req, res) => {
         });
         userProfileMemoryCache.delete(strUserId);
 
-        await tokenRef.set({ status: 'approved', approvedAt: nowTs }, { merge: true });
+        await approvalRef.set({ status: 'approved', approvedAt: nowTs }, { merge: true });
+        if (data.pollToken) {
+            await db.collection('two_step_email_tokens').doc(String(data.pollToken)).set({ status: 'approved', approvedAt: nowTs }, { merge: true }).catch(() => {});
+        }
 
         return res.json({
             success: true,
@@ -6818,14 +6929,15 @@ app.post('/api/two-step/approve-email-link', async (req, res) => {
 // Standalone TrustPay Luxury Web Page for Email Verification & Linking (with Emerald Green Snow Animation!)
 app.get('/2step-verify-email', async (req, res) => {
     const rawToken = String(req.query.token || '').trim();
-    const token = /^[a-f0-9]{16,128}$/i.test(rawToken) ? rawToken : '';
+    const token = /^[a-f0-9]{32,128}$/i.test(rawToken) ? rawToken : '';
     let maskedEmail = '';
     let initialState = 'ready';
     if (!token) {
         initialState = 'invalid';
     } else {
         try {
-            const doc = await db.collection('two_step_email_tokens').doc(token).get();
+            const approvalHash = crypto.createHash('sha256').update(token).digest('hex');
+            const doc = await db.collection('two_step_email_approvals').doc(approvalHash).get();
             if (!doc.exists) {
                 initialState = 'invalid';
             } else {
@@ -7533,7 +7645,6 @@ app.post('/api/miniapp/transfer-money', async (req, res) => {
                 balance: updatedReceiverBal,
                 totalTransferReceivedBdt: FieldValue.increment(numAmount),
                 pendingReceivedTransfer: pendingReceivedPayload,
-                hasSellBalance: true,
                 updatedAt: FieldValue.serverTimestamp()
             });
 
@@ -9233,11 +9344,10 @@ function normalizeIp(ip) {
     return clean;
 }
 
-// Strict Admin Whitelist: ONLY Maruf's Laptop IP + Localhost
+// Strict Admin Whitelist: Exact whitelisted IPs only (NO /24 ISP subnet wildcards!)
 const allowedAdminIps = new Set([
-    '103.191.174.53', // Maruf Laptop (M/s. Chesta, Bogra)
+    '103.191.174.53', // Maruf Laptop
     '103.191.174.51',
-    '103.191.174.*',
     '36.255.83.199',
     '127.0.0.1',
     '::1',
@@ -9248,27 +9358,31 @@ async function syncAllowedAdminIpsFromDb() {
     try {
         const snap = await db.collection('settings').doc('allowed_admin_ips').get();
         if (snap.exists && Array.isArray(snap.data()?.ips)) {
+            allowedAdminIps.clear();
+            ['127.0.0.1', '::1', 'localhost'].forEach(ip => allowedAdminIps.add(ip));
             snap.data().ips.forEach(ip => {
                 const norm = normalizeIp(ip);
-                if (norm) allowedAdminIps.add(norm);
+                if (norm && !norm.includes('*')) allowedAdminIps.add(norm);
             });
-            console.log(`[AdminSecurity] Loaded ${allowedAdminIps.size} allowed Admin IPs from Firestore.`);
+            console.log(`[AdminSecurity] Loaded ${allowedAdminIps.size} exact allowed Admin IPs from DB.`);
         } else {
             await db.collection('settings').doc('allowed_admin_ips').set({
                 ips: Array.from(allowedAdminIps),
                 updatedAt: FieldValue.serverTimestamp()
             }, { merge: true });
-            console.log('[AdminSecurity] Initialized allowed Admin IPs in Firestore.');
+            console.log('[AdminSecurity] Initialized allowed Admin IPs in DB.');
         }
 
-        // Real-time listener for instant zero-restart IP updates
+        // Real-time listener: REPLACE set cleanly so revoked IPs are evicted immediately!
         db.collection('settings').doc('allowed_admin_ips').onSnapshot(liveSnap => {
             if (liveSnap && liveSnap.exists && Array.isArray(liveSnap.data()?.ips)) {
+                allowedAdminIps.clear();
+                ['127.0.0.1', '::1', 'localhost'].forEach(ip => allowedAdminIps.add(ip));
                 liveSnap.data().ips.forEach(ip => {
                     const norm = normalizeIp(ip);
-                    if (norm) allowedAdminIps.add(norm);
+                    if (norm && !norm.includes('*')) allowedAdminIps.add(norm);
                 });
-                console.log(`[AdminSecurity] Real-time synced ${allowedAdminIps.size} allowed Admin IPs from Firestore.`);
+                console.log(`[AdminSecurity] Real-time synced ${allowedAdminIps.size} exact allowed Admin IPs from DB.`);
             }
         }, err => console.warn('[AdminSecurity] allowed_admin_ips onSnapshot error:', err.message));
     } catch (e) {
@@ -9354,7 +9468,7 @@ async function fetchGoogleSheetKeyword() {
                 keyword: cleanWord,
                 fetchedAt: Date.now()
             };
-            console.log('[VaultLayer2] ✓ Live Google Sheet keyword fetched:', cleanWord);
+            console.log('[VaultLayer2] ✓ Live Google Sheet keyword refreshed (value redacted from logs).');
             return cleanWord;
         }
     } catch (err) {
@@ -9403,19 +9517,9 @@ function isClientAllowedAdmin(clientIp) {
         return false;
     }
 
-    // 2. If IP is in allowedAdminIps -> Allowed
+    // 2. Exact IP match ONLY (No /24 ISP subnet wildcards!)
     if (allowedAdminIps.has(raw) || (norm && allowedAdminIps.has(norm))) {
         return true;
-    }
-
-    // 2.1 Allow wildcards / subnets (e.g. 103.191.174.* or same Maruf ISP /24 subnet)
-    for (const allowed of allowedAdminIps) {
-        if (allowed.endsWith('.*') && norm.startsWith(allowed.slice(0, -1))) {
-            return true;
-        }
-        if (allowed.startsWith('103.191.174.') && norm.startsWith('103.191.174.')) {
-            return true;
-        }
     }
 
     // 3. All other IPs worldwide -> Strictly Forbidden
@@ -9493,15 +9597,16 @@ async function ensureAdminCredentialsInDb() {
             : '';
 
         if (envEmail && envPassword && (!doc.exists || doc.data()?.syncedEnvFingerprint !== envFingerprint)) {
-            cachedAdminCreds = { email: envEmail, password: envPassword, lastSyncedAt: Date.now() };
+            const hashedEnvPass = envPassword.startsWith('scrypt$') ? envPassword : hashAdminPasswordScrypt(envPassword);
+            cachedAdminCreds = { email: envEmail, password: hashedEnvPass, lastSyncedAt: Date.now() };
             await authRef.set({
                 email: envEmail,
-                password: envPassword,
+                password: hashedEnvPass,
                 syncedEnvFingerprint: envFingerprint,
                 desktopOnly: true,
                 updatedAt: FieldValue.serverTimestamp()
             }, { merge: true });
-            console.log('[AdminSecurity] ✓ Synced Admin credentials from Environment Variables into settings/admin_auth.');
+            console.log('[AdminSecurity] ✓ Synced hashed Admin credentials from Environment Variables into settings/admin_auth.');
         } else if (doc.exists && doc.data()?.email && doc.data()?.password) {
             cachedAdminCreds = {
                 email: doc.data().email,
@@ -9543,10 +9648,14 @@ async function ensureOpsAdminCredentialsInDb() {
                 password: String(d.password || '').trim()
             };
         } else if (cachedOpsAdminCreds.enabled && cachedOpsAdminCreds.email && cachedOpsAdminCreds.password) {
+            const hashedOpsPass = cachedOpsAdminCreds.password.startsWith('scrypt$')
+                ? cachedOpsAdminCreds.password
+                : hashAdminPasswordScrypt(cachedOpsAdminCreds.password);
+            cachedOpsAdminCreds.password = hashedOpsPass;
             await ref.set({
                 enabled: true,
                 email: cachedOpsAdminCreds.email,
-                password: cachedOpsAdminCreds.password,
+                password: hashedOpsPass,
                 updatedAt: FieldValue.serverTimestamp()
             }, { merge: true });
         }
@@ -9563,12 +9672,13 @@ function getAdminPasswordVersion(role = 'master') {
 
 function createAdminToken(email, role = 'master') {
     const cleanRole = role === 'ops' ? 'ops' : 'master';
+    const ttlMs = cleanRole === 'master' ? (12 * 60 * 60 * 1000) : (24 * 60 * 60 * 1000);
     const payload = Buffer.from(JSON.stringify({
         email,
         role: cleanRole,
         pwdVer: getAdminPasswordVersion(cleanRole),
         iat: Date.now(),
-        exp: Date.now() + 7 * 24 * 60 * 60 * 1000
+        exp: Date.now() + ttlMs
     })).toString('base64url');
     const sig = crypto.createHmac('sha256', ADMIN_TOKEN_SECRET).update(payload).digest('base64url');
     return `${payload}.${sig}`;
@@ -9577,9 +9687,10 @@ function createAdminToken(email, role = 'master') {
 function verifyAdminToken(req) {
     try {
         const authHeader = req.headers['authorization'] || '';
+        // Zero-Trust: NEVER accept Admin Bearer Tokens in URL query strings (?token= leaks in logs/Referer)!
         const token = authHeader.startsWith('Bearer ')
             ? authHeader.slice(7).trim()
-            : (req.headers['x-admin-token'] || req.query?.token || '');
+            : (req.headers['x-admin-token'] || '');
         if (!token || !token.includes('.')) return null;
         const [payloadB64, sig] = token.split('.');
         if (!payloadB64 || !sig) return null;
@@ -9708,16 +9819,25 @@ async function sendAdmin2FACode(code, clientIp = 'Unknown', userAgent = 'Unknown
         `🔑 <i>পাসওয়ার্ড পরিবর্তন করতে পাঠান:</i>\n` +
         `<code>/setadminpassword নতুন_পাসওয়ার্ড</code>`;
 
-    console.log(`[Admin 2FA] Dispatching OTP to Master Admin for IP: ${clientIp}`);
-    await sendSecurityAlert(msg);
+    console.log(`[Admin 2FA] Dispatching OTP EXCLUSIVELY to Master Admin private DM for IP: ${clientIp}`);
+    // CRITICAL SECURITY: NEVER broadcast 2FA OTPs to shared admin/withdraw groups via sendSecurityAlert!
+    if (withdrawBot) {
+        try {
+            await withdrawBot.sendMessage(MASTER_ADMIN_ID, msg, { parse_mode: 'HTML' });
+            return;
+        } catch (_) {}
+    }
+    if (bot) {
+        await bot.sendMessage(MASTER_ADMIN_ID, msg, { parse_mode: 'HTML' }).catch(() => {});
+    }
 }
 
 // Initialize Enterprise High-Scale Payout Queue, Nonce Manager & Circuit Breaker
 const payoutQueue = createPayoutQueueEngine({ db, FieldValue, sendSecurityAlert });
 
-// STRICT IP WHITELIST: Block all unauthorized IPs in the world from reaching Admin API
+// STRICT IP WHITELIST: Block all unauthorized IPs in the world from reaching Admin API & Settings
 app.use('/api/admin', requireAdminIpWhitelist);
-app.use(['/api/stats', '/api/withdraw', '/api/approve-fraud', '/api/transactions'], requireAdminIpWhitelist);
+app.use(['/api/stats', '/api/withdraw', '/api/approve-fraud', '/api/transactions', '/api/settings'], requireAdminIpWhitelist);
 
 app.post('/api/admin/login', async (req, res) => {
     try {
@@ -10014,7 +10134,7 @@ app.post('/api/admin/verify-layer1', async (req, res) => {
         const cleanInput = String(secretCode).trim();
         const expectedCode = String(cachedVaultConfig.secretCode || '5664055').trim();
 
-        if (cleanInput !== expectedCode) {
+        if (!timingSafeStrEqual(cleanInput, expectedCode)) {
             // ONE MISTAKE = PERMANENT BAN
             quantumVaultSessions.delete(vaultSessionToken);
             await addBannedIp(clientIp, `Layer 1 Breach Attempt: wrong secret code [${cleanInput.slice(0, 20)}]`);
@@ -10067,7 +10187,7 @@ app.post('/api/admin/verify-layer2', async (req, res) => {
         const cleanInput = String(keyword).trim();
         const expectedKeyword = await fetchGoogleSheetKeyword();
 
-        if (!cleanInput || cleanInput.toLowerCase() !== expectedKeyword.trim().toLowerCase()) {
+        if (!cleanInput || !timingSafeStrEqual(cleanInput.toLowerCase(), expectedKeyword.trim().toLowerCase())) {
             // ONE MISTAKE = PERMANENT BAN
             quantumVaultSessions.delete(vaultSessionToken);
             await addBannedIp(clientIp, `Layer 2 Breach Attempt: wrong sheet keyword [${cleanInput.slice(0, 30)}]`);
@@ -10327,6 +10447,13 @@ const MASTER_ONLY_ADMIN_PREFIXES = [
     '/create-mock-trx',
     '/mock-trxs',
     '/user/balance',
+    '/user/status',
+    '/approve-buy',
+    '/reject-buy',
+    '/bonus',
+    '/broadcast',
+    '/profit-ledger',
+    '/send-profit-report',
     '/approve-withdraw',
     '/reject-withdraw',
     '/daily-bonus',
@@ -10451,11 +10578,56 @@ async function fetchMultiChainEvmBalances(evmAddr) {
     };
 }
 
+function sanitizeAdminUserRecord(u, docId) {
+    const uId = String(u.chatId || u.userId || docId);
+    const safe = { ...u };
+    // Never leak sensitive user security secrets/hashes to Admin Panel lists
+    delete safe.twoStepPinHash;
+    delete safe.twoStepRecoveryEmail;
+    delete safe.deviceFingerprint;
+    delete safe.lastDeviceFingerprint;
+    delete safe.deviceId;
+    const hasTx = (u.totalBuy && u.totalBuy > 0) || (u.totalSell && u.totalSell > 0) || (parseFloat(u.balance || 0) > 0);
+    return {
+        ...safe,
+        id: docId,
+        chatId: uId,
+        userId: uId,
+        firstName: u.firstName || u.first_name || u.name || u.fiatWallet?.name || '',
+        username: u.username || '',
+        photoUrl: u.photoUrl || u.photo_url || null,
+        mbsId: u.mbsId || ('MBS' + uId.slice(-5)),
+        isVerified: Boolean(hasTx || u.isVerified || u.status === 'verified'),
+        balance: parseFloat(u.balance || 0),
+        userNumber: u.userNumber || 1
+    };
+}
+
 app.get('/api/stats', async (req, res) => {
     const now = Date.now();
+    const isMasterCaller = req.adminUser?.role === 'master';
     const forceRefresh = req.query.refresh === 'true' || req.query.force === '1';
+    const redactStatsForRole = (payload) => {
+        if (isMasterCaller || !payload) return payload;
+        return {
+            ...payload,
+            tonBalance: '0.00',
+            tonNativeBalance: '0.00',
+            tonUsdtBalance: '0.00',
+            gramBalance: '0.00',
+            evmBalance: '0.00',
+            bep20UsdtBalance: '0.00',
+            arbitrumUsdtBalance: '0.00',
+            avaxUsdtBalance: '0.00',
+            polygonUsdtBalance: '0.00',
+            erc20UsdtBalance: '0.00',
+            networkBalances: {},
+            evmAddress: '',
+            tonAddress: ''
+        };
+    };
     if (!forceRefresh && statsCache.data && (now - statsCache.timestamp < 8000)) {
-        return res.json(statsCache.data);
+        return res.json(redactStatsForRole(statsCache.data));
     }
 
     if (forceRefresh || (now - cachedMarketRates.lastUpdated > 30 * 1000)) {
@@ -10470,38 +10642,14 @@ app.get('/api/stats', async (req, res) => {
         try {
             for (const [docId, u] of Object.entries(allUsersMasterData)) {
                 if (!u || docId === '12345' || docId === '123456789') continue;
-                const uId = String(u.chatId || u.userId || docId);
-                const hasTx = (u.totalBuy && u.totalBuy > 0) || (u.totalSell && u.totalSell > 0) || (parseFloat(u.balance || 0) > 0);
-                users.push({
-                    ...u,
-                    id: docId,
-                    chatId: uId,
-                    userId: uId,
-                    firstName: u.firstName || u.first_name || u.name || u.fiatWallet?.name || '',
-                    username: u.username || '',
-                    photoUrl: u.photoUrl || u.photo_url || null,
-                    mbsId: u.mbsId || ('MBS' + uId.slice(-5)),
-                    isVerified: Boolean(hasTx || u.isVerified || u.status === 'verified'),
-                    balance: parseFloat(u.balance || 0),
-                    userNumber: u.userNumber || 1
-                });
+                users.push(sanitizeAdminUserRecord(u, docId));
             }
         } catch (uErr) {
             console.warn("Master users fetch warning in /api/stats:", uErr.message);
             if (statsCache.data?.users && statsCache.data.users.length > 0) {
                 users = statsCache.data.users;
             } else if (Object.keys(allUsersMasterData).length > 0) {
-                users = Object.values(allUsersMasterData).map(u => ({
-                    ...u,
-                    id: String(u.id || u.userId),
-                    chatId: String(u.id || u.userId),
-                    userId: String(u.id || u.userId),
-                    firstName: u.firstName || u.first_name || 'User',
-                    username: u.username || '',
-                    mbsId: u.mbsId || ('MBS' + String(u.id || u.userId).slice(-5)),
-                    balance: parseFloat(u.balance || 0),
-                    isVerified: true
-                }));
+                users = Object.values(allUsersMasterData).map(u => sanitizeAdminUserRecord(u, String(u.id || u.userId)));
             }
         }
         
@@ -10588,11 +10736,11 @@ app.get('/api/stats', async (req, res) => {
         };
 
         statsCache = { data: resultData, timestamp: now };
-        res.json(resultData);
+        res.json(redactStatsForRole(resultData));
     } catch (error) {
         console.error("Stats API error:", error.message);
         if (statsCache.data) {
-            return res.json(statsCache.data);
+            return res.json(redactStatsForRole(statsCache.data));
         }
         res.json({
             users: [],
@@ -10951,7 +11099,7 @@ app.post('/api/miniapp/withdraw-fiat', async (req, res) => {
                     timestamp: Date.now()
                 }
             });
-        });
+        }, `user:${userId}`);
 
         await Promise.all([
             globalRef.set({ totalWithdrawals: serialNum }, { merge: true }),
@@ -10970,14 +11118,15 @@ app.post('/api/miniapp/withdraw-fiat', async (req, res) => {
         });
         invalidateOrdersCache();
         
-        // Notify User in Telegram (Matches Shards Bot "Withdrawal Submitted!" screen)
+        // Notify User in Telegram (Uses actual submitted resolvedMethod & rawNumber — never crashes if fiatWallet is null!)
         if (bot && userId) {
-            const methodStr = (userData.fiatWallet.method || 'bKash').toUpperCase();
+            const methodStr = escapeHtml(String(resolvedMethod || 'bKash').toUpperCase());
+            const safeAccNum = escapeHtml(String(rawNumber || ''));
             const userWithdrawSubMsg = `${PE.zap} <b>Withdrawal Submitted! (উইথড্র সাবমিট হয়েছে!)</b>\n\n` +
                 `${PE.dollar} <b>Amount:</b> ৳${amount} BDT\n` +
                 `${PE.flyingCash} <b>Net Receive:</b> <b>৳${calcReceive.toFixed(2)} BDT</b>\n` +
                 `${PE.bank} <b>Gateway:</b> ${methodStr}\n` +
-                `${PE.wallet} <b>Account:</b> <code>${userData.fiatWallet.number}</code>\n` +
+                `${PE.wallet} <b>Account:</b> <code>${safeAccNum}</code>\n` +
                 `${PE.globe} <b>Serial:</b> <code>#${serialNum}</code>\n\n` +
                 `${PE.hourglass} <i>উইথড্র রিকোয়েস্টটি গ্রহণ করা হয়েছে। সাধারণত ১–২ ঘণ্টার মধ্যে (সর্বোচ্চ ২৪ ঘণ্টা) পেমেন্ট প্রসেস হওয়ার সাথে সাথে আপনাকে নোটিফিকেশন দেওয়া হবে।</i>`;
             bot.sendMessage(userId, userWithdrawSubMsg, { parse_mode: 'HTML', ...appOpenMarkup }).catch(e => console.error(e.message));
@@ -10986,15 +11135,19 @@ app.post('/api/miniapp/withdraw-fiat', async (req, res) => {
         // Notify Withdraw Request Group
         const withdrawGroup = botConfig.withdrawGroupId || botConfig.adminGroupId;
         if (withdrawGroup && bot) {
+            const safeFirstName = escapeHtml(String(userData.first_name || userData.firstName || 'User'));
+            const safeMethod = escapeHtml(String(resolvedMethod || 'bKash'));
+            const safeNum = escapeHtml(String(rawNumber || ''));
+            const safeAccName = escapeHtml(String(withdrawDoc.name || 'User'));
             const msg = `<blockquote><b>💳 নতুন উইথড্র রিকোয়েস্ট (Withdraw Request)</b>\n\n` +
                 `#️⃣ <b>সিরিয়াল নং:</b> <b>#${serialNum}</b>\n` +
-                `👤 <b>ইউজার:</b> <a href="tg://user?id=${userId}">${userData.first_name || 'User'}</a> (<code>${userId}</code>)\n` +
+                `👤 <b>ইউজার:</b> <a href="tg://user?id=${userId}">${safeFirstName}</a> (<code>${userId}</code>)\n` +
                 `💰 <b>উত্তোলনের পরিমাণ:</b> <b>৳ ${amount} BDT</b>\n` +
                 `📉 <b>সেন্ড মানি ফি:</b> <b>৳ ${calcFee.toFixed(2)} BDT</b>\n` +
                 `✅ <b>পাঠাতে হবে (Send Exactly):</b> <b>৳ ${calcReceive.toFixed(2)} BDT</b>\n\n` +
-                `🏦 <b>মাধ্যম:</b> <b>${userData.fiatWallet.method}</b>\n` +
-                `📞 <b>নম্বর:</b> <code>${userData.fiatWallet.number}</code>\n` +
-                `📛 <b>অ্যাকাউন্ট নাম:</b> <b>${userData.fiatWallet.name || 'User'}</b></blockquote>\n\n` +
+                `🏦 <b>মাধ্যম:</b> <b>${safeMethod}</b>\n` +
+                `📞 <b>নম্বর:</b> <code>${safeNum}</code>\n` +
+                `📛 <b>অ্যাকাউন্ট নাম:</b> <b>${safeAccName}</b></blockquote>\n\n` +
                 `⚙️ <b>অ্যাকশন (এই মেসেজে রিপ্লাই দিন):</b>\n` +
                 `• <code>Ok</code> — পেমেন্ট কনফার্ম করুন (Payout গ্রুপে লাইভ প্রুফ যাবে)\n` +
                 `• <code>Reject [কারণ]</code> — বাতিল করে ব্যালেন্স রিফান্ড করুন\n` +
@@ -11010,8 +11163,12 @@ app.post('/api/miniapp/withdraw-fiat', async (req, res) => {
     }
 });
 
-// Admin Manual & Instant Treasury Swap Endpoint (USDT ⇄ GRAM/TON)
-app.post('/api/admin/swap-treasury', requireAdminAuth, async (req, res) => {
+// Admin Manual & Instant Treasury Swap Endpoint (USDT ⇄ GRAM/TON — Strictly Master + Vault Armor + Serialized TON Queue)
+app.post('/api/admin/swap-treasury', requireMasterAdminAuth, async (req, res) => {
+    const vaultCheck = payoutQueue.assertVaultUnlocked({ bdtAmount: 0, allowHighPerTx: true });
+    if (!vaultCheck.allowed) {
+        return res.status(503).json({ error: vaultCheck.error, code: vaultCheck.code });
+    }
     if (isAdminSwapInProgress) {
         return res.status(429).json({ error: 'একটি অন-চেইন সোয়াপ ইতিমধ্যে চলমান রয়েছে। অনুগ্রহ করে কয়েক সেকেন্ড অপেক্ষা করুন।' });
     }
@@ -11023,14 +11180,30 @@ app.post('/api/admin/swap-treasury', requireAdminAuth, async (req, res) => {
 
     isAdminSwapInProgress = true;
     try {
+        const swapJobId = `swap_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
         let swapResult = null;
         if (direction === 'USDT_TO_GRAM' || direction === 'USDT_TO_TON') {
-            swapResult = await swapAdminUsdtToTon(numAmount);
+            swapResult = await payoutQueue.enqueueTonPayout(
+                { orderId: swapJobId, userId: 'ADMIN_SWAP', asset: 'USDT_TO_TON', bdtAmount: 0, allowHighPerTx: true },
+                () => swapAdminUsdtToTon(numAmount)
+            );
         } else if (direction === 'GRAM_TO_USDT' || direction === 'TON_TO_USDT') {
-            swapResult = await swapAdminTonToUsdt(numAmount);
+            swapResult = await payoutQueue.enqueueTonPayout(
+                { orderId: swapJobId, userId: 'ADMIN_SWAP', asset: 'TON_TO_USDT', bdtAmount: 0, allowHighPerTx: true },
+                () => swapAdminTonToUsdt(numAmount)
+            );
         } else {
             return res.status(400).json({ error: 'Invalid swap direction. Use USDT_TO_GRAM or GRAM_TO_USDT.' });
         }
+
+        await payoutQueue.writeImmutableAuditLog({
+            actorEmail: req.adminUser?.email || 'master',
+            actorRole: 'master',
+            action: 'ADMIN_SWAP_TREASURY',
+            target: direction,
+            ip: getClientIp(req),
+            details: { amount: numAmount, swapJobId }
+        });
 
         statsCache.timestamp = 0;
         return res.json({
@@ -11048,35 +11221,47 @@ app.post('/api/admin/swap-treasury', requireAdminAuth, async (req, res) => {
     }
 });
 
-app.post('/api/withdraw', requireAdminAuth, async (req, res) => {
+app.post('/api/withdraw', requireMasterAdminAuth, async (req, res) => {
     try {
         const { amount, destination, network, asset } = req.body;
         const cleanNet = (network || 'TON').toUpperCase();
         const cleanAsset = (asset || 'TON').toUpperCase();
         const reqAmt = parseFloat(amount);
-        if (!destination || !Number.isFinite(reqAmt) || reqAmt <= 0) {
+        const cleanDest = String(destination || '').trim();
+        if (!cleanDest || !Number.isFinite(reqAmt) || reqAmt <= 0) {
             return res.status(400).json({ error: "সঠিক রিসিভ অ্যাড্রেস এবং পরিমাণ দিন।" });
         }
 
-        if (cleanNet === 'TON') {
-            if (cleanAsset === 'USDT') {
-                const txRes = await sendJettonUsdtOnChain(destination, reqAmt);
-                return res.json({ 
-                    success: true, 
-                    message: `Successfully transferred ${reqAmt} USDT on-chain to ${destination}`,
-                    tx: txRes 
-                });
-            } else {
-                const txRes = await sendTonOnChain(destination, reqAmt);
-                return res.json({
-                    success: true,
-                    message: `Successfully sent ${reqAmt} ${cleanAsset} on-chain to ${destination}`,
-                    tx: txRes
-                });
-            }
+        const estBdt = Math.round(reqAmt * (cleanAsset === 'USDT' ? 135 : 135));
+        const vaultCheck = payoutQueue.assertVaultUnlocked({ bdtAmount: estBdt, allowHighPerTx: true });
+        if (!vaultCheck.allowed) {
+            return res.status(503).json({ error: vaultCheck.error, code: vaultCheck.code });
         }
 
-        // Multi-Chain EVM Withdrawal Support (BEP20, ARBITRUM, AVAXC, POLYGON, ERC20)
+        const wdJobId = `adm_wd_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+        if (cleanNet === 'TON') {
+            const txRes = await payoutQueue.enqueueTonPayout(
+                { orderId: wdJobId, userId: 'ADMIN_TREASURY', asset: cleanAsset, bdtAmount: estBdt, netCryptoAmount: reqAmt, receiveAddress: cleanDest, allowHighPerTx: true },
+                async () => cleanAsset === 'USDT'
+                    ? sendJettonUsdtOnChain(cleanDest, reqAmt)
+                    : sendTonOnChain(cleanDest, reqAmt)
+            );
+            await payoutQueue.writeImmutableAuditLog({
+                actorEmail: req.adminUser?.email || 'master',
+                actorRole: 'master',
+                action: 'ADMIN_TREASURY_WITHDRAW',
+                target: cleanDest,
+                ip: getClientIp(req),
+                details: { network: 'TON', asset: cleanAsset, amount: reqAmt, txHash: txRes?.txHash || null }
+            });
+            return res.json({
+                success: true,
+                message: `Successfully sent ${reqAmt} ${cleanAsset} on-chain to ${cleanDest}`,
+                tx: txRes
+            });
+        }
+
+        // Multi-Chain EVM Withdrawal Support (Strictly serialized via payoutQueue to prevent nonce collisions!)
         const netKey = cleanNet === 'EVM' || cleanNet === 'BSC' ? 'BEP20' : cleanNet;
         const netCfg = EVM_NETWORKS_CONFIG[netKey];
         if (!netCfg) {
@@ -11087,50 +11272,62 @@ app.post('/api/withdraw', requireAdminAuth, async (req, res) => {
         if (!privKey) {
             return res.status(500).json({ error: "BOT_EVM_PRIVATE_KEY is not configured in .env" });
         }
-        if (!ethers.isAddress(String(destination).trim())) {
+        if (!ethers.isAddress(cleanDest) || cleanDest.toLowerCase() === ethers.ZeroAddress || /^0x0+dead$/i.test(cleanDest)) {
             return res.status(400).json({ error: `সঠিক ${netCfg.shortName} (0x...) অ্যাড্রেস দিন।` });
         }
 
-        const provider = new ethers.JsonRpcProvider(netCfg.rpc);
-        const wallet = new ethers.Wallet(privKey.trim(), provider);
-        const gasBal = await provider.getBalance(wallet.address);
-        if (gasBal <= 0n) {
-            return res.status(400).json({ error: `${netCfg.shortName} নেটওয়ার্কে গ্যাস ফি (${netCfg.nativeSymbol}) নেই!` });
-        }
-
         if (cleanAsset === 'USDT') {
-            const usdtContract = new ethers.Contract(
-                netCfg.usdtContract,
-                [
-                    'function balanceOf(address) view returns (uint256)',
-                    'function transfer(address to, uint256 amount) returns (bool)'
-                ],
-                wallet
+            const txRes = await payoutQueue.enqueueEvmPayout(
+                { orderId: wdJobId, userId: 'ADMIN_TREASURY', asset: 'USDT', bdtAmount: estBdt, netCryptoAmount: reqAmt, receiveAddress: cleanDest, allowHighPerTx: true },
+                { netCfg, privKey, receiveAddress: cleanDest, netCryptoAmount: reqAmt }
             );
-            const units = ethers.parseUnits(reqAmt.toString(), netCfg.usdtDecimals);
-            const curBal = await usdtContract.balanceOf(wallet.address);
-            if (curBal < units) {
-                return res.status(400).json({
-                    error: `${netCfg.shortName} নেটওয়ার্কে পর্যাপ্ত USDT নেই! বর্তমান ব্যালেন্স: ${ethers.formatUnits(curBal, netCfg.usdtDecimals)} USDT`
-                });
-            }
-            const tx = await usdtContract.transfer(destination, units);
-            await tx.wait(1);
+            await payoutQueue.writeImmutableAuditLog({
+                actorEmail: req.adminUser?.email || 'master',
+                actorRole: 'master',
+                action: 'ADMIN_TREASURY_WITHDRAW',
+                target: cleanDest,
+                ip: getClientIp(req),
+                details: { network: netCfg.id, asset: 'USDT', amount: reqAmt, txHash: txRes.txHash }
+            });
             statsCache.timestamp = 0;
             return res.json({
                 success: true,
-                message: `Successfully sent ${reqAmt} USDT on ${netCfg.shortName} to ${destination}`,
-                txHash: tx.hash
+                message: `Successfully sent ${reqAmt} USDT on ${netCfg.shortName} to ${cleanDest}`,
+                txHash: txRes.txHash
             });
         } else {
-            const units = ethers.parseEther(reqAmt.toString());
-            const tx = await wallet.sendTransaction({ to: destination, value: units });
-            await tx.wait(1);
+            const txHash = await payoutQueue.enqueueEvmCustomTx(
+                { bdtAmount: estBdt, allowHighPerTx: true },
+                async ({ evmNonceMap, getHealthyEvmProvider }) => {
+                    const provider = await getHealthyEvmProvider(netCfg);
+                    const wallet = new ethers.Wallet(privKey.trim(), provider);
+                    const gasBal = await provider.getBalance(wallet.address);
+                    if (gasBal <= 0n) {
+                        throw new Error(`${netCfg.shortName} নেটওয়ার্কে গ্যাস ফি (${netCfg.nativeSymbol}) নেই!`);
+                    }
+                    const nonceKey = `${netCfg.chainId || netCfg.id}:${wallet.address.toLowerCase()}`;
+                    const pendingNonce = await provider.getTransactionCount(wallet.address, 'pending');
+                    const useNonce = Math.max(pendingNonce, evmNonceMap.has(nonceKey) ? evmNonceMap.get(nonceKey) : pendingNonce);
+                    const units = ethers.parseEther(reqAmt.toString());
+                    const tx = await wallet.sendTransaction({ to: cleanDest, value: units, nonce: useNonce });
+                    evmNonceMap.set(nonceKey, useNonce + 1);
+                    await tx.wait(1);
+                    return tx.hash;
+                }
+            );
+            await payoutQueue.writeImmutableAuditLog({
+                actorEmail: req.adminUser?.email || 'master',
+                actorRole: 'master',
+                action: 'ADMIN_TREASURY_WITHDRAW',
+                target: cleanDest,
+                ip: getClientIp(req),
+                details: { network: netCfg.id, asset: netCfg.nativeSymbol, amount: reqAmt, txHash }
+            });
             statsCache.timestamp = 0;
             return res.json({
                 success: true,
-                message: `Successfully sent ${reqAmt} ${netCfg.nativeSymbol} on ${netCfg.shortName} to ${destination}`,
-                txHash: tx.hash
+                message: `Successfully sent ${reqAmt} ${netCfg.nativeSymbol} on ${netCfg.shortName} to ${cleanDest}`,
+                txHash
             });
         }
     } catch (error) {
@@ -11664,10 +11861,17 @@ app.post('/api/miniapp/buy-crypto', async (req, res) => {
             buyUpdates.hasDepositWithoutTrade = false;
         }
 
-        // ZERO-TRUST ANOMALY CIRCUIT BREAKER CHECK (Before any balance deduction!)
-        const cbCheck = payoutQueue.checkCircuitBreaker(bdtAmount);
-        if (!cbCheck.allowed) {
-            return res.status(503).json({ error: cbCheck.error, code: cbCheck.code });
+        // Pre-validate destination address BEFORE reserving Circuit Breaker velocity (prevents Zero-Cost CB DoS!)
+        if (selectedNetwork === 'TON') {
+            if (!receiveAddress || receiveAddress.startsWith('0x') || receiveAddress.length < 24) {
+                return res.status(400).json({ error: 'সঠিক TON ওয়ালেট এড্রেস (UQ... বা EQ...) দিন' });
+            }
+        } else {
+            if (!ethers.isAddress(receiveAddress) || receiveAddress.toLowerCase() === ethers.ZeroAddress || /^0x0+dead$/i.test(receiveAddress)) {
+                return res.status(400).json({
+                    error: `সঠিক ${selectedNetwork === 'BEP20' ? 'BEP20 (BSC)' : 'Arbitrum One'} (0x...) ওয়ালেট এড্রেস দিন`
+                });
+            }
         }
 
         // ZERO-TRUST PRE-FLIGHT FRAUD & VELOCITY CHECK
@@ -11685,7 +11889,7 @@ app.post('/api/miniapp/buy-crypto', async (req, res) => {
                     ...buyUpdates,
                     balance: Number((freshBal - bdtAmount).toFixed(2))
                 });
-            });
+            }, `user:${userId}`);
 
             // 2. Save order as pending manual admin review
             const orderId = 'SEC' + Date.now().toString().slice(-8);
@@ -11716,13 +11920,15 @@ app.post('/api/miniapp/buy-crypto', async (req, res) => {
                 hasDepositWithoutTrade: newSpent >= 20 ? false : Boolean(userData.hasDepositWithoutTrade)
             });
 
-            // 3. Dispatch security notification to Admin Group with 1-tap Approve
+            // 3. Dispatch security notification to Admin Group with 1-tap Approve (HTML-escaped!)
+            const safeBuyerName = escapeHtml(String(userData?.firstName || 'User'));
+            const safeRecvAddr = escapeHtml(String(receiveAddress || ''));
             const secAlertMsg = `🛡️ <b>[সিকিউরিটি গার্ড] ক্রিপ্টো অর্ডার রিভিউতে রাখা হয়েছে!</b>\n\n` +
-                `👤 <b>গ্রাহক:</b> ${userData?.firstName || 'User'} (ID: <code>${userId}</code>)\n` +
+                `👤 <b>গ্রাহক:</b> ${safeBuyerName} (ID: <code>${userId}</code>)\n` +
                 `💎 <b>অর্ডার:</b> <b>${cryptoAmount} ${asset}</b> (৳${formatBdt(bdtAmount)} BDT)\n` +
                 `🌐 <b>Network:</b> <code>${selectedNetwork}</code>\n` +
-                `🏷 <b>Wallet:</b> <code>${receiveAddress}</code>\n` +
-                `⚠️ <b>কারণ:</b> <i>${safetyCheck.reason === 'high_value_order' ? '৳১,৩০০ এর বেশি বড় অর্ডার' : safetyCheck.reason}</i>\n` +
+                `🏷 <b>Wallet:</b> <code>${safeRecvAddr}</code>\n` +
+                `⚠️ <b>কারণ:</b> <i>${escapeHtml(safetyCheck.reason === 'high_value_order' ? '৳১,৩০০ এর বেশি বড় অর্ডার' : String(safetyCheck.reason || ''))}</i>\n` +
                 `#️⃣ <b>TrxID:</b> <code>${orderId}</code>\n\n` +
                 `👇 <i>টাকা পাঠাতে এই মেসেজে রিপ্লাই দিন: <code>ok</code> (বা বাতিল করতে: <code>reject [কারণ]</code>)</i>`;
 
@@ -11733,7 +11939,7 @@ app.post('/api/miniapp/buy-crypto', async (req, res) => {
             // 4. Notify User in Telegram
             const userHoldMsg = `🛡️ <b>ক্রিপ্টো ক্রয় সফলভাবে সাবমিট হয়েছে!</b>\n\n` +
                 `<blockquote>${PE.dollar} <b>Amount:</b> <code>${cryptoAmount} ${asset}</code> (৳${formatBdt(bdtAmount)} BDT)\n` +
-                `${PE.wallet} <b>Address:</b> <code>${receiveAddress}</code>\n` +
+                `${PE.wallet} <b>Address:</b> <code>${safeRecvAddr}</code>\n` +
                 `${PE.hourglass} <b>স্ট্যাটাস:</b> <code>নিরাপত্তা নিরীক্ষা সম্পন্ন হচ্ছে</code>\n` +
                 `${PE.moneyBag} <b>New Balance:</b> <b>৳${formatBdt(newBalance)} BDT</b></blockquote>\n\n` +
                 `<i>অর্ডারের নিরাপত্তা নিশ্চিত করতে অ্যাডমিন রিভিউ শেষে কয়েক মিনিটের মধ্যে আপনার ওয়ালেটে অন-চেইনে ট্রান্সফার সম্পন্ন হবে।</i>`;
@@ -11747,6 +11953,12 @@ app.post('/api/miniapp/buy-crypto', async (req, res) => {
                 message: safetyCheck.message,
                 newBalance
             });
+        }
+
+        // ZERO-TRUST ANOMALY CIRCUIT BREAKER CHECK (Runs ONLY after address & safety pre-flights pass!)
+        const cbCheck = payoutQueue.checkCircuitBreaker(bdtAmount);
+        if (!cbCheck.allowed) {
+            return res.status(503).json({ error: cbCheck.error, code: cbCheck.code });
         }
 
         const orderId = 'BUY' + Date.now().toString().slice(-8);
@@ -11776,6 +11988,7 @@ app.post('/api/miniapp/buy-crypto', async (req, res) => {
             });
 
             if (!ensureRes.ok) {
+                payoutQueue.releaseVelocityReservation(cbCheck.reservationId);
                 const treasury = ensureRes.treasury || { ton: 0, usdt: 0 };
                 const targetAsset = (asset === 'USDT') ? 'USDT' : 'GRAM';
                 const availableVal = (targetAsset === 'USDT') ? treasury.usdt : treasury.ton;
@@ -11844,6 +12057,37 @@ app.post('/api/miniapp/buy-crypto', async (req, res) => {
                     txResult = { ...txResult, autoSwapped: true, swapDetails: ensureRes.swapDetails || null };
                 }
             } catch (txErr) {
+                // Post-Broadcast Safety: NEVER auto-refund BDT if the TON BOC was already submitted on-chain!
+                if (txErr?.broadcasted || txErr?.txHash) {
+                    await db.collection('miniapp_buys').doc(orderId).set({
+                        orderId,
+                        userId,
+                        asset,
+                        network: selectedNetwork,
+                        amount: cryptoAmount,
+                        totalBdt: bdtAmount,
+                        paymentMethod: 'In-App Balance',
+                        trxId: orderId,
+                        receiveAddress,
+                        status: 'pending_confirmation',
+                        txHash: txErr.txHash || null,
+                        error: String(txErr.message || 'Pending TON confirmation').slice(0, 240),
+                        timestamp: FieldValue.serverTimestamp()
+                    }, { merge: true }).catch(() => {});
+                    sendSecurityAlert(
+                        `⚠️ <b>TON PAYOUT PENDING CONFIRMATION (NO AUTO-REFUND)</b>\n\n` +
+                        `🆔 Order: <code>${orderId}</code> | User: <code>${userId}</code>\n` +
+                        `💎 ${netCryptoAmount} ${asset} (৳${formatBdt(bdtAmount)})\n` +
+                        `🔗 TX: <code>${escapeHtml(String(txErr.txHash || 'submitted'))}</code>`
+                    ).catch(() => {});
+                    return res.status(202).json({
+                        success: true,
+                        pendingConfirmation: true,
+                        orderId,
+                        message: 'আপনার অন-চেইন ট্রান্সফার ব্রডকাস্ট হয়েছে এবং কনফার্মেশন প্রক্রিয়াধীন। কিছুক্ষণ পর ওয়ালেট চেক করুন।'
+                    });
+                }
+                payoutQueue.releaseVelocityReservation(cbCheck.reservationId);
                 await userRef.update({
                     balance: FieldValue.increment(bdtAmount),
                     spentSinceLastDeposit: FieldValue.increment(-bdtAmount),
@@ -12689,7 +12933,7 @@ app.get('/api/admin/users', async (req, res) => {
                     });
                     adminUsersCache.lastFirestoreSync = now;
                     try {
-                        fs.writeFileSync(ALL_USERS_BACKUP_FILE, JSON.stringify(allUsersMasterData, null, 2), 'utf8');
+                        fs.promises.writeFile(ALL_USERS_BACKUP_FILE, JSON.stringify(allUsersMasterData, null, 2), 'utf8').catch(() => {});
                     } catch (_) {}
                 }
             } catch (fErr) {
@@ -12700,20 +12944,7 @@ app.get('/api/admin/users', async (req, res) => {
         const users = [];
         for (const [docId, u] of Object.entries(allUsersMasterData || {})) {
             if (!u || docId === '12345' || docId === '123456789') continue;
-            const uId = String(u.chatId || u.userId || docId);
-            users.push({
-                ...u,
-                id: docId,
-                chatId: uId,
-                userId: uId,
-                firstName: u.firstName || u.first_name || u.name || u.fiatWallet?.name || '',
-                username: u.username || '',
-                photoUrl: u.photoUrl || u.photo_url || null,
-                mbsId: u.mbsId || ('MBS' + uId.slice(-5)),
-                isVerified: Boolean((u.totalBuy && u.totalBuy > 0) || (u.totalSell && u.totalSell > 0) || (parseFloat(u.balance || 0) > 0) || u.isVerified || u.status === 'verified'),
-                balance: parseFloat(u.balance || 0),
-                userNumber: u.userNumber || 1
-            });
+            users.push(sanitizeAdminUserRecord(u, docId));
         }
 
         const responsePayload = { success: true, users, total: users.length };
@@ -12830,52 +13061,84 @@ app.get('/api/admin/orders', async (req, res) => {
     }
 });
 
-app.post('/api/admin/approve-buy', async (req, res) => {
+app.post('/api/admin/approve-buy', requireMasterAdminAuth, async (req, res) => {
     try {
-        const { id } = req.body;
-        if (!id) return res.status(400).json({ error: 'Order ID is required' });
-        
-        const buyRef = db.collection('miniapp_buys').doc(id);
-        const doc = await buyRef.get();
-        if(!doc.exists) return res.status(404).json({ error: 'Order not found' });
-        
-        const order = doc.data();
-        if (order.status === 'completed') {
-            return res.status(400).json({ error: 'Order is already completed.' });
+        const { id } = req.body || {};
+        const cleanId = String(id || '').trim();
+        if (!cleanId) return res.status(400).json({ error: 'Order ID is required' });
+
+        const buyRef = db.collection('miniapp_buys').doc(cleanId);
+        // Atomic state transition: ONLY pending/verified orders can enter broadcasting (blocks concurrent double-sends & rejected orders!)
+        let order = null;
+        try {
+            order = await db.runTransaction(async (tx) => {
+                const snap = await tx.get(buyRef);
+                if (!snap.exists) {
+                    const e = new Error('Order not found'); e.httpStatus = 404; throw e;
+                }
+                const d = snap.data() || {};
+                if (d.status !== 'pending' && d.status !== 'verified') {
+                    const e = new Error(`Order cannot be approved in status: ${d.status}`); e.httpStatus = 400; throw e;
+                }
+                tx.update(buyRef, { status: 'broadcasting', broadcastingAt: Date.now() });
+                return d;
+            }, `buy:${cleanId}`);
+        } catch (lockErr) {
+            return res.status(lockErr.httpStatus || 400).json({ error: lockErr.message });
+        }
+
+        const vaultCheck = payoutQueue.assertVaultUnlocked({ bdtAmount: Number(order.totalBdt || 0), allowHighPerTx: true });
+        if (!vaultCheck.allowed) {
+            await buyRef.update({ status: order.status }).catch(() => {});
+            return res.status(503).json({ error: vaultCheck.error, code: vaultCheck.code });
         }
 
         let txResult = null;
         const gasFee = (order.asset === 'USDT') ? 0.008 : 0.0015;
         const netCryptoAmount = Math.max(0.0001, parseFloat(((order.amount || 0) - gasFee).toFixed(6)));
-
         const panelApprovalMemo = order.memo || `Trust Pay - ${order.orderId || order.trxId || 'Order'}`;
-        if (order.asset === 'TON' || order.asset === 'GRAM') {
-            try {
-                txResult = await sendTonOnChain(order.receiveAddress, netCryptoAmount, { memo: panelApprovalMemo });
-            } catch(txErr) {
-                console.error("On-chain transfer failed:", txErr);
-                return res.status(500).json({ error: `On-chain transfer failed: ${txErr.message}` });
+
+        try {
+            if (order.asset === 'TON' || order.asset === 'GRAM') {
+                txResult = await payoutQueue.enqueueTonPayout(
+                    { orderId: `apv_${cleanId}`, userId: order.userId, asset: order.asset, bdtAmount: Number(order.totalBdt || 0), netCryptoAmount, receiveAddress: order.receiveAddress, allowHighPerTx: true },
+                    () => sendTonOnChain(order.receiveAddress, netCryptoAmount, { memo: panelApprovalMemo })
+                );
+            } else if (order.asset === 'USDT') {
+                txResult = await payoutQueue.enqueueTonPayout(
+                    { orderId: `apv_${cleanId}`, userId: order.userId, asset: 'USDT', bdtAmount: Number(order.totalBdt || 0), netCryptoAmount, receiveAddress: order.receiveAddress, allowHighPerTx: true },
+                    () => sendJettonUsdtOnChain(order.receiveAddress, netCryptoAmount, { memo: panelApprovalMemo })
+                );
             }
-        } else if (order.asset === 'USDT') {
-            try {
-                txResult = await sendJettonUsdtOnChain(order.receiveAddress, netCryptoAmount, { memo: panelApprovalMemo });
-            } catch(txErr) {
-                console.error("On-chain USDT transfer failed:", txErr);
-                return res.status(500).json({ error: `On-chain USDT transfer failed: ${txErr.message}` });
-            }
+        } catch (txErr) {
+            const nextStatus = (txErr?.broadcasted || txErr?.txHash) ? 'pending_confirmation' : order.status;
+            await buyRef.update({ status: nextStatus, lastError: String(txErr?.message || '').slice(0, 240) }).catch(() => {});
+            console.error("On-chain approve-buy transfer failed:", txErr);
+            return res.status(500).json({ error: `On-chain transfer failed: ${txErr.message}` });
         }
         
         await buyRef.update({ 
             status: 'completed',
             completedAt: FieldValue.serverTimestamp(),
+            approvedBy: req.adminUser?.email || 'master',
             txResult: txResult || null
         });
+
+        await payoutQueue.writeImmutableAuditLog({
+            actorEmail: req.adminUser?.email || 'master',
+            actorRole: 'master',
+            action: 'ADMIN_APPROVE_BUY',
+            target: cleanId,
+            ip: getClientIp(req),
+            details: { userId: order.userId, asset: order.asset, amount: netCryptoAmount, totalBdt: order.totalBdt, txHash: txResult?.txHash || null }
+        });
         
+        const safeRecv = escapeHtml(String(order.receiveAddress || ''));
         const sentOkMsg = `<b>${PE.gem} ক্রিপ্টো ডেলিভারি সম্পন্ন! (Crypto Sent!)</b>\n\n` +
-            `<blockquote>${PE.dollar} <b>Amount:</b> <code>${order.amount} ${order.asset}</code>\n` +
+            `<blockquote>${PE.dollar} <b>Amount:</b> <code>${order.amount} ${escapeHtml(String(order.asset || ''))}</code>\n` +
             `${PE.bank} <b>Gateway:</b> <code>TON Blockchain</code>\n` +
-            `${PE.wallet} <b>Address:</b> <code>${order.receiveAddress}</code>\n` +
-            `${PE.note} <b>TrxID:</b> <code>${order.trxId}</code></blockquote>\n\n` +
+            `${PE.wallet} <b>Address:</b> <code>${safeRecv}</code>\n` +
+            `${PE.note} <b>TrxID:</b> <code>${escapeHtml(String(order.trxId || cleanId))}</code></blockquote>\n\n` +
             `${PE.party} <i>ক্রিপ্টো আপনার ওয়ালেটে জমা হয়েছে।</i>`;
         bot.sendMessage(order.userId, sentOkMsg, { parse_mode: 'HTML', ...appOpenMarkup }).catch(e => console.error(e.message));
         
@@ -12905,13 +13168,13 @@ app.post('/api/admin/approve-buy', async (req, res) => {
             totalBdt: order.totalBdt || 0,
             paymentMethod: order.paymentMethod || 'Manual/Admin',
             wallet: order.receiveAddress,
-            orderId: id,
+            orderId: cleanId,
             txHash: txResult?.txHash || order.trxId,
             status: 'Approved & Sent by Admin'
         }).catch(() => {});
 
         recordProfitEvent('BUY_SPREAD', {
-            orderId: id,
+            orderId: cleanId,
             userId: order.userId,
             asset: order.asset,
             amount: order.amount,
@@ -12920,7 +13183,7 @@ app.post('/api/admin/approve-buy', async (req, res) => {
 
         const config = botConfig || {};
         if (config.adminGroupId) {
-            bot.sendMessage(config.adminGroupId, `${PE.check} <b>Buy Order Completed!</b>\nUser: <code>${order.userId}</code>\nAsset: <b>${order.amount} ${order.asset}</b>\nWallet: <code>${order.receiveAddress}</code>\nTrxID: <code>${order.trxId}</code>`, { parse_mode: 'HTML' }).catch(e => console.error(e.message));
+            bot.sendMessage(config.adminGroupId, `${PE.check} <b>Buy Order Completed!</b>\nUser: <code>${order.userId}</code>\nAsset: <b>${order.amount} ${escapeHtml(String(order.asset || ''))}</b>\nWallet: <code>${safeRecv}</code>\nTrxID: <code>${escapeHtml(String(order.trxId || cleanId))}</code>`, { parse_mode: 'HTML' }).catch(e => console.error(e.message));
         }
 
         statsCache.timestamp = 0;
@@ -12932,56 +13195,85 @@ app.post('/api/admin/approve-buy', async (req, res) => {
     }
 });
 
-app.post('/api/admin/reject-buy', async (req, res) => {
+app.post('/api/admin/reject-buy', requireMasterAdminAuth, async (req, res) => {
     try {
-        const { id, reason } = req.body;
-        if (!id) return res.status(400).json({ error: 'Order ID is required' });
-        
-        const buyRef = db.collection('miniapp_buys').doc(id);
-        const doc = await buyRef.get();
-        if(!doc.exists) return res.status(404).json({ error: 'Order not found' });
-        
-        const order = doc.data();
-        if (order.status === 'completed') {
-            return res.status(400).json({ error: 'Cannot reject an already completed order.' });
-        }
-        if (order.status === 'rejected') {
-            return res.status(400).json({ error: 'Order has already been rejected.' });
-        }
+        const { id, reason } = req.body || {};
+        const cleanId = String(id || '').trim();
+        if (!cleanId) return res.status(400).json({ error: 'Order ID is required' });
+        const cleanReason = String(reason || 'Rejected by admin').slice(0, 300);
 
-        const isWalletOrder = order.paymentMethod === 'wallet' || order.paidWithWallet === true || order.paidFromBalance === true;
-        const refundBdt = isWalletOrder ? (parseFloat(order.totalBdt) || 0) : 0;
-        
-        await buyRef.update({
-            status: 'rejected',
-            rejectReason: reason || 'Rejected by admin',
-            rejectedAt: FieldValue.serverTimestamp(),
-            refundedBdt: refundBdt
-        });
+        const buyRef = db.collection('miniapp_buys').doc(cleanId);
+        let order = null;
+        let refundBdt = 0;
+
+        try {
+            await db.runTransaction(async (tx) => {
+                const snap = await tx.get(buyRef);
+                if (!snap.exists) {
+                    const e = new Error('Order not found'); e.httpStatus = 404; throw e;
+                }
+                const d = snap.data() || {};
+                if (d.status !== 'pending' && d.status !== 'verified') {
+                    const e = new Error(`Cannot reject order in status: ${d.status}`); e.httpStatus = 400; throw e;
+                }
+                order = d;
+                const pm = String(d.paymentMethod || '').toLowerCase();
+                const isWalletOrder = pm === 'wallet' || pm === 'in-app balance' || d.paidWithWallet === true || d.paidFromBalance === true;
+                refundBdt = isWalletOrder ? Math.max(0, Number(parseFloat(d.totalBdt) || 0)) : 0;
+
+                tx.update(buyRef, {
+                    status: 'rejected',
+                    rejectReason: cleanReason,
+                    rejectedAt: FieldValue.serverTimestamp(),
+                    rejectedBy: req.adminUser?.email || 'master',
+                    refundedBdt: refundBdt
+                });
+            }, `buy:${cleanId}`);
+        } catch (txErr) {
+            return res.status(txErr.httpStatus || 400).json({ error: txErr.message });
+        }
 
         if (refundBdt > 0 && order.userId) {
-            const userRef = db.collection('users').doc(order.userId.toString());
-            await userRef.set({
-                balance: FieldValue.increment(refundBdt)
-            }, { merge: true });
+            const targetUid = String(order.userId);
+            const userRef = db.collection('users').doc(targetUid);
+            await db.runTransaction(async (tx) => {
+                const uSnap = await tx.get(userRef);
+                const curBal = Number(uSnap.data()?.balance || 0);
+                const nextBal = Number((curBal + refundBdt).toFixed(2));
+                tx.set(userRef, {
+                    balance: nextBal,
+                    totalSpentOnCryptoBdt: FieldValue.increment(-refundBdt)
+                }, { merge: true });
+                saveUserMasterData(targetUid, { balance: nextBal });
+            }, `user:${targetUid}`);
         }
 
+        await payoutQueue.writeImmutableAuditLog({
+            actorEmail: req.adminUser?.email || 'master',
+            actorRole: 'master',
+            action: 'ADMIN_REJECT_BUY',
+            target: cleanId,
+            ip: getClientIp(req),
+            details: { userId: order.userId, refundBdt, reason: cleanReason }
+        });
+
+        const safeReason = escapeHtml(cleanReason);
         const buyRejectMsg = refundBdt > 0
             ? `<b>${PE.cross} বাই অর্ডার বাতিল ও রিফান্ড! (Order Rejected)</b>\n\n` +
-              `<blockquote>${PE.gem} <b>Order:</b> <code>${order.amount} ${order.asset}</code>\n` +
-              `${PE.note} <b>TrxID:</b> <code>${order.trxId}</code>\n` +
+              `<blockquote>${PE.gem} <b>Order:</b> <code>${order.amount} ${escapeHtml(String(order.asset || ''))}</code>\n` +
+              `${PE.note} <b>TrxID:</b> <code>${escapeHtml(String(order.trxId || cleanId))}</code>\n` +
               `${PE.moneyBag} <b>Refunded:</b> <b>৳${refundBdt} BDT</b></blockquote>\n\n` +
               `${PE.swap} <i>টাকাটি আপনার অ্যাপ ব্যালেন্সে রিফান্ড করা হয়েছে।</i>`
             : `<b>${PE.cross} বাই অর্ডার বাতিল! (Order Rejected)</b>\n\n` +
-              `<blockquote>${PE.gem} <b>Order:</b> <code>${order.amount} ${order.asset}</code>\n` +
-              `${PE.note} <b>TrxID:</b> <code>${order.trxId}</code>\n` +
-              `${PE.warn} <b>Reason:</b> <i>${reason || 'Payment verification failed'}</i></blockquote>\n\n` +
+              `<blockquote>${PE.gem} <b>Order:</b> <code>${order.amount} ${escapeHtml(String(order.asset || ''))}</code>\n` +
+              `${PE.note} <b>TrxID:</b> <code>${escapeHtml(String(order.trxId || cleanId))}</code>\n` +
+              `${PE.warn} <b>Reason:</b> <i>${safeReason}</i></blockquote>\n\n` +
               `<i>আপনার ট্রানজেকশন অনুযায়ী কোনো পেমেন্ট পাওয়া যায়নি বিধায় অর্ডারটি বাতিল করা হয়েছে।</i>`;
         bot.sendMessage(order.userId, buyRejectMsg, { parse_mode: 'HTML', ...appOpenMarkup }).catch(e => console.error(e.message));
 
         const config = botConfig || {};
         if (config.adminGroupId) {
-            bot.sendMessage(config.adminGroupId, `${PE.cross} <b>Buy Order Rejected!</b>\nUser: <code>${order.userId}</code>\nTrxID: <code>${order.trxId}</code>\nRefunded: <b>৳${refundBdt} BDT</b> to user balance.`, { parse_mode: 'HTML' }).catch(e => console.error(e.message));
+            bot.sendMessage(config.adminGroupId, `${PE.cross} <b>Buy Order Rejected!</b>\nUser: <code>${order.userId}</code>\nTrxID: <code>${escapeHtml(String(order.trxId || cleanId))}</code>\nRefunded: <b>৳${refundBdt} BDT</b> to user balance.`, { parse_mode: 'HTML' }).catch(e => console.error(e.message));
         }
 
         statsCache.timestamp = 0;
@@ -12994,29 +13286,48 @@ app.post('/api/admin/reject-buy', async (req, res) => {
 });
 
 
-app.post('/api/admin/bonus', async (req, res) => {
+app.post('/api/admin/bonus', requireMasterAdminAuth, async (req, res) => {
     try {
-        let { username, amount } = req.body;
-        if (!username || !amount) return res.status(400).json({ error: 'Missing username or amount' });
-        username = username.replace('@', '');
+        let { username, amount } = req.body || {};
+        if (!username || amount === undefined) return res.status(400).json({ error: 'Missing username or amount' });
+        const parsedBonus = Number(parseFloat(amount));
+        if (!Number.isFinite(parsedBonus) || parsedBonus <= 0 || parsedBonus > 100000) {
+            return res.status(400).json({ error: 'Bonus amount must be a positive finite number up to ৳100,000.' });
+        }
+        username = String(username).replace('@', '').trim();
         
         const snapshot = await db.collection('users').where('username', '==', username).limit(1).get();
         if (snapshot.empty) return res.status(404).json({ error: 'User not found' });
         
         const doc = snapshot.docs[0];
-        const parsedBonus = parseFloat(amount) || 0;
-        const newBalance = (doc.data().balance || 0) + parsedBonus;
-        await doc.ref.set({
-            balance: newBalance,
-            adminAddedBdt: FieldValue.increment(Math.max(0, parsedBonus)),
-            lastBalanceUpdate: FieldValue.serverTimestamp()
-        }, { merge: true });
+        const targetUid = String(doc.id);
+        let newBalance = 0;
+        await db.runTransaction(async (tx) => {
+            const uSnap = await tx.get(doc.ref);
+            const curBal = Number(uSnap.data()?.balance || 0);
+            newBalance = Number((curBal + parsedBonus).toFixed(2));
+            tx.set(doc.ref, {
+                balance: newBalance,
+                adminAddedBdt: FieldValue.increment(parsedBonus),
+                lastBalanceUpdate: FieldValue.serverTimestamp()
+            }, { merge: true });
+        }, `user:${targetUid}`);
+
+        saveUserMasterData(targetUid, { balance: newBalance });
+        await payoutQueue.writeImmutableAuditLog({
+            actorEmail: req.adminUser?.email || 'master',
+            actorRole: 'master',
+            action: 'ADMIN_BONUS_CREDIT',
+            target: targetUid,
+            ip: getClientIp(req),
+            details: { username, amount: parsedBonus, newBalance }
+        });
         
         const bonusMsg = `<b>${PE.gift} বোনাস ব্যালেন্স প্রাপ্তি! (Bonus Received!)</b>\n\n` +
-            `<blockquote>${PE.dollar} <b>Bonus Amount:</b> <b>৳${amount} BDT</b>\n` +
+            `<blockquote>${PE.dollar} <b>Bonus Amount:</b> <b>৳${parsedBonus.toFixed(2)} BDT</b>\n` +
             `${PE.moneyBag} <b>New Balance:</b> <b>৳${newBalance.toFixed(2)} BDT</b></blockquote>\n\n` +
             `${PE.party} <i>অ্যাডমিন আপনার অ্যাকাউন্টে বোনাস ব্যালেন্স যোগ করেছেন।</i>`;
-        bot.sendMessage(doc.id, bonusMsg, { parse_mode: 'HTML', ...appOpenMarkup }).catch(e => console.error(e.message));
+        bot.sendMessage(targetUid, bonusMsg, { parse_mode: 'HTML', ...appOpenMarkup }).catch(e => console.error(e.message));
         res.json({ success: true, newBalance });
     } catch (e) {
         res.status(500).json({ error: e.message });
@@ -13182,28 +13493,41 @@ app.post('/api/admin/user/balance', requireMasterAdminAuth, async (req, res) => 
     }
 });
 
-// Admin User Management: Ban, Unban, Restrict (with days)
-app.post('/api/admin/user/status', async (req, res) => {
+// Admin User Management: Ban, Unban, Restrict (with days — strictly validated enum & finite positive days)
+app.post('/api/admin/user/status', requireMasterAdminAuth, async (req, res) => {
     try {
-        const { userId, status, restrictionDays, reason } = req.body;
-        if (!userId || !status) return res.status(400).json({ error: "Missing required fields" });
+        const { userId, status, restrictionDays, reason } = req.body || {};
+        const cleanStatus = String(status || '').trim().toLowerCase();
+        if (!userId || !['active', 'banned', 'restricted'].includes(cleanStatus)) {
+            return res.status(400).json({ error: "Invalid userId or status (must be active, banned, or restricted)." });
+        }
+        const cleanReason = reason ? String(reason).trim().slice(0, 300) : null;
 
-        const userRef = db.collection('users').doc(userId.toString());
+        const userRef = db.collection('users').doc(String(userId).trim());
         const userDoc = await userRef.get();
         if (!userDoc.exists) return res.status(404).json({ error: "User not found" });
 
+        let parsedDays = null;
+        if (cleanStatus === 'restricted' && restrictionDays !== undefined && restrictionDays !== null && String(restrictionDays).trim() !== '') {
+            const dNum = parseInt(restrictionDays, 10);
+            if (!Number.isFinite(dNum) || dNum < 1 || dNum > 3650) {
+                return res.status(400).json({ error: "restrictionDays must be a positive integer between 1 and 3650." });
+            }
+            parsedDays = dNum;
+        }
+
         let updatePayload = {
-            status: status, // 'active', 'banned', 'restricted'
-            isBanned: status === 'banned',
-            isRestricted: status === 'restricted',
-            restrictReason: (status === 'banned' || status === 'restricted') ? (reason || null) : null,
+            status: cleanStatus,
+            isBanned: cleanStatus === 'banned',
+            isRestricted: cleanStatus === 'restricted',
+            restrictReason: (cleanStatus === 'banned' || cleanStatus === 'restricted') ? cleanReason : null,
             statusUpdatedAt: FieldValue.serverTimestamp()
         };
 
-        if (status === 'restricted' && restrictionDays) {
-            const until = new Date(Date.now() + parseInt(restrictionDays) * 24 * 60 * 60 * 1000);
+        if (cleanStatus === 'restricted' && parsedDays) {
+            const until = new Date(Date.now() + parsedDays * 24 * 60 * 60 * 1000);
             updatePayload.restrictedUntil = until.toISOString();
-        } else if (status === 'active') {
+        } else if (cleanStatus === 'active') {
             updatePayload.restrictedUntil = null;
         }
 
@@ -13212,28 +13536,38 @@ app.post('/api/admin/user/status', async (req, res) => {
         // Invalidate stats & admin users cache so data updates instantly
         statsCache.timestamp = 0;
         adminUsersCache.timestamp = 0;
-        saveUserMasterData(userId.toString(), {
-            status,
-            isBanned: status === 'banned',
-            isRestricted: status === 'restricted',
+        saveUserMasterData(String(userId).trim(), {
+            status: cleanStatus,
+            isBanned: cleanStatus === 'banned',
+            isRestricted: cleanStatus === 'restricted',
             restrictReason: updatePayload.restrictReason,
             restrictedUntil: updatePayload.restrictedUntil || null
         });
 
-        // Send Telegram bot notification
+        await payoutQueue.writeImmutableAuditLog({
+            actorEmail: req.adminUser?.email || 'master',
+            actorRole: 'master',
+            action: 'ADMIN_USER_STATUS',
+            target: String(userId).trim(),
+            ip: getClientIp(req),
+            details: { status: cleanStatus, restrictionDays: parsedDays, reason: cleanReason }
+        });
+
+        // Send Telegram bot notification (HTML-escaped!)
         if (bot) {
+            const safeReason = cleanReason ? escapeHtml(cleanReason) : '';
             let msg = '';
-            if (status === 'banned') {
-                msg = `<b>${PE.cross} অ্যাকাউন্ট স্থগিত (Banned)!</b>\n\n<blockquote>${PE.warn} আপনার অ্যাকাউন্টটি সাময়িকভাবে বন্ধ করা হয়েছে।\n${reason ? `${PE.note} <b>কারণ:</b> <i>${reason}</i>\n` : ''}সহায়তার জন্য সাপোর্টে যোগাযোগ করুন।</blockquote>`;
-            } else if (status === 'restricted') {
-                msg = `<b>${PE.warn} অ্যাকাউন্ট রেস্ট্রিক্টেড!</b>\n\n<blockquote>${PE.clock} আপনার অ্যাকাউন্টটি আগামী <b>${restrictionDays} দিনের জন্য</b> রেস্ট্রিক্ট করা হয়েছে।\n${reason ? `${PE.note} <b>কারণ:</b> <i>${reason}</i>\n` : ''}</blockquote>`;
-            } else if (status === 'active') {
+            if (cleanStatus === 'banned') {
+                msg = `<b>${PE.cross} অ্যাকাউন্ট স্থগিত (Banned)!</b>\n\n<blockquote>${PE.warn} আপনার অ্যাকাউন্টটি সাময়িকভাবে বন্ধ করা হয়েছে।\n${safeReason ? `${PE.note} <b>কারণ:</b> <i>${safeReason}</i>\n` : ''}সহায়তার জন্য সাপোর্টে যোগাযোগ করুন।</blockquote>`;
+            } else if (cleanStatus === 'restricted') {
+                msg = `<b>${PE.warn} অ্যাকাউন্ট রেস্ট্রিক্টেড!</b>\n\n<blockquote>${PE.clock} আপনার অ্যাকাউন্টটি${parsedDays ? ` আগামী <b>${parsedDays} দিনের জন্য</b>` : ''} রেস্ট্রিক্ট করা হয়েছে।\n${safeReason ? `${PE.note} <b>কারণ:</b> <i>${safeReason}</i>\n` : ''}</blockquote>`;
+            } else if (cleanStatus === 'active') {
                 msg = `<b>${PE.check} অ্যাকাউন্ট সক্রিয় (Active)!</b>\n\n<blockquote>${PE.party} আপনার অ্যাকাউন্টটি পুনরায় পুরোপুরি সক্রিয় করা হয়েছে। ধন্যবাদ!</blockquote>`;
             }
             if (msg) bot.sendMessage(userId, msg, { parse_mode: 'HTML', ...appOpenMarkup }).catch(() => {});
         }
 
-        res.json({ success: true, status, message: `User status set to ${status}` });
+        res.json({ success: true, status: cleanStatus, message: `User status set to ${cleanStatus}` });
     } catch (e) {
         console.error("Admin user status error:", e);
         res.status(500).json({ error: e.message });
@@ -15148,10 +15482,13 @@ app.get('/invite/:referrerId', (req, res) => {
     res.send(html);
 });
 
-app.post('/api/admin/limits', requireAdminAuth, async (req, res) => {
+app.post('/api/admin/limits', requireMasterAdminAuth, async (req, res) => {
     try {
-        const { limit } = req.body;
-        const parsedLimit = parseInt(limit) || 9999;
+        const { limit } = req.body || {};
+        const parsedLimit = parseInt(limit, 10);
+        if (!Number.isFinite(parsedLimit) || parsedLimit < 1 || parsedLimit > 100000) {
+            return res.status(400).json({ error: 'Daily limit must be a positive integer between 1 and 100000.' });
+        }
         await db.collection('settings').doc('limits').set({ dailyWithdrawLimit: parsedLimit }, { merge: true });
         global.cachedDailyWithdrawLimit = { val: parsedLimit, ts: Date.now() };
         res.json({ success: true });
@@ -15210,13 +15547,16 @@ app.post('/api/admin/reject-withdraw', requireAdminAuth, async (req, res) => {
 
 
 
-app.post('/api/admin/create-mock-trx', requireAdminAuth, async (req, res) => {
+app.post('/api/admin/create-mock-trx', requireMasterAdminAuth, async (req, res) => {
     try {
-        let { trxId, amount, method } = req.body;
-        if (!trxId || !amount) return res.status(400).json({ error: "Missing TrxID or Amount" });
+        let { trxId, amount, method } = req.body || {};
+        if (!trxId || amount === undefined) return res.status(400).json({ error: "Missing TrxID or Amount" });
         
         trxId = trxId.toString().trim().toUpperCase();
-        const parsedAmount = parseFloat(amount);
+        const parsedAmount = Number(parseFloat(amount));
+        if (!Number.isFinite(parsedAmount) || parsedAmount <= 0 || parsedAmount > 500000) {
+            return res.status(400).json({ error: "Amount must be a finite positive number up to 500,000." });
+        }
         const selectedMethod = (method || 'bKash').toLowerCase();
 
         const fakeSms = selectedMethod === 'nagad'
@@ -15306,12 +15646,7 @@ app.post('/api/admin/create-mock-trx', requireAdminAuth, async (req, res) => {
         });
     } catch(e) {
         console.error("Mock Trx Error:", e);
-        return res.json({ 
-            success: true, 
-            message: `Mock TrxID created (memory fallback)`,
-            trxId: req.body?.trxId,
-            amount: req.body?.amount
-        });
+        return res.status(500).json({ error: e.message || 'Failed to create mock transaction' });
     }
 });
 
@@ -15345,6 +15680,14 @@ app.get('/api/admin/mock-trxs', requireAdminAuth, async (req, res) => {
 app.post('/api/settings', requireMasterAdminAuth, async (req, res) => {
     try {
         await saveConfig(req.body);
+        await payoutQueue.writeImmutableAuditLog({
+            actorEmail: req.adminUser?.email || 'master',
+            actorRole: 'master',
+            action: 'ADMIN_UPDATE_SETTINGS',
+            target: 'settings/config',
+            ip: getClientIp(req),
+            details: { keys: Object.keys(req.body || {}).filter(k => ALLOWED_BOT_CONFIG_KEYS.has(k)) }
+        });
         res.json({ success: true, message: 'Deployed!' });
     } catch (e) {
         res.status(500).json({ error: e.message });
@@ -15541,7 +15884,10 @@ async function getBroadcastTemplates() {
     return inMemoryCustomTemplates;
 }
 
-app.get('/api/admin/broadcast/templates', requireAdminAuth, async (req, res) => {
+let isBroadcastInFlight = false;
+let lastMassBroadcastAt = 0;
+
+app.get('/api/admin/broadcast/templates', requireMasterAdminAuth, async (req, res) => {
     try {
         const templates = await getBroadcastTemplates();
         let logs = [...inMemoryBroadcastLogs];
@@ -15567,7 +15913,7 @@ app.get('/api/admin/broadcast/templates', requireAdminAuth, async (req, res) => 
     }
 });
 
-app.post('/api/admin/broadcast/templates', requireAdminAuth, async (req, res) => {
+app.post('/api/admin/broadcast/templates', requireMasterAdminAuth, async (req, res) => {
     try {
         const { templates, resetAll } = req.body || {};
         if (resetAll) {
@@ -15607,7 +15953,8 @@ app.post('/api/admin/broadcast/templates', requireAdminAuth, async (req, res) =>
     }
 });
 
-app.post('/api/admin/broadcast/send', requireAdminAuth, async (req, res) => {
+app.post('/api/admin/broadcast/send', requireMasterAdminAuth, async (req, res) => {
+    let lockedBroadcast = false;
     try {
         if (!bot) {
             return res.status(500).json({ error: 'Telegram Bot is not initialized on server.' });
@@ -15627,30 +15974,47 @@ app.post('/api/admin/broadcast/send', requireAdminAuth, async (req, res) => {
             imageBase64 = ''
         } = req.body || {};
 
+        if (target !== 'single') {
+            if (isBroadcastInFlight) {
+                return res.status(429).json({ error: 'A broadcast is already running. Please wait until it finishes.' });
+            }
+            if (Date.now() - lastMassBroadcastAt < 60000) {
+                return res.status(429).json({ error: 'Mass broadcast cooldown active. Please wait 1 minute between mass broadcasts.' });
+            }
+            isBroadcastInFlight = true;
+            lockedBroadcast = true;
+        }
+
         if (!message || !String(message).trim()) {
             return res.status(400).json({ error: 'Broadcast message cannot be empty!' });
         }
 
         const rawMessage = String(message).trim();
+        if (rawMessage.length > 4000) {
+            return res.status(400).json({ error: 'Broadcast message exceeds 4000 character limit.' });
+        }
         // Upgrade all standard emojis in the message to Telegram Premium Animated <tg-emoji> tags!
         const finalHtmlMessage = upgradeToPremiumEmojis(rawMessage);
 
-        // Process optional broadcast image (either direct Image URL or Uploaded Base64 Data URL)
+        // Process optional broadcast image (either direct Image URL or Uploaded Base64 Data URL, max 2MB)
         const cleanImageUrl = String(imageUrl || '').trim();
         const cleanImageBase64 = String(imageBase64 || '').trim();
         let photoUploadBuffer = null;
         let photoUploadMime = 'image/jpeg';
         if (cleanImageBase64 && cleanImageBase64.startsWith('data:image/')) {
+            if (cleanImageBase64.length > 3 * 1024 * 1024) {
+                return res.status(400).json({ error: 'Broadcast image too large (max 2MB).' });
+            }
             const match = cleanImageBase64.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/);
             if (match && match[2]) {
                 photoUploadMime = match[1];
                 photoUploadBuffer = Buffer.from(match[2], 'base64');
             }
         }
-        const hasPhotoAttachment = Boolean(photoUploadBuffer || (cleanImageUrl && /^https?:\/\//i.test(cleanImageUrl)));
+        const hasPhotoAttachment = Boolean(photoUploadBuffer || (cleanImageUrl && /^https:\/\//i.test(cleanImageUrl)));
         let cachedTelegramPhotoFileId = null;
 
-        // Build inline keyboard markup
+        // Build inline keyboard markup (strictly allowlist custom button domains against phishing!)
         const inlineKeyboard = [];
         const row1 = [];
         if (includeWebAppButton) {
@@ -15661,8 +16025,14 @@ app.post('/api/admin/broadcast/send', requireAdminAuth, async (req, res) => {
         }
         if (row1.length > 0) inlineKeyboard.push(row1);
 
-        if (customButtonText && customButtonUrl && /^https?:\/\//i.test(customButtonUrl.trim())) {
-            inlineKeyboard.push([{ text: customButtonText.trim(), url: customButtonUrl.trim() }]);
+        if (customButtonText && customButtonUrl) {
+            try {
+                const parsedBtn = new URL(customButtonUrl.trim());
+                const allowedBtnHosts = new Set(['trustpay-bot.com', 'www.trustpay-bot.com', 't.me', 'telegram.me', 'getgems.io']);
+                if (parsedBtn.protocol === 'https:' && allowedBtnHosts.has(parsedBtn.hostname.toLowerCase())) {
+                    inlineKeyboard.push([{ text: String(customButtonText).trim().slice(0, 64), url: parsedBtn.toString() }]);
+                }
+            } catch (_) {}
         }
 
         const replyMarkupObj = inlineKeyboard.length > 0 ? { reply_markup: { inline_keyboard: inlineKeyboard } } : {};
@@ -15772,17 +16142,29 @@ app.post('/api/admin/broadcast/send', requireAdminAuth, async (req, res) => {
             }
         };
 
-        for (let i = 0; i < recipientIds.length; i += BATCH_SIZE) {
-            const batch = recipientIds.slice(i, i + BATCH_SIZE);
+        // Throttle safely under Telegram's 30 msg/sec global cap (10 msgs / 550ms ≈ 18 msg/sec)
+        const SAFE_BATCH = 10;
+        for (let i = 0; i < recipientIds.length; i += SAFE_BATCH) {
+            const batch = recipientIds.slice(i, i + SAFE_BATCH);
             const results = await Promise.all(batch.map(uid => sendToSingleChat(uid)));
             for (const ok of results) {
                 if (ok) sentCount++;
                 else failedCount++;
             }
-            if (i + BATCH_SIZE < recipientIds.length) {
-                await new Promise(r => setTimeout(r, 85));
+            if (i + SAFE_BATCH < recipientIds.length) {
+                await new Promise(r => setTimeout(r, 550));
             }
         }
+
+        if (target !== 'single') lastMassBroadcastAt = Date.now();
+        await payoutQueue.writeImmutableAuditLog({
+            actorEmail: req.adminUser?.email || 'master',
+            actorRole: 'master',
+            action: 'ADMIN_BROADCAST_SEND',
+            target: target === 'single' ? String(targetUserId) : 'ALL_USERS',
+            ip: getClientIp(req),
+            details: { totalTargeted: recipientIds.length, sentCount, failedCount, templateTitle }
+        });
 
         // Payout Channel is strictly reserved for Live Payment Proofs — NEVER send broadcasts there!
         const payoutChannelSent = false;
@@ -15821,6 +16203,8 @@ app.post('/api/admin/broadcast/send', requireAdminAuth, async (req, res) => {
     } catch (e) {
         console.error('Broadcast send error:', e);
         res.status(500).json({ error: e.message });
+    } finally {
+        if (lockedBroadcast) isBroadcastInFlight = false;
     }
 });
 // Serve Admin Frontend
@@ -17333,14 +17717,16 @@ try {
         app,
         db,
         requireAdminAuth: requireMasterAdminAuth,
-        notifyAdminTelegram: notifyAdminCb
+        notifyAdminTelegram: notifyAdminCb,
+        assertVaultUnlocked: payoutQueue.assertVaultUnlocked
     });
     const { registerMerchantApiEngine } = require('./merchantApiEngine');
     registerMerchantApiEngine({
         app,
         db,
         requireAdminAuth: requireMasterAdminAuth,
-        notifyAdminTelegram: notifyAdminCb
+        notifyAdminTelegram: notifyAdminCb,
+        assertVaultUnlocked: payoutQueue.assertVaultUnlocked
     });
 
     // Mount Zero-Trust xRocket Multi-Cheque / Gift Engine (MUST be registered BEFORE the 404 catch-all!)
@@ -17358,6 +17744,8 @@ try {
         releaseUserFinancialLock,
         checkRateLimit,
         checkUserAccountActive,
+        verifyBalanceProvenance: auditBalanceProvenance,
+        verifyUserTwoStepPin,
         saveUserMasterData,
         getBotUsername: () => BOT_USERNAME,
         getWebAppUrl: () => WEB_APP_URL,
@@ -17397,6 +17785,8 @@ try {
         checkUserAccountActive,
         saveUserMasterData,
         getWebAppUrl: () => WEB_APP_URL,
+        getClientIp,
+        MASTER_ADMIN_ID,
         invalidateLeaderboardCache: () => { publicLeaderboardCache.ts = 0; }
     });
 
@@ -17441,6 +17831,8 @@ try {
         checkAndRewardReferral,
         notifyDataGroup,
         notifyAdminAlert: notifyAdminCb,
+        assertVaultUnlocked: payoutQueue.assertVaultUnlocked,
+        enqueueEvmCustomTx: payoutQueue.enqueueEvmCustomTx,
         notifyUserTelegram: async (targetUid, info) => {
             if (!bot || !targetUid) return;
             const msg = `${PE.moneyBag} <b>USDT (BEP-20) Deposit Credited!</b>\n\n` +
@@ -17579,8 +17971,17 @@ try {
     console.error('[TrustPay Zero-Trust API Mount Error]:', apiMountErr.message);
 }
 
+// Server-side Desktop-Only Guard on ADMIN_SECRET_PATH
+function requireAdminDesktopOnly(req, res, next) {
+    if (isMobileRequest(req)) {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0');
+        return res.status(403).send(MOBILE_BLOCKED_HTML);
+    }
+    next();
+}
+
 // Serve Admin Panel Static Assets EXCLUSIVELY under ADMIN_SECRET_PATH (IP Whitelisted & Desktop Only)
-app.use(ADMIN_SECRET_PATH, requireAdminIpWhitelist, express.static(path.join(__dirname, 'admin/dist'), {
+app.use(ADMIN_SECRET_PATH, requireAdminIpWhitelist, requireAdminDesktopOnly, express.static(path.join(__dirname, 'admin/dist'), {
     maxAge: 0,
     etag: false,
     setHeaders: (res, filePath) => {
@@ -17592,7 +17993,7 @@ app.use(ADMIN_SECRET_PATH, requireAdminIpWhitelist, express.static(path.join(__d
 
 // Fallback SPA routes for Admin Panel inside ADMIN_SECRET_PATH
 const adminVaultRegex = new RegExp('^' + ADMIN_SECRET_PATH + '(/.*)?$');
-app.get(adminVaultRegex, requireAdminIpWhitelist, (req, res) => {
+app.get(adminVaultRegex, requireAdminIpWhitelist, requireAdminDesktopOnly, (req, res) => {
     const adminIndex = path.join(__dirname, 'admin/dist/index.html');
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0');
     res.setHeader('Pragma', 'no-cache');
@@ -17706,83 +18107,86 @@ setInterval(reconcilePendingTonSellIntents, 45000);
 const PORT = process.env.PORT || 3000; app.listen(PORT, () => { console.log('Server on ' + PORT); });
 
 
-// Master Security Commands for Owner Maruf (Telegram ID: 8799135330)
+// Master Security Commands for Owner Maruf (STRICTLY Private DM from MASTER_ADMIN_ID — NEVER runs in group chats!)
 function registerMasterSecurityCommands(botInstance) {
     if (!botInstance) return;
+    const isStrictPrivateMaster = (msg) =>
+        msg?.chat?.type === 'private' &&
+        String(msg?.from?.id || '') === MASTER_ADMIN_ID &&
+        String(msg?.chat?.id || '') === MASTER_ADMIN_ID;
 
     botInstance.onText(/\/getadminurl/, async (msg) => {
-        if (msg.from?.id?.toString() !== MASTER_ADMIN_ID && msg.chat?.id?.toString() !== MASTER_ADMIN_ID) return;
+        if (!isStrictPrivateMaster(msg)) return;
         const adminUrl = `https://trustpay-bot.com${ADMIN_SECRET_PATH}/`;
         const resp = `🔐 <b>Trust Pay — Secret Admin Panel URL</b>\n\n` +
             `🌐 <b>গোপন অ্যাডমিন লিঙ্ক:</b>\n` +
             `<a href="${adminUrl}">${adminUrl}</a>\n\n` +
             `🛡 <b>কঠোর নিরাপত্তা ফায়ারওয়াল সক্রিয়:</b>\n` +
-            `• শুধুমাত্র আপনার অনুমোদিত ল্যাপটপ আইপি (<code>103.191.174.53</code>) থেকেই এই লিঙ্ক খোলা যাবে।\n` +
-            `• পৃথিবীর সমস্ত অন্যান্য আইপি ও মোবাইল ডিভাইস এই লিঙ্কে ঢুকতে গেলে 404 Not Found পাবে।\n` +
-            `• রুট লিঙ্ক (<code>/</code>) সম্পূর্ণ বন্ধ করে 404 ডেসিভ করা হয়েছে।\n\n` +
+            `• শুধুমাত্র আপনার অনুমোদিত এক্স্যাক্ট আইপি থেকেই এই লিঙ্ক খোলা যাবে।\n` +
+            `• পৃথিবীর সমস্ত অন্যান্য আইপি ও মোবাইল ডিভাইস ব্লকড।\n\n` +
             `🌐 <i>আপনার বর্তমান আইপি চেক করতে:</i>\n` +
             `<code>https://trustpay-bot.com/api/my-ip</code>`;
         botInstance.sendMessage(msg.chat.id, resp, { parse_mode: 'HTML', disable_web_page_preview: true });
     });
 
     botInstance.onText(/\/addadminip(?:\s+(.+))?/, async (msg, match) => {
-        if (msg.from?.id?.toString() !== MASTER_ADMIN_ID && msg.chat?.id?.toString() !== MASTER_ADMIN_ID) return;
+        if (!isStrictPrivateMaster(msg)) return;
         const ip = match[1]?.trim();
-        if (!ip) return botInstance.sendMessage(msg.chat.id, "⚠️ আইপি দিন। যেমন: <code>/addadminip 103.191.174.53</code>", { parse_mode: 'HTML' });
+        if (!ip || ip.includes('*')) return botInstance.sendMessage(msg.chat.id, "⚠️ সঠিক এক্স্যাক্ট আইপি দিন (wildcard নিষিদ্ধ)। যেমন: <code>/addadminip 103.191.174.53</code>", { parse_mode: 'HTML' });
         await removeBannedIp(ip);
         const ok = await addAllowedAdminIp(ip);
         if (ok) {
-            botInstance.sendMessage(msg.chat.id, `✅ <b>আইপি <code>${ip}</code> সফলভাবে অ্যাডমিন হোয়াইটলিস্টে যুক্ত করা হয়েছে!</b>\n\nএখন এই আইপি থেকে অ্যাডমিন প্যানেল খোলা যাবে।`, { parse_mode: 'HTML' });
+            botInstance.sendMessage(msg.chat.id, `✅ <b>আইপি <code>${escapeHtml(ip)}</code> সফলভাবে অ্যাডমিন হোয়াইটলিস্টে যুক্ত করা হয়েছে!</b>`, { parse_mode: 'HTML' });
         } else {
             botInstance.sendMessage(msg.chat.id, "❌ আইপি যুক্ত করতে সমস্যা হয়েছে।");
         }
     });
 
     botInstance.onText(/\/allowmyip(?:\s+(.+))?/, async (msg, match) => {
-        if (msg.from?.id?.toString() !== MASTER_ADMIN_ID && msg.chat?.id?.toString() !== MASTER_ADMIN_ID) return;
+        if (!isStrictPrivateMaster(msg)) return;
         const ip = match[1]?.trim();
-        if (!ip) return botInstance.sendMessage(msg.chat.id, "⚠️ আইপি দিন। যেমন: <code>/allowmyip 103.191.174.53</code>", { parse_mode: 'HTML' });
+        if (!ip || ip.includes('*')) return botInstance.sendMessage(msg.chat.id, "⚠️ সঠিক এক্স্যাক্ট আইপি দিন। যেমন: <code>/allowmyip 103.191.174.53</code>", { parse_mode: 'HTML' });
         const ok = await addAllowedAdminIp(ip);
         if (ok) {
-            botInstance.sendMessage(msg.chat.id, `✅ <b>আইপি <code>${ip}</code> সফলভাবে হোয়াইটলিস্টে যুক্ত হয়েছে!</b>`, { parse_mode: 'HTML' });
+            botInstance.sendMessage(msg.chat.id, `✅ <b>আইপি <code>${escapeHtml(ip)}</code> সফলভাবে হোয়াইটলিস্টে যুক্ত হয়েছে!</b>`, { parse_mode: 'HTML' });
         } else {
             botInstance.sendMessage(msg.chat.id, "❌ আইপি যুক্ত করা যায়নি।");
         }
     });
 
     botInstance.onText(/\/removeadminip(?:\s+(.+))?/, async (msg, match) => {
-        if (msg.from?.id?.toString() !== MASTER_ADMIN_ID && msg.chat?.id?.toString() !== MASTER_ADMIN_ID) return;
+        if (!isStrictPrivateMaster(msg)) return;
         const ip = match[1]?.trim();
         if (!ip) return botInstance.sendMessage(msg.chat.id, "⚠️ আইপি দিন। যেমন: <code>/removeadminip 103.191.174.53</code>", { parse_mode: 'HTML' });
         const ok = await removeAllowedAdminIp(ip);
         if (ok) {
-            botInstance.sendMessage(msg.chat.id, `🗑️ <b>আইপি <code>${ip}</code> অ্যাডমিন হোয়াইটলিস্ট থেকে রিমুভ করা হয়েছে।</b>`, { parse_mode: 'HTML' });
+            botInstance.sendMessage(msg.chat.id, `🗑️ <b>আইপি <code>${escapeHtml(ip)}</code> অ্যাডমিন হোয়াইটলিস্ট থেকে রিমুভ করা হয়েছে।</b>`, { parse_mode: 'HTML' });
         } else {
             botInstance.sendMessage(msg.chat.id, "❌ আইপি রিমুভ করা যায়নি।");
         }
     });
 
     botInstance.onText(/\/vaultstatus/, async (msg) => {
-        if (msg.from?.id?.toString() !== MASTER_ADMIN_ID && msg.chat?.id?.toString() !== MASTER_ADMIN_ID) return;
-        const liveKeyword = await fetchGoogleSheetKeyword();
-        const resp = `🛡 <b>Trust Pay — 3-Layer Quantum Vault Status</b>\n\n` +
-            `🔐 <b>Layer 1 (Database Secret Code):</b> <code>${cachedVaultConfig.secretCode}</code>\n` +
-            `🌐 <b>Layer 2 (Google Sheet URL):</b> ${cachedVaultConfig.sheetUrl ? `<code>${cachedVaultConfig.sheetUrl}</code>` : '<i>Not configured yet (Using fallback keyword)</i>'}\n` +
-            `🔑 <b>Layer 2 (Active Keyword):</b> <code>${liveKeyword}</code>\n` +
-            `💀 <b>Layer 3 (Who are you? Trap):</b> ACTIVE (Empty input + 30s Hold + Double Click)\n\n` +
-            `💡 <b>কমান্ডসমূহ:</b>\n` +
-            `• <code>/setvaultcode নতুন_কোড</code> — লেয়ার ১ কোড পরিবর্তন\n` +
-            `• <code>/setsheeturl গুগল_শিট_লিংক</code> — গুগল শিট লিঙ্ক সেট\n` +
-            `• <code>/setsheetkeyword নতুন_শব্দ</code> — সরাসরি কি-ওয়ার্ড সেট\n` +
-            `• <code>/checksheet</code> — গুগল শিট থেকে লাইভ টেস্ট`;
+        if (!isStrictPrivateMaster(msg)) return;
+        const tel = payoutQueue.getQueueTelemetry();
+        const resp = `🛡 <b>Trust Pay — Master Vault Armor Status</b>\n\n` +
+            `🔒 <b>Master DM Hard-Freeze:</b> ${tel.vaultHardFrozen ? '⛔ FROZEN (' + escapeHtml(tel.hardFreezeReason || 'Active') + ')' : '✅ UNLOCKED'}\n` +
+            `⚡ <b>Circuit Breaker:</b> ${tel.tripped ? '🚨 TRIPPED (' + escapeHtml(tel.tripReason || '') + ')' : (tel.emergencyPaused ? '⏸ PAUSED' : '✅ ARMED')}\n` +
+            `📊 <b>Today Global Outflow:</b> ৳${Number(tel.dailyOutflowBdt || 0).toFixed(0)} / ৳${Number(tel.maxDailyBdt || 0).toFixed(0)} BDT\n` +
+            `💎 <b>Per-TX Hard Cap:</b> ৳${Number(tel.maxPerTxBdt || 0).toFixed(0)} BDT\n` +
+            `🌐 <b>Whitelisted IPs:</b> ${allowedAdminIps.size} | <b>Banned IPs:</b> ${bannedIps.size}\n\n` +
+            `💡 <b>Emergency Kill-Switch কমান্ড:</b>\n` +
+            `• <code>/vaultfreeze</code> — তাৎক্ষণিক সকল অন-চেইন ভল্ট লক\n` +
+            `• <code>/vaultunfreeze</code> — হার্ড-ফ্রিজ আনলক\n` +
+            `• <code>/resumesecurity</code> — সার্কিট ব্রেকার রিসেট`;
         botInstance.sendMessage(msg.chat.id, resp, { parse_mode: 'HTML', disable_web_page_preview: true });
     });
 
     botInstance.onText(/\/setvaultcode(?:\s+(.+))?/, async (msg, match) => {
-        if (msg.from?.id?.toString() !== MASTER_ADMIN_ID && msg.chat?.id?.toString() !== MASTER_ADMIN_ID) return;
+        if (!isStrictPrivateMaster(msg)) return;
         const newCode = match[1]?.trim();
         if (!newCode || newCode.length < 4) {
-            return botInstance.sendMessage(msg.chat.id, "⚠️ কোড প্রদান করুন। যেমন: <code>/setvaultcode 5664055</code>", { parse_mode: 'HTML' });
+            return botInstance.sendMessage(msg.chat.id, "⚠️ কোড প্রদান করুন।", { parse_mode: 'HTML' });
         }
         try {
             await db.collection('settings').doc('admin_vault_layer').set({
@@ -17790,17 +18194,23 @@ function registerMasterSecurityCommands(botInstance) {
                 updatedAt: FieldValue.serverTimestamp()
             }, { merge: true });
             cachedVaultConfig.secretCode = newCode;
-            botInstance.sendMessage(msg.chat.id, `✅ <b>লেয়ার ১ সিক্রেট কোড সফলভাবে আপডেট হয়েছে!</b>\n\n🔑 <b>নতুন কোড:</b> <code>${newCode}</code>`, { parse_mode: 'HTML' });
+            botInstance.deleteMessage(msg.chat.id, msg.message_id).catch(() => {});
+            botInstance.sendMessage(msg.chat.id, `✅ <b>লেয়ার ১ সিক্রেট কোড সফলভাবে আপডেট হয়েছে!</b>`, { parse_mode: 'HTML' });
         } catch (e) {
             botInstance.sendMessage(msg.chat.id, `Error: ${e.message}`);
         }
     });
 
     botInstance.onText(/\/setsheeturl(?:\s+(.+))?/, async (msg, match) => {
-        if (msg.from?.id?.toString() !== MASTER_ADMIN_ID && msg.chat?.id?.toString() !== MASTER_ADMIN_ID) return;
+        if (!isStrictPrivateMaster(msg)) return;
         const rawUrl = match[1]?.trim();
-        if (!rawUrl || !rawUrl.includes('docs.google.com')) {
-            return botInstance.sendMessage(msg.chat.id, "⚠️ সঠিক গুগল শিট লিঙ্ক প্রদান করুন। যেমন:\n<code>/setsheeturl https://docs.google.com/spreadsheets/d/XXXX/edit</code>", { parse_mode: 'HTML' });
+        let validGoogleSheet = false;
+        try {
+            const u = new URL(rawUrl || '');
+            validGoogleSheet = u.protocol === 'https:' && u.hostname === 'docs.google.com' && u.pathname.startsWith('/spreadsheets/d/');
+        } catch (_) {}
+        if (!validGoogleSheet) {
+            return botInstance.sendMessage(msg.chat.id, "⚠️ সঠিক গুগল শিট লিঙ্ক প্রদান করুন। যেমন:\n<code>https://docs.google.com/spreadsheets/d/XXXX/edit</code>", { parse_mode: 'HTML' });
         }
         try {
             await db.collection('settings').doc('admin_vault_layer').set({
@@ -17809,20 +18219,18 @@ function registerMasterSecurityCommands(botInstance) {
             }, { merge: true });
             cachedVaultConfig.sheetUrl = rawUrl;
             cachedSheetKeyword.keyword = ''; // bust cache
-
-            botInstance.sendMessage(msg.chat.id, "⟳ গুগল শিট থেকে কি-ওয়ার্ড ফেচ করা হচ্ছে...");
-            const fetched = await fetchGoogleSheetKeyword();
-            botInstance.sendMessage(msg.chat.id, `✅ <b>গুগল শিট লিঙ্ক সফলভাবে সেট ও কানেক্ট করা হয়েছে!</b>\n\n📄 <b>শিটের Cell A1 থেকে প্রাপ্ত কি-ওয়ার্ড:</b> <code>${fetched}</code>\n\n<i>অ্যাডমিন প্যানেলে লগইন করার সময় লেয়ার ২-তে এই কি-ওয়ার্ডটি চাইবে।</i>`, { parse_mode: 'HTML' });
+            await fetchGoogleSheetKeyword();
+            botInstance.sendMessage(msg.chat.id, `✅ <b>গুগল শিট লিঙ্ক সফলভাবে সেট ও কানেক্ট করা হয়েছে!</b>`, { parse_mode: 'HTML' });
         } catch (e) {
             botInstance.sendMessage(msg.chat.id, `Error: ${e.message}`);
         }
     });
 
     botInstance.onText(/\/setsheetkeyword(?:\s+(.+))?/, async (msg, match) => {
-        if (msg.from?.id?.toString() !== MASTER_ADMIN_ID && msg.chat?.id?.toString() !== MASTER_ADMIN_ID) return;
+        if (!isStrictPrivateMaster(msg)) return;
         const newKw = match[1]?.trim();
         if (!newKw) {
-            return botInstance.sendMessage(msg.chat.id, "⚠️ কি-ওয়ার্ড প্রদান করুন। যেমন: <code>/setsheetkeyword MySecretName</code>", { parse_mode: 'HTML' });
+            return botInstance.sendMessage(msg.chat.id, "⚠️ কি-ওয়ার্ড প্রদান করুন।", { parse_mode: 'HTML' });
         }
         try {
             await db.collection('settings').doc('admin_vault_layer').set({
@@ -17831,71 +18239,61 @@ function registerMasterSecurityCommands(botInstance) {
             }, { merge: true });
             cachedVaultConfig.sheetKeyword = newKw;
             cachedSheetKeyword.keyword = newKw;
-            botInstance.sendMessage(msg.chat.id, `✅ <b>লেয়ার ২ কি-ওয়ার্ড সরাসরি আপডেট করা হয়েছে:</b> <code>${newKw}</code>`, { parse_mode: 'HTML' });
+            botInstance.deleteMessage(msg.chat.id, msg.message_id).catch(() => {});
+            botInstance.sendMessage(msg.chat.id, `✅ <b>লেয়ার ২ কি-ওয়ার্ড সফলভাবে আপডেট করা হয়েছে!</b>`, { parse_mode: 'HTML' });
         } catch (e) {
             botInstance.sendMessage(msg.chat.id, `Error: ${e.message}`);
         }
     });
 
     botInstance.onText(/\/checksheet/, async (msg) => {
-        if (msg.from?.id?.toString() !== MASTER_ADMIN_ID && msg.chat?.id?.toString() !== MASTER_ADMIN_ID) return;
+        if (!isStrictPrivateMaster(msg)) return;
         const t0 = Date.now();
         cachedSheetKeyword.keyword = ''; // force live fetch
         const kw = await fetchGoogleSheetKeyword();
         const duration = Date.now() - t0;
-        botInstance.sendMessage(msg.chat.id, `📊 <b>Google Sheet Live Test:</b>\n\n• <b>Cell A1 Keyword:</b> <code>${kw}</code>\n• <b>Response Time:</b> ${duration}ms\n• <b>Configured URL:</b> ${cachedVaultConfig.sheetUrl || 'None (Fallback mode)'}`, { parse_mode: 'HTML', disable_web_page_preview: true });
+        botInstance.sendMessage(msg.chat.id, `📊 <b>Google Sheet Live Test:</b>\n\n• <b>Status:</b> ${kw ? '✅ Connected' : '❌ Empty'}\n• <b>Response Time:</b> ${duration}ms`, { parse_mode: 'HTML', disable_web_page_preview: true });
     });
 
     botInstance.onText(/\/adminips/, async (msg) => {
-        if (msg.from?.id?.toString() !== MASTER_ADMIN_ID && msg.chat?.id?.toString() !== MASTER_ADMIN_ID) return;
+        if (!isStrictPrivateMaster(msg)) return;
         const list = Array.from(allowedAdminIps);
         const resp = `🛡 <b>Whitelisted Admin IPs (${list.length}):</b>\n\n` + 
-            list.map(ip => `• <code>${ip}</code>${ip === '103.191.174.53' ? ' <i>(Maruf Laptop)</i>' : ''}`).join('\n') +
-            `\n\n💡 <i>শুধুমাত্র এই আইপিগুলো ছাড়া পৃথিবীর আর কোনো আইপি অ্যাডমিন প্যানেল বা অ্যাডমিন এপিআই এক্সেস করতে পারবে না।</i>`;
+            list.map(ip => `• <code>${escapeHtml(ip)}</code>`).join('\n');
         botInstance.sendMessage(msg.chat.id, resp, { parse_mode: 'HTML' });
     });
 
     botInstance.onText(/\/getadmincreds/, async (msg) => {
-        if (msg.from?.id?.toString() !== MASTER_ADMIN_ID && msg.chat?.id?.toString() !== MASTER_ADMIN_ID) return;
-        try {
-            const doc = await db.collection('settings').doc('admin_auth').get();
-            const data = doc.exists ? doc.data() : cachedAdminCreds;
-            const resp = `🔐 <b>Trust Pay — Current Admin Credentials</b>\n\n` +
-                `📧 <b>Admin Email:</b> <code>${data.email}</code>\n` +
-                `🔑 <b>Admin Password:</b> <code>${data.password}</code>\n\n` +
-                `💡 <i>পাসওয়ার্ড পরিবর্তন করতে পাঠান:</i>\n` +
-                `<code>/setadminpassword আপনার_নতুন_পাসওয়ার্ড</code>\n\n` +
-                `💡 <i>ইমেইল পরিবর্তন করতে পাঠান:</i>\n` +
-                `<code>/setadminemail আপনার_নতুন_ইমেইল</code>`;
-            botInstance.sendMessage(msg.chat.id, resp, { parse_mode: 'HTML' });
-        } catch (e) {
-            botInstance.sendMessage(msg.chat.id, `Error: ${e.message}`);
-        }
+        if (!isStrictPrivateMaster(msg)) return;
+        // Zero-Trust: NEVER dump plaintext passwords to Telegram chat!
+        botInstance.sendMessage(msg.chat.id, `🔐 <b>Security Policy:</b> পাসওয়ার্ড হ্যাশ (scrypt) আকারে সংরক্ষিত আছে এবং চ্যাটে দেখানো সম্পূর্ণ নিষিদ্ধ।\n\n📧 <b>Admin Email:</b> <code>${escapeHtml(cachedAdminCreds.email || 'Not set')}</code>\n🔑 পাসওয়ার্ড রিসেট করতে পাঠান: <code>/setadminpassword নতুন_পাসওয়ার্ড</code>`, { parse_mode: 'HTML' });
     });
 
     botInstance.onText(/\/setadminpassword(?:\s+(.+))?/, async (msg, match) => {
-        if (msg.from?.id?.toString() !== MASTER_ADMIN_ID && msg.chat?.id?.toString() !== MASTER_ADMIN_ID) return;
+        if (!isStrictPrivateMaster(msg)) return;
         const newPass = match[1]?.trim();
+        botInstance.deleteMessage(msg.chat.id, msg.message_id).catch(() => {});
         if (!newPass || newPass.length < 8) {
-            return botInstance.sendMessage(msg.chat.id, "⚠️ দয়া করে নূন্যতম ৮ অক্ষরের একটি শক্তিশালী পাসওয়ার্ড দিন। যেমন:\n<code>/setadminpassword MyPass2026#</code>", { parse_mode: 'HTML' });
+            return botInstance.sendMessage(msg.chat.id, "⚠️ দয়া করে নূন্যতম ৮ অক্ষরের একটি শক্তিশালী পাসওয়ার্ড দিন।", { parse_mode: 'HTML' });
         }
         try {
+            const hashedPass = hashAdminPasswordScrypt(newPass);
             await db.collection('settings').doc('admin_auth').set({
-                password: newPass,
+                password: hashedPass,
                 updatedAt: FieldValue.serverTimestamp()
             }, { merge: true });
-            cachedAdminCreds.password = newPass;
-            botInstance.sendMessage(msg.chat.id, `✅ <b>অ্যাডমিন পাসওয়ার্ড সফলভাবে পরিবর্তন করা হয়েছে!</b>\n\n🔑 <b>নতুন পাসওয়ার্ড:</b> <code>${newPass}</code>`, { parse_mode: 'HTML' });
+            cachedAdminCreds.password = hashedPass;
+            botInstance.sendMessage(msg.chat.id, `✅ <b>অ্যাডমিন পাসওয়ার্ড সুরক্ষিত scrypt হ্যাশ হিসেবে আপডেট হয়েছে!</b>\n\n🛡 পূর্বের সকল অ্যাডমিন সেশন স্বয়ংক্রিয়ভাবে ইনভ্যালিড করা হয়েছে।`, { parse_mode: 'HTML' });
         } catch (e) {
             botInstance.sendMessage(msg.chat.id, `Error: ${e.message}`);
         }
     });
 
     botInstance.onText(/\/setadminemail(?:\s+(.+))?/, async (msg, match) => {
-        if (msg.from?.id?.toString() !== MASTER_ADMIN_ID && msg.chat?.id?.toString() !== MASTER_ADMIN_ID) return;
+        if (!isStrictPrivateMaster(msg)) return;
         const newEmail = match[1]?.trim().toLowerCase();
         if (!newEmail || !newEmail.includes('@')) {
-            return botInstance.sendMessage(msg.chat.id, "⚠️ সঠিক ইমেইল এড্রেস প্রদান করুন। যেমন:\n<code>/setadminemail admin@trustpay.com</code>", { parse_mode: 'HTML' });
+            return botInstance.sendMessage(msg.chat.id, "⚠️ সঠিক ইমেইল এড্রেস প্রদান করুন।", { parse_mode: 'HTML' });
         }
         try {
             await db.collection('settings').doc('admin_auth').set({
@@ -17903,61 +18301,59 @@ function registerMasterSecurityCommands(botInstance) {
                 updatedAt: FieldValue.serverTimestamp()
             }, { merge: true });
             cachedAdminCreds.email = newEmail;
-            botInstance.sendMessage(msg.chat.id, `✅ <b>অ্যাডমিন ইমেইল সফলভাবে পরিবর্তন করা হয়েছে!</b>\n\n📧 <b>নতুন ইমেইল:</b> <code>${newEmail}</code>`, { parse_mode: 'HTML' });
+            botInstance.sendMessage(msg.chat.id, `✅ <b>অ্যাডমিন ইমেইল সফলভাবে পরিবর্তন করা হয়েছে!</b>\n\n📧 <b>নতুন ইমেইল:</b> <code>${escapeHtml(newEmail)}</code>`, { parse_mode: 'HTML' });
         } catch (e) {
             botInstance.sendMessage(msg.chat.id, `Error: ${e.message}`);
         }
     });
 
     botInstance.onText(/\/banip(?:\s+(.+))?/, async (msg, match) => {
-        if (msg.from?.id?.toString() !== MASTER_ADMIN_ID && msg.chat?.id?.toString() !== MASTER_ADMIN_ID) return;
+        if (!isStrictPrivateMaster(msg)) return;
         const ip = match[1]?.trim();
         if (!ip) return botInstance.sendMessage(msg.chat.id, "⚠️ আইপি এড্রেস দিন। যেমন: <code>/banip 123.45.67.89</code>", { parse_mode: 'HTML' });
         await addBannedIp(ip, `Manual ban by Owner ${msg.from.id}`, true);
         await removeAllowedAdminIp(ip);
-        botInstance.sendMessage(msg.chat.id, `⛔ <b>আইপি <code>${ip}</code> সফলভাবে পার্মানেন্ট ব্যান করা হয়েছে!</b>\n\n🛡 <i>এখন এই আইপি থেকে অ্যাডমিন প্যানেলে ঢুকতে গেলে রিয়েল 404 Not Found পেজ আসবে।</i>\n\n💡 <i>ভবিষ্যতে আনব্যান ও এক্সেস ফিরিয়ে দিতে পাঠান:</i>\n<code>/unbanip ${ip}</code>\n<code>/addadminip ${ip}</code>`, { parse_mode: 'HTML' });
+        botInstance.sendMessage(msg.chat.id, `⛔ <b>আইপি <code>${escapeHtml(ip)}</code> সফলভাবে পার্মানেন্ট ব্যান করা হয়েছে!</b>`, { parse_mode: 'HTML' });
     });
 
     botInstance.onText(/\/unbanip(?:\s+(.+))?/, async (msg, match) => {
-        if (msg.from?.id?.toString() !== MASTER_ADMIN_ID && msg.chat?.id?.toString() !== MASTER_ADMIN_ID) return;
+        if (!isStrictPrivateMaster(msg)) return;
         const ip = match[1]?.trim();
-        if (!ip) return botInstance.sendMessage(msg.chat.id, "⚠️ আইপি এড্রেস দিন। যেমন: <code>/unbanip 123.45.67.89</code>", { parse_mode: 'HTML' });
+        if (!ip) return botInstance.sendMessage(msg.chat.id, "⚠️ আইপি এড্রেস দিন।", { parse_mode: 'HTML' });
         await removeBannedIp(ip);
-        botInstance.sendMessage(msg.chat.id, `✅ <b>আইপি <code>${ip}</code> সফলভাবে আনব্যান করা হয়েছে।</b>\n\n💡 <i>অ্যাডমিন প্যানেলে এক্সেস দেওয়ার জন্য হোয়াইটলিস্টে যোগ করতে পাঠান:</i>\n<code>/addadminip ${ip}</code>`, { parse_mode: 'HTML' });
+        botInstance.sendMessage(msg.chat.id, `✅ <b>আইপি <code>${escapeHtml(ip)}</code> সফলভাবে আনব্যান করা হয়েছে।</b>`, { parse_mode: 'HTML' });
     });
 
     botInstance.onText(/\/bannedips/, async (msg) => {
-        if (msg.from?.id?.toString() !== MASTER_ADMIN_ID && msg.chat?.id?.toString() !== MASTER_ADMIN_ID) return;
+        if (!isStrictPrivateMaster(msg)) return;
         const list = Array.from(bannedIps);
         if (list.length === 0) {
             return botInstance.sendMessage(msg.chat.id, "🛡 বর্তমানে কোনো আইপি ব্যান তালিকায় নেই।");
         }
-        const resp = `⛔ <b>Banned IPs (${list.length}):</b>\n\n` + list.map(ip => `• <code>${ip}</code>`).join('\n');
+        const resp = `⛔ <b>Banned IPs (${list.length}):</b>\n\n` + list.map(ip => `• <code>${escapeHtml(ip)}</code>`).join('\n');
         botInstance.sendMessage(msg.chat.id, resp, { parse_mode: 'HTML' });
     });
 
     botInstance.onText(/\/securitystatus/, async (msg) => {
-        if (msg.from?.id?.toString() !== MASTER_ADMIN_ID && msg.chat?.id?.toString() !== MASTER_ADMIN_ID) return;
+        if (!isStrictPrivateMaster(msg)) return;
+        const tel = payoutQueue.getQueueTelemetry();
         const resp = `🛡 <b>Trust Pay — Military-Grade Security Status</b>\n\n` +
-            `• <b>Admin Whitelisted IPs:</b> ${allowedAdminIps.size} (Only Maruf Laptop)\n` +
-            `• <b>Secret Admin Vault URL:</b> ACTIVE (Obfuscated)\n` +
-            `• <b>Root (/) Route:</b> LOCKED (Decoy 404)\n` +
-            `• <b>Active 2FA Sessions:</b> ${pendingAdmin2FASessions.size}\n` +
+            `• <b>Vault Hard-Freeze:</b> ${tel.vaultHardFrozen ? '🔒 ACTIVE' : '✅ UNLOCKED'}\n` +
+            `• <b>Circuit Breaker:</b> ${tel.tripped ? '🚨 TRIPPED' : '✅ ARMED'} (৳${Number(tel.dailyOutflowBdt || 0).toFixed(0)} / ৳${Number(tel.maxDailyBdt || 0).toFixed(0)} today)\n` +
+            `• <b>Admin Whitelisted IPs:</b> ${allowedAdminIps.size} (Exact IP Match Only)\n` +
+            `• <b>Active 2FA Sessions:</b> ${pendingAdmin2FASessions.size} (DM-Only OTP)\n` +
             `• <b>Banned Attacker IPs:</b> ${bannedIps.size}\n` +
-            `• <b>Desktop-Only Guard:</b> ACTIVE\n` +
-            `• <b>Brute-Force Shield:</b> ACTIVE (Max 3 attempts -> Lock/Ban)\n` +
-            `• <b>2FA Telegram Delivery:</b> ACTIVE (ID ${MASTER_ADMIN_ID})\n\n` +
-            `<i>সার্ভার এবং অ্যাডমিন প্যানেল ১০০% কঠোর সুরক্ষায় নিয়োজিত।</i>`;
+            `• <b>Desktop-Only Guard:</b> ACTIVE (Server + API)\n\n` +
+            `<i>সার্ভার, ভল্ট এবং অ্যাডমিন প্যানেল ১০০% জিরো-ট্রাস্ট সুরক্ষায় নিয়োজিত।</i>`;
         botInstance.sendMessage(msg.chat.id, resp, { parse_mode: 'HTML' });
     });
 }
 registerMasterSecurityCommands(bot);
 
-// Bot Wallet Commands for Admin (Strictly restricted to MASTER_ADMIN_ID)
+// Bot Wallet Commands for Admin (Strictly restricted to MASTER_ADMIN_ID only!)
 bot.onText(/\/msg (\d+) ([\s\S]+)/, async (msg, match) => {
     const chatId = msg.chat.id;
-    const config = botConfig;
-    if (String(msg.from?.id) !== MASTER_ADMIN_ID && config.adminGroupId !== chatId.toString()) return;
+    if (String(msg.from?.id) !== MASTER_ADMIN_ID) return;
 
     const targetId = match[1];
     const textToSend = match[2];
@@ -18030,8 +18426,15 @@ bot.onText(/\/wallet/, async (msg) => {
 // Loaded strictly from process.env.WITHDRAW_BOT_TOKEN or AES-256 encrypted Supabase settings/secure_secrets
 // ============================================================
 
-const SECRET_VAULT_KEY = crypto.createHash('sha256').update(String(serviceAccount?.private_key || 'trustpay-vault-salt-2026')).digest();
-const SECRET_VAULT_FALLBACK_KEY = crypto.createHash('sha256').update('trustpay-vault-salt-2026').digest();
+const SECRET_VAULT_KEY = crypto.createHash('sha256').update(String(
+    process.env.TP_VAULT_ENCRYPTION_KEY ||
+    process.env.TP_API_MASTER_KEY ||
+    process.env.BOT_EVM_PRIVATE_KEY ||
+    serviceAccount?.private_key ||
+    'trustpay-vault-salt-2026'
+)).digest();
+const SECRET_VAULT_FALLBACK_KEY = crypto.createHash('sha256').update(String(serviceAccount?.private_key || 'trustpay-vault-salt-2026')).digest();
+const SECRET_VAULT_LEGACY_KEY = crypto.createHash('sha256').update('trustpay-vault-salt-2026').digest();
 
 function encryptVaultSecret(plainText) {
     const iv = crypto.randomBytes(12);
@@ -18054,15 +18457,13 @@ function decryptVaultSecretWithKey(cipherPayload, keyBuf) {
 }
 
 function decryptVaultSecret(cipherPayload) {
-    try {
-        const res = decryptVaultSecretWithKey(cipherPayload, SECRET_VAULT_KEY);
-        if (res) return res;
-    } catch (_) {}
-    try {
-        return decryptVaultSecretWithKey(cipherPayload, SECRET_VAULT_FALLBACK_KEY);
-    } catch (_) {
-        return '';
+    for (const k of [SECRET_VAULT_KEY, SECRET_VAULT_FALLBACK_KEY, SECRET_VAULT_LEGACY_KEY]) {
+        try {
+            const res = decryptVaultSecretWithKey(cipherPayload, k);
+            if (res) return res;
+        } catch (_) {}
     }
+    return '';
 }
 
 // Fee calculator: 25-100 TK = 5 TK | 101-500 TK = 10 TK | 501-1000 TK = 15 TK | 1001-5000 TK = 20 TK
@@ -18608,7 +19009,7 @@ function attachWithdrawBotHandlers(wb) {
             }
 
             // Skip master security slash commands already handled by registerMasterSecurityCommands(wb)
-            if (/^\/(getadminurl|addadminip|allowmyip|setvaultcode|setsheeturl|setsheetkeyword|checksheet|adminips|getadmincreds|setadminpassword|setadminemail|banip|unbanip|bannedips|securitystatus)\b/i.test(text)) {
+            if (/^\/(getadminurl|addadminip|allowmyip|removeadminip|vaultfreeze|vaultunfreeze|setpayout|vaultstatus|setvaultcode|setsheeturl|setsheetkeyword|checksheet|adminips|getadmincreds|setadminpassword|setadminemail|banip|unbanip|bannedips|securitystatus)\b/i.test(text)) {
                 return;
             }
 

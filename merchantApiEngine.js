@@ -381,6 +381,7 @@ async function sendGramFromIsolatedWallet(gramSecretEnc, toAddress, amountGram, 
 
   // 3. Wait & confirm real on-chain execution (seqno increment + real Tonviewer event_id!)
   const startTimeSec = Math.floor(Date.now() / 1000) - 25;
+  const fallbackTxHash = extCell.hash().toString('hex');
   let confirmedTxHash = '';
   for (let attempt = 0; attempt < 9; attempt++) {
     await new Promise(r => setTimeout(r, 2200));
@@ -404,19 +405,38 @@ async function sendGramFromIsolatedWallet(gramSecretEnc, toAddress, amountGram, 
   }
 
   if (!confirmedTxHash) {
-    // Double-check if seqno actually incremented even if events API lagged
+    // Double-check seqno via BOTH TonAPI and TonCenter before deciding confirmation status
     let newSeqno = seqno;
+    let seqnoCheckedOk = false;
     try {
       const seqRes = await axios.get(`https://tonapi.io/v2/wallet/${encodeURIComponent(walletAddr)}/seqno`, { timeout: 5000 });
       newSeqno = Number(seqRes.data?.seqno || 0);
-    } catch (_) {}
-    if (newSeqno <= seqno) {
-      const err = new Error('TON transaction was not confirmed on-chain (dropped by validator or low gas). Balance refunded.');
-      err.code = 'TX_NOT_CONFIRMED';
+      seqnoCheckedOk = true;
+    } catch (_) {
+      try {
+        const tcRes = await axios.get(`https://toncenter.com/api/v2/getWalletInformation?address=${encodeURIComponent(walletAddr)}`, { timeout: 5000 });
+        if (tcRes.data?.ok && tcRes.data?.result?.seqno !== undefined) {
+          newSeqno = Number(tcRes.data.result.seqno);
+          seqnoCheckedOk = true;
+        }
+      } catch (_) {}
+    }
+    if (newSeqno > seqno) {
+      confirmedTxHash = fallbackTxHash;
+    } else {
+      // CRITICAL ZERO-TRUST: Signed BOC was already accepted by TON mainnet node!
+      // NEVER mark as safe-to-auto-refund when confirmation is uncertain — mark pending_confirmation!
+      const err = new Error(
+        seqnoCheckedOk
+          ? 'TON transaction broadcasted and awaiting validator confirmation. Do not retry until confirmed.'
+          : 'TON transaction broadcasted; confirmation API timed out. Marked pending_confirmation.'
+      );
+      err.code = 'TX_PENDING_CONFIRMATION';
+      err.broadcasted = true;
+      err.txHash = fallbackTxHash;
+      err.explorerUrl = `https://tonviewer.com/transaction/${fallbackTxHash}`;
       throw err;
     }
-    // Seqno incremented — use real TON external message hash (valid on Tonviewer!)
-    confirmedTxHash = extCell.hash().toString('hex');
   }
 
   return {
@@ -483,7 +503,7 @@ async function sendUsdtBep20FromIsolatedWallet(usdtSecretEnc, toAddress, amountU
 }
 
 // ==================== MAIN ENGINE REGISTRATION ====================
-function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTelegram }) {
+function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTelegram, assertVaultUnlocked }) {
   const MERCHANTS_COL = 'tp_merchant_apis';
   const CODES_COL = 'tp_merchant_deposit_codes';
   const CLAIMED_COL = 'tp_merchant_claimed_txs';
@@ -1097,6 +1117,13 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
       }
 
       const verifiedAmount = roundCrypto(Number(ethers.formatUnits(totalWei, 18)), 6);
+      if (!Number.isFinite(verifiedAmount) || verifiedAmount < 0.01) {
+        return res.status(400).json({
+          success: false,
+          code: 'MIN_DEPOSIT_NOT_MET',
+          error: 'Minimum verifiable BEP20 USDT deposit is 0.01 USDT.'
+        });
+      }
       const activeCodeDoc = await getOrCreateActiveUserCode(m.apiId, externalUserId, 'USDT');
       const codeRef = db.collection(CODES_COL).doc(activeCodeDoc.code);
       const txDocId = `dep_usdt_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
@@ -1199,13 +1226,31 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
       return res.status(400).json({ success: false, code: 'MISSING_IDEMPOTENCY_KEY', error: 'Unique idempotencyKey (6-100 chars) is required to prevent double payouts.' });
     }
 
-    // Validate destination address & block self-send / burn address
+    if (typeof assertVaultUnlocked === 'function') {
+      const vCheck = assertVaultUnlocked({ bdtAmount: 0, allowHighPerTx: true });
+      if (!vCheck.allowed) {
+        return res.status(503).json({ success: false, code: vCheck.code || 'VAULT_LOCKED', error: vCheck.error });
+      }
+    }
+
+    // Validate destination address & block self-send / burn / internal TrustPay wallet addresses
     if (asset === 'GRAM') {
       try {
         const parsed = Address.parse(toAddress);
-        const myRaw = Address.parse(m.gramWalletAddress).toRawString();
-        if (parsed.toRawString() === myRaw) {
+        const rawStr = parsed.toRawString().toLowerCase();
+        const myRaw = Address.parse(m.gramWalletAddress).toRawString().toLowerCase();
+        if (rawStr === myRaw) {
           return res.status(400).json({ success: false, code: 'SELF_SEND_BLOCKED', error: 'Cannot withdraw to own API wallet.' });
+        }
+        if (/^-?[01]:0{64}$/.test(rawStr)) {
+          return res.status(400).json({ success: false, code: 'BURN_ADDRESS_BLOCKED', error: 'Cannot withdraw to TON burn/zero address.' });
+        }
+        if (process.env.BOT_TON_ADDRESS) {
+          try {
+            if (rawStr === Address.parse(process.env.BOT_TON_ADDRESS).toRawString().toLowerCase()) {
+              return res.status(400).json({ success: false, code: 'INTERNAL_WALLET_BLOCKED', error: 'Cannot withdraw to TrustPay internal treasury wallet.' });
+            }
+          } catch (_) {}
         }
       } catch (_) {
         return res.status(400).json({ success: false, code: 'INVALID_TON_ADDRESS', error: 'Invalid TON/GRAM destination address.' });
@@ -1276,15 +1321,18 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
           return { insufficient: true, available: roundCrypto(curBal, 6) };
         }
         const dailyCap = Number(curM[dailyCapField] || 5000);
-        const curDailyUsed = curM.dailyResetDate === todayKey ? Number(curM[dailyUsedField] || 0) : 0;
+        const isNewDay = curM.dailyResetDate !== todayKey;
+        const curDailyUsed = isNewDay ? 0 : Number(curM[dailyUsedField] || 0);
         if (curDailyUsed + amount > dailyCap) {
           return { dailyExceeded: true, dailyCap, dailyUsed: roundCrypto(curDailyUsed, 6) };
         }
         const nextBal = roundCrypto(curBal - amount, 6);
+        const dailyPatch = isNewDay
+          ? { dailyResetDate: todayKey, dailyWithdrawnGram: 0, dailyWithdrawnUsdt: 0, [dailyUsedField]: roundCrypto(amount, 6) }
+          : { dailyResetDate: todayKey, [dailyUsedField]: roundCrypto(curDailyUsed + amount, 6) };
         t.set(req.merchantRef, {
           [balField]: nextBal,
-          dailyResetDate: todayKey,
-          [dailyUsedField]: roundCrypto(curDailyUsed + amount, 6),
+          ...dailyPatch,
           lastActivityAt: Date.now()
         }, { merge: true });
         t.set(txRef, {
@@ -1488,11 +1536,9 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
         apiId,
         name,
         apiKeyHash: sha256Hex(rawApiKey),
-        apiKeyEnc: encryptSecret(rawApiKey),
         keyMasked: maskApiKey(rawApiKey),
         webhookSecretEnc: encryptSecret(rawWebhookSecret),
         portalSecretHash: sha256Hex(rawPortalSecret),
-        portalSecretEnc: encryptSecret(rawPortalSecret),
         portalSecretMasked: maskPortalSecret(rawPortalSecret),
         status: 'active',
         expiryPlan: planKey,
@@ -1510,8 +1556,8 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
         totalHits: 0,
         totalSuccessDeposits: 0,
         totalSuccessWithdraws: 0,
-        maxWithdrawGram: Math.max(1, Number(req.body?.maxWithdrawGram || 500)),
-        maxWithdrawUsdt: Math.max(1, Number(req.body?.maxWithdrawUsdt || 500)),
+        maxWithdrawGram: Math.max(1, Number.isFinite(Number(req.body?.maxWithdrawGram)) ? Number(req.body.maxWithdrawGram) : 500),
+        maxWithdrawUsdt: Math.max(1, Number.isFinite(Number(req.body?.maxWithdrawUsdt)) ? Number(req.body.maxWithdrawUsdt) : 500),
         createdAt: now,
         lastActivityAt: now,
         lastHitAt: 0
@@ -1661,7 +1707,6 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
       const newSecret = generateWebhookSecret();
       await ref.set({
         apiKeyHash: sha256Hex(newKey),
-        apiKeyEnc: encryptSecret(newKey),
         keyMasked: maskApiKey(newKey),
         webhookSecretEnc: encryptSecret(newSecret),
         rotatedAt: Date.now()
@@ -1684,31 +1729,53 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
   app.post('/api/admin/merchant-api/:apiId/update-expiry', requireAdminAuth, async (req, res) => {
     try {
       const apiId = String(req.params.apiId || '').trim();
+      const ref = db.collection(MERCHANTS_COL).doc(apiId);
+      const snap = await ref.get();
+      if (!snap.exists) return res.status(404).json({ success: false, error: 'API not found.' });
       const planKey = String(req.body?.expiryPlan || 'never').toLowerCase();
       const plan = EXPIRY_PLANS[planKey] || EXPIRY_PLANS.never;
       const expiresAt = plan.ms ? (Date.now() + plan.ms) : null;
-      await db.collection(MERCHANTS_COL).doc(apiId).set({
+      await ref.set({
         expiryPlan: planKey,
         expiresAt,
         updatedAt: Date.now()
       }, { merge: true });
       return res.json({ success: true, expiryPlan: planKey, expiresAt });
     } catch (e) {
-      return res.status(500).json({ success: false, error: e.message });
+      return res.status(500).json({ success: false, error: 'Failed to update expiry plan.' });
     }
   });
 
-  // G. Delete / Revoke API Key
+  // G. Delete / Revoke API Key (Blocks deleting funded wallets unless force=true + revokes all portal sessions!)
   app.delete('/api/admin/merchant-api/:apiId', requireAdminAuth, async (req, res) => {
     try {
       const apiId = String(req.params.apiId || '').trim();
       const ref = db.collection(MERCHANTS_COL).doc(apiId);
       const snap = await ref.get();
       if (!snap.exists) return res.status(404).json({ success: false, error: 'API not found.' });
+      const d = snap.data() || {};
+      const forceDelete = String(req.query?.force || '').toLowerCase() === 'true';
+      if (!forceDelete) {
+        const live = await fetchLiveWalletBalances(d.gramWalletAddress, d.usdtWalletAddress).catch(() => ({ onChainGram: 0, onChainUsdt: 0 }));
+        if (Number(live.onChainGram || 0) > 0.05 || Number(live.onChainUsdt || 0) > 0.05 || Number(d.balanceGram || 0) > 0.05 || Number(d.balanceUsdt || 0) > 0.05) {
+          return res.status(400).json({
+            success: false,
+            code: 'NON_ZERO_BALANCE',
+            error: `Cannot delete API with remaining balance (${live.onChainGram} GRAM / ${live.onChainUsdt} USDT on-chain). Withdraw funds first or pass ?force=true.`
+          });
+        }
+      }
+      // Revoke all active portal sessions belonging to this API
+      try {
+        const pSnap = await db.collection(PORTAL_SESSIONS_COL).where('apiId', '==', apiId).get();
+        for (const pDoc of (pSnap?.docs || [])) {
+          await pDoc.ref.set({ status: 'revoked', revokedAt: Date.now() }, { merge: true }).catch(() => {});
+        }
+      } catch (_) {}
       await ref.delete();
       return res.json({ success: true, deleted: apiId });
     } catch (e) {
-      return res.status(500).json({ success: false, error: e.message });
+      return res.status(500).json({ success: false, error: 'Failed to delete API.' });
     }
   });
 
@@ -1941,6 +2008,15 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
   // 4. Approved Merchant Self-Withdraw (GRAM or USDT BEP20 from own isolated wallet)
   app.post('/api/portal/withdraw', requirePortalTelegramUser, async (req, res) => {
     const uid = req.portalTgUser.id;
+    if (!checkRateLimit(`portal_wd_${uid}`)) {
+      return res.status(429).json({ success: false, error: 'Too many withdrawal requests. Please wait a minute.' });
+    }
+    if (typeof assertVaultUnlocked === 'function') {
+      const vCheck = assertVaultUnlocked({ bdtAmount: 0, allowHighPerTx: true });
+      if (!vCheck.allowed) {
+        return res.status(503).json({ success: false, code: vCheck.code || 'VAULT_LOCKED', error: vCheck.error });
+      }
+    }
     const sSnap = await db.collection(PORTAL_SESSIONS_COL)
       .where('telegramUserId', '==', uid)
       .where('status', '==', 'approved')
@@ -1972,8 +2048,12 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
     if (asset === 'GRAM') {
       try {
         const parsed = Address.parse(toAddress);
-        if (parsed.toRawString() === Address.parse(m.gramWalletAddress).toRawString()) {
+        const rawStr = parsed.toRawString().toLowerCase();
+        if (rawStr === Address.parse(m.gramWalletAddress).toRawString().toLowerCase()) {
           return res.status(400).json({ success: false, error: 'Cannot withdraw to your own vault address.' });
+        }
+        if (/^-?[01]:0{64}$/.test(rawStr)) {
+          return res.status(400).json({ success: false, error: 'Cannot withdraw to TON burn/zero address.' });
         }
       } catch (_) {
         return res.status(400).json({ success: false, error: 'Invalid TON/GRAM address.' });
@@ -2029,7 +2109,8 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
         if (curM.expiresAt && Date.now() > Number(curM.expiresAt)) return { expired: true };
         const curLedger = Number(curM[balField] || 0);
         const dailyCap = Number(curM[dailyCapField] || 5000);
-        const curDailyUsed = curM.dailyResetDate === todayKey ? Number(curM[dailyUsedField] || 0) : 0;
+        const isNewDay = curM.dailyResetDate !== todayKey;
+        const curDailyUsed = isNewDay ? 0 : Number(curM[dailyUsedField] || 0);
         if (curDailyUsed + amount > dailyCap) {
           return { dailyExceeded: true, dailyCap, dailyUsed: roundCrypto(curDailyUsed, 6) };
         }
@@ -2037,10 +2118,12 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
         const spendable = Math.min(curLedger, availableOnChain);
         if (spendable < amount) return { insufficient: true, available: roundCrypto(spendable, 6) };
         const nextLedger = roundCrypto(Math.max(0, curLedger - amount), 6);
+        const dailyPatch = isNewDay
+          ? { dailyResetDate: todayKey, dailyWithdrawnGram: 0, dailyWithdrawnUsdt: 0, [dailyUsedField]: roundCrypto(amount, 6) }
+          : { dailyResetDate: todayKey, [dailyUsedField]: roundCrypto(curDailyUsed + amount, 6) };
         t.set(mRef, {
           [balField]: nextLedger,
-          dailyResetDate: todayKey,
-          [dailyUsedField]: roundCrypto(curDailyUsed + amount, 6),
+          ...dailyPatch,
           lastActivityAt: Date.now()
         }, { merge: true });
         t.set(txRef, {
@@ -2190,7 +2273,6 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
           .map(d => db.collection(PORTAL_SESSIONS_COL).doc(d.id).set({ status: 'revoked', revokedAt: nowMs }, { merge: true })),
         db.collection(MERCHANTS_COL).doc(s.apiId).set({
           portalSecretHash: sha256Hex(newPortalSecret),
-          portalSecretEnc: encryptSecret(newPortalSecret),
           portalSecretMasked: maskPortalSecret(newPortalSecret),
           portalSecretRotatedAt: nowMs
         }, { merge: true })
@@ -2226,7 +2308,6 @@ function registerMerchantApiEngine({ app, db, requireAdminAuth, notifyAdminTeleg
       await Promise.all([
         ref.set({
           portalSecretHash: sha256Hex(newSecret),
-          portalSecretEnc: encryptSecret(newSecret),
           portalSecretMasked: maskPortalSecret(newSecret),
           portalSecretRotatedAt: nowMs
         }, { merge: true }),

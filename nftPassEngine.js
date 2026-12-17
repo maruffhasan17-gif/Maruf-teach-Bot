@@ -244,9 +244,10 @@ function registerNftPassEngine(deps) {
                 });
             }
             const storedActive = Number(uData.activeReferralsCount || 0);
+            const hasAuthoritativeCol = Boolean(refSnap);
             return {
-                activeReferrals: Math.max(activeFromCol, storedActive),
-                totalReferrals: Math.max(totalFromCol, activeFromCol, storedActive),
+                activeReferrals: hasAuthoritativeCol ? activeFromCol : storedActive,
+                totalReferrals: hasAuthoritativeCol ? Math.max(totalFromCol, activeFromCol) : storedActive,
                 userData: uData
             };
         } catch (_) {
@@ -541,11 +542,22 @@ function registerNftPassEngine(deps) {
         }
 
         const mintDocId = `${cleanType}_${strUid}`;
+        const walletClaimKey = `wallet_${cleanType}_${crypto.createHash('sha256').update(addrCheck.friendly).digest('hex').slice(0, 24)}`;
         let reservedSlot = false;
         let deductedBdt = 0;
         let serialNumber = 0;
         let globalIndex = 0;
         let newBalanceAfterDeduct = null;
+        let nextNftSpentSync = null;
+        let nextCryptoSpentSync = null;
+        let getgemsCallAttempted = false;
+        let lockReleased = false;
+        const releaseLockSafe = () => {
+            if (!lockReleased) {
+                lockReleased = true;
+                releaseUserFinancialLock(strUid);
+            }
+        };
         const requestId = `tp_${cleanType}_${strUid}_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
 
         try {
@@ -571,14 +583,18 @@ function registerNftPassEngine(deps) {
                 }
             }
 
-            // STEP B: Atomic Supply + 1-Per-User Reservation (Zero Race Condition!)
+            // STEP B: Atomic Supply + 1-Per-User + 1-Per-TON-Wallet Reservation (Zero Race & Anti-Sybil!)
             await db.runTransaction(async (tx) => {
                 const supplyRef = db.collection('tp_nft_config').doc('supply');
                 const mintRef = db.collection('tp_nft_mints').doc(mintDocId);
-                const [sSnap, mSnap] = await Promise.all([tx.get(supplyRef), tx.get(mintRef)]);
+                const walletLockRef = db.collection('tp_nft_wallet_claims').doc(walletClaimKey);
+                const [sSnap, mSnap, wSnap] = await Promise.all([tx.get(supplyRef), tx.get(mintRef), tx.get(walletLockRef)]);
 
                 if (mSnap.exists && mSnap.data()?.status !== 'failed') {
                     throw new Error(tMsg(lang, `You already claimed ${passDef.shortName}!`, `আপনি ইতিমধ্যেই ${passDef.shortName} ক্লেইম করে ফেলেছেন!`));
+                }
+                if (wSnap.exists && wSnap.data()?.status !== 'failed' && String(wSnap.data()?.userId || '') !== strUid) {
+                    throw new Error(tMsg(lang, `This TON wallet already claimed ${passDef.shortName}!`, `এই TON ওয়ালেট দিয়ে ইতিমধ্যেই ${passDef.shortName} ক্লেইম করা হয়েছে!`));
                 }
 
                 const sData = sSnap.exists ? (sSnap.data() || {}) : {};
@@ -609,6 +625,14 @@ function registerNftPassEngine(deps) {
                     createdAt: Date.now(),
                     updatedAt: Date.now()
                 });
+
+                tx.set(walletLockRef, {
+                    userId: strUid,
+                    passType: cleanType,
+                    ownerAddress: addrCheck.friendly,
+                    status: 'reserving',
+                    updatedAt: Date.now()
+                });
             }, 'tp_nft_supply_lock');
             reservedSlot = true;
 
@@ -627,12 +651,12 @@ function registerNftPassEngine(deps) {
                         ));
                     }
                     newBalanceAfterDeduct = round2(curBal - passDef.priceBdt);
-                    const nextNftSpent = round2(Number(uData.totalNftSpentBdt || 0) + passDef.priceBdt);
-                    const nextCryptoSpent = round2(Number(uData.totalSpentOnCryptoBdt || 0) + passDef.priceBdt);
+                    nextNftSpentSync = round2(Number(uData.totalNftSpentBdt || 0) + passDef.priceBdt);
+                    nextCryptoSpentSync = round2(Number(uData.totalSpentOnCryptoBdt || 0) + passDef.priceBdt);
                     tx.set(uRef, {
                         balance: newBalanceAfterDeduct,
-                        totalNftSpentBdt: nextNftSpent,
-                        totalSpentOnCryptoBdt: nextCryptoSpent,
+                        totalNftSpentBdt: nextNftSpentSync,
+                        totalSpentOnCryptoBdt: nextCryptoSpentSync,
                         updatedAt: Date.now()
                     }, { merge: true });
 
@@ -649,10 +673,18 @@ function registerNftPassEngine(deps) {
                     });
                 }, `user_${strUid}`);
                 deductedBdt = passDef.priceBdt;
-                saveUserMasterData(strUid, { balance: newBalanceAfterDeduct });
+                saveUserMasterData(strUid, {
+                    balance: newBalanceAfterDeduct,
+                    totalNftSpentBdt: nextNftSpentSync,
+                    totalSpentOnCryptoBdt: nextCryptoSpentSync
+                });
             }
 
+            // Release short user financial lock BEFORE external Getgems HTTP call (slot + balance already committed!)
+            releaseLockSafe();
+
             // STEP D: Call Getgems Official Minting API via Bounded-Concurrency Queue (100-user burst safe!)
+            getgemsCallAttempted = true;
             const mintRes = await runInMintQueue(() =>
                 mintViaGetgemsApi({
                     cfg,
@@ -685,6 +717,7 @@ function registerNftPassEngine(deps) {
                 updatedAt: Date.now()
             };
             await db.collection('tp_nft_mints').doc(mintDocId).set(finalRecord, { merge: true });
+            await db.collection('tp_nft_wallet_claims').doc(walletClaimKey).set({ status: mintRes.status, updatedAt: Date.now() }, { merge: true }).catch(() => {});
 
             // Proactive Low-Gas Auto-Alert for Boss (so 0.20 TON top-up never runs dry silently!)
             if (mintRes.mode === 'standard' && bot && (Date.now() - lastLowGasAlertTs > 600000)) {
@@ -748,11 +781,36 @@ function registerNftPassEngine(deps) {
             const apiErrMsg = err?.response?.data?.errors?.[0]?.message || err?.response?.data?.message || err.message || 'Mint failed';
             console.error(`[NFT] Claim failed for ${strUid} (${cleanType}):`, apiErrMsg);
 
-            // ATOMIC ROLLBACK: Release reserved slot AND refund ৳20 BDT immediately!
+            // Post-Call Ambiguous Network Safety: If Getgems timed out or returned 5xx after we sent the request,
+            // DO NOT blindly refund BDT & release supply (Getgems may have minted it on-chain!). Mark pending_reconcile.
+            const httpStatus = Number(err?.response?.status || 0);
+            const isAmbiguousExternalState = getgemsCallAttempted && (!httpStatus || httpStatus >= 500 || err?.code === 'ECONNABORTED');
+            if (isAmbiguousExternalState && reservedSlot) {
+                await db.collection('tp_nft_mints').doc(mintDocId).set({
+                    status: 'pending_reconcile',
+                    lastError: apiErrMsg,
+                    updatedAt: Date.now()
+                }, { merge: true }).catch(() => {});
+                if (bot && MASTER_ADMIN_ID) {
+                    bot.sendMessage(
+                        MASTER_ADMIN_ID,
+                        `⚠️ <b>NFT Mint Pending Reconcile</b>\nUser: <code>${strUid}</code> | Pass: <code>${cleanType}</code>\nRequestID: <code>${escapeHtml(requestId)}</code>\nError: <code>${escapeHtml(apiErrMsg)}</code>`,
+                        { parse_mode: 'HTML' }
+                    ).catch(() => {});
+                }
+                return res.status(202).json({
+                    success: true,
+                    pendingReconcile: true,
+                    message: tMsg(lang, 'Your NFT mint was submitted and is confirming on TON blockchain. Please check your wallet shortly.', 'আপনার NFT মিন্ট সাবমিট হয়েছে এবং ব্লকচেইনে কনফার্ম হচ্ছে। কিছুক্ষণ পর ওয়ালেট চেক করুন।')
+                });
+            }
+
+            // ATOMIC ROLLBACK (ONLY on deterministic pre-mint or 4xx rejection): Release reserved slot & refund ৳20 BDT!
             if (reservedSlot) {
                 await db.runTransaction(async (tx) => {
                     const supplyRef = db.collection('tp_nft_config').doc('supply');
                     const mintRef = db.collection('tp_nft_mints').doc(mintDocId);
+                    const walletLockRef = db.collection('tp_nft_wallet_claims').doc(walletClaimKey);
                     const sSnap = await tx.get(supplyRef);
                     const sData = sSnap.exists ? (sSnap.data() || {}) : {};
                     const fieldKey = cleanType === 'pioneer' ? 'pioneerMinted' : 'royalMinted';
@@ -766,25 +824,37 @@ function registerNftPassEngine(deps) {
                         lastError: apiErrMsg,
                         updatedAt: Date.now()
                     }, { merge: true });
+                    tx.set(walletLockRef, {
+                        status: 'failed',
+                        updatedAt: Date.now()
+                    }, { merge: true });
                 }, 'tp_nft_supply_lock').catch(() => {});
             }
 
             if (deductedBdt > 0) {
                 let refundedBal = null;
+                let restoredNftSpent = null;
+                let restoredCryptoSpent = null;
                 await db.runTransaction(async (tx) => {
                     const uRef = db.collection('users').doc(strUid);
                     const uSnap = await tx.get(uRef);
                     const uData = uSnap.exists ? (uSnap.data() || {}) : {};
                     refundedBal = round2((Number(uData.balance) || 0) + deductedBdt);
+                    restoredNftSpent = Math.max(0, round2((Number(uData.totalNftSpentBdt) || 0) - deductedBdt));
+                    restoredCryptoSpent = Math.max(0, round2((Number(uData.totalSpentOnCryptoBdt) || 0) - deductedBdt));
                     tx.set(uRef, {
                         balance: refundedBal,
-                        totalNftSpentBdt: Math.max(0, round2((Number(uData.totalNftSpentBdt) || 0) - deductedBdt)),
-                        totalSpentOnCryptoBdt: Math.max(0, round2((Number(uData.totalSpentOnCryptoBdt) || 0) - deductedBdt)),
+                        totalNftSpentBdt: restoredNftSpent,
+                        totalSpentOnCryptoBdt: restoredCryptoSpent,
                         updatedAt: Date.now()
                     }, { merge: true });
                 }, `user_${strUid}`).catch(() => {});
                 if (refundedBal !== null) {
-                    saveUserMasterData(strUid, { balance: refundedBal });
+                    saveUserMasterData(strUid, {
+                        balance: refundedBal,
+                        totalNftSpentBdt: restoredNftSpent,
+                        totalSpentOnCryptoBdt: restoredCryptoSpent
+                    });
                 }
             }
 
@@ -810,14 +880,19 @@ function registerNftPassEngine(deps) {
 
             return res.status(400).json({ success: false, error: friendlyErr });
         } finally {
-            releaseUserFinancialLock(strUid);
+            releaseLockSafe();
         }
     });
 
-    // 3. OWNER BOT COMMANDS: /nftstatus & /nftpublishcnft
+    // 3. OWNER BOT COMMANDS: /nftstatus, /nftpublishcnft & /nftresetcollection CONFIRM (Strictly Master Private DM!)
     if (bot && MASTER_ADMIN_ID) {
-        bot.onText(/\/nftstatus/, async (msg) => {
-            if (String(msg.from?.id) !== String(MASTER_ADMIN_ID) && String(msg.chat?.id) !== String(MASTER_ADMIN_ID)) return;
+        const isStrictOwnerDm = (msg) =>
+            msg?.chat?.type === 'private' &&
+            String(msg?.from?.id || '') === String(MASTER_ADMIN_ID) &&
+            String(msg?.chat?.id || '') === String(MASTER_ADMIN_ID);
+
+        bot.onText(/^\/nftstatus$/i, async (msg) => {
+            if (!isStrictOwnerDm(msg)) return;
             const cfg = getRuntimeConfig();
             const [supply, bal] = await Promise.all([
                 getSupplyState(),
@@ -840,8 +915,8 @@ function registerNftPassEngine(deps) {
             }).catch(() => {});
         });
 
-        bot.onText(/\/nftpublishcnft/, async (msg) => {
-            if (String(msg.from?.id) !== String(MASTER_ADMIN_ID) && String(msg.chat?.id) !== String(MASTER_ADMIN_ID)) return;
+        bot.onText(/^\/nftpublishcnft$/i, async (msg) => {
+            if (!isStrictOwnerDm(msg)) return;
             const cfg = getRuntimeConfig();
             if (!cfg.configured) {
                 return bot.sendMessage(msg.chat.id, '❌ GETGEMS_API_KEY সেট করা নেই।');
@@ -863,9 +938,9 @@ function registerNftPassEngine(deps) {
             }
         });
 
-        // Owner-only clean reset when switching from test cNFT collection to fresh System 1 Standard Instant collection
-        bot.onText(/\/nftresetcollection/, async (msg) => {
-            if (String(msg.from?.id) !== String(MASTER_ADMIN_ID) && String(msg.chat?.id) !== String(MASTER_ADMIN_ID)) return;
+        // Owner-only clean reset (strictly anchored + requires explicit CONFIRM argument in private DM!)
+        bot.onText(/^\/nftresetcollection\s+CONFIRM$/, async (msg) => {
+            if (!isStrictOwnerDm(msg)) return;
             try {
                 const snap = await db.collection('tp_nft_mints').get().catch(() => ({ docs: [] }));
                 let cleared = 0;
@@ -917,16 +992,18 @@ function registerNftPassEngine(deps) {
         if (!bot || typeof bot.sendPhoto !== 'function') return;
         try {
             const migRef = db.collection('config').doc('migrations');
-            const migSnap = await migRef.get();
-            if (migSnap.exists && migSnap.data()?.nft_launch_broadcast_v1 === true) {
-                return;
-            }
-
-            // Lock migration flag immediately so zero duplicate broadcasts happen on overlapping deploys!
-            await migRef.set({
-                nft_launch_broadcast_v1: true,
-                nft_launch_broadcast_v1_startedAt: Date.now()
-            }, { merge: true });
+            const alreadyDone = await db.runTransaction(async (tx) => {
+                const migSnap = await tx.get(migRef);
+                if (migSnap.exists && migSnap.data()?.nft_launch_broadcast_v1 === true) {
+                    return true;
+                }
+                tx.set(migRef, {
+                    nft_launch_broadcast_v1: true,
+                    nft_launch_broadcast_v1_startedAt: Date.now()
+                }, { merge: true });
+                return false;
+            }, 'config:migrations');
+            if (alreadyDone) return;
 
             const cfg = getRuntimeConfig();
             const bannerLocalPath = path.join(__dirname, 'miniapp', 'public', 'nft-launch-broadcast-banner.jpg');

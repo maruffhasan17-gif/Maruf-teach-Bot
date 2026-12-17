@@ -25,8 +25,12 @@ import {
   X,
   XCircle,
   Coins,
-  MessageSquare
+  MessageSquare,
+  Trophy,
+  Dices
 } from 'lucide-react';
+import confetti from 'canvas-confetti';
+import { isHapticEnabled } from '../utils/appPreferences';
 import {
   verifyGiftChannel,
   createGiftCheque,
@@ -124,12 +128,15 @@ export default function GiftHubPage({
 
   // ---- CREATE GIFT 2-STEP WIZARD STATE ----
   const [createStep, setCreateStep] = useState(1); // 1 = Amount & Split, 2 = Password & Tasks
+  const [giftMode, setGiftMode] = useState('equal'); // 'equal' | 'lucky'
   const [totalAmount, setTotalAmount] = useState('10');
   const [maxUsers, setMaxUsers] = useState('10');
   const [giftNote, setGiftNote] = useState('');
   const [usePassword, setUsePassword] = useState(false);
   const [createPassword, setCreatePassword] = useState('');
   const [showCreatePw, setShowCreatePw] = useState(false);
+  const [twoStepPin, setTwoStepPin] = useState('');
+  const [needTwoStepPin, setNeedTwoStepPin] = useState(false);
   const [taskRows, setTaskRows] = useState([]);
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState('');
@@ -265,17 +272,45 @@ export default function GiftHubPage({
     try {
       const res = await claimGiftCheque(uid, activeGift.code, claimPassword.trim());
       if (res?.success) {
-        playSound('success');
-        triggerSnow(res.claimedAmount, lang === 'bn' ? 'গিফট ক্লেইম সফল!' : 'Gift Claimed!');
+        const amt = Number(res.claimedAmount || 0);
+        const isLuckyWin = Boolean(res.isLuckyWinner);
+        const isBig = Boolean(res.isBigGiveaway || isLuckyWin || amt >= 10);
+        if (amt > 0) {
+          playSound('success');
+          triggerSnow(
+            amt,
+            isLuckyWin
+              ? (lang === 'bn' ? '🏆 গিভঅ্যাওয়ে উইনার!' : '🏆 GIVEAWAY WINNER!')
+              : (lang === 'bn' ? 'গিফট ক্লেইম সফল!' : 'Gift Claimed!')
+          );
+          if (isBig) {
+            if (isHapticEnabled()) {
+              try { navigator.vibrate?.([110, 50, 170, 50, 240]); } catch (_) {}
+              const hf = window.Telegram?.WebApp?.HapticFeedback;
+              if (hf) {
+                [0, 150, 320, 540].forEach((ms) => setTimeout(() => hf.impactOccurred('heavy'), ms));
+                setTimeout(() => hf.notificationOccurred('success'), 680);
+              }
+            }
+            try {
+              confetti({ particleCount: 95, spread: 80, origin: { y: 0.58 }, colors: ['#FACC15', '#34D399', '#D946EF', '#A855F7', '#FFFFFF'] });
+            } catch (_) {}
+          }
+        } else {
+          playSound('tap');
+        }
         setClaimSuccess({
-          amount: Number(res.claimedAmount || activeGift.perUserBdt || 0),
+          amount: amt,
+          giftMode: res.giftMode || activeGift.giftMode || 'equal',
+          isLuckyWinner: isLuckyWin,
           newBalance: Number(res.newBalance || 0),
           code: activeGift.code
         });
         setActiveGift((prev) => prev ? {
           ...prev,
           alreadyClaimedByMe: true,
-          myClaimedAmount: Number(res.claimedAmount || prev.perUserBdt || 0),
+          myIsLuckyWinner: isLuckyWin,
+          myClaimedAmount: amt,
           claimedCount: Number(res.claimedCount ?? (prev.claimedCount + 1)),
           remainingClaims: Math.max(0, (prev.maxUsers || 1) - Number(res.claimedCount ?? (prev.claimedCount + 1)))
         } : prev);
@@ -336,11 +371,16 @@ export default function GiftHubPage({
     }
   };
 
-  // Live create math
-  const parsedPool = Math.max(0, parseFloat(totalAmount) || 0);
+  // Live create math (Supports Equal Split & Lucky Random Winner!)
+  const isLuckyMode = giftMode === 'lucky';
+  const parsedPool = Math.max(0, Math.round((parseFloat(totalAmount) || 0) * 100) / 100);
   const parsedUsers = Math.max(1, Math.min(1000, Math.floor(Number(maxUsers) || 0)));
-  const perUserShare = parsedPool > 0 && parsedUsers > 0 ? Math.floor((parsedPool * 100) / parsedUsers) / 100 : 0;
-  const effectivePool = Math.round(perUserShare * parsedUsers * 100) / 100;
+  const perUserShare = isLuckyMode
+    ? parsedPool
+    : (parsedPool > 0 && parsedUsers > 0 ? Math.floor((parsedPool * 100) / parsedUsers) / 100 : 0);
+  const effectivePool = isLuckyMode
+    ? parsedPool
+    : (Math.round(perUserShare * parsedUsers * 100) / 100);
   const filledTasks = taskRows.filter((r) => r.input.trim().length > 0);
   const taskFeeTotal = filledTasks.length * TASK_FEE_PER_CHANNEL;
   const totalDeduct = Math.round((effectivePool + taskFeeTotal) * 100) / 100;
@@ -352,7 +392,12 @@ export default function GiftHubPage({
       setCreateError(lang === 'bn' ? 'সর্বনিম্ন ৳১ টাকার গিফট বানাতে হবে।' : 'Minimum gift pool is ৳1 BDT.');
       return false;
     }
-    if (perUserShare < 0.01) {
+    if (isLuckyMode && parsedUsers < 2) {
+      playSound('error');
+      setCreateError(lang === 'bn' ? 'লাকি উইনার গিফটের জন্য কমপক্ষে ২ জন ইউজার দিতে হবে।' : 'Lucky Winner mode requires at least 2 participants.');
+      return false;
+    }
+    if (!isLuckyMode && perUserShare < 0.01) {
       playSound('error');
       setCreateError(lang === 'bn' ? 'প্রতি ইউজারের ভাগে কমপক্ষে ৳০.০১ পড়তে হবে।' : 'Each user must receive at least ৳0.01.');
       return false;
@@ -414,8 +459,10 @@ export default function GiftHubPage({
         userId: uid,
         totalAmount: parsedPool,
         maxUsers: parsedUsers,
+        giftMode,
         password: finalUsePw ? createPassword.trim() : '',
         note: giftNote.trim(),
+        twoStepPin: twoStepPin.trim() || undefined,
         tasks: finalTasks.map((r) => ({
           channel: r.verifiedChannel?.username
             ? `@${r.verifiedChannel.username}`
@@ -430,11 +477,16 @@ export default function GiftHubPage({
         setCreatePassword('');
         setUsePassword(false);
         setGiftNote('');
+        setTwoStepPin('');
+        setNeedTwoStepPin(false);
         if (typeof reloadData === 'function') reloadData();
         if (typeof window.reloadGlobalData === 'function') window.reloadGlobalData();
       }
     } catch (err) {
       playSound('error');
+      if (err?.requireTwoStep) {
+        setNeedTwoStepPin(true);
+      }
       setCreateError(err.message || (lang === 'bn' ? 'গিফট তৈরি করা যায়নি।' : 'Failed to create gift.'));
     } finally {
       setCreating(false);
@@ -1043,7 +1095,16 @@ export default function GiftHubPage({
                   {lang === 'bn' ? 'গিফট লিংক তৈরি সম্পন্ন!' : 'Gift Link Ready!'}
                 </h2>
                 <p className={`text-[11.5px] font-semibold ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                  ৳{Number(createdGift.totalPoolBdt).toFixed(2)} ÷ {createdGift.maxUsers} = <b className="text-emerald-500">৳{Number(createdGift.perUserBdt).toFixed(2)}</b> / {lang === 'bn' ? 'জন' : 'user'}
+                  {createdGift.giftMode === 'lucky' ? (
+                    <>
+                      🎲 {lang === 'bn' ? `লাকি উইনার · ${createdGift.maxUsers} জনের মধ্যে ১ জন পাবে` : `Lucky Winner · 1 of ${createdGift.maxUsers} gets`}{' '}
+                      <b className="text-amber-400">৳{Number(createdGift.totalPoolBdt).toFixed(2)}</b>
+                    </>
+                  ) : (
+                    <>
+                      ৳{Number(createdGift.totalPoolBdt).toFixed(2)} ÷ {createdGift.maxUsers} = <b className="text-emerald-500">৳{Number(createdGift.perUserBdt).toFixed(2)}</b> / {lang === 'bn' ? 'জন' : 'user'}
+                    </>
+                  )}
                 </p>
               </div>
 
@@ -1122,15 +1183,52 @@ export default function GiftHubPage({
                 />
               </div>
 
-              {/* STEP 1: COMPACT 2-COLUMN AMOUNT + USERS (NO SCROLLING!) */}
+              {/* STEP 1: COMPACT 2-COLUMN AMOUNT + USERS + LUCKY RANDOM WINNER SWITCHER */}
               {createStep === 1 && (
                 <div className="space-y-3 animate-in fade-in duration-150">
+                  {/* Sleek 2-Pill Mode Switcher: Equal Split vs Lucky Random Winner */}
+                  <div className={`grid grid-cols-2 gap-1.5 p-1 rounded-2xl border ${
+                    darkMode ? 'bg-white/[0.04] border-white/[0.08]' : 'bg-violet-50/70 border-violet-200/70'
+                  }`}>
+                    <button
+                      type="button"
+                      onClick={() => { playSound('tap'); setGiftMode('equal'); setCreateError(''); }}
+                      className={`h-9 rounded-xl text-[11.5px] font-black flex items-center justify-center gap-1.5 transition-all cursor-pointer active:scale-[0.98] ${
+                        !isLuckyMode
+                          ? 'text-white shadow-sm'
+                          : (darkMode ? 'text-slate-300 hover:text-white' : 'text-slate-600 hover:text-[#1E1B4B]')
+                      }`}
+                      style={!isLuckyMode ? { background: brandGrad } : undefined}
+                    >
+                      <Users size={13} />
+                      <span>{lang === 'bn' ? 'সমান ভাগ' : 'Equal Split'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playSound('tap');
+                        setGiftMode('lucky');
+                        if (Number(maxUsers) < 2) setMaxUsers('10');
+                        setCreateError('');
+                      }}
+                      className={`h-9 rounded-xl text-[11.5px] font-black flex items-center justify-center gap-1.5 transition-all cursor-pointer active:scale-[0.98] ${
+                        isLuckyMode
+                          ? 'text-white shadow-[0_6px_16px_-4px_rgba(245,158,11,0.55)]'
+                          : (darkMode ? 'text-slate-300 hover:text-white' : 'text-slate-600 hover:text-[#1E1B4B]')
+                      }`}
+                      style={isLuckyMode ? { background: 'linear-gradient(135deg, #F59E0B 0%, #EC4899 55%, #7C3AED 100%)' } : undefined}
+                    >
+                      <Dices size={13.5} />
+                      <span>{lang === 'bn' ? 'লাকি উইনার' : 'Lucky Winner'}</span>
+                    </button>
+                  </div>
+
                   <div className="grid grid-cols-2 gap-2.5">
                     {/* Left: Total Amount (Direct Keyboard Entry + Clear Coins Icon) */}
                     <div className="space-y-1.5">
                       <label className={`text-[10.5px] font-extrabold uppercase tracking-wider flex items-center gap-1.5 ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
                         <Coins size={12.5} className="text-violet-400 shrink-0" />
-                        <span>{lang === 'bn' ? 'মোট টাকা (BDT)' : 'Total BDT'}</span>
+                        <span>{isLuckyMode ? (lang === 'bn' ? 'জ্যাকপট (BDT)' : 'Jackpot BDT') : (lang === 'bn' ? 'মোট টাকা (BDT)' : 'Total BDT')}</span>
                       </label>
                       <div className="relative flex items-center">
                         <span className={`absolute left-3 text-sm font-black ${darkMode ? 'text-violet-300' : 'text-[#7C3AED]'}`}>৳</span>
@@ -1151,13 +1249,13 @@ export default function GiftHubPage({
                     <div className="space-y-1.5">
                       <label className={`text-[10.5px] font-extrabold uppercase tracking-wider flex items-center gap-1.5 ${darkMode ? 'text-slate-300' : 'text-slate-600'}`}>
                         <Users size={12.5} className="text-fuchsia-400 shrink-0" />
-                        <span>{lang === 'bn' ? 'ইউজার (১–১০০০)' : 'Users (1–1000)'}</span>
+                        <span>{isLuckyMode ? (lang === 'bn' ? 'অংশগ্রহণকারী (২–১০০০)' : 'Spots (2–1000)') : (lang === 'bn' ? 'ইউজার (১–১০০০)' : 'Users (1–1000)')}</span>
                       </label>
                       <div className="relative flex items-center">
                         <Users size={14} className="absolute left-3 text-slate-400 pointer-events-none" />
                         <input
                           type="number"
-                          min="1"
+                          min={isLuckyMode ? '2' : '1'}
                           max="1000"
                           step="1"
                           inputMode="numeric"
@@ -1170,27 +1268,66 @@ export default function GiftHubPage({
                     </div>
                   </div>
 
-                  {/* Compact Live Split Summary Banner */}
-                  <div className={`rounded-xl px-3.5 py-2.5 border flex items-center justify-between gap-2 ${
-                    darkMode ? 'bg-[#121A30]/90 border-violet-400/20' : 'bg-violet-50/55 border-violet-200/80'
+                  {/* Compact Live Split / Lucky Jackpot Summary Banner */}
+                  <div className={`rounded-xl px-3.5 py-2.5 border transition-colors ${
+                    isLuckyMode
+                      ? (darkMode ? 'bg-gradient-to-r from-amber-500/12 via-fuchsia-500/10 to-violet-500/12 border-amber-400/30' : 'bg-gradient-to-r from-amber-50 via-fuchsia-50/70 to-violet-50 border-amber-300/70')
+                      : (darkMode ? 'bg-[#121A30]/90 border-violet-400/20' : 'bg-violet-50/55 border-violet-200/80')
                   }`}>
-                    <div>
-                      <span className={`text-[10px] font-bold block ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                        {lang === 'bn' ? 'প্রতি ইউজার পাবে' : 'Each User Gets'}
-                      </span>
-                      <span className={`text-[15px] font-black font-mono leading-tight ${perUserShare >= 0.01 ? 'text-emerald-500' : 'text-rose-500'}`}>
-                        ৳{perUserShare.toFixed(2)}
-                      </span>
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <span className={`text-[10px] font-bold flex items-center gap-1 ${isLuckyMode ? (darkMode ? 'text-amber-300' : 'text-amber-700') : (darkMode ? 'text-slate-400' : 'text-slate-500')}`}>
+                          {isLuckyMode && <Trophy size={11} />}
+                          <span>
+                            {isLuckyMode
+                              ? (lang === 'bn' ? '১ জন লাকি উইনার পাবে' : '1 Lucky Winner Gets')
+                              : (lang === 'bn' ? 'প্রতি ইউজার পাবে' : 'Each User Gets')}
+                          </span>
+                        </span>
+                        <span className={`text-[15px] font-black font-mono leading-tight ${
+                          isLuckyMode
+                            ? (parsedPool >= 1 ? (darkMode ? 'text-amber-300' : 'text-amber-600') : 'text-rose-500')
+                            : (perUserShare >= 0.01 ? 'text-emerald-500' : 'text-rose-500')
+                        }`}>
+                          ৳{(isLuckyMode ? parsedPool : perUserShare).toFixed(2)}
+                        </span>
+                      </div>
+                      <div className="text-right">
+                        <span className={`text-[10px] font-bold block ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                          {lang === 'bn' ? 'আপনার ব্যালেন্স' : 'Your Balance'}
+                        </span>
+                        <span className={`text-[12.5px] font-black font-mono ${darkMode ? 'text-violet-300' : 'text-[#6D28D9]'}`}>
+                          ৳{Number(balance || 0).toFixed(2)}
+                        </span>
+                      </div>
                     </div>
-                    <div className="text-right">
-                      <span className={`text-[10px] font-bold block ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                        {lang === 'bn' ? 'আপনার ব্যালেন্স' : 'Your Balance'}
-                      </span>
-                      <span className={`text-[12.5px] font-black font-mono ${darkMode ? 'text-violet-300' : 'text-[#6D28D9]'}`}>
-                        ৳{Number(balance || 0).toFixed(2)}
-                      </span>
-                    </div>
+                    {isLuckyMode && (
+                      <p className={`mt-1.5 text-[10px] font-bold leading-snug ${darkMode ? 'text-amber-200/80' : 'text-amber-800/85'}`}>
+                        {lang === 'bn'
+                          ? `🎲 ${parsedUsers} জন ক্লেইম করতে পারবে — যেকোনো ১ জন ভাগ্যবান র‍্যান্ডম ইউজার সম্পূর্ণ ৳${parsedPool.toFixed(2)} জ্যাকপট জিতবে! কে জিতবে কেউ আগে জানবে না।`
+                          : `🎲 Up to ${parsedUsers} users can open — 1 secret random winner takes the full ৳${parsedPool.toFixed(2)} jackpot!`}
+                      </p>
+                    )}
                   </div>
+
+                  {/* Inline 2-Step PIN Prompt (Only appears if creator has 2-Step Security ON) */}
+                  {needTwoStepPin && (
+                    <div className={`rounded-xl p-2.5 border space-y-1.5 ${darkMode ? 'bg-violet-500/12 border-violet-400/35' : 'bg-violet-50 border-violet-200'}`}>
+                      <label className={`text-[10.5px] font-black flex items-center gap-1.5 ${darkMode ? 'text-violet-200' : 'text-[#6D28D9]'}`}>
+                        <ShieldCheck size={13} />
+                        <span>{lang === 'bn' ? 'আপনার ২-স্টেপ সিকিউরিটি PIN দিন' : 'Enter your 2-Step Security PIN'}</span>
+                      </label>
+                      <input
+                        type="password"
+                        inputMode="numeric"
+                        maxLength={6}
+                        value={twoStepPin}
+                        onChange={(e) => setTwoStepPin(e.target.value.replace(/\D/g, ''))}
+                        placeholder={lang === 'bn' ? '৪ বা ৬ ডিজিটের পিন' : '4 or 6 digit PIN'}
+                        className={`w-full h-10 px-3 rounded-xl border text-center tracking-[0.35em] text-[14px] font-mono font-black outline-none ${inputSurface}`}
+                      />
+                    </div>
+                  )}
 
                   {/* Compact Optional Note with Icon */}
                   <div className="relative flex items-center">
@@ -1228,7 +1365,7 @@ export default function GiftHubPage({
 
                     <button
                       type="button"
-                      disabled={creating || perUserShare < 0.01}
+                      disabled={creating || (!isLuckyMode && perUserShare < 0.01) || (isLuckyMode && (parsedPool < 1 || parsedUsers < 2))}
                       onClick={() => handleCreateGiftSubmit(true)}
                       className={`w-full h-9 rounded-full text-[11.5px] font-extrabold flex items-center justify-center gap-1.5 border transition active:scale-95 cursor-pointer disabled:opacity-45 ${
                         darkMode
@@ -1401,6 +1538,25 @@ export default function GiftHubPage({
                     </span>
                   </div>
 
+                  {/* Inline 2-Step PIN Prompt on Step 2 if needed */}
+                  {needTwoStepPin && (
+                    <div className={`rounded-xl p-2.5 border space-y-1.5 ${darkMode ? 'bg-violet-500/12 border-violet-400/35' : 'bg-violet-50 border-violet-200'}`}>
+                      <label className={`text-[10.5px] font-black flex items-center gap-1.5 ${darkMode ? 'text-violet-200' : 'text-[#6D28D9]'}`}>
+                        <ShieldCheck size={13} />
+                        <span>{lang === 'bn' ? 'আপনার ২-স্টেপ সিকিউরিটি PIN দিন' : 'Enter your 2-Step Security PIN'}</span>
+                      </label>
+                      <input
+                        type="password"
+                        inputMode="numeric"
+                        maxLength={6}
+                        value={twoStepPin}
+                        onChange={(e) => setTwoStepPin(e.target.value.replace(/\D/g, ''))}
+                        placeholder={lang === 'bn' ? '৪ বা ৬ ডিজিটের পিন' : '4 or 6 digit PIN'}
+                        className={`w-full h-10 px-3 rounded-xl border text-center tracking-[0.35em] text-[14px] font-mono font-black outline-none ${inputSurface}`}
+                      />
+                    </div>
+                  )}
+
                   {createError && (
                     <div className={`px-3 py-2 rounded-xl border text-[11px] font-bold flex items-start gap-2 ${
                       darkMode ? 'bg-rose-500/15 border-rose-500/30 text-rose-300' : 'bg-rose-50 border-rose-200 text-rose-700'
@@ -1492,11 +1648,24 @@ export default function GiftHubPage({
                           ৳{Number(g.totalPoolBdt).toFixed(2)}
                         </span>
                         <span className={`text-[10.5px] font-bold ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                          ({g.maxUsers} × ৳{Number(g.perUserBdt).toFixed(2)})
+                          {g.giftMode === 'lucky'
+                            ? (lang === 'bn' ? `(১ লাকি উইনার / ${g.maxUsers} স্পট)` : `(1 Lucky Winner / ${g.maxUsers} spots)`)
+                            : `(${g.maxUsers} × ৳${Number(g.perUserBdt).toFixed(2)})`}
                         </span>
                       </div>
                       <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
                         <span className="text-[10px] font-mono font-bold text-violet-400">{g.code}</span>
+                        {g.giftMode === 'lucky' && (
+                          <span className={`px-1.5 py-0.5 rounded-md text-[9px] font-extrabold ${
+                            g.jackpotWon
+                              ? (darkMode ? 'bg-emerald-500/20 text-emerald-300' : 'bg-emerald-50 text-emerald-700')
+                              : (darkMode ? 'bg-amber-500/20 text-amber-300' : 'bg-amber-50 text-amber-700')
+                          }`}>
+                            {g.jackpotWon
+                              ? `🏆 ${g.winnerName || 'Won'}`
+                              : (lang === 'bn' ? '🎲 লাকি মোড' : '🎲 Lucky')}
+                          </span>
+                        )}
                         {g.hasPassword && (
                           <span className={`px-1.5 py-0.5 rounded-md text-[9px] font-extrabold ${darkMode ? 'bg-amber-500/15 text-amber-300' : 'bg-amber-50 text-amber-700'}`}>
                             PW

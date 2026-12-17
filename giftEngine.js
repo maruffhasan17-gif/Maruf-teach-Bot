@@ -86,15 +86,19 @@ function decryptGiftCreatorPassword(encPayload, giftCode, creatorId) {
     }
 }
 
-function hashGiftPassword(password, salt) {
-    // Salted scrypt KDF (resistant to offline brute-force if DB is leaked)
-    const derived = crypto.scryptSync(
-        `${String(password || '')}:${getPasswordPepper()}`,
-        String(salt || ''),
-        32,
-        { N: 16384, r: 8, p: 1 }
-    );
-    return `scrypt$${derived.toString('hex')}`;
+function hashGiftPasswordAsync(password, salt) {
+    return new Promise((resolve, reject) => {
+        crypto.scrypt(
+            `${String(password || '')}:${getPasswordPepper()}`,
+            String(salt || ''),
+            32,
+            { N: 16384, r: 8, p: 1 },
+            (err, derived) => {
+                if (err) return reject(err);
+                resolve(`scrypt$${derived.toString('hex')}`);
+            }
+        );
+    });
 }
 
 function hashGiftPasswordLegacyHmac(password, salt) {
@@ -104,13 +108,14 @@ function hashGiftPasswordLegacyHmac(password, salt) {
         .digest('hex');
 }
 
-function verifyGiftPasswordSafe(inputPassword, salt, storedHash) {
+async function verifyGiftPasswordSafeAsync(inputPassword, salt, storedHash) {
     if (!salt || !storedHash) return false;
     try {
         const storedStr = String(storedHash);
         if (storedStr.startsWith('scrypt$')) {
             const expectedHex = storedStr.slice('scrypt$'.length);
-            const computedHex = hashGiftPassword(inputPassword, salt).slice('scrypt$'.length);
+            const computedFull = await hashGiftPasswordAsync(inputPassword, salt);
+            const computedHex = computedFull.slice('scrypt$'.length);
             const a = Buffer.from(computedHex, 'hex');
             const b = Buffer.from(expectedHex, 'hex');
             if (a.length !== b.length || a.length === 0) return false;
@@ -124,6 +129,33 @@ function verifyGiftPasswordSafe(inputPassword, salt, storedHash) {
         return crypto.timingSafeEqual(a, b);
     } catch (_) {
         return false;
+    }
+}
+
+function encryptLuckyWinningSlot(slotNumber, giftCode, creatorId) {
+    const key = getGiftPasswordEncKey();
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+    cipher.setAAD(Buffer.from(`gift_lucky:${giftCode}:${creatorId}`, 'utf8'));
+    const ct = Buffer.concat([cipher.update(String(slotNumber), 'utf8'), cipher.final()]);
+    const tag = cipher.getAuthTag();
+    return `v1:${iv.toString('hex')}:${tag.toString('hex')}:${ct.toString('hex')}`;
+}
+
+function decryptLuckyWinningSlot(encPayload, giftCode, creatorId) {
+    if (!encPayload || typeof encPayload !== 'string' || !encPayload.startsWith('v1:')) return null;
+    try {
+        const parts = encPayload.split(':');
+        if (parts.length !== 4) return null;
+        const key = getGiftPasswordEncKey();
+        const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(parts[1], 'hex'));
+        decipher.setAAD(Buffer.from(`gift_lucky:${giftCode}:${creatorId}`, 'utf8'));
+        decipher.setAuthTag(Buffer.from(parts[2], 'hex'));
+        const pt = Buffer.concat([decipher.update(Buffer.from(parts[3], 'hex')), decipher.final()]).toString('utf8');
+        const n = parseInt(pt, 10);
+        return Number.isInteger(n) && n >= 1 ? n : null;
+    } catch (_) {
+        return null;
     }
 }
 
@@ -229,6 +261,8 @@ function registerGiftEngine({
     releaseUserFinancialLock,
     checkRateLimit,
     checkUserAccountActive,
+    verifyBalanceProvenance,
+    verifyUserTwoStepPin,
     saveUserMasterData,
     getBotUsername,
     getWebAppUrl,
@@ -549,6 +583,7 @@ function registerGiftEngine({
         const isCreator = Boolean(uid && String(g.creatorId) === uid);
         const alreadyClaimedByMe = Boolean(myClaim);
         const revealAmounts = isCreator || alreadyClaimedByMe;
+        const isLuckyMode = g.giftMode === 'lucky';
         const creatorPassword = (isCreator && g.hasPassword && g.passwordEnc)
             ? decryptGiftCreatorPassword(g.passwordEnc, g.code || g.id, String(g.creatorId || ''))
             : null;
@@ -558,6 +593,9 @@ function registerGiftEngine({
             creatorName: g.creatorName || 'TrustPay User',
             note: g.note || '',
             status: g.status || 'active',
+            giftMode: isLuckyMode ? 'lucky' : 'equal',
+            jackpotWon: Boolean(g.jackpotWon),
+            winnerName: (isCreator && g.jackpotWon) ? String(g.winnerName || '') : '',
             mysteryAmount: !revealAmounts,
             totalPoolBdt: revealAmounts ? round2(g.totalPoolBdt || 0) : null,
             perUserBdt: revealAmounts ? round2(g.perUserBdt || 0) : null,
@@ -580,7 +618,8 @@ function registerGiftEngine({
                 : [],
             isCreator,
             alreadyClaimedByMe,
-            myClaimedAmount: myClaim ? round2(myClaim.amount || g.perUserBdt || 0) : 0,
+            myIsLuckyWinner: Boolean(myClaim && myClaim.isLuckyWinner),
+            myClaimedAmount: myClaim ? round2(myClaim.amount !== undefined ? myClaim.amount : (isLuckyMode ? 0 : (g.perUserBdt || 0))) : 0,
             createdAt: g.createdAt || 0,
             miniAppLink: links.miniAppLink,
             botLink: links.botLink
@@ -617,10 +656,11 @@ function registerGiftEngine({
         });
     });
 
-    // 2. CREATE MULTI-USER GIFT / CHEQUE (Atomic Deduction + Zero-Trust Admin Verification)
+    // 2. CREATE MULTI-USER GIFT / CHEQUE (Equal Split OR Lucky Random Winner + Zero-Trust Provenance & 2-Step PIN!)
     app.post('/api/miniapp/gifts/create', async (req, res) => {
         const lang = getReqLang(req);
-        const { userId, totalAmount, maxUsers, password, note, tasks } = req.body || {};
+        const { userId, totalAmount, maxUsers, giftMode, password, note, tasks, twoStepPin } = req.body || {};
+        const cleanGiftMode = String(giftMode || 'equal').toLowerCase() === 'lucky' ? 'lucky' : 'equal';
         const strUid = String(userId || '').trim();
         if (!strUid || !/^\d+$/.test(strUid)) {
             return res.status(400).json({ success: false, error: tMsg(lang, 'Invalid user ID.', 'অবৈধ ইউজার আইডি।') });
@@ -649,29 +689,32 @@ function registerGiftEngine({
                 )
             });
         }
-        if (!Number.isInteger(parsedUsers) || parsedUsers < MIN_USERS || parsedUsers > MAX_USERS) {
+        const minUsersForMode = cleanGiftMode === 'lucky' ? 2 : MIN_USERS;
+        if (!Number.isInteger(parsedUsers) || parsedUsers < minUsersForMode || parsedUsers > MAX_USERS) {
             return res.status(400).json({
                 success: false,
-                error: tMsg(
-                    lang,
-                    `Number of users must be between ${MIN_USERS} and ${MAX_USERS}.`,
-                    `ইউজার সংখ্যা ${MIN_USERS} থেকে ${MAX_USERS} এর মধ্যে হতে হবে।`
-                )
+                error: cleanGiftMode === 'lucky'
+                    ? tMsg(lang, `Lucky Winner mode requires between 2 and ${MAX_USERS} participants.`, `লাকি উইনার গিফটের জন্য কমপক্ষে ২ থেকে ${MAX_USERS} জন ইউজার দিতে হবে।`)
+                    : tMsg(lang, `Number of users must be between ${MIN_USERS} and ${MAX_USERS}.`, `ইউজার সংখ্যা ${MIN_USERS} থেকে ${MAX_USERS} এর মধ্যে হতে হবে।`)
             });
         }
 
-        const perUserBdt = Math.floor((parsedTotal * 100) / parsedUsers) / 100;
-        if (perUserBdt < MIN_PER_USER_BDT) {
-            return res.status(400).json({
-                success: false,
-                error: tMsg(
-                    lang,
-                    `Each user must receive at least ৳${MIN_PER_USER_BDT.toFixed(2)}. Increase amount or reduce users.`,
-                    `প্রত্যেক ইউজারের ভাগে কমপক্ষে ৳${MIN_PER_USER_BDT.toFixed(2)} পড়তে হবে। অ্যামাউন্ট বাড়ান বা ইউজার সংখ্যা কমান।`
-                )
-            });
+        let perUserBdt = parsedTotal;
+        let effectivePoolBdt = parsedTotal;
+        if (cleanGiftMode === 'equal') {
+            perUserBdt = Math.floor((parsedTotal * 100) / parsedUsers) / 100;
+            if (perUserBdt < MIN_PER_USER_BDT) {
+                return res.status(400).json({
+                    success: false,
+                    error: tMsg(
+                        lang,
+                        `Each user must receive at least ৳${MIN_PER_USER_BDT.toFixed(2)}. Increase amount or reduce users.`,
+                        `প্রত্যেক ইউজারের ভাগে কমপক্ষে ৳${MIN_PER_USER_BDT.toFixed(2)} পড়তে হবে। অ্যামাউন্ট বাড়ান বা ইউজার সংখ্যা কমান।`
+                    )
+                });
+            }
+            effectivePoolBdt = round2(perUserBdt * parsedUsers);
         }
-        const effectivePoolBdt = round2(perUserBdt * parsedUsers);
 
         const cleanPassword = String(password || '').trim();
         if (cleanPassword && (cleanPassword.length < 2 || cleanPassword.length > 32)) {
@@ -690,14 +733,34 @@ function registerGiftEngine({
             });
         }
 
-        // Pre-verify creator balance and Telegram channel admin status BEFORE holding the financial mutex
+        // Pre-verify creator balance, ledger provenance, and 2-Step PIN BEFORE holding the financial mutex
         const taskFeeBdt = round2(rawTasks.length * TASK_FEE_BDT);
         const totalCostBdt = round2(effectivePoolBdt + taskFeeBdt);
+
+        if (typeof verifyBalanceProvenance === 'function') {
+            const prov = await verifyBalanceProvenance(strUid, totalCostBdt, `Gift Create (${cleanGiftMode}, ৳${totalCostBdt})`);
+            if (!prov.ok) {
+                return res.status(403).json({ success: false, code: prov.code, error: prov.error });
+            }
+        }
 
         let preUser = {};
         try {
             const preUserSnap = await db.collection('users').doc(strUid).get();
-            preUser = preUserSnap.exists ? (preUserSnap.data() || {}) : {};
+            if (!preUserSnap.exists) {
+                return res.status(403).json({ success: false, error: tMsg(lang, 'Account not found.', 'ইউজার অ্যাকাউন্ট পাওয়া যায়নি।') });
+            }
+            preUser = preUserSnap.data() || {};
+            if (typeof verifyUserTwoStepPin === 'function' && preUser.twoStepEnabled && preUser.twoStepPinHash) {
+                const pinCheck = verifyUserTwoStepPin(preUser, strUid, twoStepPin);
+                if (!pinCheck.ok) {
+                    return res.status(400).json({
+                        success: false,
+                        requireTwoStep: Boolean(pinCheck.requireTwoStep),
+                        error: pinCheck.error
+                    });
+                }
+            }
             const preBal = round2(preUser.balance || 0);
             if (rawTasks.length > 0 && preBal < TASK_CREATOR_MIN_BALANCE_BDT) {
                 return res.status(400).json({
@@ -762,8 +825,12 @@ function registerGiftEngine({
         try {
             const giftCode = generateGiftCode();
             const passwordSalt = cleanPassword ? crypto.randomBytes(16).toString('hex') : '';
-            const passwordHash = cleanPassword ? hashGiftPassword(cleanPassword, passwordSalt) : '';
+            const passwordHash = cleanPassword ? await hashGiftPasswordAsync(cleanPassword, passwordSalt) : '';
             const passwordEnc = cleanPassword ? encryptGiftCreatorPassword(cleanPassword, giftCode, strUid) : '';
+            // CSPRNG Secret Winning Slot for Lucky Random Winner Mode (AES-256-GCM encrypted; NEVER sent to clients!)
+            const winningSlotEnc = cleanGiftMode === 'lucky'
+                ? encryptLuckyWinningSlot(crypto.randomInt(1, parsedUsers + 1), giftCode, strUid)
+                : '';
             const creatorName = sanitizeText(
                 preUser.firstName || preUser.name || preUser.username || `User ${strUid.slice(-4)}`,
                 40
@@ -776,6 +843,11 @@ function registerGiftEngine({
                 creatorName,
                 note: cleanNote,
                 status: 'active',
+                giftMode: cleanGiftMode,
+                winningSlotEnc,
+                jackpotWon: false,
+                winnerUserId: '',
+                winnerName: '',
                 totalPoolBdt: effectivePoolBdt,
                 remainingPoolBdt: effectivePoolBdt,
                 perUserBdt,
@@ -794,6 +866,7 @@ function registerGiftEngine({
             };
 
             let newBalance = 0;
+            let txNextGiftCreated = 0;
             await db.runTransaction(async (tx) => {
                 const userRef = db.collection('users').doc(strUid);
                 const giftRef = db.collection('tp_gifts').doc(giftCode);
@@ -812,10 +885,10 @@ function registerGiftEngine({
                 }
 
                 newBalance = round2(curBal - totalCostBdt);
-                const nextGiftCreated = round2(Number(uData.totalGiftCreatedBdt || 0) + totalCostBdt);
+                txNextGiftCreated = round2(Number(uData.totalGiftCreatedBdt || 0) + totalCostBdt);
                 tx.set(userRef, {
                     balance: newBalance,
-                    totalGiftCreatedBdt: nextGiftCreated,
+                    totalGiftCreatedBdt: txNextGiftCreated,
                     updatedAt: nowMs
                 }, { merge: true });
 
@@ -825,7 +898,10 @@ function registerGiftEngine({
                 tx.set(txRef, {
                     userId: strUid,
                     type: 'gift_create',
-                    title: `Gift Created (${parsedUsers} users)`,
+                    title: cleanGiftMode === 'lucky'
+                        ? `Lucky Giveaway Created (1 Winner / ${parsedUsers} Spots)`
+                        : `Gift Created (${parsedUsers} users)`,
+                    giftMode: cleanGiftMode,
                     amount: totalCostBdt,
                     poolAmount: effectivePoolBdt,
                     taskFee: taskFeeBdt,
@@ -839,7 +915,7 @@ function registerGiftEngine({
 
             saveUserMasterData(strUid, {
                 balance: newBalance,
-                totalGiftCreatedBdt: round2(Number(preUser.totalGiftCreatedBdt || 0) + totalCostBdt)
+                totalGiftCreatedBdt: txNextGiftCreated
             });
 
             const clientGift = sanitizeGiftForClient(giftDocData, strUid);
@@ -987,16 +1063,15 @@ function registerGiftEngine({
             return res.status(403).json({ success: false, error: activeCheck.error });
         }
 
-        if (!acquireUserFinancialLock(strUid, 15000)) {
-            return res.status(429).json({ success: false, error: tMsg(lang, 'Your previous claim is still processing. Retry in 2 seconds.', 'আপনার আগের ক্লেইম প্রক্রিয়াধীন আছে। ২ সেকেন্ড পর চেষ্টা করুন।') });
-        }
-
+        // Pre-flight checks (gift status, channel membership & password) run BEFORE acquiring the financial lock!
+        const clientIp = typeof getClientIp === 'function' ? getClientIp(req) : (req.ip || 'unknown');
+        let preGift = null;
         try {
             const preSnap = await db.collection('tp_gifts').doc(giftCode).get();
             if (!preSnap.exists) {
                 return res.status(404).json({ success: false, error: tMsg(lang, 'This gift could not be found!', 'এই গিফটটি খুঁজে পাওয়া যায়নি!') });
             }
-            const preGift = preSnap.data() || {};
+            preGift = preSnap.data() || {};
 
             if (preGift.status === 'cancelled') {
                 return res.status(400).json({ success: false, error: tMsg(lang, 'This gift was cancelled by its creator.', 'এই গিফটটি ক্রিয়েটর বাতিল করেছেন।') });
@@ -1022,7 +1097,7 @@ function registerGiftEngine({
                 });
             }
 
-            // ZERO-TRUST: Re-verify ALL channel join tasks directly against Telegram API before payout
+            // ZERO-TRUST: Re-verify ALL channel join tasks directly against Telegram API before acquiring lock
             const giftTasks = Array.isArray(preGift.tasks) ? preGift.tasks : [];
             if (giftTasks.length > 0) {
                 const taskResults = await Promise.all(
@@ -1052,7 +1127,7 @@ function registerGiftEngine({
                 }
             }
 
-            // ZERO-TRUST: Password verification with brute-force lockout & constant-time check
+            // ZERO-TRUST: Password verification (ONLY wrong attempts consume lockout budget — valid giveaways never lock!)
             if (preGift.hasPassword) {
                 const suppliedPw = String(password || '').trim();
                 if (!suppliedPw) {
@@ -1062,16 +1137,24 @@ function registerGiftEngine({
                         error: tMsg(lang, 'Please enter the password to claim this gift.', 'এই গিফটটি ক্লেইম করতে পাসওয়ার্ড দিন।')
                     });
                 }
-                if (!checkRateLimit(`gift_pw_${giftCode}_${strUid}`, 5, 5 * 60000) ||
-                    !checkRateLimit(`gift_pw_global_${giftCode}`, 20, 10 * 60000)) {
+                if (!checkRateLimit(`gift_pw_chk_${giftCode}_${strUid}`, 12, 5 * 60000)) {
                     return res.status(429).json({
                         success: false,
                         wrongPassword: true,
-                        error: tMsg(lang, 'Too many wrong password attempts! Please try again later.', 'অনেকবার ভুল পাসওয়ার্ড চেষ্টা করা হয়েছে! কিছুক্ষণ পর আবার চেষ্টা করুন।')
+                        error: tMsg(lang, 'Too many attempts! Please try again later.', 'অনেকবার চেষ্টা করা হয়েছে! কিছুক্ষণ পর আবার চেষ্টা করুন।')
                     });
                 }
-                const pwOk = verifyGiftPasswordSafe(suppliedPw, preGift.passwordSalt, preGift.passwordHash);
+                const pwOk = await verifyGiftPasswordSafeAsync(suppliedPw, preGift.passwordSalt, preGift.passwordHash);
                 if (!pwOk) {
+                    const failAllowedUser = checkRateLimit(`gift_pw_fail_${giftCode}_${strUid}`, 5, 5 * 60000);
+                    const failAllowedIp = checkRateLimit(`gift_pw_fail_ip_${giftCode}_${clientIp}`, 15, 10 * 60000);
+                    if (!failAllowedUser || !failAllowedIp) {
+                        return res.status(429).json({
+                            success: false,
+                            wrongPassword: true,
+                            error: tMsg(lang, 'Too many wrong password attempts! Please try again later.', 'অনেকবার ভুল পাসওয়ার্ড চেষ্টা করা হয়েছে! কিছুক্ষণ পর আবার চেষ্টা করুন।')
+                        });
+                    }
                     return res.status(400).json({
                         success: false,
                         wrongPassword: true,
@@ -1081,25 +1164,36 @@ function registerGiftEngine({
             }
 
             // PRE-UNLOCK MODE: All tasks & password verified! Let the user physically tap the 3D Gift Box
-            // BEFORE crediting BDT or sending the Telegram Bot notification (zero spoiler!)
             if (isVerifyOnly) {
                 return res.json({
                     success: true,
                     verifiedToOpen: true,
-                    giftCode
+                    giftCode,
+                    giftMode: preGift.giftMode === 'lucky' ? 'lucky' : 'equal'
                 });
             }
+        } catch (preErr) {
+            return res.status(400).json({ success: false, error: preErr?.message || 'গিফট যাচাই করা সম্ভব হয়নি।' });
+        }
 
-            // Fetch claimer name for ledger
+        if (!acquireUserFinancialLock(strUid, 15000)) {
+            return res.status(429).json({ success: false, error: tMsg(lang, 'Your previous claim is still processing. Retry in 2 seconds.', 'আপনার আগের ক্লেইম প্রক্রিয়াধীন আছে। ২ সেকেন্ড পর চেষ্টা করুন।') });
+        }
+
+        try {
+            // Require existing registered user doc (blocks unregistered stub accounts)
             const claimerSnap = await db.collection('users').doc(strUid).get();
-            const claimerData = claimerSnap.exists ? (claimerSnap.data() || {}) : {};
+            if (!claimerSnap.exists) {
+                return res.status(403).json({ success: false, error: tMsg(lang, 'Please open TrustPay app first to activate your account.', 'প্রথমে TrustPay অ্যাপে সাইন-ইন করে আপনার অ্যাকাউন্ট চালু করুন।') });
+            }
+            const claimerData = claimerSnap.data() || {};
             const claimerName = sanitizeText(
                 claimerData.firstName || claimerData.name || claimerData.username || `User ${strUid.slice(-4)}`,
                 40
             );
             const nowMs = Date.now();
 
-            // STEP A: Atomic serialized claim reservation on tp_gifts/<code> (1000-concurrency safe!)
+            // STEP A: Atomic serialized claim reservation on tp_gifts/<code> (Supports Equal Split & Lucky Random Winner!)
             let claimedAmount = 0;
             let nextClaimedCount = 0;
             let maxUsers = 1;
@@ -1107,6 +1201,9 @@ function registerGiftEngine({
             let creatorId = '';
             let creatorName = '';
             let giftNote = '';
+            let resolvedGiftMode = 'equal';
+            let isLuckyWinner = false;
+            let totalPoolBdt = 0;
 
             await db.runTransaction(async (tx) => {
                 const gRef = db.collection('tp_gifts').doc(giftCode);
@@ -1127,21 +1224,49 @@ function registerGiftEngine({
                     throw new Error('আপনি ইতিমধ্যেই এই গিফটটি ক্লেইম করে ফেলেছেন!');
                 }
 
-                claimedAmount = round2(g.perUserBdt || 0);
+                resolvedGiftMode = g.giftMode === 'lucky' ? 'lucky' : 'equal';
+                totalPoolBdt = round2(g.totalPoolBdt || 0);
                 const curRemaining = round2(g.remainingPoolBdt || 0);
-                if (claimedAmount <= 0 || curRemaining + 0.001 < claimedAmount) {
-                    throw new Error('এই গিফটের ফান্ড শেষ হয়ে গেছে।');
-                }
-
                 nextClaimedCount = curClaimed + 1;
-                const nextRemaining = round2(Math.max(0, curRemaining - claimedAmount));
                 justCompleted = nextClaimedCount >= maxUsers;
                 creatorId = String(g.creatorId || '');
                 creatorName = g.creatorName || 'TrustPay User';
                 giftNote = g.note || '';
 
+                let nextRemaining = curRemaining;
+                let nextJackpotWon = Boolean(g.jackpotWon);
+                let nextWinnerUid = String(g.winnerUserId || '');
+                let nextWinnerName = String(g.winnerName || '');
+
+                if (resolvedGiftMode === 'lucky') {
+                    // Decrypt CSPRNG winning slot server-side; fallback to last slot if somehow unreadable & still unwon
+                    let winningSlot = decryptLuckyWinningSlot(g.winningSlotEnc, giftCode, creatorId);
+                    if (!winningSlot || winningSlot < 1 || winningSlot > maxUsers) {
+                        winningSlot = maxUsers;
+                    }
+                    if (!nextJackpotWon && nextClaimedCount === winningSlot) {
+                        isLuckyWinner = true;
+                        claimedAmount = round2(Math.min(totalPoolBdt, curRemaining));
+                        nextRemaining = 0;
+                        nextJackpotWon = true;
+                        nextWinnerUid = strUid;
+                        nextWinnerName = claimerName;
+                    } else {
+                        isLuckyWinner = false;
+                        claimedAmount = 0;
+                        nextRemaining = curRemaining;
+                    }
+                } else {
+                    claimedAmount = round2(g.perUserBdt || 0);
+                    if (claimedAmount <= 0 || curRemaining + 0.001 < claimedAmount) {
+                        throw new Error('এই গিফটের ফান্ড শেষ হয়ে গেছে।');
+                    }
+                    nextRemaining = round2(Math.max(0, curRemaining - claimedAmount));
+                }
+
                 claimedMap[strUid] = {
                     amount: claimedAmount,
+                    isLuckyWinner,
                     name: claimerName,
                     at: nowMs
                 };
@@ -1150,46 +1275,55 @@ function registerGiftEngine({
                     claimedCount: nextClaimedCount,
                     remainingPoolBdt: nextRemaining,
                     claimedUsers: claimedMap,
+                    jackpotWon: nextJackpotWon,
+                    winnerUserId: nextWinnerUid,
+                    winnerName: nextWinnerName,
                     status: justCompleted ? 'completed' : 'active',
                     updatedAt: nowMs
                 }, { merge: true });
             }, `gift_${giftCode}`);
 
-            // STEP B: Atomic balance credit to claimer's wallet (including ledger provenance counter)
-            let newBalance = 0;
-            let nextGiftClaimedTotal = 0;
-            await db.runTransaction(async (tx) => {
-                const uRef = db.collection('users').doc(strUid);
-                const uSnap = await tx.get(uRef);
-                const uData = uSnap.exists ? (uSnap.data() || {}) : {};
-                newBalance = round2((Number(uData.balance) || 0) + claimedAmount);
-                nextGiftClaimedTotal = round2((Number(uData.totalGiftClaimedBdt) || 0) + claimedAmount);
-                tx.set(uRef, {
-                    balance: newBalance,
-                    totalGiftClaimedBdt: nextGiftClaimedTotal,
-                    updatedAt: nowMs
-                }, { merge: true });
+            // STEP B: Atomic balance credit to claimer's wallet ONLY when claimedAmount > 0
+            let newBalance = round2(Number(claimerData.balance || 0));
+            let nextGiftClaimedTotal = round2(Number(claimerData.totalGiftClaimedBdt || 0));
+            if (claimedAmount > 0) {
+                await db.runTransaction(async (tx) => {
+                    const uRef = db.collection('users').doc(strUid);
+                    const uSnap = await tx.get(uRef);
+                    const uData = uSnap.exists ? (uSnap.data() || {}) : {};
+                    newBalance = round2((Number(uData.balance) || 0) + claimedAmount);
+                    nextGiftClaimedTotal = round2((Number(uData.totalGiftClaimedBdt) || 0) + claimedAmount);
+                    tx.set(uRef, {
+                        balance: newBalance,
+                        totalGiftClaimedBdt: nextGiftClaimedTotal,
+                        updatedAt: nowMs
+                    }, { merge: true });
 
-                const txRef = db.collection('transactions').doc(`gift_claim_${giftCode}_${strUid}`);
-                tx.set(txRef, {
-                    userId: strUid,
-                    type: 'gift_claim',
-                    title: `Gift Claimed from ${creatorName}`,
-                    amount: claimedAmount,
-                    giftCode,
-                    creatorId,
-                    creatorName,
-                    note: giftNote,
-                    asset: 'BDT',
-                    status: 'completed',
-                    timestamp: nowMs,
-                    createdAt: FieldValue.serverTimestamp()
-                });
-            }, `user_${strUid}`);
+                    const txRef = db.collection('transactions').doc(`gift_claim_${giftCode}_${strUid}`);
+                    tx.set(txRef, {
+                        userId: strUid,
+                        type: 'gift_claim',
+                        title: isLuckyWinner
+                            ? `🏆 Giveaway Winner from ${creatorName}`
+                            : `Gift Claimed from ${creatorName}`,
+                        amount: claimedAmount,
+                        giftMode: resolvedGiftMode,
+                        isLuckyWinner,
+                        giftCode,
+                        creatorId,
+                        creatorName,
+                        note: giftNote,
+                        asset: 'BDT',
+                        status: 'completed',
+                        timestamp: nowMs,
+                        createdAt: FieldValue.serverTimestamp()
+                    });
+                }, `user_${strUid}`);
 
-            saveUserMasterData(strUid, { balance: newBalance, totalGiftClaimedBdt: nextGiftClaimedTotal });
+                saveUserMasterData(strUid, { balance: newBalance, totalGiftClaimedBdt: nextGiftClaimedTotal });
+            }
 
-            // STEP C: Premium TrustPay Animated Telegram Bot Notifications (Claimer + Creator if 100% finished)
+            // STEP C: Premium TrustPay Animated Telegram Bot Notifications (Only on real win + Creator completion!)
             if (bot && typeof bot.sendMessage === 'function') {
                 const webAppUrl = typeof getWebAppUrl === 'function' ? getWebAppUrl() : 'https://trustpay-bot.com/app/';
                 const appOpenOpts = {
@@ -1199,15 +1333,33 @@ function registerGiftEngine({
                     }
                 };
 
-                const claimerMsg =
-                    `<b>${E.gift} গিফট ক্লেইম সফল! (Gift Claimed!)</b>\n\n` +
-                    `<blockquote>${E.flyingCash} <b>প্রাপ্ত টাকা (Received):</b> <b>+৳${claimedAmount.toFixed(2)} BDT</b>\n` +
-                    `${E.user} <b>প্রেরক (From):</b> <code>${escapeHtml(creatorName)}</code>\n` +
-                    (giftNote ? `${E.note} <b>বার্তা (Note):</b> <i>${escapeHtml(giftNote)}</i>\n` : '') +
-                    `${E.moneyBag} <b>নতুন ব্যালেন্স (New Balance):</b> <code>৳${newBalance.toFixed(2)} BDT</code>\n` +
-                    `${E.globe} <b>Status:</b> <code>Completed Instantly</code></blockquote>\n\n` +
-                    `${E.party} <i>অভিনন্দন! আপনার গিফট বক্সের টাকা সরাসরি Trust Pay ব্যালেন্সে যোগ হয়েছে।</i>`;
-                bot.sendMessage(Number(strUid), claimerMsg, appOpenOpts).catch(() => {});
+                if (claimedAmount > 0) {
+                    const claimerMsg = isLuckyWinner
+                        ? `<b>🏆 ${E.party} GIVEAWAY WINNER! আপনি লাকি জ্যাকপট জিতেছেন!</b>\n\n` +
+                          `<blockquote>${E.flyingCash} <b>জ্যাকপট পুরস্কার (Jackpot Won):</b> <b>+৳${claimedAmount.toFixed(2)} BDT</b>\n` +
+                          `${E.user} <b>প্রেরক (Host):</b> <code>${escapeHtml(creatorName)}</code>\n` +
+                          (giftNote ? `${E.note} <b>বার্তা (Note):</b> <i>${escapeHtml(giftNote)}</i>\n` : '') +
+                          `${E.moneyBag} <b>নতুন ব্যালেন্স (New Balance):</b> <code>৳${newBalance.toFixed(2)} BDT</code>\n` +
+                          `${E.globe} <b>Status:</b> <code>Lucky Random Winner · Instant Credit</code></blockquote>\n\n` +
+                          `${E.sparkles} <i>অভিনন্দন! ${maxUsers} জনের মধ্যে ভাগ্যবান বিজয়ী হয়ে সম্পূর্ণ পুরস্কার সরাসরি আপনার Trust Pay ব্যালেন্সে যোগ হয়েছে!</i>`
+                        : `<b>${E.gift} গিফট ক্লেইম সফল! (Gift Claimed!)</b>\n\n` +
+                          `<blockquote>${E.flyingCash} <b>প্রাপ্ত টাকা (Received):</b> <b>+৳${claimedAmount.toFixed(2)} BDT</b>\n` +
+                          `${E.user} <b>প্রেরক (From):</b> <code>${escapeHtml(creatorName)}</code>\n` +
+                          (giftNote ? `${E.note} <b>বার্তা (Note):</b> <i>${escapeHtml(giftNote)}</i>\n` : '') +
+                          `${E.moneyBag} <b>নতুন ব্যালেন্স (New Balance):</b> <code>৳${newBalance.toFixed(2)} BDT</code>\n` +
+                          `${E.globe} <b>Status:</b> <code>Completed Instantly</code></blockquote>\n\n` +
+                          `${E.party} <i>অভিনন্দন! আপনার গিফট বক্সের টাকা সরাসরি Trust Pay ব্যালেন্সে যোগ হয়েছে।</i>`;
+                    bot.sendMessage(Number(strUid), claimerMsg, appOpenOpts).catch(() => {});
+                }
+
+                if (isLuckyWinner && creatorId && /^\d+$/.test(creatorId)) {
+                    const hostWinMsg =
+                        `<b>🏆 ${E.party} আপনার লাকি গিভঅ্যাওয়ের বিজয়ী পাওয়া গেছে!</b>\n\n` +
+                        `<blockquote>${E.user} <b>বিজয়ী (Winner):</b> <code>${escapeHtml(claimerName)}</code>\n` +
+                        `${E.flyingCash} <b>পুরস্কার (Jackpot):</b> <b>৳${claimedAmount.toFixed(2)} BDT</b>\n` +
+                        `${E.check} <b>Gift Code:</b> <code>${giftCode}</code></blockquote>`;
+                    bot.sendMessage(Number(creatorId), hostWinMsg, appOpenOpts).catch(() => {});
+                }
 
                 if (justCompleted && creatorId && /^\d+$/.test(creatorId)) {
                     const creatorMsg =
@@ -1222,7 +1374,11 @@ function registerGiftEngine({
 
             return res.json({
                 success: true,
+                giftMode: resolvedGiftMode,
+                isLuckyWinner,
+                isBigGiveaway: Boolean(isLuckyWinner || claimedAmount >= 10),
                 claimedAmount,
+                totalPoolBdt,
                 newBalance,
                 giftCode,
                 claimedCount: nextClaimedCount,
@@ -1415,6 +1571,10 @@ function registerGiftEngine({
         if (!verifyRequestCallerIdentity(req, strUid)) {
             return res.status(403).json({ success: false, error: tMsg(lang, 'Unauthorized request.', 'অননুমোদিত রিকোয়েস্ট।') });
         }
+        const activeCheck = await checkUserAccountActive(strUid);
+        if (!activeCheck.ok) {
+            return res.status(403).json({ success: false, error: activeCheck.error });
+        }
 
         try {
             const snap = await db.collection('tp_gifts').doc(giftCode).get();
@@ -1424,6 +1584,10 @@ function registerGiftEngine({
             const g = snap.data() || {};
             if (g.status !== 'active') {
                 return res.status(400).json({ success: false, error: tMsg(lang, 'Only active gifts can be shared.', 'শুধুমাত্র অ্যাক্টিভ গিফট শেয়ার করা যাবে।') });
+            }
+            const isCreator = String(g.creatorId || '') === strUid;
+            if (custom && typeof custom === 'object' && !isCreator) {
+                return res.status(403).json({ success: false, error: tMsg(lang, 'Only the gift creator can customize the share card.', 'শুধুমাত্র গিফট ক্রিয়েটর কার্ড কাস্টমাইজ করতে পারবেন।') });
             }
             const links = buildGiftLinks(giftCode);
             // Use direct Render origin first for dynamic custom banners so Cloudflare Bot Fight Mode NEVER blocks Telegram's image fetcher!
@@ -1461,8 +1625,17 @@ function registerGiftEngine({
                         });
                     }
                     pruneCustomShareBanners();
+                    // Cap max 3 active custom banners per user to prevent RAM eviction DoS
+                    let userBanners = [];
+                    for (const [k, v] of customShareBanners.entries()) {
+                        if (v && v.uid === strUid) userBanners.push(k);
+                    }
+                    while (userBanners.length >= 3) {
+                        const oldK = userBanners.shift();
+                        customShareBanners.delete(oldK);
+                    }
                     const bid = `gb_${crypto.randomBytes(12).toString('hex')}`;
-                    customShareBanners.set(bid, { buf: validatedImg.buf, mime: validatedImg.mime, ts: Date.now() });
+                    customShareBanners.set(bid, { buf: validatedImg.buf, mime: validatedImg.mime, uid: strUid, ts: Date.now() });
                     bannerUrl = `${directOrigin}/api/miniapp/gifts/share-banner/${bid}.jpg`;
                     fallbackBannerUrl = `${publicBase}/api/miniapp/gifts/share-banner/${bid}.jpg`;
                 } else if (custom.presetBanner && PRESET_BANNERS[custom.presetBanner]) {
@@ -1495,22 +1668,38 @@ function registerGiftEngine({
                     showSpots ? `👥 Total Spots: ${maxUsers} Users` : ''
                 ].filter(Boolean).join('\n');
             } else {
-                captionLines = [
-                    `🎁 <b>Trust Pay — Mystery Giveaway!</b>`,
-                    ``,
-                    `✨ সবার জন্য স্পেশাল সারপ্রাইজ গিভঅ্যাওয়ে গিফট বক্স!`,
-                    `👥 <b>Total Spots:</b> <code>${maxUsers} Users</code>`,
-                    cleanNote ? `💬 <i>“${cleanNote}”</i>` : null,
-                    g.hasPassword ? `🔐 <b>Password Protected</b>` : null,
-                    ``,
-                    `👇 <b>নিচের Claim Bonus বাটনে ক্লিক করে এখনই আপনার বোনাস ক্লেইম করুন!</b>`
-                ].filter((x) => x !== null).join('\n');
+                const isLuckyGift = g.giftMode === 'lucky';
+                captionLines = isLuckyGift
+                    ? [
+                        `🎲 <b>Trust Pay — Lucky Winner Giveaway!</b>`,
+                        ``,
+                        `🏆 <b>১ জন ভাগ্যবান বিজয়ী পাবে সম্পূর্ণ জ্যাকপট!</b>`,
+                        `👥 <b>Total Spots:</b> <code>${maxUsers} Participants</code>`,
+                        cleanNote ? `💬 <i>“${cleanNote}”</i>` : null,
+                        g.hasPassword ? `🔐 <b>Password Protected</b>` : null,
+                        ``,
+                        `🍀 <b>ভাগ্য পরীক্ষা করতে নিচের Claim Bonus বাটনে ক্লিক করুন — কে জিতবে কেউ জানে না!</b>`
+                    ].filter((x) => x !== null).join('\n')
+                    : [
+                        `🎁 <b>Trust Pay — Mystery Giveaway!</b>`,
+                        ``,
+                        `✨ সবার জন্য স্পেশাল সারপ্রাইজ গিভঅ্যাওয়ে গিফট বক্স!`,
+                        `👥 <b>Total Spots:</b> <code>${maxUsers} Users</code>`,
+                        cleanNote ? `💬 <i>“${cleanNote}”</i>` : null,
+                        g.hasPassword ? `🔐 <b>Password Protected</b>` : null,
+                        ``,
+                        `👇 <b>নিচের Claim Bonus বাটনে ক্লিক করে এখনই আপনার বোনাস ক্লেইম করুন!</b>`
+                    ].filter((x) => x !== null).join('\n');
 
-                plainText =
-                    `🎁 Trust Pay — Mystery Giveaway!\n` +
-                    `✨ সবার জন্য সারপ্রাইজ গিভঅ্যাওয়ে (${maxUsers} spots)\n` +
-                    (g.note ? `💬 "${g.note}"\n` : '') +
-                    `👇 Claim Bonus করতে লিংকে ক্লিক করুন:`;
+                plainText = isLuckyGift
+                    ? `🎲 Trust Pay — Lucky Winner Giveaway!\n` +
+                      `🏆 1 Lucky Winner takes the FULL Jackpot (${maxUsers} spots)\n` +
+                      (g.note ? `💬 "${g.note}"\n` : '') +
+                      `🍀 ভাগ্য পরীক্ষা করতে লিংকে ক্লিক করুন:`
+                    : `🎁 Trust Pay — Mystery Giveaway!\n` +
+                      `✨ সবার জন্য সারপ্রাইজ গিভঅ্যাওয়ে (${maxUsers} spots)\n` +
+                      (g.note ? `💬 "${g.note}"\n` : '') +
+                      `👇 Claim Bonus করতে লিংকে ক্লিক করুন:`;
             }
 
             let preparedMessageId = null;

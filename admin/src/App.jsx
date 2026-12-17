@@ -499,7 +499,8 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
       sub: 'Buy Orders Verification', 
       icon: <ShoppingCart size={18} strokeWidth={2.2} />,
       badge: pendingBuysCount > 0 ? `${pendingBuysCount} PENDING` : null,
-      badgeColor: 'bg-rose-500 text-white font-black animate-pulse'
+      badgeColor: 'bg-rose-500 text-white font-black animate-pulse',
+      masterOnly: true
     },
     { 
       path: '/sells', 
@@ -513,7 +514,8 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
       sub: 'bKash & Nagad Payouts', 
       icon: <CreditCard size={18} strokeWidth={2.2} />,
       badge: pendingWithdrawCount > 0 ? `${pendingWithdrawCount} NEW` : null,
-      badgeColor: 'bg-rose-500 text-white font-black animate-pulse'
+      badgeColor: 'bg-rose-500 text-white font-black animate-pulse',
+      masterOnly: true
     },
     { 
       path: '/users', 
@@ -531,7 +533,8 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
       sub: 'Channel, Group, Bot, App & Ads', 
       icon: <Gift size={18} strokeWidth={2.2} />,
       badge: 'LIVE',
-      badgeColor: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800'
+      badgeColor: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800',
+      masterOnly: true
     },
     { 
       path: '/broadcast', 
@@ -539,13 +542,15 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
       sub: '20 Bot DM Templates', 
       icon: <Send size={18} strokeWidth={2.2} />,
       badge: '20',
-      badgeColor: 'bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300 border border-purple-300 dark:border-purple-800'
+      badgeColor: 'bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300 border border-purple-300 dark:border-purple-800',
+      masterOnly: true
     },
     { 
       path: '/bot-settings', 
       name: 'Bot Configuration', 
       sub: 'Rates, Numbers & Auto', 
-      icon: <Settings size={18} strokeWidth={2.2} /> 
+      icon: <Settings size={18} strokeWidth={2.2} />,
+      masterOnly: true
     },
     { 
       path: '/fraud', 
@@ -8288,15 +8293,15 @@ function App() {
               <Route path="/vault-security" element={isMaster ? <SecretVaultControlPanel useThemeHook={useTheme} apiBase={API_BASE} /> : <Dashboard />} />
               <Route path="/treasury-deposit" element={isMaster ? <TreasuryDepositPage useBotDataHook={useBotData} useThemeHook={useTheme} apiBase={API_BASE} /> : <Dashboard />} />
               <Route path="/deposit" element={isMaster ? <TreasuryDepositPage useBotDataHook={useBotData} useThemeHook={useTheme} apiBase={API_BASE} /> : <Dashboard />} />
-              <Route path="/buys" element={<BuyOrders />} />
+              <Route path="/buys" element={isMaster ? <BuyOrders /> : <Dashboard />} />
               <Route path="/sells" element={<SellOrders />} />
-              <Route path="/withdraw" element={<FiatWithdrawals />} />
-              <Route path="/withdrawals" element={<FiatWithdrawals />} />
+              <Route path="/withdraw" element={isMaster ? <FiatWithdrawals /> : <Dashboard />} />
+              <Route path="/withdrawals" element={isMaster ? <FiatWithdrawals /> : <Dashboard />} />
               <Route path="/users" element={<UsersManagement />} />
               <Route path="/giveaway" element={<Dashboard />} />
-              <Route path="/tasks" element={<TasksAdsManager useThemeHook={useTheme} apiBase={API_BASE} />} />
-              <Route path="/broadcast" element={<BroadcastCenter />} />
-              <Route path="/bot-settings" element={<BotSettings />} />
+              <Route path="/tasks" element={isMaster ? <TasksAdsManager useThemeHook={useTheme} apiBase={API_BASE} /> : <Dashboard />} />
+              <Route path="/broadcast" element={isMaster ? <BroadcastCenter /> : <Dashboard />} />
+              <Route path="/bot-settings" element={isMaster ? <BotSettings /> : <Dashboard />} />
               <Route path="/fraud" element={isMaster ? <FraudLogs /> : <Dashboard />} />
               <Route path="/mock-tool" element={isMaster ? <MockTrxTool /> : <Dashboard />} />
               <Route path="/transactions" element={<FinancialHistoryHub useOrdersDataHook={useOrdersData} useBotDataHook={useBotData} useThemeHook={useTheme} apiBase={API_BASE} />} />

@@ -13,8 +13,12 @@ import {
   ShieldCheck,
   XCircle,
   Users,
-  Hand
+  Hand,
+  Trophy,
+  Dices
 } from 'lucide-react';
+import confetti from 'canvas-confetti';
+import { isHapticEnabled } from '../utils/appPreferences';
 import {
   inspectGiftCheque,
   verifyGiftTaskJoin,
@@ -409,39 +413,81 @@ export default function StandaloneGiftClaimPage({
       const res = await claimGiftCheque(uid, activeGift.code, claimPassword.trim(), false);
       if (res?.success) {
         const amt = Number(res.claimedAmount || 0);
+        const resolvedMode = res.giftMode || activeGift.giftMode || 'equal';
+        const isLuckyWinner = Boolean(res.isLuckyWinner);
+        const isBigGiveaway = Boolean(res.isBigGiveaway || isLuckyWinner || amt >= 10);
+
         setClaimSuccess({
           amount: amt,
+          giftMode: resolvedMode,
+          isLuckyWinner,
+          isBigGiveaway,
           newBalance: Number(res.newBalance || 0),
           creatorName: activeGift.creatorName || 'Trust Pay User',
-          note: activeGift.note || ''
+          note: activeGift.note || '',
+          maxUsers: Number(res.maxUsers || activeGift.maxUsers || 1)
         });
         setActiveGift((prev) => prev ? {
           ...prev,
           alreadyClaimedByMe: true,
+          myIsLuckyWinner: isLuckyWinner,
           myClaimedAmount: amt,
           claimedCount: Number(res.claimedCount ?? (prev.claimedCount + 1)),
           remainingClaims: Math.max(0, (prev.maxUsers || 1) - Number(res.claimedCount ?? (prev.claimedCount + 1)))
         } : prev);
 
         setUnboxPhase('opening');
-        playSound('success');
+        if (amt > 0) {
+          playSound('success');
+        } else {
+          playSound('tap');
+        }
 
         if (typeof reloadData === 'function') reloadData();
         if (typeof window.reloadGlobalData === 'function') window.reloadGlobalData();
 
-        setTimeout(() => {
-          const k = Date.now();
-          setSnowEvent({
-            key: k,
-            palette: 'green',
-            rewardBdt: amt,
-            title: lang === 'bn' ? 'গিফট আনলক সফল!' : 'Gift Opened!'
-          });
-          setTimeout(() => setSnowEvent((prev) => (prev && prev.key === k ? null : prev)), 3650);
-          if (window.Telegram?.WebApp?.HapticFeedback) {
-            window.Telegram.WebApp.HapticFeedback.notificationOccurred('success');
-          }
-        }, 360);
+        if (amt > 0) {
+          setTimeout(() => {
+            const k = Date.now();
+            setSnowEvent({
+              key: k,
+              palette: 'green',
+              rewardBdt: amt,
+              title: isLuckyWinner
+                ? (lang === 'bn' ? '🏆 গিভঅ্যাওয়ে উইনার!' : '🏆 GIVEAWAY WINNER!')
+                : (lang === 'bn' ? 'গিফট আনলক সফল!' : 'Gift Opened!')
+            });
+            setTimeout(() => setSnowEvent((prev) => (prev && prev.key === k ? null : prev)), isBigGiveaway ? 4600 : 3650);
+
+            if (isBigGiveaway) {
+              // Multi-Pulse Phone Vibration Symphony for Big Giveaway / Lucky Winner!
+              if (isHapticEnabled()) {
+                try { navigator.vibrate?.([130, 55, 190, 55, 260, 70, 320]); } catch (_) {}
+                const hf = window.Telegram?.WebApp?.HapticFeedback;
+                if (hf) {
+                  [0, 140, 300, 520, 760].forEach((ms) => setTimeout(() => hf.impactOccurred('heavy'), ms));
+                  setTimeout(() => hf.notificationOccurred('success'), 920);
+                }
+              }
+              // 3-Wave Gold + Emerald + Magenta Confetti Fireworks!
+              try {
+                const colors = ['#FACC15', '#FDE047', '#34D399', '#D946EF', '#A855F7', '#FFFFFF'];
+                confetti({ particleCount: 90, spread: 75, origin: { y: 0.56 }, colors });
+                setTimeout(() => {
+                  confetti({ particleCount: 55, angle: 60, spread: 60, origin: { x: 0.05, y: 0.65 }, colors });
+                  confetti({ particleCount: 55, angle: 120, spread: 60, origin: { x: 0.95, y: 0.65 }, colors });
+                }, 260);
+                setTimeout(() => {
+                  confetti({ particleCount: 70, spread: 100, startVelocity: 38, origin: { y: 0.45 }, colors });
+                }, 580);
+              } catch (_) {}
+            } else if (window.Telegram?.WebApp?.HapticFeedback) {
+              window.Telegram.WebApp.HapticFeedback.notificationOccurred('success');
+            }
+          }, 340);
+        } else if (isHapticEnabled() && window.Telegram?.WebApp?.HapticFeedback) {
+          setTimeout(() => window.Telegram.WebApp.HapticFeedback.impactOccurred('light'), 340);
+        }
 
         setTimeout(() => {
           setUnboxPhase('revealed');
@@ -667,34 +713,65 @@ export default function StandaloneGiftClaimPage({
            ================================================================= */}
         {!loading && claimSuccess && (unboxPhase === 'opening' || unboxPhase === 'revealed') && (
           <div className="flex-1 flex flex-col items-center justify-center text-center py-4 space-y-4">
-            {/* Centered Luxury Gradient Reward Typography Floating Above the Open 3D Box (Zero Overlap!) */}
+            {/* Centered Luxury Gradient Reward Typography Floating Above the Open 3D Box (Supports Lucky Winner & Better Luck!) */}
             <div className="tp-money-float-out relative flex flex-col items-center">
-              <div
-                className="pointer-events-none absolute -inset-x-10 -inset-y-4 rounded-full blur-2xl opacity-55"
-                style={{
-                  background: 'radial-gradient(circle, rgba(253,224,71,0.42) 0%, rgba(16,185,129,0.28) 55%, transparent 78%)'
-                }}
-              />
-              <span className="relative inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-amber-400/12 border border-amber-300/30 text-[10px] font-black uppercase tracking-[0.18em] text-amber-200 mb-2">
-                <Sparkles size={11} className="text-amber-300" />
-                <span>{lang === 'bn' ? 'আপনি পেয়েছেন' : 'You Received'}</span>
-              </span>
-              <div className="relative flex items-baseline justify-center gap-2">
-                <span
-                  className="text-[46px] font-black font-mono tracking-tight leading-none"
-                  style={{
-                    background: 'linear-gradient(180deg, #FFFFFF 0%, #FEF08A 46%, #34D399 100%)',
-                    WebkitBackgroundClip: 'text',
-                    WebkitTextFillColor: 'transparent',
-                    filter: 'drop-shadow(0 6px 20px rgba(250,204,21,0.38))'
-                  }}
-                >
-                  +৳{Number(claimSuccess.amount).toFixed(2)}
-                </span>
-                <span className="px-2 py-0.5 rounded-lg bg-emerald-400/15 border border-emerald-300/30 text-[11px] font-black tracking-wider text-emerald-300 uppercase">
-                  BDT
-                </span>
-              </div>
+              {claimSuccess.amount > 0 ? (
+                <>
+                  <div
+                    className="pointer-events-none absolute -inset-x-12 -inset-y-5 rounded-full blur-2xl opacity-65"
+                    style={{
+                      background: claimSuccess.isBigGiveaway
+                        ? 'radial-gradient(circle, rgba(250,204,21,0.62) 0%, rgba(236,72,153,0.34) 48%, rgba(16,185,129,0.28) 74%, transparent 90%)'
+                        : 'radial-gradient(circle, rgba(253,224,71,0.42) 0%, rgba(16,185,129,0.28) 55%, transparent 78%)'
+                    }}
+                  />
+                  {claimSuccess.isBigGiveaway ? (
+                    <div
+                      className="relative inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full border border-amber-300/60 text-[11px] font-black uppercase tracking-[0.18em] text-amber-100 mb-2.5 animate-bounce"
+                      style={{
+                        background: 'linear-gradient(135deg, rgba(245,158,11,0.38) 0%, rgba(236,72,153,0.34) 55%, rgba(124,58,237,0.38) 100%)',
+                        boxShadow: '0 8px 26px -4px rgba(250,204,21,0.55)'
+                      }}
+                    >
+                      <Trophy size={13} className="text-amber-300" />
+                      <span>{lang === 'bn' ? '🏆 গিভঅ্যাওয়ে উইনার!' : '🏆 GIVEAWAY WINNER!'}</span>
+                    </div>
+                  ) : (
+                    <span className="relative inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-amber-400/12 border border-amber-300/30 text-[10px] font-black uppercase tracking-[0.18em] text-amber-200 mb-2">
+                      <Sparkles size={11} className="text-amber-300" />
+                      <span>{lang === 'bn' ? 'আপনি পেয়েছেন' : 'You Received'}</span>
+                    </span>
+                  )}
+                  <div className="relative flex items-baseline justify-center gap-2">
+                    <span
+                      className={`${claimSuccess.isBigGiveaway ? 'text-[52px]' : 'text-[46px]'} font-black font-mono tracking-tight leading-none`}
+                      style={{
+                        background: claimSuccess.isBigGiveaway
+                          ? 'linear-gradient(180deg, #FFFFFF 0%, #FDE047 42%, #F59E0B 74%, #34D399 100%)'
+                          : 'linear-gradient(180deg, #FFFFFF 0%, #FEF08A 46%, #34D399 100%)',
+                        WebkitBackgroundClip: 'text',
+                        WebkitTextFillColor: 'transparent',
+                        filter: 'drop-shadow(0 6px 24px rgba(250,204,21,0.52))'
+                      }}
+                    >
+                      +৳{Number(claimSuccess.amount).toFixed(2)}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-lg bg-emerald-400/15 border border-emerald-300/30 text-[11px] font-black tracking-wider text-emerald-300 uppercase">
+                      BDT
+                    </span>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <span className="relative inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-violet-500/15 border border-violet-400/35 text-[10.5px] font-black uppercase tracking-[0.16em] text-violet-200 mb-2">
+                    <Dices size={12} className="text-fuchsia-300" />
+                    <span>{lang === 'bn' ? 'লাকি ড্র ফলাফল' : 'Lucky Draw Result'}</span>
+                  </span>
+                  <div className="text-[28px] font-black tracking-tight text-white leading-tight">
+                    {lang === 'bn' ? '🍀 এবার ভাগ্যে ছিল না!' : '🍀 Better Luck Next Time!'}
+                  </div>
+                </>
+              )}
             </div>
 
             {/* Unobstructed Open 3D Gift Box Stage */}
@@ -714,15 +791,43 @@ export default function StandaloneGiftClaimPage({
               }}
             >
               <div className="space-y-1.5">
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-[10.5px] font-black uppercase tracking-[0.14em] text-emerald-300">
-                  <ShieldCheck size={13} />
-                  <span>{lang === 'bn' ? 'গিফট ওপেন সফল!' : 'Gift Opened Successfully!'}</span>
-                </div>
-                <p className="text-[12px] font-semibold text-slate-300/85 max-w-[260px] mx-auto leading-relaxed">
-                  {lang === 'bn'
-                    ? 'টাকা সরাসরি আপনার Trust Pay ব্যালেন্সে যোগ হয়ে গেছে।'
-                    : 'Instantly credited to your Trust Pay balance.'}
-                </p>
+                {claimSuccess.amount > 0 ? (
+                  <>
+                    <div className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10.5px] font-black uppercase tracking-[0.14em] ${
+                      claimSuccess.isLuckyWinner
+                        ? 'bg-amber-400/15 border border-amber-300/40 text-amber-200'
+                        : 'bg-emerald-500/15 border border-emerald-400/35 text-emerald-300'
+                    }`}>
+                      {claimSuccess.isLuckyWinner ? <Trophy size={13} /> : <ShieldCheck size={13} />}
+                      <span>
+                        {claimSuccess.isLuckyWinner
+                          ? (lang === 'bn' ? 'লাকি জ্যাকপট বিজয়ী!' : 'Lucky Jackpot Winner!')
+                          : (lang === 'bn' ? 'গিফট ওপেন সফল!' : 'Gift Opened Successfully!')}
+                      </span>
+                    </div>
+                    <p className="text-[12px] font-semibold text-slate-300/85 max-w-[270px] mx-auto leading-relaxed">
+                      {claimSuccess.isLuckyWinner
+                        ? (lang === 'bn'
+                          ? `অভিনন্দন! ${claimSuccess.maxUsers} জনের মধ্যে আপনিই ভাগ্যবান বিজয়ী — সম্পূর্ণ পুরস্কার আপনার ব্যালেন্সে যোগ হয়েছে!`
+                          : `Congratulations! You won the full random jackpot out of ${claimSuccess.maxUsers} spots — credited instantly!`)
+                        : (lang === 'bn'
+                          ? 'টাকা সরাসরি আপনার Trust Pay ব্যালেন্সে যোগ হয়ে গেছে।'
+                          : 'Instantly credited to your Trust Pay balance.')}
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.06] border border-white/[0.12] text-[10.5px] font-black uppercase tracking-[0.14em] text-slate-200">
+                      <Dices size={13} className="text-fuchsia-300" />
+                      <span>{lang === 'bn' ? 'অংশগ্রহণ সম্পন্ন' : 'Box Opened'}</span>
+                    </div>
+                    <p className="text-[12px] font-semibold text-slate-300/85 max-w-[270px] mx-auto leading-relaxed">
+                      {lang === 'bn'
+                        ? 'এই লাকি গিভঅ্যাওয়ের জ্যাকপটটি অন্য ১ জন ভাগ্যবান ইউজারের জন্য নির্ধারিত। পরের গিভঅ্যাওয়েতে আবার চেষ্টা করুন! 🍀'
+                        : 'Only 1 secret random participant wins the jackpot in this giveaway. Keep trying — your lucky turn is coming! 🍀'}
+                    </p>
+                  </>
+                )}
               </div>
 
               {claimSuccess.note && (
@@ -790,10 +895,19 @@ export default function StandaloneGiftClaimPage({
                 <span className="font-black text-white max-w-[200px] truncate">{activeGift.creatorName}</span>
               </div>
 
+              {activeGift.giftMode === 'lucky' && (
+                <div className="mt-1.5 inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-amber-400/12 border border-amber-300/35 text-[10px] font-black uppercase tracking-wider text-amber-200">
+                  <Dices size={11} className="text-amber-300" />
+                  <span>{lang === 'bn' ? 'লাকি র‍্যান্ডম গিভঅ্যাওয়ে · ১ জন জিতবে পুরো জ্যাকপট' : 'Lucky Random Giveaway · 1 Winner Takes All'}</span>
+                </div>
+              )}
+
               <h1 className="mt-2 text-[19px] font-black tracking-tight text-white leading-tight">
                 {activeGift.alreadyClaimedByMe
                   ? (lang === 'bn' ? 'গিফট ওপেন হয়ে গেছে' : 'Gift Already Opened')
-                  : (lang === 'bn' ? 'সারপ্রাইজ গিফট বক্স অপেক্ষা করছে!' : 'Surprise Gift Box Inside!')}
+                  : activeGift.giftMode === 'lucky'
+                    ? (lang === 'bn' ? 'ভাগ্য পরীক্ষা করুন — কে জিতবে?' : 'Test Your Luck — Mystery Jackpot!')
+                    : (lang === 'bn' ? 'সারপ্রাইজ গিফট বক্স অপেক্ষা করছে!' : 'Surprise Gift Box Inside!')}
               </h1>
 
               {activeGift.note ? (

@@ -48,8 +48,18 @@ function getVerifiedClientIp(req) {
 }
 
 function isPrivateOrReservedIp(ip) {
-  const clean = String(ip || '').trim().toLowerCase().replace(/^::ffff:/, '');
+  let clean = String(ip || '').trim().toLowerCase();
   if (!clean) return true;
+  if (clean.startsWith('::ffff:')) clean = clean.slice(7);
+  // Expanded IPv4-mapped IPv6 (e.g. 0:0:0:0:0:ffff:127.0.0.1 or 0000:...:ffff:7f00:0001)
+  const v4MappedHex = clean.match(/^(?:0+:){5}ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+  if (v4MappedHex) {
+    const hi = parseInt(v4MappedHex[1], 16);
+    const lo = parseInt(v4MappedHex[2], 16);
+    clean = `${(hi >> 8) & 255}.${hi & 255}.${(lo >> 8) & 255}.${lo & 255}`;
+  } else if (/^(?:0+:){5}ffff:\d+\.\d+\.\d+\.\d+$/.test(clean)) {
+    clean = clean.split(':').pop();
+  }
   if (net.isIPv4(clean)) {
     const parts = clean.split('.').map(Number);
     if (parts.length !== 4 || parts.some(n => !Number.isInteger(n) || n < 0 || n > 255)) return true;
@@ -63,10 +73,11 @@ function isPrivateOrReservedIp(ip) {
     return false;
   }
   if (net.isIPv6(clean)) {
-    if (clean === '::1' || clean === '::') return true;
+    if (clean === '::1' || clean === '::' || clean.startsWith('64:ff9b:')) return true; // Loopback / NAT64
     if (clean.startsWith('fc') || clean.startsWith('fd')) return true; // ULA fc00::/7
     if (clean.startsWith('fe8') || clean.startsWith('fe9') || clean.startsWith('fea') || clean.startsWith('feb')) return true; // fe80::/10
     if (clean.startsWith('ff')) return true; // multicast
+    if (/^(?:0+:){0,7}0*1$/.test(clean) || /^(?:0+:){0,7}0+$/.test(clean)) return true;
     return false;
   }
   return true;
@@ -539,7 +550,13 @@ async function broadcastVaultPayout(catalogItem, vaultDoc, destination, amountNu
     err.code = 'AWAITING_FUNDS';
     throw err;
   }
-  if (balances.cryptoBalance < amountNum) {
+  if (catalogItem.family === 'TON_NATIVE') {
+    if (balances.cryptoBalance < (amountNum + catalogItem.minGasBalance)) {
+      const err = new Error(`Insufficient ${catalogItem.asset} + gas reserve (${balances.cryptoFormatted} available, need ${(amountNum + catalogItem.minGasBalance).toFixed(4)}).`);
+      err.code = 'AWAITING_FUNDS';
+      throw err;
+    }
+  } else if (balances.cryptoBalance < amountNum) {
     const err = new Error(`Insufficient ${catalogItem.asset} balance (${balances.cryptoFormatted} available, need ${amountNum}).`);
     err.code = 'AWAITING_FUNDS';
     throw err;
@@ -557,10 +574,20 @@ async function broadcastVaultPayout(catalogItem, vaultDoc, destination, amountNu
     );
     const units = ethers.parseUnits(Number(amountNum).toFixed(Math.min(6, catalogItem.decimals)), catalogItem.decimals);
     const tx = await token.transfer(destination, units);
-    const receipt = await Promise.race([
-      tx.wait(1),
-      new Promise((_, rej) => setTimeout(() => rej(new Error(`EVM payout confirmation timeout (${tx.hash})`)), 45000))
-    ]);
+    let receipt = null;
+    try {
+      receipt = await Promise.race([
+        tx.wait(1),
+        new Promise((_, rej) => setTimeout(() => rej(new Error(`EVM payout confirmation timeout (${tx.hash})`)), 45000))
+      ]);
+    } catch (waitErr) {
+      // CRITICAL: TX was already broadcasted on-chain! NEVER mark failed + trigger refund webhook!
+      const pErr = new Error(waitErr?.message || `EVM payout pending confirmation (${tx.hash})`);
+      pErr.broadcasted = true;
+      pErr.txHash = tx.hash;
+      pErr.explorerUrl = `${catalogItem.explorerTx}${tx.hash}`;
+      throw pErr;
+    }
     if (!receipt || Number(receipt.status) !== 1) {
       throw new Error(`EVM payout reverted on-chain (${tx.hash})`);
     }
@@ -667,12 +694,20 @@ async function broadcastVaultPayout(catalogItem, vaultDoc, destination, amountNu
 }
 
 // ==================== MODULE REGISTRATION ====================
-function registerApiPayoutEngine({ app, db, requireAdminAuth, notifyAdminTelegram }) {
+function registerApiPayoutEngine({ app, db, requireAdminAuth, notifyAdminTelegram, assertVaultUnlocked }) {
+  const https = require('https');
   const VAULTS_COL = 'api_payout_vaults';
   const QUEUE_COL = 'api_payout_queue';
   const PAID_ADDR_COL = 'api_paid_addresses';
   const AUDIT_COL = 'api_payout_audit_logs';
   const BOT_REQ_COL = 'api_bot_requests';
+
+  // Enforce strict security headers on all payout API routes
+  app.use(['/api/v1/payout', '/api/admin/payout-api'], (req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    next();
+  });
 
   // In-memory replay nonce cache (5-minute TTL) + per-vault serialized worker mutex
   const seenNonces = new Map();
@@ -732,26 +767,35 @@ function registerApiPayoutEngine({ app, db, requireAdminAuth, notifyAdminTelegra
     }
   }
 
-  async function verifyPublicHttpsDns(rawUrl) {
-    if (!isSafePublicHttpsUrl(rawUrl)) return false;
+  async function resolveSafePublicIps(rawUrl) {
+    if (!isSafePublicHttpsUrl(rawUrl)) return null;
     try {
       const u = new URL(String(rawUrl).trim());
       const host = String(u.hostname || '').replace(/^\[|\]$/g, '');
-      if (net.isIP(host)) return !isPrivateOrReservedIp(host);
+      if (net.isIP(host)) {
+        return isPrivateOrReservedIp(host) ? null : [{ address: host, family: net.isIP(host) }];
+      }
       const records = await Promise.race([
         dns.lookup(host, { all: true }),
         new Promise((_, rej) => setTimeout(() => rej(new Error('DNS timeout')), 3000))
       ]);
-      if (!Array.isArray(records) || records.length === 0) return false;
-      return records.every(r => r && r.address && !isPrivateOrReservedIp(r.address));
+      if (!Array.isArray(records) || records.length === 0) return null;
+      if (!records.every(r => r && r.address && !isPrivateOrReservedIp(r.address))) return null;
+      return records;
     } catch (_) {
-      return false;
+      return null;
     }
   }
 
   async function sendSignedWebhook(vaultDoc, payoutDoc, eventName) {
     const targetUrl = String(payoutDoc.webhookUrl || vaultDoc.webhookUrl || '').trim();
-    if (!targetUrl || !(await verifyPublicHttpsDns(targetUrl))) return;
+    const resolvedIps = targetUrl ? await resolveSafePublicIps(targetUrl) : null;
+    if (!targetUrl || !resolvedIps || resolvedIps.length === 0) return;
+    // Pin the verified public IP in https.Agent lookup to eliminate DNS rebinding SSRF!
+    const pinnedRecord = resolvedIps[0];
+    const pinnedAgent = new https.Agent({
+      lookup: (_hostname, _opts, cb) => cb(null, pinnedRecord.address, pinnedRecord.family || 4)
+    });
 
     let hmacSecret = '';
     try {
@@ -788,6 +832,7 @@ function registerApiPayoutEngine({ app, db, requireAdminAuth, notifyAdminTelegra
         await axios.post(targetUrl, rawBody, {
           timeout: 7000,
           maxRedirects: 0,
+          httpsAgent: pinnedAgent,
           headers: {
             'Content-Type': 'application/json',
             'X-TP-EVENT': eventName,
@@ -810,6 +855,10 @@ function registerApiPayoutEngine({ app, db, requireAdminAuth, notifyAdminTelegra
 
     try {
       while (true) {
+        if (typeof assertVaultUnlocked === 'function') {
+          const vCheck = assertVaultUnlocked({ bdtAmount: 0, allowHighPerTx: true });
+          if (!vCheck.allowed) break;
+        }
         const vaultSnap = await db.collection(VAULTS_COL).doc(vaultKey).get();
         if (!vaultSnap.exists) break;
         const vaultDoc = vaultSnap.data();
@@ -889,28 +938,32 @@ function registerApiPayoutEngine({ app, db, requireAdminAuth, notifyAdminTelegra
           await sendSignedWebhook(vaultDoc, updatedJob, 'payout.completed');
         } catch (err) {
           const isFundsIssue = err.code === 'AWAITING_FUNDS';
-          const nextStatus = isFundsIssue ? 'awaiting_funds' : 'failed';
+          const isBroadcastedPending = Boolean(err.broadcasted && err.txHash);
+          const nextStatus = isBroadcastedPending ? 'pending_confirmation' : (isFundsIssue ? 'awaiting_funds' : 'failed');
           const failedJob = {
             ...job,
             status: nextStatus,
+            txHash: err.txHash || job.txHash || '',
+            explorerUrl: err.explorerUrl || job.explorerUrl || '',
             holdReason: err.message || 'Broadcast error',
             failedAt: new Date().toISOString()
           };
           await db.collection(QUEUE_COL).doc(job.id).set(failedJob, { merge: true });
-          await logAudit(vaultKey, isFundsIssue ? 'VAULT_LOW_FUNDS' : 'PAYOUT_FAILED', {
+          await logAudit(vaultKey, isBroadcastedPending ? 'PAYOUT_PENDING_CONFIRMATION' : (isFundsIssue ? 'VAULT_LOW_FUNDS' : 'PAYOUT_FAILED'), {
             payoutId: job.id,
+            txHash: err.txHash || '',
             error: err.message
           });
 
           if (typeof notifyAdminTelegram === 'function') {
             notifyAdminTelegram(
               `⚠️ <b>TrustPay API Vault Alert (${escapeHtml(catalogItem.label)})</b>\n` +
-              `Payout <code>${escapeHtml(job.id)}</code> ($${Number(job.amount).toFixed(3)} ${escapeHtml(catalogItem.asset)}) paused.\n` +
+              `Payout <code>${escapeHtml(job.id)}</code> ($${Number(job.amount).toFixed(3)} ${escapeHtml(catalogItem.asset)}) → <code>${nextStatus}</code>.\n` +
               `Reason: ${escapeHtml(err.message)}`
             ).catch(() => {});
           }
 
-          if (isFundsIssue) break; // Calmly stop worker until admin tops up vault crypto/gas
+          if (isFundsIssue || isBroadcastedPending) break; // NEVER fire payout.failed refund webhook when tx was broadcasted!
           await sendSignedWebhook(vaultDoc, failedJob, 'payout.failed');
         }
 
@@ -1129,6 +1182,10 @@ function registerApiPayoutEngine({ app, db, requireAdminAuth, notifyAdminTelegra
   // 1. Verify API Vault Connectivity & Limits
   app.get('/api/v1/payout/vault-info', authenticateZeroTrustApi, async (req, res) => {
     const v = req.tpVault;
+    if (v.boundBotApproved) {
+      const botProof = verifyBoundBotProof(v, req);
+      if (!botProof.ok) return res.status(403).json({ success: false, code: botProof.code, error: botProof.error });
+    }
     const c = req.tpCatalog;
     const bal = await fetchVaultLiveBalances(c, v.walletAddress);
     res.json({
@@ -1207,8 +1264,17 @@ function registerApiPayoutEngine({ app, db, requireAdminAuth, notifyAdminTelegra
       const externalOrderId = String(req.body?.externalOrderId || '').slice(0, 100);
       const externalUserId = String(req.body?.userId || '').slice(0, 64);
       const sourceBot = String(req.body?.sourceBot || 'QIRO PAY').slice(0, 64);
-      const rawWebhookUrl = String(req.body?.webhookUrl || vault.webhookUrl || '').trim();
-      const webhookUrl = rawWebhookUrl && isSafePublicHttpsUrl(rawWebhookUrl) ? rawWebhookUrl : '';
+      // Restrict per-request webhookUrl to vault's configured webhook origin (prevents webhook redirection SSRF!)
+      const vaultWebhook = String(vault.webhookUrl || '').trim();
+      const reqWebhook = String(req.body?.webhookUrl || '').trim();
+      let webhookUrl = vaultWebhook && isSafePublicHttpsUrl(vaultWebhook) ? vaultWebhook : '';
+      if (reqWebhook && isSafePublicHttpsUrl(reqWebhook) && webhookUrl) {
+        try {
+          if (new URL(reqWebhook).origin === new URL(webhookUrl).origin) {
+            webhookUrl = reqWebhook;
+          }
+        } catch (_) {}
+      }
 
       if (!Number.isFinite(amountNum) || amountNum <= 0) {
         return res.status(400).json({ success: false, code: 'INVALID_AMOUNT', error: 'Payout amount must be a positive number.' });
@@ -1235,51 +1301,18 @@ function registerApiPayoutEngine({ app, db, requireAdminAuth, notifyAdminTelegra
         return res.status(400).json({ success: false, code: 'INVALID_ADDRESS', error: addrCheck.reason });
       }
 
-      // DUPLICATE-ADDRESS FAIRNESS CHECK (read before atomic idempotency + daily-limit transaction)
+      // ZERO-TRUST ATOMIC TRANSACTION: Duplicate-Address check + Idempotency + Queue insert + Daily limit reservation in ONE serialized lock!
       const addrDocId = `${catalog.network}_${sha256Hex(addrCheck.lookupKey).slice(0, 24)}`;
-      const [paidAddrSnap, activeSameSnap] = await Promise.all([
-        db.collection(PAID_ADDR_COL).doc(addrDocId).get(),
-        db.collection(QUEUE_COL).where('addressLookupKey', '==', addrCheck.lookupKey).get()
-      ]);
-      const alreadyPaidBefore = paidAddrSnap.exists && Number(paidAddrSnap.data()?.paidCount || 0) > 0;
-      let hasInFlightSameAddr = false;
-      activeSameSnap.forEach(d => {
-        const v = d.data();
-        if (v && (v.status === 'queued' || v.status === 'processing')) hasInFlightSameAddr = true;
-      });
-      const shouldHoldDuplicate = (vault.duplicateHoldEnabled !== false) && (alreadyPaidBefore || hasInFlightSameAddr);
-
-      const payoutDoc = {
-        id: idempId,
-        idempotencyKey,
-        vaultKey: vault.vaultKey,
-        asset: catalog.asset,
-        network: catalog.network,
-        address: addrCheck.normalized,
-        addressLookupKey: addrCheck.lookupKey,
-        amount: Number(amountNum.toFixed(6)),
-        externalOrderId,
-        externalUserId,
-        sourceBot,
-        webhookUrl,
-        isDuplicateAddress: alreadyPaidBefore || hasInFlightSameAddr,
-        previousPaidCount: paidAddrSnap.exists ? Number(paidAddrSnap.data()?.paidCount || 0) : 0,
-        priority: shouldHoldDuplicate ? 5 : 1, // 1 = First-Time User High Priority, 5 = Duplicate Held
-        status: shouldHoldDuplicate ? 'held_duplicate' : 'queued',
-        holdReason: shouldHoldDuplicate
-          ? 'Duplicate destination address detected — held so first-time unpaid users receive payout first.'
-          : '',
-        txHash: '',
-        explorerUrl: '',
-        createdAt: new Date().toISOString(),
-        createdAtMs: Date.now()
-      };
-
-      // ZERO-TRUST ATOMIC TRANSACTION: Idempotency check + Queue insert + Daily limit reservation in ONE serialized lock!
       const vaultRef = db.collection(VAULTS_COL).doc(vault.vaultKey);
       const queueDocRef = db.collection(QUEUE_COL).doc(idempId);
+      let payoutDoc = null;
       const txOutcome = await db.runTransaction(async (t) => {
-        const [vSnap, qSnap] = await Promise.all([t.get(vaultRef), t.get(queueDocRef)]);
+        const [vSnap, qSnap, paidAddrSnap, activeSameSnap] = await Promise.all([
+          t.get(vaultRef),
+          t.get(queueDocRef),
+          t.get(db.collection(PAID_ADDR_COL).doc(addrDocId)),
+          db.collection(QUEUE_COL).where('addressLookupKey', '==', addrCheck.lookupKey).get()
+        ]);
         if (qSnap.exists) {
           return { replay: qSnap.data() };
         }
@@ -1289,6 +1322,38 @@ function registerApiPayoutEngine({ app, db, requireAdminAuth, notifyAdminTelegra
         if (freshDailyUsed + amountNum > dailyLimit) {
           return { exceeded: true, dailyUsed: freshDailyUsed };
         }
+        const alreadyPaidBefore = paidAddrSnap.exists && Number(paidAddrSnap.data()?.paidCount || 0) > 0;
+        let hasInFlightSameAddr = false;
+        activeSameSnap.forEach(d => {
+          const v = d.data();
+          if (v && (v.status === 'queued' || v.status === 'processing' || v.status === 'pending_confirmation')) hasInFlightSameAddr = true;
+        });
+        const shouldHoldDuplicate = (curV.duplicateHoldEnabled !== false) && (alreadyPaidBefore || hasInFlightSameAddr);
+        payoutDoc = {
+          id: idempId,
+          idempotencyKey,
+          vaultKey: vault.vaultKey,
+          asset: catalog.asset,
+          network: catalog.network,
+          address: addrCheck.normalized,
+          addressLookupKey: addrCheck.lookupKey,
+          amount: Number(amountNum.toFixed(6)),
+          externalOrderId,
+          externalUserId,
+          sourceBot,
+          webhookUrl,
+          isDuplicateAddress: alreadyPaidBefore || hasInFlightSameAddr,
+          previousPaidCount: paidAddrSnap.exists ? Number(paidAddrSnap.data()?.paidCount || 0) : 0,
+          priority: shouldHoldDuplicate ? 5 : 1,
+          status: shouldHoldDuplicate ? 'held_duplicate' : 'queued',
+          holdReason: shouldHoldDuplicate
+            ? 'Duplicate destination address detected — held so first-time unpaid users receive payout first.'
+            : '',
+          txHash: '',
+          explorerUrl: '',
+          createdAt: new Date().toISOString(),
+          createdAtMs: Date.now()
+        };
         t.set(vaultRef, {
           dailyResetDate: todayStr,
           dailyUsed: Number((freshDailyUsed + amountNum).toFixed(6))
@@ -1369,6 +1434,10 @@ function registerApiPayoutEngine({ app, db, requireAdminAuth, notifyAdminTelegra
 
   // 3. Query Payout Status
   app.get('/api/v1/payout/status/:payoutId', authenticateZeroTrustApi, async (req, res) => {
+    if (req.tpVault?.boundBotApproved) {
+      const botProof = verifyBoundBotProof(req.tpVault, req);
+      if (!botProof.ok) return res.status(403).json({ success: false, code: botProof.code, error: botProof.error });
+    }
     const snap = await db.collection(QUEUE_COL).doc(String(req.params.payoutId)).get();
     if (!snap.exists || snap.data()?.vaultKey !== req.tpVault.vaultKey) {
       return res.status(404).json({ success: false, error: 'Payout not found' });
@@ -1660,6 +1729,7 @@ function registerApiPayoutEngine({ app, db, requireAdminAuth, notifyAdminTelegra
       }
 
       const nowIso = new Date().toISOString();
+      const safeReqWebhook = (rDoc.webhookUrl && isSafePublicHttpsUrl(rDoc.webhookUrl)) ? rDoc.webhookUrl : undefined;
       await db.collection(VAULTS_COL).doc(rDoc.vaultKey).set({
         boundBotApproved: true,
         boundBotTokenEnc: encryptSecret(botToken),
@@ -1667,7 +1737,7 @@ function registerApiPayoutEngine({ app, db, requireAdminAuth, notifyAdminTelegra
         boundBotId: String(tgBotInfo.id),
         boundBotUsername: String(tgBotInfo.username || rDoc.botUsername || ''),
         boundBotName: String(tgBotInfo.first_name || rDoc.botName || ''),
-        webhookUrl: rDoc.webhookUrl || undefined,
+        webhookUrl: safeReqWebhook,
         boundAt: nowIso
       }, { merge: true });
 
@@ -1718,7 +1788,10 @@ function registerApiPayoutEngine({ app, db, requireAdminAuth, notifyAdminTelegra
   app.post('/api/admin/payout-api/vault/:vaultKey/revoke-bot', requireAdminAuth, async (req, res) => {
     try {
       const vaultKey = String(req.params.vaultKey || '').toUpperCase();
-      await db.collection(VAULTS_COL).doc(vaultKey).set({
+      const vRef = db.collection(VAULTS_COL).doc(vaultKey);
+      const vSnap = await vRef.get();
+      if (!vSnap.exists) return res.status(404).json({ success: false, error: 'Vault not found.' });
+      await vRef.set({
         boundBotApproved: false,
         boundBotTokenEnc: '',
         boundBotTokenHash: '',
@@ -1740,7 +1813,9 @@ function registerApiPayoutEngine({ app, db, requireAdminAuth, notifyAdminTelegra
       const snap = await db.collection(QUEUE_COL).doc(id).get();
       if (!snap.exists) return res.status(404).json({ success: false, error: 'Payout not found' });
       const p = snap.data();
-      if (p.status === 'paid') return res.status(400).json({ success: false, error: 'Already paid' });
+      if (['paid', 'processing', 'pending_confirmation'].includes(p.status)) {
+        return res.status(400).json({ success: false, error: `Cannot release payout in status: ${p.status}` });
+      }
 
       await db.collection(QUEUE_COL).doc(id).set({
         status: 'queued',
@@ -1765,7 +1840,9 @@ function registerApiPayoutEngine({ app, db, requireAdminAuth, notifyAdminTelegra
       const snap = await db.collection(QUEUE_COL).doc(id).get();
       if (!snap.exists) return res.status(404).json({ success: false, error: 'Payout not found' });
       const p = snap.data();
-      if (p.status === 'paid') return res.status(400).json({ success: false, error: 'Already paid' });
+      if (['paid', 'processing', 'pending_confirmation'].includes(p.status)) {
+        return res.status(400).json({ success: false, error: `Cannot reject payout in status: ${p.status}` });
+      }
 
       const vSnap = await db.collection(VAULTS_COL).doc(p.vaultKey).get();
       const updated = { ...p, status: 'rejected', holdReason: reason, rejectedAt: new Date().toISOString() };
@@ -1781,10 +1858,18 @@ function registerApiPayoutEngine({ app, db, requireAdminAuth, notifyAdminTelegra
     }
   });
 
-  // 8. Admin Emergency Sweep from Isolated API Vault back to Admin's Wallet
+  // 8. Admin Emergency Sweep from Isolated API Vault back to Admin's Wallet (serialized against activeWorkers + Vault Armor!)
   app.post('/api/admin/payout-api/vault/:vaultKey/sweep', requireAdminAuth, async (req, res) => {
+    const vaultKey = String(req.params.vaultKey || '').toUpperCase();
+    if (typeof assertVaultUnlocked === 'function') {
+      const vCheck = assertVaultUnlocked({ bdtAmount: 0, allowHighPerTx: true });
+      if (!vCheck.allowed) return res.status(503).json({ success: false, code: vCheck.code, error: vCheck.error });
+    }
+    if (activeWorkers.has(vaultKey)) {
+      return res.status(409).json({ success: false, error: 'Vault worker is currently processing a payout. Please retry in a few seconds.' });
+    }
+    activeWorkers.add(vaultKey);
     try {
-      const vaultKey = String(req.params.vaultKey || '').toUpperCase();
       const catalog = CATALOG_MAP.get(vaultKey);
       if (!catalog) return res.status(404).json({ success: false, error: 'Unsupported vault' });
 
@@ -1804,6 +1889,8 @@ function registerApiPayoutEngine({ app, db, requireAdminAuth, notifyAdminTelegra
       res.json({ success: true, ...txRes });
     } catch (err) {
       res.status(500).json({ success: false, error: err.message });
+    } finally {
+      activeWorkers.delete(vaultKey);
     }
   });
 

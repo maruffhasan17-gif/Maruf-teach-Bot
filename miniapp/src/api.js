@@ -1,7 +1,7 @@
 import axios from 'axios';
 import WebApp from '@twa-dev/sdk';
 
-const isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname.includes('192.168') || window.location.hostname.includes('127.0.0.1'));
+const isLocal = typeof window !== 'undefined' && (/^(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+)$/i.test(window.location.hostname));
 const API_URL = isLocal 
     ? `${window.location.protocol}//${window.location.hostname}:3000` 
     : (typeof window !== 'undefined' && window.location.origin && window.location.origin.startsWith('http') ? window.location.origin : 'https://trustpay-bot.com');
@@ -13,9 +13,9 @@ function getCurrentInitData() {
     let initData = window.Telegram?.WebApp?.initData || WebApp?.initData || '';
     if (!initData) {
         try {
+            // Only read Telegram fragment hash (#tgWebAppData=...), NEVER untrusted query string!
             const hashParams = new URLSearchParams(window.location.hash.slice(1));
-            const searchParams = new URLSearchParams(window.location.search.slice(1));
-            initData = hashParams.get('tgWebAppData') || searchParams.get('tgWebAppData') || '';
+            initData = hashParams.get('tgWebAppData') || '';
         } catch (_) {}
     }
     if (!initData) {
@@ -27,14 +27,23 @@ function getCurrentInitData() {
             }
         } catch (_) {}
     }
+    // Store verified initData ONLY in sessionStorage (clears on tab/app close — never persists in localStorage!)
+    const activeTgUid = String(window.Telegram?.WebApp?.initDataUnsafe?.user?.id || WebApp?.initDataUnsafe?.user?.id || '');
+    try { localStorage.removeItem('tp_verified_init_data'); } catch (_) {}
     if (initData) {
         try {
             sessionStorage.setItem('tp_verified_init_data', initData);
-            localStorage.setItem('tp_verified_init_data', initData);
+            if (activeTgUid) sessionStorage.setItem('tp_verified_init_uid', activeTgUid);
         } catch (_) {}
     } else {
         try {
-            initData = sessionStorage.getItem('tp_verified_init_data') || localStorage.getItem('tp_verified_init_data') || '';
+            const cachedUid = sessionStorage.getItem('tp_verified_init_uid') || '';
+            if (!activeTgUid || !cachedUid || activeTgUid === cachedUid) {
+                initData = sessionStorage.getItem('tp_verified_init_data') || '';
+            } else {
+                sessionStorage.removeItem('tp_verified_init_data');
+                sessionStorage.removeItem('tp_verified_init_uid');
+            }
         } catch (_) {}
     }
     return initData;
@@ -86,6 +95,9 @@ if (typeof window !== 'undefined' && !window.__tpMiniappFetchWrapped) {
                         headers.set('X-Telegram-Init-Data', initData);
                     }
                     try {
+                        const fp = getDeviceFingerprint();
+                        if (fp?.hwHash && !headers.has('X-TP-Device-Fp')) headers.set('X-TP-Device-Fp', fp.hwHash);
+                        if (fp?.deviceUid && !headers.has('X-TP-Device-Uid')) headers.set('X-TP-Device-Uid', fp.deviceUid);
                         if (!headers.has('X-TP-Lang')) {
                             headers.set('X-TP-Lang', localStorage.getItem('app_lang') || 'en');
                         }
@@ -894,15 +906,17 @@ export const verifyGiftChannel = async (userId, channel) => {
     }
 };
 
-export const createGiftCheque = async ({ userId, totalAmount, maxUsers, password, note, tasks }) => {
+export const createGiftCheque = async ({ userId, totalAmount, maxUsers, giftMode = 'equal', password, note, tasks, twoStepPin }) => {
     try {
         const res = await axios.post(`${API_URL}/api/miniapp/gifts/create`, {
             userId,
             totalAmount,
             maxUsers,
+            giftMode: giftMode === 'lucky' ? 'lucky' : 'equal',
             password: password || undefined,
             note: note || undefined,
-            tasks: Array.isArray(tasks) ? tasks : []
+            tasks: Array.isArray(tasks) ? tasks : [],
+            twoStepPin: twoStepPin || undefined
         }, { timeout: 25000 });
         return res.data;
     } catch (e) {
@@ -910,6 +924,7 @@ export const createGiftCheque = async ({ userId, totalAmount, maxUsers, password
         const err = new Error(data.error || e.message || 'Failed to create gift');
         err.notAdmin = Boolean(data.notAdmin);
         err.failedTaskIndex = data.failedTaskIndex;
+        err.requireTwoStep = Boolean(data.requireTwoStep);
         throw err;
     }
 };

@@ -7,6 +7,7 @@ let cachedWalletKey = null;
 function getBotWalletEncryptionKey() {
     if (cachedWalletKey) return cachedWalletKey;
     const raw = String(
+        process.env.TP_BOT_TON_WALLET_KEK ||
         process.env.TP_API_MASTER_KEY ||
         process.env.TP_USDT_VAULT_MASTER_KEY ||
         process.env.BOT_EVM_PRIVATE_KEY ||
@@ -60,13 +61,21 @@ async function getOrCreateBotWallet() {
         walletInitPromise = (async () => {
             const { db } = getSupabaseFirestore();
             const docRef = db.collection('config').doc('botWallet');
-            const doc = await docRef.get();
+            // Fail-closed live DB read (never fall back to empty RAM mirror on transient DB error!)
+            const doc = await db.runTransaction(async (tx) => tx.get(docRef), 'config:botWallet');
 
             let mnemonics = null;
             if (doc.exists) {
                 const d = doc.data() || {};
                 if (typeof d.mnemonicsEnc === 'string' && d.mnemonicsEnc.startsWith('v2:')) {
-                    mnemonics = decryptMnemonics(d.mnemonicsEnc);
+                    try {
+                        mnemonics = decryptMnemonics(d.mnemonicsEnc);
+                    } catch (decErr) {
+                        throw new Error(`SECURITY_FATAL: Failed to decrypt existing config/botWallet (${decErr.message}). Refusing to overwrite production wallet seed!`);
+                    }
+                    if (!mnemonics) {
+                        throw new Error('SECURITY_FATAL: Existing config/botWallet decrypted to invalid payload. Refusing to overwrite production wallet seed!');
+                    }
                 } else if (Array.isArray(d.mnemonics) && d.mnemonics.length >= 12) {
                     mnemonics = d.mnemonics;
                     // Transparently auto-migrate legacy plaintext mnemonic to AES-256-GCM encrypted storage
@@ -78,6 +87,9 @@ async function getOrCreateBotWallet() {
                             encryptedAt: Date.now()
                         }, { merge: true }).catch(() => {});
                     }
+                } else {
+                    // Document exists in DB with unknown/corrupted schema — NEVER overwrite a production wallet doc!
+                    throw new Error('SECURITY_FATAL: Existing config/botWallet document is malformed. Refusing to generate/overwrite seed!');
                 }
             }
 
@@ -87,7 +99,7 @@ async function getOrCreateBotWallet() {
                 if (enc) {
                     await docRef.set({ mnemonicsEnc: enc, createdAt: Date.now() });
                 } else {
-                    throw new Error('SECURITY_FATAL: Cannot persist bot wallet without TP_API_MASTER_KEY / BOT_EVM_PRIVATE_KEY encryption secret.');
+                    throw new Error('SECURITY_FATAL: Cannot persist bot wallet without TP_BOT_TON_WALLET_KEK / TP_API_MASTER_KEY / BOT_EVM_PRIVATE_KEY encryption secret.');
                 }
             }
 

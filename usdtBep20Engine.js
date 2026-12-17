@@ -71,7 +71,9 @@ function createUsdtBep20Engine({
   notifyUserTelegram,
   invalidateUserHistoryCache,
   invalidateOrdersCache,
-  resetStatsCache
+  resetStatsCache,
+  assertVaultUnlocked,
+  enqueueEvmCustomTx
 }) {
   // In-memory concurrency, address index & circuit-breaker guards
   const inFlightSweeps = new Set();
@@ -817,6 +819,12 @@ function createUsdtBep20Engine({
     const walletRef = db.collection('user_usdt_bep20_wallets').doc(strUserId);
 
     try {
+      if (typeof assertVaultUnlocked === 'function') {
+        const vCheck = assertVaultUnlocked({ bdtAmount: 0, allowHighPerTx: true });
+        if (!vCheck.allowed) {
+          return { swept: false, reason: vCheck.code || 'vault_locked', error: vCheck.error };
+        }
+      }
       const cfg = await getSweepConfig(forceManual);
       if (!cfg.autoSweepEnabled && !forceManual) {
         return { swept: false, reason: 'auto_sweep_disabled' };
@@ -943,8 +951,8 @@ function createUsdtBep20Engine({
             throw new Error(`Hourly gas budget (${cfg.hourlyGasBudgetBnb} BNB) reached. Auto-retrying next window.`);
           }
 
-          // Serialize Admin Gas Wallet TXs so concurrent sweeps NEVER hit EVM nonce collision!
-          const gasRes = await enqueueGasSponsorTask(async () => {
+          // Serialize Admin Gas Wallet TXs via shared payoutQueue EVM signer queue (ZERO nonce collisions with BEP-20 payouts!)
+          const executeGasTopup = async (sharedNonceMap = null) => {
             const sponsorSigner = new ethers.Wallet(gasSponsorPk, provider);
             const sponsorBnbWei = await provider.getBalance(sponsorSigner.address);
             const sponsorBnb = parseFloat(ethers.formatEther(sponsorBnbWei));
@@ -966,15 +974,30 @@ function createUsdtBep20Engine({
               throw new Error(`LOW_ADMIN_BNB: Admin Gas Wallet has ${sponsorBnb.toFixed(5)} BNB, needs ${parseFloat(ethers.formatEther(totalSponsorNeed)).toFixed(5)} BNB.`);
             }
 
-            const gTx = await sponsorSigner.sendTransaction({
+            const txReq = {
               to: userAddr,
               value: topupWei,
               gasLimit: 21000n,
               gasPrice
-            });
+            };
+            let usedNonce = null;
+            const nonceKey = `${BSC_CHAIN_ID}:${sponsorSigner.address.toLowerCase()}`;
+            if (sharedNonceMap) {
+              const pendingOnChain = await provider.getTransactionCount(sponsorSigner.address, 'pending');
+              const cached = sharedNonceMap.has(nonceKey) ? sharedNonceMap.get(nonceKey) : pendingOnChain;
+              usedNonce = Math.max(pendingOnChain, cached);
+              txReq.nonce = usedNonce;
+            }
+            const gTx = await sponsorSigner.sendTransaction(txReq);
+            if (sharedNonceMap && usedNonce !== null) {
+              sharedNonceMap.set(nonceKey, usedNonce + 1);
+            }
             await waitWithTimeout(gTx.wait(1), 45000, `Gas topup ${gTx.hash}`);
             return { hash: gTx.hash, bnb: topupBnb };
-          });
+          };
+          const gasRes = typeof enqueueEvmCustomTx === 'function'
+            ? await enqueueEvmCustomTx({ bdtAmount: 0, allowHighPerTx: true }, ({ evmNonceMap }) => executeGasTopup(evmNonceMap))
+            : await enqueueGasSponsorTask(() => executeGasTopup(null));
 
           gasTxHash = gasRes.hash;
           gasSponsoredBnb = gasRes.bnb;

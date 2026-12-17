@@ -277,7 +277,11 @@ export default function SecretVaultControlPanel({ useThemeHook, apiBase }) {
             <button
               type="button"
               disabled={savingCb || (!q.emergencyPaused && !q.tripped)}
-              onClick={() => handleToggleEmergencyPause(false)}
+              onClick={() => {
+                if (window.confirm('Are you sure you want to RESUME automatic payouts and reset the security circuit breaker lock?')) {
+                  handleToggleEmergencyPause(false);
+                }
+              }}
               className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Unlock size={14} /> Resume &amp; Reset Lock

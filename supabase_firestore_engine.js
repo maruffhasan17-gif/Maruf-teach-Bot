@@ -55,7 +55,13 @@ function makeTimestampObj(ms = Date.now()) {
 
 const FieldValue = {
   serverTimestamp: () => ({ __tp_fv: 'serverTimestamp' }),
-  increment: (n) => ({ __tp_fv: 'increment', operand: Number(n) || 0 }),
+  increment: (n) => {
+    const num = Number(n);
+    if (!Number.isFinite(num)) {
+      throw new Error('SECURITY_INVALID_INCREMENT_VALUE');
+    }
+    return { __tp_fv: 'increment', operand: num };
+  },
   delete: () => ({ __tp_fv: 'delete' }),
   arrayUnion: (...elements) => ({ __tp_fv: 'arrayUnion', elements }),
   arrayRemove: (...elements) => ({ __tp_fv: 'arrayRemove', elements })
@@ -72,7 +78,11 @@ function resolveValueTransform(oldVal, newVal) {
     }
     if (newVal.__tp_fv === 'increment') {
       const base = typeof oldVal === 'number' && Number.isFinite(oldVal) ? oldVal : (parseFloat(oldVal) || 0);
-      return Number((base + newVal.operand).toFixed(8));
+      const op = Number(newVal.operand);
+      if (!Number.isFinite(base) || !Number.isFinite(op)) {
+        throw new Error('SECURITY_NON_FINITE_INCREMENT');
+      }
+      return Number((base + op).toFixed(8));
     }
     if (newVal.__tp_fv === 'arrayUnion') {
       const arr = Array.isArray(oldVal) ? [...oldVal] : [];
@@ -321,7 +331,12 @@ function createSupabaseFirestore(options = {}) {
         return createDocSnapshot(colName, strId, false, undefined);
       }
     } catch (err) {
-      // Fallback to memory mirror if transient network error
+      // Zero-Trust Fail-Closed: Never return stale/empty memStore inside transactional/bypassCache reads!
+      if (bypassCache) {
+        console.error(`[SupabaseEngine] Critical fail-closed DB read error on ${colName}/${strId}:`, err?.message || err);
+        throw err;
+      }
+      // Non-transactional UI read fallback to memory mirror on transient network error
       const hasInMem = colMap.has(strId);
       return createDocSnapshot(colName, strId, hasInMem, hasInMem ? colMap.get(strId) : undefined);
     }
@@ -380,15 +395,20 @@ function createSupabaseFirestore(options = {}) {
         return { writeTime: new Date().toISOString() };
       },
       delete: async () => {
-        const colMap = getColMap(colName);
-        colMap.delete(strId);
-        docFetchTs.delete(`${colName}/${strId}`);
-        notifyWatchers(colName, strId);
-        await supabase
+        // Zero-Trust: Delete in Supabase FIRST and verify no error before mutating RAM mirror cache
+        const { error } = await supabase
           .from(TABLE_NAME)
           .delete()
-          .eq('collection', colName)
+          .eq('collection', safeCol)
           .eq('doc_id', strId);
+        if (error) {
+          console.error(`[SupabaseEngine] Delete error on ${safeCol}/${strId}:`, error.message);
+          throw new Error(error.message);
+        }
+        const colMap = getColMap(safeCol);
+        colMap.delete(strId);
+        docFetchTs.delete(`${safeCol}/${strId}`);
+        notifyWatchers(safeCol, strId);
         return { writeTime: new Date().toISOString() };
       },
       onSnapshot: (onNext, onError) => {
@@ -523,14 +543,19 @@ function createSupabaseFirestore(options = {}) {
     };
   }
 
-  // Per-key fine-grained transaction queues (high-scale parallelism across unrelated users,
-  // 100% strict serialization for concurrent requests touching the same user/key)
+  // Per-key fine-grained transaction queues with canonical lock-key normalization
+  // (e.g. `user_123` and `user:123` serialize on the exact same lock key `user:123`)
   const txQueues = new Map();
+  function normalizeTxLockKey(rawKey) {
+    const k = String(rawKey || '__global__').trim() || '__global__';
+    if (k.startsWith('user_')) return `user:${k.slice(5)}`;
+    return k;
+  }
 
   const db = {
     collection: (colName) => createCollectionRef(sanitizeIdentifier(colName, 120)),
     runTransaction: async (updateFunction, lockKey = '__global__') => {
-      const key = String(lockKey || '__global__');
+      const key = normalizeTxLockKey(lockKey);
       let releaseTx;
       const nextGate = new Promise((resolve) => { releaseTx = resolve; });
       const prevGate = txQueues.get(key) || Promise.resolve();
@@ -565,14 +590,41 @@ function createSupabaseFirestore(options = {}) {
         };
 
         const result = await updateFunction(tx);
-        for (const op of stagedWrites) {
-          if (op.type === 'set') {
-            await op.docRef.set(op.data, op.options);
-          } else if (op.type === 'update') {
-            await op.docRef.update(op.data);
-          } else if (op.type === 'delete') {
-            await op.docRef.delete();
+        // Snapshot prior RAM states for best-effort rollback if a multi-write batch fails mid-way
+        const appliedOps = [];
+        try {
+          for (const op of stagedWrites) {
+            const slashIdx = op.docRef.path.indexOf('/');
+            const cName = op.docRef.path.slice(0, slashIdx);
+            const dId = op.docRef.path.slice(slashIdx + 1);
+            const colMap = getColMap(cName);
+            const hadPrev = colMap.has(dId);
+            const prevData = hadPrev ? JSON.parse(JSON.stringify(colMap.get(dId))) : undefined;
+
+            if (op.type === 'set') {
+              await op.docRef.set(op.data, op.options);
+            } else if (op.type === 'update') {
+              await op.docRef.update(op.data);
+            } else if (op.type === 'delete') {
+              await op.docRef.delete();
+            }
+            appliedOps.push({ docRef: op.docRef, hadPrev, prevData });
           }
+        } catch (writeErr) {
+          // Best-effort compensation rollback in reverse order if a later staged write fails
+          for (let i = appliedOps.length - 1; i >= 0; i--) {
+            const prev = appliedOps[i];
+            try {
+              if (prev.hadPrev) {
+                await prev.docRef.set(prev.prevData, { merge: false });
+              } else {
+                await prev.docRef.delete();
+              }
+            } catch (rbErr) {
+              console.error('[SupabaseEngine] Rollback compensation error:', rbErr?.message || rbErr);
+            }
+          }
+          throw writeErr;
         }
         return result;
       } finally {
