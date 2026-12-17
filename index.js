@@ -19622,47 +19622,70 @@ function attachWithdrawBotHandlers(wb) {
     console.log('[WithdrawBot] 📋 All handlers registered successfully.');
 }
 
+const https = require('https');
+const tgIpv4Agent = new https.Agent({ keepAlive: true, family: 4 });
+
 async function validateTelegramBotTokenLive(candidateToken) {
     if (!candidateToken || !/^\d+:[A-Za-z0-9_-]{25,}$/.test(candidateToken)) {
-        return { ok: false, error: 'Malformed token' };
+        return { ok: false, malformed: true, error: 'Malformed token' };
     }
-    try {
-        const resp = await axios.get(`https://api.telegram.org/bot${candidateToken}/getMe`, { timeout: 8000 });
-        if (resp?.data?.ok && resp?.data?.result?.username) {
-            return { ok: true, username: resp.data.result.username };
+    for (let attempt = 1; attempt <= 2; attempt++) {
+        try {
+            const resp = await axios.get(`https://api.telegram.org/bot${candidateToken}/getMe`, {
+                timeout: 12000,
+                httpsAgent: tgIpv4Agent
+            });
+            if (resp?.data?.ok && resp?.data?.result?.username) {
+                return { ok: true, username: resp.data.result.username };
+            }
+            return { ok: false, error: resp?.data?.description || 'Invalid getMe response' };
+        } catch (e) {
+            const status = e?.response?.status;
+            const desc = e?.response?.data?.description || e.message;
+            // 401/404 means token itself is genuinely invalid — fail immediately
+            if (status === 401 || status === 404) {
+                return { ok: false, status, invalidToken: true, error: `${status}: ${desc}` };
+            }
+            if (attempt < 2) {
+                await new Promise(r => setTimeout(r, 1500));
+                continue;
+            }
+            return { ok: false, status, transientNet: true, error: `${status || 'NET'}: ${desc}` };
         }
-        return { ok: false, error: resp?.data?.description || 'Invalid getMe response' };
-    } catch (e) {
-        const status = e?.response?.status;
-        const desc = e?.response?.data?.description || e.message;
-        return { ok: false, status, error: `${status || 'NET'}: ${desc}` };
     }
+    return { ok: false, transientNet: true, error: 'NET: Validation timed out' };
 }
 
 async function initSecureWithdrawBot(overrideToken = null) {
     try {
         const candidates = [];
+        // Priority 1: Explicit override (/setwithdrawtoken)
         if (overrideToken && String(overrideToken).trim()) {
             candidates.push({ source: 'override', token: String(overrideToken).trim() });
         }
-        if (process.env.WITHDRAW_BOT_TOKEN && String(process.env.WITHDRAW_BOT_TOKEN).trim()) {
-            candidates.push({ source: 'render_env', token: String(process.env.WITHDRAW_BOT_TOKEN).trim() });
+        // Priority 2: Render Environment Variable WITHDRAW_BOT_TOKEN (ALWAYS prioritized over old DB vault!)
+        const envWithdrawTok = String(process.env.WITHDRAW_BOT_TOKEN || '').trim();
+        if (envWithdrawTok) {
+            candidates.push({ source: 'render_env', token: envWithdrawTok });
         }
-        try {
-            const secDoc = await db.collection('settings').doc('secure_secrets').get();
-            if (secDoc.exists && secDoc.data()?.encWithdrawBotToken) {
-                const dec = decryptVaultSecret(secDoc.data().encWithdrawBotToken);
-                if (dec && dec.trim()) {
-                    candidates.push({ source: 'encrypted_vault', token: dec.trim() });
-                } else {
-                    withdrawBotHealth.lastError = 'Vault token decryption mismatch (re-save with /setwithdrawtoken)';
+        // Priority 3: Encrypted DB Vault fallback ONLY if Render ENV is not set
+        if (!envWithdrawTok) {
+            try {
+                const secDoc = await db.collection('settings').doc('secure_secrets').get();
+                if (secDoc.exists && secDoc.data()?.encWithdrawBotToken) {
+                    const dec = decryptVaultSecret(secDoc.data().encWithdrawBotToken);
+                    if (dec && dec.trim()) {
+                        candidates.push({ source: 'encrypted_vault', token: dec.trim() });
+                    } else {
+                        withdrawBotHealth.lastError = 'Vault token decryption mismatch (set WITHDRAW_BOT_TOKEN in Render ENV)';
+                    }
                 }
+            } catch (dbErr) {
+                withdrawBotHealth.lastError = `DB fetch err: ${dbErr.message}`;
             }
-        } catch (dbErr) {
-            withdrawBotHealth.lastError = `DB fetch err: ${dbErr.message}`;
         }
 
-        // Deduplicate candidates preserving priority order (override -> Render Env -> Encrypted Vault)
+        // Deduplicate candidates preserving priority order
         const seenTok = new Set();
         const uniqueCandidates = candidates.filter((c) => {
             if (!c.token || seenTok.has(c.token)) return false;
@@ -19678,6 +19701,12 @@ async function initSecureWithdrawBot(overrideToken = null) {
                 selected = { ...cand, username: check.username };
                 break;
             }
+            // If Render ENV token had only a transient network timeout (NOT 401 invalid!), boot it anyway with IPv4 polling!
+            if (cand.source === 'render_env' && check.transientNet) {
+                console.warn(`[WithdrawBot] Transient net timeout verifying Render ENV token (${check.error}) — booting directly over IPv4!`);
+                selected = { ...cand, username: 'WithdrawBot(IPv4)' };
+                break;
+            }
             lastValidationErr = `[${cand.source}] ${check.error}`;
             console.warn(`[WithdrawBot] Candidate token rejected (${cand.source}): ${check.error}`);
         }
@@ -19685,7 +19714,7 @@ async function initSecureWithdrawBot(overrideToken = null) {
         if (!selected) {
             withdrawBotHealth.ready = false;
             withdrawBotHealth.tokenSource = 'none';
-            withdrawBotHealth.lastError = lastValidationErr || withdrawBotHealth.lastError || 'No valid WITHDRAW_BOT_TOKEN in Render Env or Encrypted Vault';
+            withdrawBotHealth.lastError = lastValidationErr || withdrawBotHealth.lastError || 'No valid WITHDRAW_BOT_TOKEN in Render Env';
             console.warn('[WithdrawBot] ⚠️ Initialization failed:', withdrawBotHealth.lastError);
             if (!withdrawBotHealth.notifiedFailure && bot && MASTER_ADMIN_ID) {
                 withdrawBotHealth.notifiedFailure = true;
@@ -19693,10 +19722,8 @@ async function initSecureWithdrawBot(overrideToken = null) {
                     if (withdrawBotHealth.ready) return;
                     const alertMsg = `<blockquote><b>⚠️ Withdraw Bot চালু হতে পারেনি!</b>\n\n` +
                         `<b>কারণ:</b> <code>${escapeHtml(withdrawBotHealth.lastError)}</code>\n\n` +
-                        `🔧 <b>সমাধান (২ সেকেন্ডে):</b>\n` +
-                        `BotFather থেকে Withdraw Bot-এর সঠিক টোকেন এনে এই বটে পাঠান:\n` +
-                        `<code>/setwithdrawtoken YOUR_WITHDRAW_BOT_TOKEN</code>\n\n` +
-                        `<i>সাথে সাথে AES-256 ভল্টে সেভ হয়ে Withdraw Bot চালু হয়ে যাবে!</i></blockquote>`;
+                        `🔧 <b>সমাধান:</b>\n` +
+                        `Render Environment Variables-এ <code>WITHDRAW_BOT_TOKEN</code> সেট করুন অথবা <code>/setwithdrawtoken YOUR_TOKEN</code> পাঠান।</blockquote>`;
                     bot.sendMessage(MASTER_ADMIN_ID, alertMsg, { parse_mode: 'HTML' }).catch(() => {});
                 }, 12000);
             }
@@ -19707,10 +19734,17 @@ async function initSecureWithdrawBot(overrideToken = null) {
             try { await withdrawBot.stopPolling(); } catch (_) {}
         }
 
-        // Clear any stale webhook before starting long-polling so getUpdates is never blocked!
-        await axios.get(`https://api.telegram.org/bot${selected.token}/deleteWebhook?drop_pending_updates=false`, { timeout: 6000 }).catch(() => {});
+        // Clear any stale webhook over IPv4 before starting long-polling so getUpdates is never blocked!
+        await axios.get(`https://api.telegram.org/bot${selected.token}/deleteWebhook?drop_pending_updates=false`, {
+            timeout: 8000,
+            httpsAgent: tgIpv4Agent
+        }).catch(() => {});
 
-        withdrawBot = new TelegramBot(selected.token, { polling: false });
+        // Force IPv4 agent on TelegramBot client so Render NEVER hits IPv6 ENETUNREACH!
+        withdrawBot = new TelegramBot(selected.token, {
+            polling: false,
+            request: { agent: tgIpv4Agent, family: 4 }
+        });
         attachWithdrawBotHandlers(withdrawBot);
 
         if (ENABLE_BOT_POLLING) {
