@@ -25,6 +25,7 @@ const express = require('express');
 const axios = require('axios');
 const { getSupabaseFirestore } = require('./supabase_firestore_engine');
 const { registerNcIntelEngine } = require('./ncIntelEngine');
+const { registerNcMonitorOrchestrator } = require('./ncMonitorOrchestrator');
 
 const supabaseUrl = String(process.env.SUPABASE_URL || 'https://piieczrpdqfoswerqgtl.supabase.co').trim();
 const supabaseKey = String(
@@ -87,6 +88,16 @@ const ncWorker = registerNcIntelEngine({
     MASTER_ADMIN_ID,
     verifyRequestCallerIdentity: () => false,
     requireMasterAdminAuth: null,
+    isDedicatedWorker: true
+});
+
+// Mount Headmaster Tom Autonomous Monitor Orchestrator (10x OpenRouter + 10x Groq + Sequential 3-AI Barrier + 6x/Day Read-Only Audit!)
+const ncMonitor = registerNcMonitorOrchestrator({
+    db,
+    bot: dmBotShim,
+    MASTER_ADMIN_ID,
+    ncIntel: ncWorker,
+    getDataChannelId: () => String(process.env.DATA_GROUP_ID || MASTER_ADMIN_ID).trim(),
     isDedicatedWorker: true
 });
 
@@ -201,6 +212,52 @@ app.post('/api/nc-live/emergency-rescue', requireArenaKey, async (req, res) => {
         const result = await ncWorker.triggerSystemEmergencyRescue({
             guardianId: String(req.body?.guardianId || 'nc_guard'),
             reason: String(req.body?.reason || 'System unresponsive >2.5 min or anomaly spike')
+        });
+        return res.json({ success: true, ...result });
+    } catch (e) {
+        return res.status(500).json({ success: false, error: e.message });
+    }
+});
+
+// ==================== HEADMASTER TOM MONITOR ORCHESTRATOR ENDPOINTS ====================
+app.get('/api/nc-live/monitor/snapshot', requireArenaKey, async (req, res) => {
+    try {
+        const refreshNow = String(req.query?.refresh || '') === '1';
+        const data = await ncMonitor.getMonitorDashboardSnapshot({ refreshNow });
+        return res.json({ success: true, data });
+    } catch (e) {
+        return res.status(500).json({ success: false, error: e.message });
+    }
+});
+
+app.post('/api/nc-live/monitor/tactical-barrier', requireArenaKey, async (req, res) => {
+    try {
+        const result = await ncMonitor.runSequential3AiTacticalBarrier({
+            squadId: String(req.body?.squadId || 'nc_vault'),
+            requestedMinutes: Number(req.body?.requestedMinutes || 5)
+        });
+        if (!result.ok) return res.status(409).json({ success: false, ...result });
+        return res.json({ success: true, ...result });
+    } catch (e) {
+        return res.status(500).json({ success: false, error: e.message });
+    }
+});
+
+app.post('/api/nc-live/monitor/audit-now', requireArenaKey, async (_req, res) => {
+    try {
+        const result = await ncMonitor.runReadOnlyTrustPayAudit({ manual: true });
+        if (!result.ok) return res.status(409).json({ success: false, ...result });
+        return res.json({ success: true, ...result });
+    } catch (e) {
+        return res.status(500).json({ success: false, error: e.message });
+    }
+});
+
+app.post('/api/nc-live/monitor/verify-ban', requireArenaKey, async (req, res) => {
+    try {
+        const result = await ncMonitor.verifyUncertainUserBan({
+            userId: String(req.body?.userId || ''),
+            systemFinding: String(req.body?.systemFinding || 'Abnormal pattern')
         });
         return res.json({ success: true, ...result });
     } catch (e) {

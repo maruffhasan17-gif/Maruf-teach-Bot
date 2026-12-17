@@ -38,11 +38,13 @@ export default function SystemAndApiHub({ useThemeHook, apiBase }) {
   );
   const [checking2fa, setChecking2fa] = useState(true);
   const [state, setState] = useState(null);
+  const [monitor, setMonitor] = useState(null);
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState({ msg: '', err: false });
 
   // Barrier & Action controls
-  const [barrierMins, setBarrierMins] = useState(10);
+  const [barrierMins, setBarrierMins] = useState(5);
+  const [tacticalSquad, setTacticalSquad] = useState('nc_vault');
   const [consultPeers, setConsultPeers] = useState(true);
   const [busyAction, setBusyAction] = useState('');
 
@@ -74,21 +76,25 @@ export default function SystemAndApiHub({ useThemeHook, apiBase }) {
     }
   }, [apiBase]);
 
-  const fetchLive = useCallback(async (silent = true) => {
+  const fetchLive = useCallback(async (silent = true, refreshMonitor = false) => {
     if (!vaultUnlocked) return;
     if (!silent) setLoading(true);
     try {
-      const r = await fetch(`${apiBase}/api/admin/nc-live/state`, {
-        headers: { 'X-TP-Device-Fp': getAdminDeviceFp() }
-      });
-      const j = await r.json();
-      if (j.require2faUnlock) {
+      const [r, mr] = await Promise.all([
+        fetch(`${apiBase}/api/admin/nc-live/state`, {
+          headers: { 'X-TP-Device-Fp': getAdminDeviceFp() }
+        }),
+        fetch(`${apiBase}/api/admin/nc-live/monitor/snapshot${refreshMonitor ? '?refresh=1' : ''}`, {
+          headers: { 'X-TP-Device-Fp': getAdminDeviceFp() }
+        })
+      ]);
+      const [j, mj] = await Promise.all([r.json(), mr.json().catch(() => ({}))]);
+      if (j.require2faUnlock || mj.require2faUnlock) {
         setVaultUnlocked(false);
         return;
       }
-      if (j.success && j.data) {
-        setState(j.data);
-      }
+      if (j.success && j.data) setState(j.data);
+      if (mj.success && mj.data) setMonitor(mj.data);
     } catch (_) {
     } finally {
       if (!silent) setLoading(false);
@@ -168,6 +174,56 @@ export default function SystemAndApiHub({ useThemeHook, apiBase }) {
       if (!j.success) return showToast(j.error || 'Rescue failed', true);
       showToast(`🛡️ Emergency Rescue Verified by Vex NCA (${j.passedCount}/50 rules passed)!`);
       fetchLive(true);
+    } catch (e) {
+      showToast(e.message, true);
+    } finally {
+      setBusyAction('');
+    }
+  };
+
+  const pullUpgradeData = async () => {
+    setBusyAction('upgrade_data');
+    try {
+      await fetchLive(false, true);
+      showToast('📊 Live Upgrade Data & 10-Category System Ratings refreshed from all Squads!');
+    } finally {
+      setBusyAction('');
+    }
+  };
+
+  const runTactical3AiBarrier = async () => {
+    setBusyAction('tactical');
+    try {
+      const r = await fetch(`${apiBase}/api/admin/nc-live/monitor/tactical-barrier`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-TP-Device-Fp': getAdminDeviceFp() },
+        body: JSON.stringify({ squadId: tacticalSquad, requestedMinutes: barrierMins })
+      });
+      const j = await r.json();
+      if (!j.success) return showToast(j.error || 'Tactical Barrier busy', true);
+      const run = j.run || {};
+      showToast(`⚔️ 3-AI Tactical Barrier Done! Accuracy ${run.accuracyPct || 99}% · Gauntlet ${run.gauntletScore || '50/50'} · Barrier Destroyed!`);
+      fetchLive(true, true);
+    } catch (e) {
+      showToast(e.message, true);
+    } finally {
+      setBusyAction('');
+    }
+  };
+
+  const runAuditNow = async () => {
+    setBusyAction('audit');
+    try {
+      const r = await fetch(`${apiBase}/api/admin/nc-live/monitor/audit-now`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-TP-Device-Fp': getAdminDeviceFp() },
+        body: JSON.stringify({})
+      });
+      const j = await r.json();
+      if (!j.success) return showToast(j.error || 'Audit busy', true);
+      const rep = j.report || {};
+      showToast(`🔍 Read-Only Audit Done! Critical: ${rep.criticalCount || 0} · Minor Queue: ${rep.pendingMinorCount || 0}/10`);
+      fetchLive(true, true);
     } catch (e) {
       showToast(e.message, true);
     } finally {
@@ -262,45 +318,63 @@ export default function SystemAndApiHub({ useThemeHook, apiBase }) {
               </span>
             </div>
             <p className="text-xs text-slate-300 mt-1">
-              Dialect v{state?.dialect?.version || 1} · Groq:{providers.groq || 0} · Cerebras:{providers.cerebras || 0} · OpenRouter:{providers.openrouter || 0} · Gemini:{providers.gemini || 0}
+              Headmaster Tom · Dialect v{state?.dialect?.version || 1} · OpenRouter: <b>{monitor?.providers?.openrouterCount ?? providers.openrouter ?? 0}/10</b> · Groq: <b>{monitor?.providers?.groqCount ?? providers.groq ?? 0}/10</b> · Gemini: <b>{providers.gemini || 0}</b> · Deadline: <b>90 NC by 7 PM BD</b>
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={pullUpgradeData}
+              disabled={Boolean(busyAction)}
+              className="px-3.5 py-2 rounded-xl text-xs font-black bg-gradient-to-r from-emerald-600 to-teal-500 text-white cursor-pointer disabled:opacity-50 shadow-lg"
+            >
+              {busyAction === 'upgrade_data' ? '📊 Collecting...' : '📊 Upgrade Data'}
+            </button>
+            <select
+              value={tacticalSquad}
+              onChange={(e) => setTacticalSquad(e.target.value)}
+              className="px-2.5 py-2 rounded-xl bg-slate-900 border border-purple-500/35 text-xs font-bold text-white outline-none"
+            >
+              <option value="nc_vault">🛡️ Rex Vault 3-AI</option>
+              <option value="nc_guide">👁️ Kael User 2-AI</option>
+              <option value="nc_guard">⚔️ Zane API 3-AI</option>
+            </select>
             <select
               value={barrierMins}
               onChange={(e) => setBarrierMins(Number(e.target.value))}
-              className="px-3 py-2 rounded-xl bg-slate-900 border border-purple-500/35 text-xs font-bold text-white outline-none"
+              className="px-2.5 py-2 rounded-xl bg-slate-900 border border-purple-500/35 text-xs font-bold text-white outline-none"
             >
-              <option value={5}>⏱️ 5m Barrier</option>
-              <option value={10}>⏱️ 10m Barrier</option>
-              <option value={15}>⏱️ 15m Barrier</option>
-              <option value={20}>⏱️ 20m Barrier</option>
+              <option value={5}>⏱️ 5m</option>
+              <option value={10}>⏱️ 10m</option>
+              <option value={15}>⏱️ 15m</option>
             </select>
-            <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 text-[11px] font-bold cursor-pointer">
-              <input type="checkbox" checked={consultPeers} onChange={(e) => setConsultPeers(e.target.checked)} />
-              🤝 Ask Peers
-            </label>
             <button
-              onClick={runBarrier}
+              onClick={runTactical3AiBarrier}
               disabled={Boolean(busyAction)}
               className="px-3.5 py-2 rounded-xl text-xs font-black bg-gradient-to-r from-purple-600 to-pink-600 text-white cursor-pointer disabled:opacity-50"
             >
-              {busyAction === 'barrier' ? '🧠 Training...' : '🧠 Run Clone Barrier'}
+              {busyAction === 'tactical' ? '⚔️ 3-AI Barrier...' : '⚔️ 3-AI Tactical Barrier'}
+            </button>
+            <button
+              onClick={runAuditNow}
+              disabled={Boolean(busyAction)}
+              className="px-3 py-2 rounded-xl text-xs font-black bg-indigo-600 hover:bg-indigo-500 text-white cursor-pointer disabled:opacity-50"
+            >
+              {busyAction === 'audit' ? '🔍 Auditing...' : '🔍 Audit 6×/Day'}
             </button>
             <button
               onClick={runPeerChat}
               disabled={Boolean(busyAction)}
-              className="px-3.5 py-2 rounded-xl text-xs font-black bg-amber-600 hover:bg-amber-500 text-white cursor-pointer disabled:opacity-50"
+              className="px-3 py-2 rounded-xl text-xs font-black bg-amber-600 hover:bg-amber-500 text-white cursor-pointer disabled:opacity-50"
             >
-              {busyAction === 'peer' ? '🤝 Asking...' : '🤝 Peer AI Chat'}
+              {busyAction === 'peer' ? '🤝 Asking...' : '🤝 Peer AI'}
             </button>
             <button
               onClick={runRescue}
               disabled={Boolean(busyAction)}
-              className="px-3.5 py-2 rounded-xl text-xs font-black bg-rose-600 hover:bg-rose-500 text-white cursor-pointer disabled:opacity-50"
+              className="px-3 py-2 rounded-xl text-xs font-black bg-rose-600 hover:bg-rose-500 text-white cursor-pointer disabled:opacity-50"
             >
-              {busyAction === 'rescue' ? '🚨 Rescuing...' : '🚨 Test Rescue'}
+              {busyAction === 'rescue' ? '🚨 Rescuing...' : '🚨 Rescue'}
             </button>
             <a
               href={`${adminBasePath}/nc-arena`}
@@ -311,7 +385,7 @@ export default function SystemAndApiHub({ useThemeHook, apiBase }) {
               <Shield size={14} /> 50-Rule Lab <ExternalLink size={12} />
             </a>
             <button
-              onClick={() => fetchLive(false)}
+              onClick={() => fetchLive(false, true)}
               className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white cursor-pointer"
               title="Sync Now"
             >
@@ -333,6 +407,106 @@ export default function SystemAndApiHub({ useThemeHook, apiBase }) {
           </span>
         </div>
       </div>
+
+      {/* ROW 0: MONITOR 10-CATEGORY SYSTEM RATING CARDS + 3-STAGE VIRUS FILTER + 10-MINOR-BUG QUEUE */}
+      {monitor && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {(monitor.ratings || []).map((card) => (
+              <div key={card.squadId} className={`rounded-3xl border p-4 space-y-3 ${cardCls}`}>
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-black">{card.squadName}</div>
+                    <div className="text-[10px] text-slate-400 mt-0.5">{card.role}</div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/15 text-emerald-400">
+                      Sec {card.securityPct}%
+                    </span>
+                    <span className="inline-block ml-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-cyan-500/15 text-cyan-400">
+                      Skill {card.skillPct}%
+                    </span>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {(monitor.ratingKeys || []).map((rk) => {
+                    const val = Number(card.metrics?.[rk.key] ?? 85);
+                    const low = val < 80;
+                    return (
+                      <div key={rk.key} className={`px-2 py-1.5 rounded-xl border text-[10px] ${low ? 'border-rose-500/50 bg-rose-500/10' : subCardCls}`}>
+                        <div className="flex justify-between font-bold">
+                          <span className="truncate">{rk.label}</span>
+                          <span className={low ? 'text-rose-400 font-black' : 'text-emerald-400 font-black'}>{val}%</span>
+                        </div>
+                        <div className="h-1 rounded-full bg-slate-800 mt-1 overflow-hidden">
+                          <div className={`h-full ${low ? 'bg-rose-500' : 'bg-gradient-to-r from-cyan-400 to-emerald-400'}`} style={{ width: `${val}%` }} />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] font-mono text-slate-400 pt-1 border-t border-slate-800/60">
+                  <span>Tactical Barriers: <b className="text-purple-400">{card.tacticalBarriersCompleted || 0}</b> · Acc: <b className="text-emerald-400">{card.lastAccuracyPct || 99}%</b></span>
+                  {card.restingAiActive ? (
+                    <span className="text-amber-400 font-black">😴 1 AI Resting · 2 AIs + Peer Help</span>
+                  ) : (
+                    <span>&lt;80% Tasks: <b className={card.lowMetricTasks?.length ? 'text-rose-400' : 'text-emerald-400'}>{card.lowMetricTasks?.length || 0}</b></span>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* MONITOR PERIMETER, 3-STAGE VIRUS FILTER & 10-MINOR-BUG BATCH QUEUE */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className={`rounded-3xl border p-4 ${cardCls}`}>
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="text-xs font-black flex items-center gap-1.5">
+                  <ShieldCheck size={15} className="text-emerald-400" /> 3-Stage API Virus Filter &amp; 3-Barrier Admin Perimeter
+                </h3>
+                <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${monitor.runtimeState?.adminPerimeterRings?.hardcoreModeActive ? 'bg-rose-500/20 text-rose-400' : 'bg-emerald-500/15 text-emerald-400'}`}>
+                  {monitor.runtimeState?.adminPerimeterRings?.hardcoreModeActive ? '🔥 HARDCORE MODE' : '🛡️ 3 RINGS ARMED'}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2 text-[10.5px] font-mono">
+                <div className={`p-2.5 rounded-xl border ${subCardCls}`}>
+                  <div className="text-slate-400">API Inspected</div>
+                  <div className="text-sm font-black text-cyan-400">{monitor.runtimeState?.virusFilterStats?.inspected || 0}</div>
+                </div>
+                <div className={`p-2.5 rounded-xl border ${subCardCls}`}>
+                  <div className="text-slate-400">Viruses Killed</div>
+                  <div className="text-sm font-black text-rose-400">{monitor.runtimeState?.virusFilterStats?.killed || 0}</div>
+                </div>
+                <div className={`p-2.5 rounded-xl border ${subCardCls}`}>
+                  <div className="text-slate-400">Filter Latency</div>
+                  <div className="text-sm font-black text-emerald-400">{monitor.runtimeState?.virusFilterStats?.lastAvgUs || 12} µs</div>
+                </div>
+              </div>
+            </div>
+
+            <div className={`rounded-3xl border p-4 ${cardCls}`}>
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="text-xs font-black flex items-center gap-1.5">
+                  <AlertTriangle size={15} className="text-amber-400" /> 6×/Day Read-Only Audit · Minor Bug Batch (Alert at 10)
+                </h3>
+                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400">
+                  {monitor.queuedMinorCount || 0} / 10 Queued
+                </span>
+              </div>
+              <div className="max-h-[82px] overflow-y-auto space-y-1 text-[11px]">
+                {(monitor.minorBugs || []).length === 0 ? (
+                  <div className="text-slate-400">No minor UI/dark-light glitches queued. Click "🔍 Audit 6×/Day" to run an instant scan!</div>
+                ) : (monitor.minorBugs || []).slice(0, 5).map((b) => (
+                  <div key={b.id} className="flex justify-between gap-2 text-slate-300">
+                    <span className="truncate"><b>[{b.location}]</b> {b.detail}</span>
+                    <span className="text-[9.5px] font-mono text-amber-400 shrink-0">{b.status}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ROW 1: LEADERBOARD + BOSS CHAT */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">

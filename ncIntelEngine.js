@@ -302,7 +302,7 @@ function registerNcIntelEngine({
     const INVENTED_NC_COL = 'tp_nc_invented_codes';
     const NOTEBOOKS_COL = 'tp_guardian_notebooks';
     const PEER_AI_CHAT_COL = 'tp_ai_peer_messages';
-    const DAILY_NC_TARGET = 25; // Daily 20-30 unique short NC language inventions target per Guardian!
+    const DAILY_NC_TARGET = 90; // 3-AI Squad Daily Target: 90 unique workflow NC codes by 7:00 PM BD (19:00 UTC+6)!
     const MARUF_BOSS_BARRIER_RULE =
         'MARUF BOSS STRICT BARRIER RULE: 1) Practice ONLY on the isolated Clone inside this Barrier. ' +
         '2) Submit your upgrade proposal ONLY from inside this verified Barrier. ' +
@@ -531,11 +531,20 @@ function registerNcIntelEngine({
         return { ref, data: init };
     }
 
+    function collectPoolKeys(prefix, max = 10) {
+        const out = [];
+        for (let i = 1; i <= max; i++) {
+            const v = String(process.env[`${prefix}_${i}`] || '').trim();
+            if (v) out.push({ slot: i, envName: `${prefix}_${i}`, key: v });
+        }
+        return out;
+    }
+
     function getConfiguredAiProviders() {
         return {
-            groq: [process.env.GROQ_API_KEY_1, process.env.GROQ_API_KEY_2, process.env.GROQ_API_KEY_3].filter(Boolean).length,
-            cerebras: [process.env.CEREBRAS_API_KEY_1, process.env.CEREBRAS_API_KEY_2].filter(Boolean).length,
-            openrouter: [process.env.OPENROUTER_API_KEY_1, process.env.OPENROUTER_API_KEY_2].filter(Boolean).length,
+            groq: collectPoolKeys('GROQ_API_KEY', 10).length,
+            cerebras: collectPoolKeys('CEREBRAS_API_KEY', 5).length,
+            openrouter: collectPoolKeys('OPENROUTER_API_KEY', 10).length,
             gemini: [
                 process.env.GEMINI_API_KEY_NC,
                 process.env.GEMINI_API_KEY_GUIDE,
@@ -843,48 +852,48 @@ function registerNcIntelEngine({
         const timeoutMs = mode === 'fast' ? 6500 : 12000;
         const maxTokens = mode === 'fast' ? 240 : 480;
 
-        // 1. Try Ultra-Fast FREE Providers FIRST if configured (Groq ~300ms -> Cerebras ~200ms -> OpenRouter :free!)
-        const groqKeys = [process.env.GROQ_API_KEY_1, process.env.GROQ_API_KEY_2, process.env.GROQ_API_KEY_3].map(k => String(k || '').trim()).filter(Boolean);
+        // 1. Try Ultra-Fast FREE Providers FIRST if configured (10x Groq ~300ms -> 5x Cerebras ~200ms -> 10x OpenRouter :free!)
+        const groqKeys = collectPoolKeys('GROQ_API_KEY', 10);
         for (let i = 0; i < groqKeys.length; i++) {
             const model = mode === 'fast' ? 'llama-3.1-8b-instant' : 'llama-3.3-70b-versatile';
             const r = await callOpenAiCompatibleProvider({
                 endpoint: 'https://api.groq.com/openai/v1/chat/completions',
-                apiKey: groqKeys[i],
+                apiKey: groqKeys[i].key,
                 model,
                 prompt: guardedPrompt,
                 timeoutMs,
                 maxTokens
             });
-            if (r.ok) return { ok: true, text: r.text, model: `groq/${model}`, keyUsed: `GROQ_API_KEY_${i + 1}` };
+            if (r.ok) return { ok: true, text: r.text, model: `groq/${model}`, keyUsed: groqKeys[i].envName };
         }
 
-        const cerebrasKeys = [process.env.CEREBRAS_API_KEY_1, process.env.CEREBRAS_API_KEY_2].map(k => String(k || '').trim()).filter(Boolean);
+        const cerebrasKeys = collectPoolKeys('CEREBRAS_API_KEY', 5);
         for (let i = 0; i < cerebrasKeys.length; i++) {
             const model = 'llama-3.3-70b';
             const r = await callOpenAiCompatibleProvider({
                 endpoint: 'https://api.cerebras.ai/v1/chat/completions',
-                apiKey: cerebrasKeys[i],
+                apiKey: cerebrasKeys[i].key,
                 model,
                 prompt: guardedPrompt,
                 timeoutMs,
                 maxTokens
             });
-            if (r.ok) return { ok: true, text: r.text, model: `cerebras/${model}`, keyUsed: `CEREBRAS_API_KEY_${i + 1}` };
+            if (r.ok) return { ok: true, text: r.text, model: `cerebras/${model}`, keyUsed: cerebrasKeys[i].envName };
         }
 
-        const openRouterKeys = [process.env.OPENROUTER_API_KEY_1, process.env.OPENROUTER_API_KEY_2].map(k => String(k || '').trim()).filter(Boolean);
+        const openRouterKeys = collectPoolKeys('OPENROUTER_API_KEY', 10);
         for (let i = 0; i < openRouterKeys.length; i++) {
             const model = mode === 'fast' ? 'meta-llama/llama-3.3-70b-instruct:free' : 'qwen/qwen3-coder:free';
             const r = await callOpenAiCompatibleProvider({
                 endpoint: 'https://openrouter.ai/api/v1/chat/completions',
-                apiKey: openRouterKeys[i],
+                apiKey: openRouterKeys[i].key,
                 model,
                 prompt: guardedPrompt,
                 timeoutMs: timeoutMs + 2500,
                 maxTokens,
                 extraHeaders: { 'HTTP-Referer': 'https://trustpay-bot.com', 'X-Title': 'TrustPay NC Guardians' }
             });
-            if (r.ok) return { ok: true, text: r.text, model: `openrouter/${model}`, keyUsed: `OPENROUTER_API_KEY_${i + 1}` };
+            if (r.ok) return { ok: true, text: r.text, model: `openrouter/${model}`, keyUsed: openRouterKeys[i].envName };
         }
 
         // 2. Google Gemini Multi-Key Cascade (Boss's 5 keys!)

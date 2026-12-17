@@ -14,6 +14,7 @@ const {
     consumeBackupRecoveryCode
 } = require('./totpEngine');
 const { registerNcIntelEngine } = require('./ncIntelEngine');
+const { registerNcMonitorOrchestrator } = require('./ncMonitorOrchestrator');
 const { registerVaultArmorEngine } = require('./vaultArmorEngine');
 let ncIntelInstance = null;
 let vaultArmorInstance = null;
@@ -18094,6 +18095,62 @@ try {
             const result = await ncIntelInstance.triggerSystemEmergencyRescue({
                 guardianId: String(req.body?.guardianId || 'nc_guard'),
                 reason: String(req.body?.reason || 'System unresponsive >2.5 min or anomaly spike')
+            });
+            return res.json({ success: true, ...result });
+        } catch (e) {
+            return res.status(500).json({ success: false, error: e.message });
+        }
+    });
+
+    // Mount Headmaster Tom Monitor Orchestrator (Zero background loops on Server 1 when NC_WORKER_EXTERNAL=true!)
+    const ncMonitorInstance = registerNcMonitorOrchestrator({
+        db,
+        bot,
+        MASTER_ADMIN_ID,
+        ncIntel: ncIntelInstance,
+        getDataChannelId: () => String(botConfig?.dataGroupId || botConfig?.adminGroupId || MASTER_ADMIN_ID).trim(),
+        isDedicatedWorker: false
+    });
+
+    // Attach 3-Stage Microsecond Virus & Payload Filter BEFORE Merchant API routes!
+    app.use('/api/v1', ncMonitorInstance.apiVirusFilterMiddleware);
+
+    // 2FA-Locked Admin Monitor Orchestrator Routes (Instant "Upgrade Data", 3-AI Tactical Barrier, Read-Only Audit!)
+    app.get('/api/admin/nc-live/monitor/snapshot', requireAdminIpWhitelist, requireMasterAdminAuth, requireVault2faUnlocked, async (req, res) => {
+        try {
+            const refreshNow = String(req.query?.refresh || '') === '1';
+            const data = await ncMonitorInstance.getMonitorDashboardSnapshot({ refreshNow });
+            return res.json({ success: true, data });
+        } catch (e) {
+            return res.status(500).json({ success: false, error: e.message });
+        }
+    });
+    app.post('/api/admin/nc-live/monitor/tactical-barrier', requireAdminIpWhitelist, requireMasterAdminAuth, requireVault2faUnlocked, async (req, res) => {
+        try {
+            const result = await ncMonitorInstance.runSequential3AiTacticalBarrier({
+                squadId: String(req.body?.squadId || 'nc_vault'),
+                requestedMinutes: Number(req.body?.requestedMinutes || 5)
+            });
+            if (!result.ok) return res.status(409).json({ success: false, ...result });
+            return res.json({ success: true, ...result });
+        } catch (e) {
+            return res.status(500).json({ success: false, error: e.message });
+        }
+    });
+    app.post('/api/admin/nc-live/monitor/audit-now', requireAdminIpWhitelist, requireMasterAdminAuth, requireVault2faUnlocked, async (_req, res) => {
+        try {
+            const result = await ncMonitorInstance.runReadOnlyTrustPayAudit({ manual: true });
+            if (!result.ok) return res.status(409).json({ success: false, ...result });
+            return res.json({ success: true, ...result });
+        } catch (e) {
+            return res.status(500).json({ success: false, error: e.message });
+        }
+    });
+    app.post('/api/admin/nc-live/monitor/verify-ban', requireAdminIpWhitelist, requireMasterAdminAuth, requireVault2faUnlocked, async (req, res) => {
+        try {
+            const result = await ncMonitorInstance.verifyUncertainUserBan({
+                userId: String(req.body?.userId || ''),
+                systemFinding: String(req.body?.systemFinding || 'Abnormal pattern')
             });
             return res.json({ success: true, ...result });
         } catch (e) {
