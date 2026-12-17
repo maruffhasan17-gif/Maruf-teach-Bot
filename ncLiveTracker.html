@@ -132,6 +132,7 @@
         <p id="sub-status">Live Guardian Activity · Competition Rankings · Custom Profile Avatars · Direct Boss ↔ AI Chat</p>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button id="btn-barrier" class="btn btn-primary" onclick="runBarrierDojo()">🧠 Run 10m Clone Barrier (+5 NC)</button>
         <a id="arena-link" href="#" class="btn btn-cyan">🛡️ Open 50-Rule Test Lab</a>
         <button class="btn btn-ghost" onclick="loadLive(true)">🔄 Sync</button>
       </div>
@@ -187,6 +188,24 @@
           <input id="chat-input" type="text" style="flex:1;" placeholder="বস, মেসেজ বা উৎসাহ লিখুন..." onkeydown="if(event.key==='Enter') sendChat()" />
           <button id="btn-send" class="btn btn-primary" onclick="sendChat()">Send 🚀</button>
         </div>
+      </div>
+    </div>
+    <!-- BOTTOM FULL-WIDTH: DAILY 25 NC TASK PROGRESS + AI-INVENTED NC CODE LIBRARY -->
+    <div style="display:grid;grid-template-columns:1fr 1.45fr;gap:16px;margin-top:16px;">
+      <div class="card">
+        <div class="card-head">
+          <h2>📋 Daily Tasks (25 NC Codes + 10m Barrier)</h2>
+          <span id="provider-badge" class="pill p-live">AI Ready</span>
+        </div>
+        <div id="daily-tasks-list"><p style="color:#64748b;font-size:12px;">Loading daily task tracker...</p></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>🧬 AI-Invented Short NC Language Library (Supabase)</h2>
+          <span id="invented-count" class="pill p-gold">0 Codes</span>
+        </div>
+        <div id="invented-nc-list" style="max-height:310px;overflow-y:auto;"><p style="color:#64748b;font-size:12px;">Click "🧠 Run 10m Clone Barrier" to watch your Guardians invent verified short NC codes!</p></div>
       </div>
     </div>
   </div>
@@ -349,9 +368,68 @@
             </div>`).join('');
           if (wasAtBottom) box.scrollTop = box.scrollHeight;
         }
+        // Daily Tasks & Multi-Provider Status
+        const prov = d.providers || {};
+        document.getElementById('provider-badge').textContent =
+          `Groq:${prov.groq || 0} · Cerebras:${prov.cerebras || 0} · OR:${prov.openrouter || 0} · Gemini:${prov.gemini || 0}`;
+
+        const tasks = d.dailyTasks || [];
+        document.getElementById('daily-tasks-list').innerHTML = tasks.length ? tasks.map(t => {
+          const done = Number(t.todayCompleted || 0);
+          const target = Number(t.todayTarget || 25);
+          const debt = Number(t.backlogDebt || 0);
+          const pct = Math.min(100, Math.round((done / Math.max(1, target)) * 100));
+          const finished = done >= target && t.barrierDoneToday;
+          return `
+            <div class="lb-row" style="flex-direction:column;align-items:stretch;gap:6px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <strong style="font-size:13px;color:#fff;">${esc(t.guardianName)} + ${esc(t.aiName)}</strong>
+                <span class="pill ${finished ? 'p-live' : 'p-gold'}">${finished ? '✅ DONE' : `${done}/${target} NC`}</span>
+              </div>
+              <div style="height:6px;background:#1e293b;border-radius:999px;overflow:hidden;">
+                <div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#8b5cf6,#ec4899);"></div>
+              </div>
+              <div class="mono" style="font-size:10.5px;color:#94a3b8;display:flex;justify-content:space-between;">
+                <span>Barrier 10m: <b style="color:${t.barrierDoneToday ? '#34d399' : '#fbbf24'};">${t.barrierDoneToday ? 'DONE' : 'PENDING'}</b></span>
+                <span>Backlog Debt: <b style="color:${debt > 0 ? '#fb7185' : '#34d399'};">${debt}</b> · All-Time: <b>${t.totalInventedAllTime || 0}</b></span>
+              </div>
+            </div>`;
+        }).join('') : '<p style="color:#64748b;font-size:12px;">No daily tasks yet.</p>';
+
+        // AI-Invented NC Code Library
+        const inv = d.inventedCodes || [];
+        document.getElementById('invented-count').textContent = `${inv.length} Verified`;
+        document.getElementById('invented-nc-list').innerHTML = inv.length ? inv.map(c => `
+          <div class="feed-row">
+            <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <span class="mono" style="color:#38bdf8;font-weight:900;font-size:12px;">${esc(c.ncCode)}</span>
+              <span style="font-size:10px;color:#34d399;font-weight:800;">${esc(c.creatorBadge)} · ${esc(c.gauntletScore || '50/50')}</span>
+            </div>
+            <div style="font-size:12px;font-weight:800;color:#fff;margin-top:3px;">${esc(c.meaning)}</div>
+            <div style="font-size:11px;color:#94a3b8;margin-top:2px;"><b>Logic:</b> ${esc(c.logic)} <span style="opacity:.65;">(${esc(c.modelUsed || 'ai')})</span></div>
+          </div>`).join('') : '<p style="color:#64748b;font-size:12px;">Click "🧠 Run 10m Clone Barrier" above to watch your Guardians invent verified NC codes!</p>';
+
         if (notify) toast('⚡ Live Tracker Synced!');
       } catch (e) {
         if (notify) toast('Sync error: ' + e.message, true);
+      }
+    }
+
+    async function runBarrierDojo() {
+      const btn = document.getElementById('btn-barrier');
+      btn.disabled = true;
+      btn.textContent = '🧠 Training in Clone Barrier...';
+      try {
+        const res = await callApi('/run-barrier', 'POST', { guardianId: 'all', batchSize: 5 });
+        if (!res.success) return toast(res.error || 'Barrier training failed', true);
+        const tot = (res.results || []).reduce((s, r) => s + Number(r.inventedCount || 0), 0);
+        toast(`🧠 Clone Barrier Done! ${tot} new verified NC codes saved to Supabase!`);
+        await loadLive();
+      } catch (e) {
+        toast('Barrier error: ' + e.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '🧠 Run 10m Clone Barrier (+5 NC)';
       }
     }
 

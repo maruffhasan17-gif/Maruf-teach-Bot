@@ -18056,6 +18056,17 @@ try {
             return res.status(500).json({ success: false, error: e.message });
         }
     });
+    app.post('/api/admin/nc-live/run-barrier', requireAdminIpWhitelist, requireMasterAdminAuth, async (req, res) => {
+        try {
+            const results = await ncIntelInstance.runBarrierTrainingSession({
+                guardianId: String(req.body?.guardianId || 'all'),
+                batchSize: Number(req.body?.batchSize || 5)
+            });
+            return res.json({ success: true, results });
+        } catch (e) {
+            return res.status(500).json({ success: false, error: e.message });
+        }
+    });
 
     // Shared bridge so Vault Armor 5-Min 10-Pass Timelock can dispatch Merchant Owner withdraws safely
     const merchantTimelockExecutorRef = { fn: null };

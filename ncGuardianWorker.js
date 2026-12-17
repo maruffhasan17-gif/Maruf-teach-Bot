@@ -165,6 +165,19 @@ app.post('/api/nc-live/avatar', requireArenaKey, async (req, res) => {
     }
 });
 
+// Trigger 10-Min Isolated Clone Barrier Training & Daily 25 NC Code Invention Batch!
+app.post('/api/nc-live/run-barrier', requireArenaKey, async (req, res) => {
+    try {
+        const results = await ncWorker.runBarrierTrainingSession({
+            guardianId: String(req.body?.guardianId || 'all'),
+            batchSize: Number(req.body?.batchSize || 5)
+        });
+        return res.json({ success: true, results });
+    } catch (e) {
+        return res.status(500).json({ success: false, error: e.message });
+    }
+});
+
 // Tiny Health Endpoint (keeps Render Free/Paid Web Service green!)
 app.get(['/', '/health'], async (_req, res) => {
     const brains = await ncWorker.getGuardianBrainsSnapshot().catch(() => []);

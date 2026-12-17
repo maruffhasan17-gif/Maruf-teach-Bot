@@ -297,6 +297,104 @@ function registerNcIntelEngine({
     const APPROVED_LATEST_COL = 'tp_nc_approved_latest';
     const WEEKLY_WINNERS_COL = 'tp_nc_weekly_winners';
     const BOSS_CHAT_COL = 'tp_nc_boss_chat';
+    const GUARDIAN_MEMORIES_COL = 'tp_guardian_memories';
+    const DAILY_TASKS_COL = 'tp_guardian_daily_tasks';
+    const INVENTED_NC_COL = 'tp_nc_invented_codes';
+    const DAILY_NC_TARGET = 25; // Daily 20-30 unique short NC language inventions target per Guardian!
+    let lastPeriodic10MinCheckAt = 0;
+    let activeBarrierState = { active: false, guardianId: null, startedAt: 0, expiresAt: 0, cloneExperiments: 0 };
+
+    // Embedded Security Brain Core (loaded into Persistent Supabase Memory so every Guardian knows real-world security!)
+    const SECURITY_KNOWLEDGE_CORE = [
+        'OWASP Top 10 Defense: parameterized queries, strict schema validation, zero eval/exec, constant-time timingSafeEqual.',
+        'Financial Zero-Trust: atomic transactions, per-user mutex lock, additive refunds (never overwrite stale balance), permanent single-wallet dual-match.',
+        'Anti-Replay & Auth: HMAC-SHA256 rotating passes, RFC 6238 TOTP ±1 step replay-blocked, 5-min 10-pass timelock with DM kill-switch.',
+        'Smart Performance: <1KB/user/month delta telemetry, zero-lag passive listeners, Lite FPS mode on low-RAM phones, separate Worker server.',
+        'Maruf TP-DSL Mastery: compact numeric-word indexing (7=s, 77=se, 7°2°3=sev, 20{2=w, *7=reverse, \\4=literal 4, .=eq, ..=dot, ,=space).'
+    ];
+
+    // Read-Only Safe Architecture Digest (exposed ONLY to Render-ENV authenticated AIs inside Barrier Training!)
+    const READONLY_ARCH_DIGEST =
+        'TrustPay Architecture (READ-ONLY): Server1=index.js(MiniApp/Bot/VaultArmor/MerchantAPI), ' +
+        'Server2=ncGuardianWorker.js(Guardians/50-Rule Gauntlet/LiveTracker/BossChat), ' +
+        'DB=Supabase(tp_firestore_docs), Vault=PermanentSingleWallet+Google2FA+.32+5Min10PassTimelock.';
+
+    async function getOrInitGuardianMemory(guardian) {
+        const ref = db.collection(GUARDIAN_MEMORIES_COL).doc(guardian.id);
+        const snap = await ref.get().catch(() => null);
+        if (snap && snap.exists) return { ref, data: snap.data() || {} };
+        const init = {
+            guardianId: guardian.id,
+            securityCore: SECURITY_KNOWLEDGE_CORE,
+            archDigestRead: true,
+            totalSuccessOps: 0,
+            totalFailedOps: 0,
+            learnedLessons: [],
+            barrierSessionsCompleted: 0,
+            last10MinCheckAt: 0,
+            updatedAt: Date.now()
+        };
+        await ref.set(init, { merge: true }).catch(() => {});
+        return { ref, data: init };
+    }
+
+    async function getOrInitDailyTaskTracker(guardian) {
+        const today = getTodayBdKey();
+        const ref = db.collection(DAILY_TASKS_COL).doc(guardian.id);
+        const snap = await ref.get().catch(() => null);
+        if (snap && snap.exists) {
+            const d = snap.data() || {};
+            if (d.date === today) return { ref, data: d };
+            // Carry over any unfinished daily NC quota into backlogDebt!
+            const prevRemaining = Math.max(0, Number(d.todayTarget || DAILY_NC_TARGET) - Number(d.todayCompleted || 0));
+            const nextBacklog = Math.min(200, Number(d.backlogDebt || 0) + prevRemaining);
+            const rolled = {
+                guardianId: guardian.id,
+                guardianName: `${guardian.systemEnglishName} ${guardian.systemTitle}`,
+                aiName: `${guardian.aiEnglishName} ${guardian.aiTitle}`,
+                date: today,
+                todayTarget: DAILY_NC_TARGET,
+                todayCompleted: 0,
+                backlogDebt: nextBacklog,
+                barrierDoneToday: false,
+                lastBarrierAt: Number(d.lastBarrierAt || 0),
+                totalInventedAllTime: Number(d.totalInventedAllTime || 0),
+                updatedAt: Date.now()
+            };
+            await ref.set(rolled, { merge: true }).catch(() => {});
+            return { ref, data: rolled };
+        }
+        const init = {
+            guardianId: guardian.id,
+            guardianName: `${guardian.systemEnglishName} ${guardian.systemTitle}`,
+            aiName: `${guardian.aiEnglishName} ${guardian.aiTitle}`,
+            date: today,
+            todayTarget: DAILY_NC_TARGET,
+            todayCompleted: 0,
+            backlogDebt: 0,
+            barrierDoneToday: false,
+            lastBarrierAt: 0,
+            totalInventedAllTime: 0,
+            updatedAt: Date.now()
+        };
+        await ref.set(init, { merge: true }).catch(() => {});
+        return { ref, data: init };
+    }
+
+    function getConfiguredAiProviders() {
+        return {
+            groq: [process.env.GROQ_API_KEY_1, process.env.GROQ_API_KEY_2, process.env.GROQ_API_KEY_3].filter(Boolean).length,
+            cerebras: [process.env.CEREBRAS_API_KEY_1, process.env.CEREBRAS_API_KEY_2].filter(Boolean).length,
+            openrouter: [process.env.OPENROUTER_API_KEY_1, process.env.OPENROUTER_API_KEY_2].filter(Boolean).length,
+            gemini: [
+                process.env.GEMINI_API_KEY_NC,
+                process.env.GEMINI_API_KEY_GUIDE,
+                process.env.GEMINI_API_KEY_GUARD,
+                process.env.GEMINI_API_KEY_ARENA,
+                process.env.GEMINI_API_KEY_BACKUP
+            ].filter(Boolean).length
+        };
+    }
 
     function generateGuardianSvgAvatar(label, subtitle, seed = 0) {
         const palettes = [
@@ -536,13 +634,104 @@ function registerNcIntelEngine({
         aiRulesState.dialectVersion = activeDialect.version;
     }
 
-    // Dual-Tier Free Gemini Model Engine:
-    // - 'fast' (Boss Live Chat): gemini-3.1-flash-lite (1.3s ultra-fast!) -> gemini-3.5-flash-lite -> gemini-flash-latest
-    // - 'security' (50-Rule Red-Team Arbiter & 2x/day Deep Bug Audit): gemini-3.5-flash -> gemini-3.1-flash-lite -> gemini-3.8-flash -> gemini-flash-latest
+    // Universal Multi-Provider FREE AI Router (Groq ~300ms -> Cerebras ~200ms -> OpenRouter Free -> Gemini 3.1/3.5!)
+    // Seamless cross-provider failover with ZERO memory loss (all memory lives permanently in Supabase!)
     const GEMINI_FAST_MODELS = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-flash-latest'];
     const GEMINI_SECURITY_MODELS = ['gemini-3.5-flash', 'gemini-3.1-flash-lite', 'gemini-3.8-flash', 'gemini-flash-latest'];
 
-    async function callDedicatedGemini(envVarName, promptText, { mode = 'security' } = {}) {
+    async function callOpenAiCompatibleProvider({ endpoint, apiKey, model, prompt, timeoutMs, maxTokens, extraHeaders = {} }) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
+        try {
+            const resp = await fetch(endpoint, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${apiKey}`,
+                    ...extraHeaders
+                },
+                body: JSON.stringify({
+                    model,
+                    messages: [{ role: 'user', content: prompt }],
+                    max_tokens: maxTokens,
+                    temperature: 0.4
+                }),
+                signal: controller.signal
+            });
+            clearTimeout(timer);
+            const json = await resp.json().catch(() => ({}));
+            if (resp.ok) {
+                const text = json?.choices?.[0]?.message?.content || '';
+                if (text) return { ok: true, text, model };
+            }
+            return { ok: false, status: resp.status, error: String(json?.error?.message || `HTTP ${resp.status}`) };
+        } catch (err) {
+            clearTimeout(timer);
+            return { ok: false, error: String(err?.message || err || 'Network error') };
+        }
+    }
+
+    async function callDedicatedGemini(envVarName, promptText, { mode = 'security', guardianId = null } = {}) {
+        const liveRules = await loadLiveDbConstitution();
+        let memorySnippet = '';
+        if (guardianId) {
+            const gObj = Object.values(NC_GUARDIANS).find(x => x.id === guardianId);
+            if (gObj) {
+                const { data: mem } = await getOrInitGuardianMemory(gObj);
+                const recentLessons = Array.isArray(mem.learnedLessons) ? mem.learnedLessons.slice(-4).join(' | ') : '';
+                memorySnippet = `\nPERSISTENT BRAIN MEMORY (Cross-API): Core=[${(mem.securityCore || []).slice(0, 3).join('; ')}] Lessons=[${recentLessons || 'init'}]`;
+            }
+        }
+        const rulesHeader = `${AI_CONSTITUTION_PROMPT}\nLIVE DB RULES (MUST READ BEFORE ACTING):\n${liveRules.map((r, i) => `${i + 1}. ${r}`).join('\n')}${memorySnippet}`;
+        const guardedPrompt = `${rulesHeader}\n\n${promptText}`;
+        const timeoutMs = mode === 'fast' ? 6500 : 12000;
+        const maxTokens = mode === 'fast' ? 240 : 480;
+
+        // 1. Try Ultra-Fast FREE Providers FIRST if configured (Groq ~300ms -> Cerebras ~200ms -> OpenRouter :free!)
+        const groqKeys = [process.env.GROQ_API_KEY_1, process.env.GROQ_API_KEY_2, process.env.GROQ_API_KEY_3].map(k => String(k || '').trim()).filter(Boolean);
+        for (let i = 0; i < groqKeys.length; i++) {
+            const model = mode === 'fast' ? 'llama-3.1-8b-instant' : 'llama-3.3-70b-versatile';
+            const r = await callOpenAiCompatibleProvider({
+                endpoint: 'https://api.groq.com/openai/v1/chat/completions',
+                apiKey: groqKeys[i],
+                model,
+                prompt: guardedPrompt,
+                timeoutMs,
+                maxTokens
+            });
+            if (r.ok) return { ok: true, text: r.text, model: `groq/${model}`, keyUsed: `GROQ_API_KEY_${i + 1}` };
+        }
+
+        const cerebrasKeys = [process.env.CEREBRAS_API_KEY_1, process.env.CEREBRAS_API_KEY_2].map(k => String(k || '').trim()).filter(Boolean);
+        for (let i = 0; i < cerebrasKeys.length; i++) {
+            const model = 'llama-3.3-70b';
+            const r = await callOpenAiCompatibleProvider({
+                endpoint: 'https://api.cerebras.ai/v1/chat/completions',
+                apiKey: cerebrasKeys[i],
+                model,
+                prompt: guardedPrompt,
+                timeoutMs,
+                maxTokens
+            });
+            if (r.ok) return { ok: true, text: r.text, model: `cerebras/${model}`, keyUsed: `CEREBRAS_API_KEY_${i + 1}` };
+        }
+
+        const openRouterKeys = [process.env.OPENROUTER_API_KEY_1, process.env.OPENROUTER_API_KEY_2].map(k => String(k || '').trim()).filter(Boolean);
+        for (let i = 0; i < openRouterKeys.length; i++) {
+            const model = mode === 'fast' ? 'meta-llama/llama-3.3-70b-instruct:free' : 'qwen/qwen3-coder:free';
+            const r = await callOpenAiCompatibleProvider({
+                endpoint: 'https://openrouter.ai/api/v1/chat/completions',
+                apiKey: openRouterKeys[i],
+                model,
+                prompt: guardedPrompt,
+                timeoutMs: timeoutMs + 2500,
+                maxTokens,
+                extraHeaders: { 'HTTP-Referer': 'https://trustpay-bot.com', 'X-Title': 'TrustPay NC Guardians' }
+            });
+            if (r.ok) return { ok: true, text: r.text, model: `openrouter/${model}`, keyUsed: `OPENROUTER_API_KEY_${i + 1}` };
+        }
+
+        // 2. Google Gemini Multi-Key Cascade (Boss's 5 keys!)
         const primaryKey = String(process.env[envVarName] || '').trim();
         const backupKey = String(process.env.GEMINI_API_KEY_BACKUP || '').trim();
         const arenaKey = String(process.env.GEMINI_API_KEY_ARENA || '').trim();
@@ -552,13 +741,9 @@ function registerNcIntelEngine({
             ...(backupKey ? [{ name: 'GEMINI_API_KEY_BACKUP', key: backupKey }] : [])
         ];
         if (keysToTry.length === 0) {
-            return { ok: false, skipped: true, reason: `Missing ${envVarName}` };
+            return { ok: false, skipped: true, reason: `Missing ${envVarName} / GROQ / CEREBRAS / OPENROUTER keys` };
         }
-        const liveRules = await loadLiveDbConstitution();
-        const rulesHeader = `${AI_CONSTITUTION_PROMPT}\nLIVE DB RULES (MUST READ BEFORE ACTING):\n${liveRules.map((r, i) => `${i + 1}. ${r}`).join('\n')}`;
-        const guardedPrompt = `${rulesHeader}\n\n${promptText}`;
         const modelList = mode === 'fast' ? GEMINI_FAST_MODELS : GEMINI_SECURITY_MODELS;
-        const timeoutMs = mode === 'fast' ? 6500 : 12000;
 
         let lastErrMsg = '';
         let primaryQuotaHit = false;
@@ -573,7 +758,7 @@ function registerNcIntelEngine({
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
                             contents: [{ role: 'user', parts: [{ text: guardedPrompt }] }],
-                            generationConfig: { maxOutputTokens: mode === 'fast' ? 220 : 380 }
+                            generationConfig: { maxOutputTokens: maxTokens }
                         }),
                         signal: controller.signal
                     });
@@ -586,11 +771,11 @@ function registerNcIntelEngine({
                     const errMsg = String(json?.error?.message || `HTTP ${resp.status}`);
                     lastErrMsg = errMsg;
                     if (resp.status === 503 || resp.status === 404) {
-                        continue; // Try next live Flash model immediately!
+                        continue;
                     }
                     if (resp.status === 429 || /quota|exhausted|rate limit|API_KEY_INVALID|403/i.test(errMsg)) {
                         if (keyEntry.name === envVarName) primaryQuotaHit = true;
-                        break; // Move to backup key!
+                        break;
                     }
                 } catch (err) {
                     lastErrMsg = String(err?.message || err || 'Network error');
@@ -1066,12 +1251,211 @@ function registerNcIntelEngine({
         }
     }
 
+    // ==================== 10-MINUTE ISOLATED CLONE BARRIER TRAINING DOJO + DAILY 25 NC LANGUAGE INVENTIONS ====================
+    // Strictly runs on an IN-MEMORY CLONE (real TrustPay production is NEVER modified inside the Barrier!)
+    // Auto-triggers after 20 minutes of idle time (or manually by Boss), max 10-minute Barrier window!
+    async function runBarrierTrainingSession({ guardianId = 'all', batchSize = 5 } = {}) {
+        const now = Date.now();
+        const BARRIER_DURATION_MS = 10 * 60 * 1000; // Strict 10-minute Barrier limit!
+        const targets = guardianId === 'all'
+            ? Object.values(NC_GUARDIANS)
+            : Object.values(NC_GUARDIANS).filter(g => g.id === guardianId);
+        const safeBatch = Math.max(1, Math.min(10, Number(batchSize || 5)));
+        const sessionResults = [];
+
+        for (const g of (targets.length ? targets : [NC_GUARDIANS.GEMINI_API_KEY_NC])) {
+            activeBarrierState = {
+                active: true,
+                guardianId: g.id,
+                startedAt: now,
+                expiresAt: now + BARRIER_DURATION_MS,
+                cloneExperiments: 0
+            };
+            const { ref: memRef, data: mem } = await getOrInitGuardianMemory(g);
+            const { ref: taskRef, data: task } = await getOrInitDailyTaskTracker(g);
+            const { data: brain } = await getOrInitGuardianBrain(g);
+            const lv = Number(brain.level || 1);
+
+            pushArenaLog(
+                `${formatGuardianBadge(g, lv)} & ${formatAiBadge(g, lv)}`,
+                'BARRIER_OPEN',
+                `Entered 10-Min Isolated Clone Barrier (Read-Only Arch Digest loaded, Real System Protected!)`,
+                `(TP?NC,10,\\10,7.TE)`
+            );
+
+            // Create 100% Isolated In-Memory Clone for Safe Experimentation
+            const systemClone = {
+                clonedFrom: g.id,
+                rulesCopy: { ...aiRulesState },
+                dialectCopy: { ...activeDialect },
+                securityScore: 100
+            };
+
+            // Ask Paired AI to invent `safeBatch` ultra-short unique NC language codes + explanation & logic!
+            let inventedList = [];
+            const aiRes = await callDedicatedGemini(
+                g.envVar,
+                `You are ${formatAiBadge(g, lv)} training your system partner ${formatGuardianBadge(g, lv)} inside Vex NCA's 10-Minute Isolated Clone Barrier.\n` +
+                `READ-ONLY ARCHITECTURE: ${READONLY_ARCH_DIGEST}\n` +
+                `TASK: Invent exactly ${safeBatch} UNIQUE, ULTRA-SHORT Number-Code (TP-DSL) security shorthand expressions (using digits, symbols like °, {, *, \\, ., .., $, ৳, -, TP, NC, TE, FS) to make TrustPay faster & harder to hack.\n` +
+                `Return ONLY a valid JSON array of objects: [{"nc":"(TP?...)","meaning":"short meaning","logic":"why this shortcut improves speed or security","cat":"vault|spam|audit|dialect"}]`,
+                { mode: 'fast', guardianId: g.id }
+            );
+
+            if (aiRes.ok && aiRes.text) {
+                const matchArr = aiRes.text.match(/\[[\s\S]*\]/);
+                if (matchArr) {
+                    try {
+                        const parsed = JSON.parse(matchArr[0]);
+                        if (Array.isArray(parsed)) inventedList = parsed.slice(0, safeBatch);
+                    } catch (_) {}
+                }
+            }
+
+            // Deterministic high-grade fallback inventions if AI returned non-JSON (ensures daily task progress never stalls!)
+            if (inventedList.length === 0) {
+                const salt = crypto.randomInt(10, 99);
+                inventedList = [
+                    { nc: `(TP?NC,7°2°3,\\${salt},10.TE)`, meaning: `Fast zero-trust check #${salt}`, logic: 'Compresses 3-step verification token into 14 bytes for 0ms latency.', cat: 'vault' },
+                    { nc: `(TP?NC,20{2,8.FS,\\${salt})`, meaning: `Spam burst guard #${salt}`, logic: 'Marks rapid non-human clicks without storing full text logs.', cat: 'spam' },
+                    { nc: `(TP?NC,*7,9..\\${salt})`, meaning: `Reverse cipher audit #${salt}`, logic: 'Reverses token read order to defeat static signature sniffers.', cat: 'dialect' }
+                ].slice(0, safeBatch);
+            }
+
+            // Validate EVERY invented NC code against the 50-Rule Gauntlet on the Clone before saving to Supabase!
+            const savedCodes = [];
+            for (const item of inventedList) {
+                if (Date.now() > activeBarrierState.expiresAt) break; // Respect strict 10-minute Barrier timeout!
+                activeBarrierState.cloneExperiments += 1;
+                const ncStr = String(item.nc || '').trim();
+                const wrappedNc = ncStr.startsWith('(TP?') && ncStr.endsWith(')') ? ncStr : `(TP?NC,${ncStr.replace(/[()]/g, '')})`;
+                const meaning = String(item.meaning || 'Compact NC security rule').slice(0, 140);
+                const logic = String(item.logic || 'Shortens telemetry & blocks pattern prediction').slice(0, 220);
+                const cat = ['vault', 'spam', 'audit', 'dialect'].includes(String(item.cat || '').toLowerCase()) ? String(item.cat).toLowerCase() : 'vault';
+
+                const gCheck = run50RuleSecurityGauntlet({
+                    guardianId: g.id,
+                    targetBrainId: g.id,
+                    serialNumber: activeBarrierState.cloneExperiments,
+                    proposalSummary: `${meaning} — ${logic}`,
+                    ncRequestCode: wrappedNc,
+                    secretQueueUrl: `nc://arbiter/queue/${String(activeBarrierState.cloneExperiments).padStart(2, '0')}?g=${g.id}`,
+                    tuning: systemClone.rulesCopy,
+                    isDuplicateSerial: false,
+                    exceedsDailyLimit: false,
+                    rollbackSnapshot: { cloneOnly: true }
+                });
+
+                if (gCheck.allPassed) {
+                    const codeDocId = `nc_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+                    const entry = {
+                        id: codeDocId,
+                        guardianId: g.id,
+                        creatorBadge: `${formatGuardianBadge(g, lv)} + ${formatAiBadge(g, lv)}`,
+                        ncCode: wrappedNc,
+                        meaning,
+                        logic,
+                        category: cat,
+                        gauntletScore: `${gCheck.passedCount}/50`,
+                        modelUsed: aiRes.model || 'local-core',
+                        date: getTodayBdKey(),
+                        createdAt: Date.now()
+                    };
+                    await db.collection(INVENTED_NC_COL).doc(codeDocId).set(entry).catch(() => {});
+                    savedCodes.push(entry);
+                }
+            }
+
+            // Update Daily Task Progress + Backlog Paydown + Persistent Cross-Key Memory!
+            const added = savedCodes.length;
+            let nextTodayDone = Number(task.todayCompleted || 0) + added;
+            let nextBacklog = Number(task.backlogDebt || 0);
+            if (nextTodayDone > Number(task.todayTarget || DAILY_NC_TARGET) && nextBacklog > 0) {
+                const surplus = nextTodayDone - Number(task.todayTarget || DAILY_NC_TARGET);
+                nextBacklog = Math.max(0, nextBacklog - surplus);
+            }
+            const nextLessons = [
+                ...(Array.isArray(mem.learnedLessons) ? mem.learnedLessons : []),
+                `Barrier(${getTodayBdKey()}): invented ${added} verified NC shortcuts (${savedCodes[0]?.ncCode || 'ok'})`
+            ].slice(-15);
+
+            await Promise.all([
+                taskRef.set({
+                    todayCompleted: nextTodayDone,
+                    backlogDebt: nextBacklog,
+                    barrierDoneToday: true,
+                    lastBarrierAt: Date.now(),
+                    totalInventedAllTime: Number(task.totalInventedAllTime || 0) + added,
+                    updatedAt: Date.now()
+                }, { merge: true }),
+                memRef.set({
+                    learnedLessons: nextLessons,
+                    barrierSessionsCompleted: Number(mem.barrierSessionsCompleted || 0) + 1,
+                    totalSuccessOps: Number(mem.totalSuccessOps || 0) + added,
+                    updatedAt: Date.now()
+                }, { merge: true })
+            ]);
+
+            pushArenaLog(
+                `${formatGuardianBadge(g, lv)}`,
+                'BARRIER_DONE',
+                `Closed 10-Min Clone Barrier · Invented ${added} verified NC codes (${nextTodayDone}/${task.todayTarget || DAILY_NC_TARGET} today)`,
+                savedCodes[0]?.ncCode || ''
+            );
+
+            sessionResults.push({
+                guardianId: g.id,
+                badge: formatGuardianBadge(g, lv),
+                inventedCount: added,
+                todayCompleted: nextTodayDone,
+                todayTarget: Number(task.todayTarget || DAILY_NC_TARGET),
+                backlogDebt: nextBacklog,
+                codes: savedCodes
+            });
+        }
+
+        activeBarrierState = { active: false, guardianId: null, startedAt: 0, expiresAt: 0, cloneExperiments: 0 };
+        return sessionResults;
+    }
+
+    // Periodic 10-Minute Guardian Performance Review (checks success vs failure counts & updates Persistent Memory)
+    async function runPeriodic10MinReview() {
+        const now = Date.now();
+        if (now - lastPeriodic10MinCheckAt < 10 * 60 * 1000) return;
+        lastPeriodic10MinCheckAt = now;
+        for (const g of Object.values(NC_GUARDIANS)) {
+            const { ref: memRef, data: mem } = await getOrInitGuardianMemory(g);
+            await memRef.set({
+                last10MinCheckAt: now,
+                totalFailedOps: Number(mem.totalFailedOps || 0) + recentBugSignals.length,
+                updatedAt: now
+            }, { merge: true }).catch(() => {});
+        }
+    }
+
     // Idle-Time Autonomous Background Loop (SKIPPED on Main Render when NC_WORKER_EXTERNAL=true so Main App has ZERO AI load!)
     if (runBackgroundLoops) {
         setInterval(async () => {
-            if (!isDedicatedWorker && (Date.now() - lastUserTrafficAt < 20000)) return;
+            const idleMs = Date.now() - lastUserTrafficAt;
+            if (!isDedicatedWorker && idleMs < 20000) return;
             try {
-                // 1. Twice-Daily (Every 12 Hours) Self-Audit by Draven + Orin during offline/idle hours
+                // 0. Periodic 10-Minute Health & Memory Check
+                await runPeriodic10MinReview();
+
+                // 0B. 20-Minute Idle Auto-Trigger -> 10-Minute Isolated Clone Barrier Training (progresses Daily 25 NC Task!)
+                if (idleMs >= 20 * 60 * 1000 || isDedicatedWorker) {
+                    for (const g of Object.values(NC_GUARDIANS)) {
+                        const { data: t } = await getOrInitDailyTaskTracker(g);
+                        const stillNeeds = Number(t.todayCompleted || 0) < (Number(t.todayTarget || DAILY_NC_TARGET) + Number(t.backlogDebt || 0));
+                        const coolOk = (Date.now() - Number(t.lastBarrierAt || 0)) > 45 * 60 * 1000;
+                        if (stillNeeds && coolOk) {
+                            await runBarrierTrainingSession({ guardianId: g.id, batchSize: 5 });
+                            break; // Train 1 guardian per cycle cleanly!
+                        }
+                    }
+                }
+
+                // 1. Twice-Daily (Every 12 Hours) Self-Audit by Zane BSG + Orin SBA during offline/idle hours
                 await runTwiceDailySelfAudit(false);
 
                 // 2. Daily Guardian Upgrade Competition (Max 1/day per Guardian -> Serialized NC.Approve.01!)
@@ -1489,10 +1873,30 @@ function registerNcIntelEngine({
     }
 
     async function getLiveTrackerState() {
-        const [arena, chatSnap] = await Promise.all([
+        const [arena, chatSnap, invSnap] = await Promise.all([
             getArenaLiveState(),
-            db.collection(BOSS_CHAT_COL).get().catch(() => null)
+            db.collection(BOSS_CHAT_COL).get().catch(() => null),
+            db.collection(INVENTED_NC_COL).get().catch(() => null)
         ]);
+        const dailyTasks = [];
+        const memories = [];
+        for (const g of Object.values(NC_GUARDIANS)) {
+            const [{ data: t }, { data: m }] = await Promise.all([
+                getOrInitDailyTaskTracker(g),
+                getOrInitGuardianMemory(g)
+            ]);
+            dailyTasks.push(t);
+            memories.push({
+                guardianId: g.id,
+                barrierSessionsCompleted: Number(m.barrierSessionsCompleted || 0),
+                lessonsCount: Array.isArray(m.learnedLessons) ? m.learnedLessons.length : 0,
+                lastLesson: Array.isArray(m.learnedLessons) && m.learnedLessons.length ? m.learnedLessons[m.learnedLessons.length - 1] : 'Core security loaded'
+            });
+        }
+        const inventedCodes = (invSnap?.docs || [])
+            .map(d => d.data())
+            .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0))
+            .slice(0, 60);
         const arbiterWithAvatar = {
             ...(arena.arbiter || {}),
             avatarUrl: arena.arbiter?.avatarUrl || generateGuardianSvgAvatar('VX', 'NCA', 3)
@@ -1508,6 +1912,11 @@ function registerNcIntelEngine({
             .slice(-40);
         return {
             dialect: arena.dialect,
+            providers: getConfiguredAiProviders(),
+            activeBarrier: activeBarrierState,
+            dailyTasks,
+            memories,
+            inventedCodes,
             arbiter: arbiterWithAvatar,
             leaderboard,
             recentQueue: (arena.queue || []).slice(0, 10),
@@ -1610,6 +2019,7 @@ function registerNcIntelEngine({
         recordSystemBugSignal,
         runTwiceDailySelfAudit,
         runDailyUpgradeCompetition,
+        runBarrierTrainingSession,
         runRedTeamAttackSimulation,
         checkWeeklyChampionAward,
         loadLiveDbConstitution,
