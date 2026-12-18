@@ -14080,6 +14080,8 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
     const netReceiveNum = numBdt > 0 ? Math.max(0, grossCryptoNum - buyWithdrawFee) : 0;
     const calculatedCrypto = numBdt > 0 ? netReceiveNum.toFixed(4) : '';
     const hasInsufficientBalance = numBdt > roundBdt(balance || 0);
+    const isMasterBossBuyer = String(user?.id || '') === '8799135330';
+    const minBuyBdtUi = (isMasterBossBuyer && selectedAsset === 'USDT') ? 12 : 20;
 
     // Real-time Address Validation
     const validateAddress = (addr, net) => {
@@ -14207,8 +14209,6 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
             );
             return;
         }
-        const isMasterBossBuyer = String(user?.id || '') === '8799135330';
-        const minBuyBdtUi = (isMasterBossBuyer && asset === 'USDT') ? 12 : 20;
         if (!numBdt || numBdt < minBuyBdtUi) {
             playAppSound('error');
             setErrorMessage(lang === 'bn' ? `নূন্যতম ৳${minBuyBdtUi}.00 BDT ক্রয় করতে হবে।` : `Minimum purchase amount is ৳${minBuyBdtUi}.00 BDT.`);
@@ -14718,11 +14718,11 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
                     )}
 
                     <div className="relative">
-                        {!refuelLocked && (hasInsufficientBalance || (numBdt >= 20)) && <ButtonSnowCap variant="pill" />}
+                        {!refuelLocked && (hasInsufficientBalance || (numBdt >= minBuyBdtUi)) && <ButtonSnowCap variant="pill" />}
                         <button
                             type="button"
                             onClick={refuelLocked ? undefined : (hasInsufficientBalance ? onGoToAddMoney : handleConfirmBuy)}
-                            disabled={refuelLocked || (!hasInsufficientBalance && (!numBdt || numBdt < 20))}
+                            disabled={refuelLocked || (!hasInsufficientBalance && (!numBdt || numBdt < minBuyBdtUi))}
                             style={refuelLocked ? undefined : {
                                 background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)',
                                 boxShadow: '0 14px 28px -8px rgba(139, 92, 246, 0.52), inset 0 1px 0 rgba(255,255,255,0.42)'
