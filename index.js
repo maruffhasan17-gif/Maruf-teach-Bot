@@ -19,6 +19,7 @@ const { registerNcCommunityEngine } = require('./ncCommunityEngine');
 const deadcodeEngine = require('./deadcodeEngine');
 const ncMindEngine = require('./ncMindEngine');
 const { registerVaultArmorEngine } = require('./vaultArmorEngine');
+const { register15AiCodeAuditSystem } = require('./aiCodeAuditEngine');
 let ncIntelInstance = null;
 let vaultArmorInstance = null;
 let deadcodePipeline = null;
@@ -18527,7 +18528,20 @@ try {
         bot,
         MASTER_ADMIN_ID,
         verifyRequestCallerIdentity,
-        requireMasterAdminAuth
+        requireMasterAdminAuth,
+        checkRateLimit
+    });
+
+    // Mount 15-AI Permanent 48-Hour Line-by-Line Code Audit System (Auto-scans every 2 days & lights up Admin Red Dot!)
+    register15AiCodeAuditSystem({
+        app,
+        db,
+        bot,
+        MASTER_ADMIN_ID,
+        requireAdminIpWhitelist,
+        requireMasterAdminAuth,
+        rootDir: __dirname,
+        enableScheduler: true
     });
 
     // Protected Live NC Arena Test Lab endpoints on Main Server (IP-Whitelisted + Master Auth!)

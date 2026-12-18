@@ -24,6 +24,7 @@ import {
   FlaskConical,
   Sparkles
 } from 'lucide-react';
+import AiCodeAuditReportPod from './AiCodeAuditReportPod';
 
 function getAdminDeviceFp() {
   try {
@@ -420,6 +421,9 @@ export default function SystemAndApiHub({ useThemeHook, apiBase }) {
           {toast.msg}
         </div>
       )}
+
+      {/* 15-AI PERMANENT 48-HOUR LINE-BY-LINE CODE AUDIT REPORT (LIGHTS UP RED DOT IN MENU!) */}
+      <AiCodeAuditReportPod isDark={isDark} apiBase={apiBase} />
 
       {/* TOP BOTANICAL PEARL HERO COMMAND POD */}
       <div className={`relative overflow-hidden rounded-[28px] p-5 sm:p-6 transition-colors ${podCls}`}>

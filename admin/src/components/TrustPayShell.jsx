@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -47,9 +47,36 @@ export function TrustPayShell({
   const location = useLocation();
   const navigate = useNavigate();
   const [mobileMenuPath, setMobileMenuPath] = useState(null);
+  const [auditUnread, setAuditUnread] = useState(false);
   const mobileMenuOpen = mobileMenuPath === location.pathname;
   const openMobileMenu = () => setMobileMenuPath(location.pathname);
   const closeMobileMenu = () => setMobileMenuPath(null);
+
+  // Live 15-AI 48-Hour Code Audit Unread Red-Dot Poller for "System & API" Menu!
+  useEffect(() => {
+    if (!isMaster) return;
+    let alive = true;
+    const pollAuditSummary = async () => {
+      try {
+        const r = await fetch(`${apiBase || ''}/api/admin/ai-code-audit/summary`);
+        const j = await r.json().catch(() => ({}));
+        if (alive && j.success) {
+          setAuditUnread(Boolean(j.unread));
+        }
+      } catch (_) {}
+    };
+    pollAuditSummary();
+    const t = setInterval(pollAuditSummary, 60000);
+    const onEvt = (e) => {
+      if (typeof e?.detail?.unread === 'boolean') setAuditUnread(e.detail.unread);
+    };
+    window.addEventListener('tp-audit-read-updated', onEvt);
+    return () => {
+      alive = false;
+      clearInterval(t);
+      window.removeEventListener('tp-audit-read-updated', onEvt);
+    };
+  }, [apiBase, isMaster]);
 
   const totalPending = Number(pendingBuysCount || 0) + Number(pendingWithdrawCount || 0);
 
@@ -88,6 +115,7 @@ export function TrustPayShell({
     const isUrgent =
       (item.path === '/buys' && pendingBuysCount > 0) ||
       (item.path === '/withdraw' && pendingWithdrawCount > 0);
+    const hasAuditRedDot = item.path === '/system-api' && auditUnread;
 
     return (
       <button
@@ -121,21 +149,29 @@ export function TrustPayShell({
           <span className="text-[12.5px] leading-tight truncate">{item.name}</span>
         </div>
 
-        {dynamicBadge && (
-          <span
-            className={`px-1.5 py-0.5 rounded-full text-[9px] font-black tracking-wide shrink-0 ${
-              isUrgent
-                ? 'bg-rose-500 text-white shadow-[0_4px_10px_-2px_rgba(244,63,94,0.55)] animate-pulse'
-                : active
-                  ? 'bg-[#7C3AED] text-white shadow-xs'
-                  : isDark
-                    ? 'bg-violet-500/15 text-violet-200 border border-violet-400/20'
-                    : 'bg-violet-100/90 text-[#6D28D9]'
-            }`}
-          >
-            {dynamicBadge}
-          </span>
-        )}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {hasAuditRedDot && (
+            <span className="relative flex h-2.5 w-2.5 shrink-0" title="নতুন 15-AI 48h অডিট রিপোর্ট এসেছে!">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-85" />
+              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.85)]" />
+            </span>
+          )}
+          {dynamicBadge && (
+            <span
+              className={`px-1.5 py-0.5 rounded-full text-[9px] font-black tracking-wide shrink-0 ${
+                isUrgent || hasAuditRedDot
+                  ? 'bg-rose-500 text-white shadow-[0_4px_10px_-2px_rgba(244,63,94,0.55)] animate-pulse'
+                  : active
+                    ? 'bg-[#7C3AED] text-white shadow-xs'
+                    : isDark
+                      ? 'bg-violet-500/15 text-violet-200 border border-violet-400/20'
+                      : 'bg-violet-100/90 text-[#6D28D9]'
+              }`}
+            >
+              {hasAuditRedDot ? 'REPORT' : dynamicBadge}
+            </span>
+          )}
+        </div>
       </button>
     );
   };
