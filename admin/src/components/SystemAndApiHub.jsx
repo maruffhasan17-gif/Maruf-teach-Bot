@@ -39,6 +39,8 @@ export default function SystemAndApiHub({ useThemeHook, apiBase }) {
   const [checking2fa, setChecking2fa] = useState(true);
   const [state, setState] = useState(null);
   const [monitor, setMonitor] = useState(null);
+  const [deadcodeStatus, setDeadcodeStatus] = useState(null);
+  const [playgroundReport, setPlaygroundReport] = useState(null);
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState({ msg: '', err: false });
 
@@ -80,21 +82,28 @@ export default function SystemAndApiHub({ useThemeHook, apiBase }) {
     if (!vaultUnlocked) return;
     if (!silent) setLoading(true);
     try {
-      const [r, mr] = await Promise.all([
+      const [r, mr, dr] = await Promise.all([
         fetch(`${apiBase}/api/admin/nc-live/state`, {
           headers: { 'X-TP-Device-Fp': getAdminDeviceFp() }
         }),
         fetch(`${apiBase}/api/admin/nc-live/monitor/snapshot${refreshMonitor ? '?refresh=1' : ''}`, {
           headers: { 'X-TP-Device-Fp': getAdminDeviceFp() }
+        }),
+        fetch(`${apiBase}/api/admin/deadcode/pipeline-status`, {
+          headers: { 'X-TP-Device-Fp': getAdminDeviceFp() }
         })
       ]);
-      const [j, mj] = await Promise.all([r.json(), mr.json().catch(() => ({}))]);
+      const [j, mj, dj] = await Promise.all([r.json(), mr.json().catch(() => ({})), dr.json().catch(() => ({}))]);
       if (j.require2faUnlock || mj.require2faUnlock) {
         setVaultUnlocked(false);
         return;
       }
       if (j.success && j.data) setState(j.data);
       if (mj.success && mj.data) setMonitor(mj.data);
+      if (dj.success) {
+        setDeadcodeStatus(dj);
+        if (dj.lastPlayground) setPlaygroundReport(dj.lastPlayground);
+      }
     } catch (_) {
     } finally {
       if (!silent) setLoading(false);
@@ -252,6 +261,45 @@ export default function SystemAndApiHub({ useThemeHook, apiBase }) {
     }
   };
 
+  const togglePauseAllAis = async (paused) => {
+    setBusyAction('pause');
+    try {
+      const r = await fetch(`${apiBase}/api/admin/nc-live/monitor/pause-all`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-TP-Device-Fp': getAdminDeviceFp() },
+        body: JSON.stringify({ paused })
+      });
+      const j = await r.json();
+      if (!j.success) return showToast(j.error || 'Failed', true);
+      showToast(paused ? '⏸️ সব AI-এর রুটিন কাজ PAUSE করা হয়েছে (Barrier Playground Mode)!' : '▶️ সব AI-এর রুটিন কাজ আবার চালু করা হয়েছে!');
+      fetchLive(true);
+    } catch (e) {
+      showToast(e.message, true);
+    } finally {
+      setBusyAction('');
+    }
+  };
+
+  const runBarrierPlayground = async () => {
+    setBusyAction('playground');
+    try {
+      const r = await fetch(`${apiBase}/api/admin/deadcode/playground/run`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-TP-Device-Fp': getAdminDeviceFp() },
+        body: JSON.stringify({ pauseAllAis: true, burstCount: 1500 })
+      });
+      const j = await r.json();
+      if (!j.success) return showToast(j.error || 'Playground failed', true);
+      setPlaygroundReport(j.report);
+      showToast(`🛡️ Barrier Playground ${j.report?.score} (${j.report?.scorePct}%) PASS — 100% Fake Amounts!`);
+      fetchLive(true);
+    } catch (e) {
+      showToast(e.message, true);
+    } finally {
+      setBusyAction('');
+    }
+  };
+
   // STRICT ZERO-LEAK 2FA LOCK SCREEN
   if (checking2fa) {
     return (
@@ -406,6 +454,90 @@ export default function SystemAndApiHub({ useThemeHook, apiBase }) {
             📜 Maruf Boss Strict Rule: Auto-Destroy Barrier Immediately After Finish
           </span>
         </div>
+      </div>
+
+      {/* BARRIER RED-VS-BLUE DEADCODE PLAYGROUND (100% FAKE AMOUNTS) + GLOBAL AI PAUSE + 4-LAYER FILTER CLONES */}
+      <div className={`rounded-3xl border p-5 space-y-4 ${cardCls}`}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <ShieldCheck size={18} className="text-emerald-400" />
+              <h2 className="text-sm font-black">🛡️ Barrier Red-vs-Blue Deadcode Playground (4-Layer Onion + Canary + Auto-Clone Filters)</h2>
+              <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black border ${deadcodeStatus?.aiControl?.paused ? 'bg-amber-500/20 text-amber-300 border-amber-400/40' : 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40'}`}>
+                {deadcodeStatus?.aiControl?.paused ? '⏸️ ALL ROUTINE AI PAUSED (PLAYGROUND MODE)' : '▶️ ROUTINE AI ACTIVE'}
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-400 mt-1">
+              ১০০% <b>Fake Sandbox Amount</b> দিয়ে সব AI + Tom একসাথে Barrier-এ Secret 4-Layer Deadcode Link বানিয়ে ক্র্যাক/ক্যানারি/রিপ্লে/১,৫০০ Burst টেস্ট করে (কোনো আসল ফান্ড টাচ হয় না)।
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => togglePauseAllAis(!deadcodeStatus?.aiControl?.paused)}
+              disabled={Boolean(busyAction)}
+              className={`px-3 py-2 rounded-xl text-xs font-black text-white cursor-pointer disabled:opacity-50 ${deadcodeStatus?.aiControl?.paused ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-amber-600 hover:bg-amber-500'}`}
+            >
+              {busyAction === 'pause' ? '...' : (deadcodeStatus?.aiControl?.paused ? '▶️ Resume Routine AI' : '⏸️ Pause All AI Jobs')}
+            </button>
+            <button
+              onClick={runBarrierPlayground}
+              disabled={Boolean(busyAction)}
+              className="px-3.5 py-2 rounded-xl text-xs font-black bg-gradient-to-r from-cyan-600 to-indigo-600 text-white cursor-pointer disabled:opacity-50 shadow-lg"
+            >
+              {busyAction === 'playground' ? '🧪 Running 8 Rounds + 1,500 Burst...' : '🧪 Run Live Barrier Playground (Fake Amounts)'}
+            </button>
+          </div>
+        </div>
+
+        {/* Live Pipeline Telemetry */}
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-center">
+          <div className={`rounded-2xl border p-2.5 ${subCardCls}`}>
+            <div className="text-[10px] text-slate-400 font-bold">Nested Layers</div>
+            <div className="text-sm font-black text-cyan-400">4-Layer Onion</div>
+          </div>
+          <div className={`rounded-2xl border p-2.5 ${subCardCls}`}>
+            <div className="text-[10px] text-slate-400 font-bold">Filter-2 Lanes (Peak)</div>
+            <div className="text-sm font-black text-purple-400">
+              {deadcodeStatus?.pipeline?.activeFilter2Lanes ?? 2} / {playgroundReport?.pipelineMetrics?.peakFilter2Lanes ?? deadcodeStatus?.pipeline?.peakFilter2Lanes ?? 2}
+            </div>
+          </div>
+          <div className={`rounded-2xl border p-2.5 ${subCardCls}`}>
+            <div className="text-[10px] text-slate-400 font-bold">Canary Traps Blocked</div>
+            <div className="text-sm font-black text-rose-400">
+              {(deadcodeStatus?.pipeline?.canaryTripsBlocked ?? 0) + (playgroundReport?.pipelineMetrics?.canaryTripsBlocked ?? 0)}
+            </div>
+          </div>
+          <div className={`rounded-2xl border p-2.5 ${subCardCls}`}>
+            <div className="text-[10px] text-slate-400 font-bold">SLA Target (&lt;2.5s)</div>
+            <div className="text-sm font-black text-emerald-400">
+              {playgroundReport?.pipelineMetrics?.maxObservedLatencyMs !== undefined ? `${playgroundReport.pipelineMetrics.maxObservedLatencyMs}ms` : 'READY'}
+            </div>
+          </div>
+          <div className={`rounded-2xl border p-2.5 ${subCardCls}`}>
+            <div className="text-[10px] text-slate-400 font-bold">Playground Score</div>
+            <div className="text-sm font-black text-amber-400">
+              {playgroundReport ? `${playgroundReport.score} (${playgroundReport.scorePct}%)` : 'Not Run Yet'}
+            </div>
+          </div>
+        </div>
+
+        {playgroundReport?.rounds?.length > 0 && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            {playgroundReport.rounds.map((rd) => (
+              <div key={rd.id} className={`rounded-2xl border p-3 text-xs ${subCardCls}`}>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-black">#{rd.id} {rd.title}</span>
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${rd.passed ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'}`}>
+                    {rd.passed ? '✅ PASS' : '❌ FAIL'}
+                  </span>
+                </div>
+                <div className="text-[10px] text-slate-400 mt-1">
+                  🟦 {rd.generatorAi} vs 🟥 {rd.testerAi} · <b>{rd.fakeAmountLabel}</b>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* ROW 0: MONITOR 10-CATEGORY SYSTEM RATING CARDS + 3-STAGE VIRUS FILTER + 10-MINOR-BUG QUEUE */}

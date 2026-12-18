@@ -886,11 +886,45 @@ function registerNcMonitorOrchestrator({
         return next();
     }
 
+    // Global Routine AI Pause Check (persisted in Supabase `settings/ai_playground_control` so ALL servers respect Barrier Playground Mode!)
+    let cachedPauseFlag = { paused: false, mode: 'NORMAL', reason: '', checkedAt: 0 };
+    async function getRoutineAiControl(force = false) {
+        if (!force && Date.now() - cachedPauseFlag.checkedAt < 10000) return cachedPauseFlag;
+        try {
+            const snap = await db.collection('settings').doc('ai_playground_control').get();
+            const d = (snap && snap.exists) ? (snap.data() || {}) : {};
+            cachedPauseFlag = {
+                paused: Boolean(d.paused),
+                mode: String(d.mode || (d.paused ? 'BARRIER_PLAYGROUND' : 'NORMAL')),
+                reason: String(d.reason || ''),
+                updatedAt: Number(d.updatedAt || 0),
+                checkedAt: Date.now()
+            };
+        } catch (_) {}
+        return cachedPauseFlag;
+    }
+
+    async function setRoutineAiPaused(paused = true, { mode = 'BARRIER_PLAYGROUND', reason = 'Boss moved ALL AIs to Barrier Red-vs-Blue Playground (Fake Amounts Only)' } = {}) {
+        const doc = {
+            paused: Boolean(paused),
+            mode: paused ? String(mode || 'BARRIER_PLAYGROUND') : 'NORMAL',
+            reason: String(reason || ''),
+            updatedAt: Date.now()
+        };
+        await db.collection('settings').doc('ai_playground_control').set(doc, { merge: true }).catch(() => {});
+        cachedPauseFlag = { ...doc, checkedAt: Date.now() };
+        runtimeState.routineAiPaused = doc.paused;
+        runtimeState.playgroundMode = doc.mode;
+        return doc;
+    }
+
     // ==================== AUTONOMOUS MONITOR SCHEDULERS (SERVER 2 ONLY WHEN EXTERNAL) ====================
     if (runLoops) {
         // 1. Every 5 Minutes: Load-Balanced Idle Checker & Sequential Barrier Trigger!
         setInterval(async () => {
             try {
+                const ctrl = await getRoutineAiControl();
+                if (ctrl.paused) return; // ALL routine AI jobs paused while in Barrier Playground!
                 runtimeState.last5MinCheckAt = Date.now();
                 if (runtimeState.activeBarrierSquad || runtimeState.activeAuditRunning) return; // Skip cleanly — zero server spike!
                 const ratings = await computeAndPersistAllRatings({ triggerLowMetricTasks: true });
@@ -915,6 +949,8 @@ function registerNcMonitorOrchestrator({
         // 2. Every 1 Hour: Full 10-Category Rating Snapshot & Leaderboard Sync to Supabase!
         setInterval(async () => {
             try {
+                const ctrl = await getRoutineAiControl();
+                if (ctrl.paused) return;
                 await computeAndPersistAllRatings({ triggerLowMetricTasks: true });
             } catch (_) {}
         }, 60 * 60 * 1000).unref?.();
@@ -922,6 +958,8 @@ function registerNcMonitorOrchestrator({
         // 3. Every 4 Hours (6x/Day): Read-Only Full TrustPay & Admin Panel Audit (Groq) + 10-Minor-Bug Batcher!
         setInterval(async () => {
             try {
+                const ctrl = await getRoutineAiControl();
+                if (ctrl.paused) return;
                 await runReadOnlyTrustPayAudit({ manual: false });
             } catch (_) {}
         }, 4 * 60 * 60 * 1000).unref?.();
@@ -929,6 +967,8 @@ function registerNcMonitorOrchestrator({
         // 4. Every 12 Hours: User Panel 2-AI Human-vs-Robot & Smoothness Cycle!
         setInterval(async () => {
             try {
+                const ctrl = await getRoutineAiControl();
+                if (ctrl.paused) return;
                 runtimeState.last12HourUserAiAt = Date.now();
                 if (!runtimeState.activeBarrierSquad) {
                     await runSequential3AiTacticalBarrier({ squadId: 'nc_guide', requestedMinutes: 5 });
@@ -949,6 +989,8 @@ function registerNcMonitorOrchestrator({
         run5AiAdminDesignAudit,
         verifyUncertainUserBan,
         getMonitorDashboardSnapshot,
+        getRoutineAiControl,
+        setRoutineAiPaused,
         getRuntimeState: () => runtimeState
     };
 }

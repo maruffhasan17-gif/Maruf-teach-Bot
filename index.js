@@ -18174,9 +18174,145 @@ try {
         }
     });
 
-    // ==================== MARUF OFFICIAL DEADCODE 2-STAGE API GATEWAY & 164-CHAR DESKTOP APP CONNECTOR ====================
-    app.post('/api/deadcode/gateway', (req, res) => {
+    // ==================== MARUF OFFICIAL 4-LAYER NESTED DEADCODE + CANARY GUARD + AUTO-SCALING FILTER PIPELINE ====================
+    const deadcodePipeline = deadcodeEngine.createDeadcodeAutoScalingPipeline({
+        baseFilter2Lanes: 2,
+        baseSystemLanes: 2,
+        maxFilter2Clones: 64,
+        maxSystemClones: 64,
+        slaTargetMs: 2500,
+        onSecurityAlert: (evt) => {
+            if (typeof sendSecurityAlert === 'function') {
+                sendSecurityAlert(
+                    `🛡️ <b>DEADCODE 4-LAYER CANARY BLOCKED!</b>\n` +
+                    `Stage: <code>${escapeHtml(String(evt.stage || 'FILTER'))}</code>\n` +
+                    `Code: <code>${escapeHtml(String(evt.code || 'TAMPER'))}</code>\n` +
+                    `Detail: ${escapeHtml(String(evt.error || 'External touch cancelled tx — 0 funds sent.'))}`
+                ).catch(() => {});
+            }
+        }
+    });
+
+    // External Touch-Before-Filter Canary Fallback:
+    // If an attacker intercepts & opens this canary URL BEFORE internal Filter-2 opens the 4-layer packet,
+    // the transaction is INSTANTLY CANCELLED (0 USDT / 0 GRAM sent, user balance 100% preserved) and returns a harmless decoy!
+    app.all('/api/deadcode/canary/:canaryId', (req, res) => {
+        const canaryId = String(req.params.canaryId || '').trim();
+        const ip = getClientIp(req);
+        const ua = String(req.headers['user-agent'] || '');
+        const tripped = deadcodeEngine.tripExternalCanary(canaryId, { ip, ua, reason: 'External HTTP touch on canary URL before Filter-2' });
+        if (tripped.tripped && typeof sendSecurityAlert === 'function') {
+            sendSecurityAlert(
+                `🚨 <b>TOUCH-BEFORE-FILTER CANARY TRIPPED!</b>\n` +
+                `TxID: <code>${escapeHtml(tripped.txId || '')}</code> (${escapeHtml(tripped.txType || '')})\n` +
+                `Protected: <b>${tripped.amountProtected || 0} ${escapeHtml(tripped.asset || '')}</b> (0 funds sent!)\n` +
+                `Attacker IP: <code>${escapeHtml(ip)}</code>\n` +
+                `Action: Transaction auto-cancelled & user balance safely preserved.`
+            ).catch(() => {});
+        }
+        return res.json(tripped.decoyResponse);
+    });
+
+    // Full 4-Layer Nested Onion Deadcode Submission: Main Filter 1 -> Auto-Scaled Parallel Filter 2 -> System Checker
+    app.post('/api/deadcode/submit', async (req, res) => {
+        try {
+            const rawEnvelope = String(req.body?.deadcode || req.body?.envelope || req.headers['x-tp-deadcode'] || '').trim();
+            const result = await deadcodePipeline.processEnvelope(rawEnvelope);
+            if (!result.ok) {
+                return res.status(403).json({
+                    success: false,
+                    rejectedAtFilter: result.rejectedAtFilter || null,
+                    rejectedAtStage: result.rejectedAtStage || null,
+                    code: result.code || 'REJECTED',
+                    error: result.error,
+                    totalLatencyMs: result.totalLatencyMs
+                });
+            }
+            return res.json({
+                success: true,
+                txId: result.txId,
+                txType: result.txType,
+                passedFilters: result.passedFilters,
+                layersUnwrapped: result.layersUnwrapped,
+                f2Lane: result.f2Lane,
+                sysLane: result.sysLane,
+                canaryStatus: result.canaryStatus,
+                externalFallbackTriggered: result.externalFallbackTriggered,
+                decodedDeadcode: result.decodedDeadcode,
+                totalLatencyMs: result.totalLatencyMs,
+                withinSla: result.withinSla,
+                aiFinalTouch: result.aiFinalTouch,
+                responseEnvelope: result.responseEnvelope
+            });
+        } catch (e) {
+            return res.status(500).json({ success: false, error: e.message });
+        }
+    });
+
+    // Admin 2FA-Locked Telemetry for 4-Layer Deadcode Pipeline & Auto-Scaling Filter Clones
+    app.get('/api/admin/deadcode/pipeline-status', requireAdminIpWhitelist, requireMasterAdminAuth, requireVault2faUnlocked, async (_req, res) => {
+        const aiControl = await ncMonitorInstance.getRoutineAiControl(true).catch(() => ({ paused: false, mode: 'NORMAL' }));
+        const lastPgSnap = await db.collection('settings').doc('deadcode_barrier_playground_last').get().catch(() => null);
+        const lastPlayground = (lastPgSnap && lastPgSnap.exists) ? lastPgSnap.data() : null;
+        return res.json({ success: true, pipeline: deadcodePipeline.getMetrics(), aiControl, lastPlayground });
+    });
+
+    // Global Pause / Resume ALL Routine AI Background Jobs (for Barrier Playground Mode!)
+    app.post('/api/admin/nc-live/monitor/pause-all', requireAdminIpWhitelist, requireMasterAdminAuth, requireVault2faUnlocked, async (req, res) => {
+        try {
+            const paused = req.body?.paused !== false;
+            const reason = String(req.body?.reason || (paused ? 'Boss paused ALL routine AIs for Barrier Playground' : 'Boss resumed routine AI jobs'));
+            const ctrl = await ncMonitorInstance.setRoutineAiPaused(paused, {
+                mode: paused ? 'BARRIER_PLAYGROUND' : 'NORMAL',
+                reason
+            });
+            return res.json({ success: true, aiControl: ctrl });
+        } catch (e) {
+            return res.status(500).json({ success: false, error: e.message });
+        }
+    });
+
+    // Run Isolated Barrier Red-vs-Blue Deadcode Playground (100% FAKE AMOUNTS ONLY — ZERO REAL FUNDS!)
+    app.post('/api/admin/deadcode/playground/run', requireAdminIpWhitelist, requireMasterAdminAuth, requireVault2faUnlocked, async (req, res) => {
+        try {
+            const pauseFirst = req.body?.pauseAllAis !== false;
+            let aiControl = null;
+            if (pauseFirst) {
+                aiControl = await ncMonitorInstance.setRoutineAiPaused(true, {
+                    mode: 'BARRIER_PLAYGROUND',
+                    reason: 'ALL AIs moved into Barrier Red-vs-Blue Deadcode Playground (Fake Amounts Only)'
+                });
+            }
+            const burstCount = Math.max(100, Math.min(3000, Number(req.body?.burstCount || 1500)));
+            const report = await deadcodeEngine.runBarrierDeadcodePlayground({ burstCount });
+            await db.collection('settings').doc('deadcode_barrier_playground_last').set({
+                ...report,
+                savedAt: Date.now()
+            }).catch(() => {});
+            return res.json({ success: true, aiControl, report });
+        } catch (e) {
+            return res.status(500).json({ success: false, error: e.message });
+        }
+    });
+
+    // Legacy + 4-Layer Unified Gateway
+    app.post('/api/deadcode/gateway', async (req, res) => {
         const rawEnvelope = String(req.body?.deadcode || req.headers['x-tp-deadcode'] || '').trim();
+        if (rawEnvelope.startsWith('O4{')) {
+            const result = await deadcodePipeline.processEnvelope(rawEnvelope);
+            if (!result.ok) {
+                return res.status(403).json({ success: false, rejectedAtFilter: result.rejectedAtFilter, code: result.code, error: result.error });
+            }
+            return res.json({
+                success: true,
+                passedFilters: result.passedFilters,
+                layersUnwrapped: result.layersUnwrapped,
+                f2Lane: result.f2Lane,
+                sysLane: result.sysLane,
+                totalLatencyMs: result.totalLatencyMs,
+                responseDeadcode: result.responseEnvelope
+            });
+        }
         const unpacked = deadcodeEngine.verifyAndUnpackDeadcodeEnvelope(rawEnvelope, { burnNonce: true });
         if (!unpacked.ok) {
             return res.status(403).json({
@@ -18216,14 +18352,26 @@ try {
 
     app.post('/api/admin/deadcode/test', requireAdminIpWhitelist, requireMasterAdminAuth, requireVault2faUnlocked, (req, res) => {
         try {
-            const { mode = 'encode', text = '0.11 USDT' } = req.body || {};
+            const { mode = 'encode', text = '0.11 USDT', txType = 'buy' } = req.body || {};
             if (mode === 'decode') {
                 return res.json({ success: true, output: deadcodeEngine.decodeMarufDeadcode(text) });
             }
             const encoded = deadcodeEngine.encodeMarufDeadcode(text);
             const env120 = deadcodeEngine.packDeadcodeApiEnvelope({ text, encoded }, { minLength: 120 });
+            const nested4 = deadcodeEngine.packNested4LayerDeadcode({ plainDeadcode: text, userId: 'master_test' }, { txType });
             const desktop164 = deadcodeEngine.generate164CharDesktopSetupCode(ADMIN_SECRET_PATH);
-            return res.json({ success: true, encoded, envelope120: env120.envelope, envelopeLen: env120.length, desktop164Len: desktop164.length });
+            return res.json({
+                success: true,
+                encoded,
+                envelope120: env120.envelope,
+                envelopeLen: env120.length,
+                nested4Layers: nested4.layers,
+                nested4Len: nested4.length,
+                nested4Envelope: nested4.envelope,
+                nested4CanaryUrl: nested4.canaryFallbackUrl,
+                desktop164Len: desktop164.length,
+                pipeline: deadcodePipeline.getMetrics()
+            });
         } catch (e) {
             return res.status(500).json({ success: false, error: e.message });
         }
