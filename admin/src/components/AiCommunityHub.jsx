@@ -71,12 +71,12 @@ function RobotSeatAvatar({ member, onClick, onTrack, onLike, expandedReply, onTo
           </p>
           <div className="mt-1.5 flex items-center justify-between gap-2">
             <a
-              href={`${window.location.pathname.replace(/\/community\/?$/, '')}/notepad/${member.id}`}
+              href={`${window.location.pathname.replace(/\/community\/?$/, '')}/notepad/${member.id}/1`}
               target="_blank"
               rel="noreferrer"
               className="text-[9.5px] font-black text-cyan-300 hover:text-cyan-200 underline"
             >
-              🔗 Open Notepad (New Tab)
+              🔗 Notepad Page 1 ↗
             </a>
             {!isThrone && !member.isTop3Reply && (
               <button
@@ -777,12 +777,12 @@ export default function AiCommunityHub({ apiBase }) {
                 <p className="text-xs text-slate-200 leading-relaxed">{rep.text}</p>
                 <div className="pt-1 flex justify-between items-center text-[10px] text-slate-400 flex-wrap gap-1">
                   <a
-                    href={`${window.location.pathname.replace(/\/community\/?$/, '')}/notepad/${rep.memberId}`}
+                    href={`${window.location.pathname.replace(/\/community\/?$/, '')}/notepad/${rep.memberId}/1`}
                     target="_blank"
                     rel="noreferrer"
                     className="font-black text-cyan-300 hover:text-cyan-200 underline"
                   >
-                    🔗 Notepad Link ↗
+                    🔗 Notepad /1 ↗
                   </a>
                   <div className="flex gap-1.5">
                     <button

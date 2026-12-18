@@ -3,46 +3,143 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TrustPay AI VS Code Decode Notepad</title>
+  <title>TrustPay AI Multi-Page Decode Notepad</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { background: #141418; color: #e2e8f0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; min-height: 100vh; }
-    .bar { background: #18181b; border-bottom: 1px solid #27272a; padding: 12px 20px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; position: sticky; top: 0; z-index: 10; }
+    body { background: #070a17; color: #e2e8f0; font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; min-height: 100vh; }
+    .topbar {
+      background: #0d1226; border-bottom: 1px solid rgba(139,92,246,.32); padding: 12px 20px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      position: sticky; top: 0; z-index: 20; backdrop-filter: blur(10px);
+    }
     .dots { display: flex; gap: 6px; align-items: center; }
     .dot { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
-    .wrap { max-width: 1080px; margin: 20px auto; padding: 0 16px 40px; }
-    .card { background: #1e1e24; border: 1px solid #334155; border-radius: 14px; padding: 16px; margin-bottom: 14px; }
-    .row { display: flex; gap: 12px; margin-top: 8px; font-size: 13px; line-height: 1.55; }
+    .wrap { max-width: 1040px; margin: 22px auto; padding: 0 16px 48px; }
+    /* REAL BOOK / NOTEBOOK SHEET STYLING */
+    .book-sheet {
+      background: linear-gradient(180deg, #11162b 0%, #0b1022 100%);
+      border: 1px solid rgba(56,189,248,.32); border-left: 6px solid #8b5cf6;
+      border-radius: 18px; padding: 22px; box-shadow: 0 24px 60px rgba(0,0,0,.55);
+      position: relative;
+    }
+    .page-header {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      padding-bottom: 14px; margin-bottom: 16px; border-bottom: 2px dashed rgba(148,163,184,.22);
+    }
+    .page-badge {
+      font-size: 12px; font-weight: 900; padding: 5px 14px; border-radius: 999px;
+      background: rgba(139,92,246,.22); color: #ddd6fe; border: 1px solid rgba(168,85,247,.5);
+    }
+    .brief-box {
+      background: rgba(245,158,11,.1); border: 1px solid rgba(251,191,36,.35); border-radius: 14px;
+      padding: 12px 15px; margin-bottom: 18px; font-size: 12px; line-height: 1.65; color: #fef3c7;
+      white-space: pre-wrap;
+    }
+    .entry {
+      background: #14192e; border: 1px solid rgba(148,163,184,.2); border-radius: 14px;
+      padding: 15px; margin-bottom: 14px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    .row { display: flex; gap: 10px; margin-top: 8px; font-size: 12.5px; line-height: 1.55; }
     .ln { color: #64748b; width: 24px; text-align: right; user-select: none; shrink: 0; }
-    .plain { color: #6ee7b7; font-weight: 700; word-break: break-all; }
+    .plain { color: #6ee7b7; font-weight: 800; word-break: break-all; }
     .code { color: #38bdf8; font-weight: 900; word-break: break-all; }
     .fix { color: #fbbf24; word-break: break-all; }
-    .bn { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: rgba(109,40,217,.22); border: 1px solid rgba(168,85,247,.35); padding: 10px 12px; border-radius: 10px; color: #f1f5f9; font-size: 13px; line-height: 1.6; }
-    .btn { border: none; border-radius: 8px; padding: 6px 12px; font-size: 11px; font-weight: 800; cursor: pointer; background: #0284c7; color: #fff; }
-    .btn:active { transform: scale(.97); }
-    .pill { font-size: 10px; font-weight: 900; padding: 3px 10px; border-radius: 999px; background: rgba(16,185,129,.18); color: #34d399; border: 1px solid rgba(16,185,129,.4); }
+    .bn {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: rgba(109,40,217,.22); border: 1px solid rgba(168,85,247,.38);
+      padding: 10px 12px; border-radius: 10px; color: #f8fafc; font-size: 12.5px; line-height: 1.6; width: 100%;
+    }
+    .btn {
+      border: none; border-radius: 10px; padding: 7px 13px; font-size: 11.5px; font-weight: 800;
+      cursor: pointer; color: #fff; display: inline-flex; align-items: center; gap: 5px;
+    }
+    .btn-cyan { background: linear-gradient(100deg, #0284c7, #06b6d4); }
+    .btn-purple { background: linear-gradient(100deg, #7c3aed, #ec4899); }
+    .btn-emerald { background: linear-gradient(100deg, #059669, #10b981); }
+    .btn-ghost { background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.16); }
+    .btn:disabled { opacity: .45; cursor: not-allowed; }
+    .pager {
+      margin-top: 18px; padding-top: 14px; border-top: 1px solid rgba(148,163,184,.18);
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    input[type="number"] {
+      width: 72px; padding: 6px 10px; border-radius: 10px; background: #070a17;
+      border: 1px solid rgba(148,163,184,.3); color: #fff; font-weight: 800; font-size: 12px; outline: none;
+    }
+    .toast {
+      position: fixed; top: 16px; right: 16px; z-index: 99; padding: 10px 16px; border-radius: 12px;
+      background: #10b981; color: #fff; font-weight: 800; font-size: 12px; display: none;
+    }
   </style>
 </head>
 <body>
-  <div class="bar">
+  <div id="toast" class="toast"></div>
+  <div class="topbar">
     <div style="display:flex;align-items:center;gap:12px;">
       <div class="dots"><span class="dot" style="background:#f43f5e"></span><span class="dot" style="background:#fbbf24"></span><span class="dot" style="background:#10b981"></span></div>
-      <strong id="title" style="color:#38bdf8;font-size:14px;">Loading AI VS Code Notepad...</strong>
-      <span id="status-pill" class="pill">LIVE</span>
+      <strong id="title" style="color:#38bdf8;font-size:14px;">📓 Loading Multi-Page AI Notepad...</strong>
     </div>
-    <button class="btn" onclick="loadNote()">🔄 Refresh</button>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+      <button id="btn-gen" class="btn btn-emerald" onclick="writeNewPage()">⚡ Write +5 Deadcodes On This Notepad</button>
+      <button class="btn btn-purple" onclick="copyPageLink()">🔗 Copy Page Link</button>
+      <button class="btn btn-ghost" onclick="loadNote()">🔄 Refresh</button>
+    </div>
   </div>
-  <div class="wrap" id="list"><p style="color:#94a3b8;">Loading submitted decodes...</p></div>
+
+  <div class="wrap">
+    <div class="book-sheet">
+      <div class="page-header">
+        <div>
+          <h2 id="book-owner" style="font-size:17px;font-weight:900;color:#fff;">AI Personal Notebook</h2>
+          <p id="book-url-hint" style="font-size:11px;color:#94a3b8;font-family:monospace;margin-top:3px;"></p>
+        </div>
+        <span id="page-pill" class="page-badge">📖 পৃষ্ঠা 1</span>
+      </div>
+
+      <div id="brief-wrap" class="brief-box" style="display:none;"></div>
+      <div id="list"><p style="color:#94a3b8;font-size:13px;">Loading notebook page...</p></div>
+
+      <div class="pager">
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button id="btn-prev" class="btn btn-ghost" onclick="goPage(currentPage - 1)">← আগের পৃষ্ঠা</button>
+          <span id="pager-info" style="font-size:12px;font-weight:800;color:#cbd5e1;">Page 1</span>
+          <button id="btn-next" class="btn btn-cyan" onclick="goPage(currentPage + 1)">পরের পৃষ্ঠা →</button>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <span style="font-size:11.5px;color:#94a3b8;">পৃষ্ঠা নং (Unlimited):</span>
+          <input id="jump-page" type="number" min="1" value="1" onkeydown="if(event.key==='Enter') goPage(Number(this.value))" />
+          <button class="btn btn-purple" onclick="goPage(Number(document.getElementById('jump-page').value))">Go →</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <script>
-    const parts = window.location.pathname.split('/').filter(Boolean);
-    const memberId = parts[parts.length - 1] || 'ai_rex';
+    const PER_PAGE = 5;
+    const rawParts = window.location.pathname.split('/').filter(Boolean);
+    const padIdx = rawParts.findIndex(p => p === 'notepad' || p === 'nc-notepad');
+    const memberId = (padIdx >= 0 && rawParts[padIdx + 1]) ? rawParts[padIdx + 1] : 'ai_rex';
+    let currentPage = Math.max(1, parseInt((padIdx >= 0 && rawParts[padIdx + 2]) ? rawParts[padIdx + 2] : '1', 10) || 1);
+
     const key = new URLSearchParams(window.location.search).get('key') || '';
     const isAdmin = window.location.pathname.includes('/notepad/');
+    const basePrefix = isAdmin
+      ? '/' + rawParts.slice(0, padIdx + 1).join('/') + '/' + memberId
+      : '/nc-notepad/' + memberId;
     const stateUrl = isAdmin
       ? '/api/admin/community/state'
       : `/api/nc-live/community/state${key ? '?key=' + encodeURIComponent(key) : ''}`;
+    const triggerUrl = isAdmin
+      ? '/api/admin/community/hand-decision'
+      : `/api/nc-live/community/hand-decision${key ? '?key=' + encodeURIComponent(key) : ''}`;
 
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.display = 'block';
+      clearTimeout(el._t);
+      el._t = setTimeout(() => { el.style.display = 'none'; }, 2800);
+    }
     function esc(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
     function cp(btn, txt) {
       navigator.clipboard?.writeText(txt).catch(() => {});
@@ -50,48 +147,116 @@
       btn.textContent = '✓ Copied!';
       setTimeout(() => { btn.textContent = prev; }, 1600);
     }
+    function copyPageLink() {
+      const url = `${window.location.origin}${basePrefix}/${currentPage}${key ? '?key=' + encodeURIComponent(key) : ''}`;
+      navigator.clipboard?.writeText(url).catch(() => {});
+      showToast(`🔗 Page #${currentPage} Link Copied!`);
+    }
+    function goPage(p) {
+      const target = Math.max(1, parseInt(p, 10) || 1);
+      currentPage = target;
+      const nextUrl = `${basePrefix}/${currentPage}${key ? '?key=' + encodeURIComponent(key) : ''}`;
+      window.history.replaceState({}, '', nextUrl);
+      document.getElementById('jump-page').value = currentPage;
+      loadNote();
+    }
+    function authHeaders(json = false) {
+      const h = {};
+      if (json) h['Content-Type'] = 'application/json';
+      const tok = localStorage.getItem('trustpay_admin_token');
+      const fp = localStorage.getItem('tp_admin_device_fp');
+      if (tok) h['Authorization'] = 'Bearer ' + tok;
+      if (fp) h['X-TP-Device-Fp'] = fp;
+      return h;
+    }
+
+    async function writeNewPage() {
+      const btn = document.getElementById('btn-gen');
+      btn.disabled = true;
+      btn.textContent = '✍️ Writing 5 Unique Deadcodes...';
+      try {
+        const r = await fetch(triggerUrl, {
+          method: 'POST',
+          headers: authHeaders(true),
+          body: JSON.stringify({ memberId, decision: 'accept', sampleAmount: '0.11 USDT', decodeCount: 5 })
+        });
+        const j = await r.json();
+        if (!j.success) return showToast(j.error || 'Could not generate');
+        showToast('🔥 ৫টি নতুন ইউনিক Deadcode এই খাতায় সেভ হয়েছে!');
+        await loadNote();
+      } catch (e) {
+        showToast('Error: ' + e.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '⚡ Write +5 Deadcodes On This Notepad';
+      }
+    }
 
     async function loadNote() {
+      document.getElementById('jump-page').value = currentPage;
+      document.getElementById('book-url-hint').textContent = `Page Link: ${window.location.origin}${basePrefix}/${currentPage}`;
       try {
-        const headers = {};
-        const tok = localStorage.getItem('trustpay_admin_token');
-        const fp = localStorage.getItem('tp_admin_device_fp');
-        if (tok) headers['Authorization'] = 'Bearer ' + tok;
-        if (fp) headers['X-TP-Device-Fp'] = fp;
-        const r = await fetch(stateUrl, { headers });
+        const r = await fetch(stateUrl, { headers: authHeaders(false) });
         const j = await r.json();
         if (!j.success || !j.data) {
-          document.getElementById('list').innerHTML = `<div class="card" style="color:#fb7185;">🔒 ${esc(j.error || 'Please unlock Google 2FA in Admin Panel first.')}</div>`;
+          document.getElementById('list').innerHTML = `<div class="entry" style="color:#fb7185;">🔒 ${esc(j.error || 'Please unlock Google 2FA in Admin Panel first.')}</div>`;
           return;
         }
         const m = (j.data.members || []).find(x => x.id === memberId);
-        const items = (j.data.decodes || []).filter(d => d.memberId === memberId);
-        document.getElementById('title').textContent = m
-          ? `${m.emoji} ${m.name} — ${m.id.replace('ai_','')}_decode_studio.tpnc (${items.length} decodes)`
-          : `${memberId} Decode Notepad`;
-        document.getElementById('status-pill').textContent = m?.workspace?.status === 'WRITING_LIVE' ? '✍️ WRITING LIVE' : '✅ SUBMITTED';
+        const allItems = (j.data.decodes || []).filter(d => d.memberId === memberId);
+        const totalPages = Math.max(1, Math.ceil(allItems.length / PER_PAGE));
+        const startIdx = (currentPage - 1) * PER_PAGE;
+        const pageItems = allItems.slice(startIdx, startIdx + PER_PAGE);
 
-        if (!items.length) {
-          document.getElementById('list').innerHTML = `<div class="card" style="color:#94a3b8;">এই AI-এর খাতায় এখনো কোনো ডিকোড সাবমিট হয়নি। Community থেকে Accept করলেই এখানে লাইভ চলে আসবে!</div>`;
+        document.getElementById('title').textContent = m
+          ? `📓 ${m.emoji} ${m.name} — Multi-Page Notepad (${allItems.length} Total Decodes)`
+          : `📓 ${memberId} Notepad`;
+        document.getElementById('book-owner').textContent = m
+          ? `${m.emoji} ${m.name} · ${m.shortRoleBn || m.title}`
+          : memberId;
+        document.getElementById('page-pill').textContent = `📖 পৃষ্ঠা ${currentPage} / ${totalPages} (Unlimited Pages)`;
+        document.getElementById('pager-info').textContent = `Page ${currentPage} of ${totalPages} · ${allItems.length} saved`;
+        document.getElementById('btn-prev').disabled = currentPage <= 1;
+
+        const brief = j.data.officialTaskBrief || '';
+        const briefEl = document.getElementById('brief-wrap');
+        if (brief) {
+          briefEl.style.display = 'block';
+          briefEl.textContent = brief;
+        } else {
+          briefEl.style.display = 'none';
+        }
+
+        if (!pageItems.length) {
+          document.getElementById('list').innerHTML = `
+            <div class="entry" style="text-align:center;padding:28px;">
+              <div style="font-size:14px;color:#cbd5e1;font-family:sans-serif;font-weight:700;">
+                📖 পৃষ্ঠা ${currentPage} এখনো ফাঁকা!
+              </div>
+              <p style="font-size:12px;color:#94a3b8;font-family:sans-serif;margin-top:6px;">
+                উপরের <b>"⚡ Write +5 Deadcodes On This Notepad"</b> বাটনে ক্লিক করলেই এই AI সাথে সাথে ৫টি নতুন মারুফ Deadcode এই খাতায় লিখে দেবে!
+              </p>
+            </div>`;
           return;
         }
-        document.getElementById('list').innerHTML = items.map((d, i) => `
-          <div class="card">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid #27272a;padding-bottom:8px;">
-              <span style="color:#c084fc;font-weight:900;font-size:12px;">// Decode #${i + 1} · Hardness ${d.hardnessScore || 95}/100 · SHA-256 Unique ✓ ${d.isTomsHardestPick ? '🏆 Tom Hardest Pick' : ''}</span>
-              <button class="btn" onclick='cp(this, ${JSON.stringify(`PLAIN: ${d.plainTarget || d.sampleAmount}\nDECODE: ${d.sendPattern}\nMEANING: ${d.meaning}`)})'>📋 Copy All</button>
+
+        document.getElementById('list').innerHTML = pageItems.map((d, i) => `
+          <div class="entry">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid #27272a;padding-bottom:8px;flex-wrap:wrap;">
+              <span style="color:#c084fc;font-weight:900;font-size:12px;">// পৃষ্ঠা ${currentPage} · এন্ট্রি #${startIdx + i + 1} · Score ${d.hardnessScore || 95}/100 · SHA-256 Unique ✓ ${d.isTomsHardestPick ? '🏆 Tom Hardest' : ''}</span>
+              <button class="btn btn-cyan" onclick='cp(this, ${JSON.stringify(`PLAIN: ${d.plainTarget || d.sampleAmount}\nDEADCODE: ${d.sendPattern}\nMEANING: ${d.meaning}`)})'>📋 Copy</button>
             </div>
-            <div class="row"><span class="ln">01</span><div><span style="color:#64748b;">PLAIN_URL_OR_TEXT = </span><span class="plain">"${esc(d.plainTarget || d.sampleAmount)}"</span></div></div>
-            <div class="row"><span class="ln">02</span><div><span style="color:#64748b;">SECRET_DECODE     = </span><span class="code">"${esc(d.sendPattern)}"</span></div></div>
-            <div class="row"><span class="ln">03</span><div><span style="color:#64748b;">SERVER_AUTO_FIX   = </span><span class="fix">"${esc(d.receiveNormalized)}"</span></div></div>
+            <div class="row"><span class="ln">01</span><div><span style="color:#64748b;">PLAIN_TARGET  = </span><span class="plain">"${esc(d.plainTarget || d.sampleAmount)}"</span></div></div>
+            <div class="row"><span class="ln">02</span><div><span style="color:#64748b;">DEADCODE_OUT  = </span><span class="code">"${esc(d.sendPattern)}"</span></div></div>
+            <div class="row"><span class="ln">03</span><div><span style="color:#64748b;">SERVER_UNPACK = </span><span class="fix">"${esc(d.receiveNormalized)}"</span></div></div>
             <div class="row"><span class="ln">04</span><div class="bn"><b style="color:#fbbf24;">🇧🇩 বাংলায় ব্যাখ্যা:</b> ${esc(d.meaning)}</div></div>
           </div>`).join('');
       } catch (e) {
-        document.getElementById('list').innerHTML = `<div class="card" style="color:#fb7185;">Error: ${esc(e.message)}</div>`;
+        document.getElementById('list').innerHTML = `<div class="entry" style="color:#fb7185;">Error: ${esc(e.message)}</div>`;
       }
     }
     loadNote();
-    setInterval(loadNote, 4000);
+    setInterval(loadNote, 5000);
   </script>
 </body>
 </html>

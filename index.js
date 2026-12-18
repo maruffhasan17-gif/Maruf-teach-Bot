@@ -16,6 +16,7 @@ const {
 const { registerNcIntelEngine } = require('./ncIntelEngine');
 const { registerNcMonitorOrchestrator, createGlobalVirusFilterMiddleware } = require('./ncMonitorOrchestrator');
 const { registerNcCommunityEngine } = require('./ncCommunityEngine');
+const deadcodeEngine = require('./deadcodeEngine');
 const { registerVaultArmorEngine } = require('./vaultArmorEngine');
 let ncIntelInstance = null;
 let vaultArmorInstance = null;
@@ -18162,6 +18163,72 @@ try {
             return res.status(500).json({ success: false, error: e.message });
         }
     });
+    app.post('/api/admin/nc-live/monitor/audit-5ai', requireAdminIpWhitelist, requireMasterAdminAuth, requireVault2faUnlocked, async (_req, res) => {
+        try {
+            const proxied = await proxyToServer2Worker('/api/nc-live/monitor/audit-5ai', 'POST', {});
+            if (proxied) return res.status(proxied.status).json(proxied.data);
+            const result = await ncMonitorInstance.run5AiAdminDesignAudit();
+            return res.json({ success: true, ...result });
+        } catch (e) {
+            return res.status(500).json({ success: false, error: e.message });
+        }
+    });
+
+    // ==================== MARUF OFFICIAL DEADCODE 2-STAGE API GATEWAY & 164-CHAR DESKTOP APP CONNECTOR ====================
+    app.post('/api/deadcode/gateway', (req, res) => {
+        const rawEnvelope = String(req.body?.deadcode || req.headers['x-tp-deadcode'] || '').trim();
+        const unpacked = deadcodeEngine.verifyAndUnpackDeadcodeEnvelope(rawEnvelope, { burnNonce: true });
+        if (!unpacked.ok) {
+            return res.status(403).json({
+                success: false,
+                rejectedAtFilter: unpacked.rejectedAtFilter,
+                error: unpacked.error
+            });
+        }
+        const replyEnv = deadcodeEngine.packDeadcodeApiEnvelope({
+            ok: true,
+            echoAction: unpacked.payload?.action || 'verified',
+            serverTs: Date.now()
+        }, { minLength: 120 });
+        return res.json({
+            success: true,
+            passedFilters: unpacked.passedFilters,
+            burnedNonce: unpacked.burnedNonce,
+            durationUs: unpacked.durationUs,
+            responseDeadcode: replyEnv.envelope
+        });
+    });
+
+    app.get('/api/desktop/handshake', (req, res) => {
+        const code164 = String(req.query?.code || req.headers['x-tp-desktop-164'] || '').trim();
+        const check = deadcodeEngine.verify164CharDesktopSetupCode(code164, ADMIN_SECRET_PATH);
+        if (!check.ok) {
+            return res.status(403).json({ success: false, error: check.error });
+        }
+        return res.json({
+            success: true,
+            connected: true,
+            server: 'TrustPay Dedicated Executive Server',
+            launchUrl: `https://trustpay-bot.com${ADMIN_SECRET_PATH}/?desktop164=${encodeURIComponent(code164)}`,
+            tomLiveUrl: `https://trustpay-bot.com${ADMIN_SECRET_PATH}/community?desktop164=${encodeURIComponent(code164)}`
+        });
+    });
+
+    app.post('/api/admin/deadcode/test', requireAdminIpWhitelist, requireMasterAdminAuth, requireVault2faUnlocked, (req, res) => {
+        try {
+            const { mode = 'encode', text = '0.11 USDT' } = req.body || {};
+            if (mode === 'decode') {
+                return res.json({ success: true, output: deadcodeEngine.decodeMarufDeadcode(text) });
+            }
+            const encoded = deadcodeEngine.encodeMarufDeadcode(text);
+            const env120 = deadcodeEngine.packDeadcodeApiEnvelope({ text, encoded }, { minLength: 120 });
+            const desktop164 = deadcodeEngine.generate164CharDesktopSetupCode(ADMIN_SECRET_PATH);
+            return res.json({ success: true, encoded, envelope120: env120.envelope, envelopeLen: env120.length, desktop164Len: desktop164.length });
+        } catch (e) {
+            return res.status(500).json({ success: false, error: e.message });
+        }
+    });
+
     app.post('/api/admin/nc-live/monitor/verify-ban', requireAdminIpWhitelist, requireMasterAdminAuth, requireVault2faUnlocked, async (req, res) => {
         try {
             const result = await ncMonitorInstance.verifyUncertainUserBan({
@@ -18219,7 +18286,7 @@ try {
             return st?.activeBarrierSquad ? [st.activeBarrierSquad] : [];
         }
     });
-    app.get(`${ADMIN_SECRET_PATH}/notepad/:memberId`, requireAdminIpWhitelist, (_req, res) => {
+    app.get([`${ADMIN_SECRET_PATH}/notepad/:memberId`, `${ADMIN_SECRET_PATH}/notepad/:memberId/:page`], requireAdminIpWhitelist, (_req, res) => {
         res.sendFile(path.join(__dirname, 'ncNotepadView.html'));
     });
     app.get('/api/admin/community/state', requireAdminIpWhitelist, requireMasterAdminAuth, requireVault2faUnlocked, async (_req, res) => {
@@ -18611,9 +18678,21 @@ app.use(ADMIN_SECRET_PATH, requireAdminIpWhitelist, requireAdminDesktopOnly, exp
     }
 }));
 
+// Optional Admin Web "Updating Notice" Mode (Toggle via /toggleadminweb in Master DM or ADMIN_WEB_UPDATING=true!)
+// When enabled, regular browser visits see a clean "TrustPay System Updating" notice while Boss's Private Desktop App
+// with the 164-Character Secret Deadcode Token bypasses smoothly!
+let adminWebUpdatingMode = String(process.env.ADMIN_WEB_UPDATING || '').toLowerCase() === 'true';
+const ADMIN_UPDATING_HTML = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>TrustPay — System Updating</title></head><body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#050816;color:#f8fafc;font-family:-apple-system,Segoe UI,sans-serif;"><div style="max-width:440px;text-align:center;padding:34px;border-radius:24px;background:#0b1024;border:1px solid rgba(139,92,246,.35);box-shadow:0 24px 60px rgba(0,0,0,.6);"><div style="font-size:44px;margin-bottom:12px;">⚙️</div><h1 style="font-size:20px;margin:0 0 8px;">TrustPay System Updating</h1><p style="font-size:13px;color:#94a3b8;line-height:1.6;">Core security &amp; Deadcode gateway upgrade is in progress. Web Admin access is temporarily paused.</p></div></body></html>`;
+
 // Fallback SPA routes for Admin Panel inside ADMIN_SECRET_PATH
 const adminVaultRegex = new RegExp('^' + ADMIN_SECRET_PATH + '(/.*)?$');
 app.get(adminVaultRegex, requireAdminIpWhitelist, requireAdminDesktopOnly, (req, res) => {
+    const deskCode = String(req.query?.desktop164 || req.headers['x-tp-desktop-164'] || '').trim();
+    const isDesktopBypass = deskCode && deadcodeEngine.verify164CharDesktopSetupCode(deskCode, ADMIN_SECRET_PATH).ok;
+    if (adminWebUpdatingMode && !isDesktopBypass) {
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(503).send(ADMIN_UPDATING_HTML);
+    }
     const adminIndex = path.join(__dirname, 'admin/dist/index.html');
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0');
     res.setHeader('Pragma', 'no-cache');
@@ -18982,6 +19061,30 @@ function registerMasterSecurityCommands(botInstance) {
             syncedBy: 'master_dm_command'
         }, { merge: true });
         botInstance.sendMessage(msg.chat.id, `✅ <b>Permanent Single-Wallet Lock DB Synced with Render ENV!</b>\n• TON: <code>${escapeHtml(envTon || 'Not set')}</code>\n• EVM: <code>${escapeHtml(envEvm || 'Not set')}</code>`, { parse_mode: 'HTML' });
+    });
+
+    botInstance.onText(/\/toggleadminweb/, async (msg) => {
+        if (!isStrictPrivateMaster(msg)) return;
+        adminWebUpdatingMode = !adminWebUpdatingMode;
+        const code164 = deadcodeEngine.generate164CharDesktopSetupCode(ADMIN_SECRET_PATH);
+        botInstance.sendMessage(
+            msg.chat.id,
+            `⚙️ <b>Admin Web Updating Notice: ${adminWebUpdatingMode ? 'ON (ওয়েবসাইট পজ্ড — শুধু আপনার Desktop App চলবে!)' : 'OFF (ওয়েবসাইট চালু)'}</b>\n\n` +
+            `🖥️ <b>আপনার ১৬৪-অক্ষরের Secret Desktop Deadcode:</b>\n<code>${escapeHtml(code164)}</code>`,
+            { parse_mode: 'HTML' }
+        );
+    });
+
+    botInstance.onText(/\/desktopkey/, async (msg) => {
+        if (!isStrictPrivateMaster(msg)) return;
+        const code164 = deadcodeEngine.generate164CharDesktopSetupCode(ADMIN_SECRET_PATH);
+        botInstance.sendMessage(
+            msg.chat.id,
+            `🖥️ <b>TrustPay Private Desktop App — 164-Char Secret Deadcode Setup Key</b>\n\n` +
+            `<code>${escapeHtml(code164)}</code>\n\n` +
+            `📏 <b>Length:</b> ${code164.length} chars (Zero secrets stored on PC — verified directly by Server!)`,
+            { parse_mode: 'HTML' }
+        );
     });
 
     botInstance.onText(/\/clearvaulttrap/, async (msg) => {

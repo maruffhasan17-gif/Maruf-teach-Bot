@@ -279,6 +279,15 @@ app.post('/api/nc-live/monitor/audit-now', requireArenaKey, async (_req, res) =>
     }
 });
 
+app.post('/api/nc-live/monitor/audit-5ai', requireArenaKey, async (_req, res) => {
+    try {
+        const result = await ncMonitor.run5AiAdminDesignAudit();
+        return res.json({ success: true, ...result });
+    } catch (e) {
+        return res.status(500).json({ success: false, error: e.message });
+    }
+});
+
 app.post('/api/nc-live/monitor/verify-ban', requireArenaKey, async (req, res) => {
     try {
         const result = await ncMonitor.verifyUncertainUserBan({
@@ -292,7 +301,7 @@ app.post('/api/nc-live/monitor/verify-ban', requireArenaKey, async (req, res) =>
 });
 
 // ==================== EXECUTIVE BOARDROOM COMMUNITY ====================
-app.get('/nc-notepad/:memberId', requireArenaKey, (_req, res) => {
+app.get(['/nc-notepad/:memberId', '/nc-notepad/:memberId/:page'], requireArenaKey, (_req, res) => {
     res.sendFile(path.join(__dirname, 'ncNotepadView.html'));
 });
 app.get('/api/nc-live/community/state', requireArenaKey, async (_req, res) => {

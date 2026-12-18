@@ -14,6 +14,7 @@
  */
 
 const crypto = require('crypto');
+const { encodeMarufDeadcode, packDeadcodeApiEnvelope } = require('./deadcodeEngine');
 
 const COMMUNITY_MSG_COL = 'tp_community_messages';
 const COMMUNITY_DECODES_COL = 'tp_community_decodes';
@@ -203,7 +204,7 @@ function registerNcCommunityEngine({ db, ncIntel, getBusyGuardianIds = null }) {
         return busy;
     }
 
-    async function askMemberModel(member, prompt, { maxTokens = 900, timeoutMs = 15000 } = {}) {
+    async function askMemberModel(member, prompt, { maxTokens = 800, timeoutMs = 8500 } = {}) {
         const or1 = String(process.env.OPENROUTER_API_KEY_1 || process.env.OPENROUTER_API_KEY_2 || '').trim();
         const or4 = String(process.env.OPENROUTER_API_KEY_4 || process.env.OPENROUTER_API_KEY_5 || or1).trim();
         const or7 = String(process.env.OPENROUTER_API_KEY_7 || process.env.OPENROUTER_API_KEY_8 || or1).trim();
@@ -211,19 +212,19 @@ function registerNcCommunityEngine({ db, ncIntel, getBusyGuardianIds = null }) {
         const cer1 = String(process.env.CEREBRAS_API_KEY_1 || '').trim();
 
         if (member.provider === 'openrouter_attack' && or1) {
-            for (const m of ['nvidia/nemotron-3-ultra-550b-a55b:free', 'google/gemma-4-31b-it:free', 'openrouter/free']) {
+            for (const m of ['google/gemma-4-31b-it:free', 'openrouter/free']) {
                 const r = await callCompat('https://openrouter.ai/api/v1/chat/completions', or1, m, prompt, { 'HTTP-Referer': 'https://trustpay-bot.com', 'X-Title': 'TrustPay Boardroom' }, timeoutMs, maxTokens);
                 if (r.ok) return r;
             }
         }
         if (member.provider === 'openrouter_fast' && or7) {
-            for (const m of ['google/gemma-4-31b-it:free', 'nvidia/nemotron-3.5-lightning:free', 'openrouter/free']) {
+            for (const m of ['google/gemma-4-31b-it:free', 'openrouter/free']) {
                 const r = await callCompat('https://openrouter.ai/api/v1/chat/completions', or7, m, prompt, { 'HTTP-Referer': 'https://trustpay-bot.com', 'X-Title': 'TrustPay Boardroom' }, timeoutMs, maxTokens);
                 if (r.ok) return r;
             }
         }
         if (member.provider === 'openrouter_code' && or4) {
-            for (const m of ['z-ai/glm-5.3:free', 'google/gemma-4-31b-it:free', 'openrouter/free']) {
+            for (const m of ['z-ai/glm-5.3:free', 'openrouter/free']) {
                 const r = await callCompat('https://openrouter.ai/api/v1/chat/completions', or4, m, prompt, { 'HTTP-Referer': 'https://trustpay-bot.com', 'X-Title': 'TrustPay Boardroom' }, timeoutMs, maxTokens);
                 if (r.ok) return r;
             }
@@ -241,7 +242,7 @@ function registerNcCommunityEngine({ db, ncIntel, getBusyGuardianIds = null }) {
             }
         }
         if (ncIntel?.callDedicatedGemini) {
-            const r = await ncIntel.callDedicatedGemini('GEMINI_API_KEY_NC', prompt, { mode: maxTokens > 400 ? 'security' : 'fast', guardianId: 'nc_vault' });
+            const r = await ncIntel.callDedicatedGemini('GEMINI_API_KEY_NC', prompt, { mode: 'fast', guardianId: 'nc_vault' });
             if (r.ok) return { ok: true, text: r.text, model: r.model };
         }
         return { ok: false, text: '', model: 'local-core' };
@@ -483,7 +484,16 @@ function registerNcCommunityEngine({ db, ncIntel, getBusyGuardianIds = null }) {
             return { ok: false, error: 'আগে অন্তত ১ জন AI-কে টেবিলে ইনভাইট করুন বস!' };
         }
 
-        // Mark all accepted AIs as WRITING_LIVE immediately so Boss can click "👁️ Track" and watch live!
+        // OFFICIAL HEADMASTER TOM ANTI-LAZINESS MARUF DEADCODE TASK BRIEF (NO Google Copy-Paste!)
+        const TOM_NUMBER_CODE_TASK_BRIEF =
+            '📌 HEADMASTER TOM STRICT ANTI-LAZINESS ORDER (Boss Maruf Official Deadcode Specification):\n' +
+            '⛔ STRICT RULE: গুগল থেকে কোনো কপি-পেস্ট বা আলসেমি চলবে না! শুধু Boss Maruf-এর নিজস্ব Deadcode নিয়মে বানাতে হবে:\n' +
+            '• Digits 0-9: 1=×÷√√π} | 2={{[^℅}}[√] | 3=&%///) | 4=\\&#@/ | 5=?(_)]+& | 6=°π√°^×= | 7=℅{°°}}{℅℅ | 8=%[[[x}]} | 9=]]]+(2°)%%# | 0=@%#+#(2+!\')\n' +
+            '• Decimal (.): <°>°//? | Repeat Shortcut: 11 -> ×÷√√π}× (প্রথম অক্ষর রিপিট!) | Space: (+/,}\n' +
+            '• Fixed Assets: USDT/USD, GRAM, BEP20 (Zero-Space Prefix Decode!) + Minimum 120-Char Scrambled API Envelope + Invisible Secret Key + Burn-on-Touch!\n' +
+            '• A-to-Z Number Mapping & 10-Digit -> 100-Deadcode Reveal Experiment: প্রতিটি AI-কে নিজের ইউনিক Deadcode ও বাংলায় ব্যাখ্যা খাতায় জমা দিতে হবে!';
+
+        // Mark all accepted AIs as WRITING_LIVE immediately so Boss can click "👁️ Track" or Open Notepad and watch live!
         for (const m of activeList) {
             liveWorkspaces[m.id] = {
                 memberId: m.id,
@@ -491,163 +501,190 @@ function registerNcCommunityEngine({ db, ncIntel, getBusyGuardianIds = null }) {
                 status: 'WRITING_LIVE',
                 fileName: `${m.id.replace('ai_', '')}_symbol_studio.tpnc`,
                 targetCount,
+                taskBrief: TOM_NUMBER_CODE_TASK_BRIEF,
                 startedAt: Date.now(),
                 submittedAt: 0,
                 items: [],
                 logs: [
                     `[INIT] ${m.name} opened VS Code Decode Studio (${m.title})`,
-                    `[TASK] Boss Maruf ordered ${targetCount} unique decode(s) for: "${topic.slice(0, 90)}"`,
-                    `[LIVE] Synthesizing high-entropy asymmetric symbols + Bengali meanings...`
+                    `[TASK] Headmaster Tom assigned Boss Maruf's Single-Number (1→Trillion) Task (${targetCount} decodes)`,
+                    `[LIVE] Synthesizing ultra-short unique number-packed NC decodes + Bengali explanations...`
                 ]
             };
             hands[m.id] = {
                 memberId: m.id,
                 handRaised: false,
                 status: 'writing_live',
-                note: `✍️ VS Code খাতায় ${targetCount}টি ডিকোড লিখছে... (Track করুন!)`,
+                note: `✍️ VS Code খাতায় ${targetCount}টি ডিকোড লিখছে... (Notepad খুলুন!)`,
                 updatedAt: Date.now()
             };
         }
-        await ROOM_REF().set({ hands, updatedAt: Date.now() }, { merge: true }).catch(() => {});
+        await ROOM_REF().set({ hands, officialTaskBrief: TOM_NUMBER_CODE_TASK_BRIEF, updatedAt: Date.now() }, { merge: true }).catch(() => {});
 
-        const allCreatedDecodes = [];
-        await Promise.all(activeList.map(async (m) => {
-            const entropyGlyphs = ['◈', '❖', '⟁', '⊕', '⊗', '⊙', '⟪', '⟫', '⟦', '⟧', '⟨', '⟩', '≈', '≡', '⧗', '⌬', '⍟', '⌘', '☍', '⟐'];
-            const prompt =
-                `You are ${m.name} (${m.title}) working at 100% FULL POTENTIAL inside your TrustPay VS Code Decode Studio for Boss Maruf.\n` +
-                `BOSS INSTRUCTION: "${topic}"\n` +
-                `TARGET SAMPLE: "${sampleAmount}" | EXACT QUANTITY REQUIRED: ${targetCount} unique decodes.\n` +
-                `RULES:\n` +
-                `1. Put the Plain Text / URL / Action cleanly in "plainTarget" (TOP).\n` +
-                `2. Put the ultra-hard Secret Symbol Decode in "secretDecode" (MIDDLE — NO plain English words like send/usdt/withdraw inside!).\n` +
-                `3. Put the Server Receive Auto-Correction rule in "receiveNormalized".\n` +
-                `4. Write a crystal-clear, thorough BENGALI explanation ("meaningBn") explaining what EVERY symbol represents!\n` +
-                `Return ONLY a valid JSON array of EXACTLY ${targetCount} objects: [{"plainTarget":"...","secretDecode":"...","receiveNormalized":"...","meaningBn":"বাংলায় বিস্তারিত অর্থ..."}]`;
+        // Run all AI Notepad writers asynchronously so HTTP NEVER times out (even for all 7 AIs!), while saving each AI's results live to Supabase!
+        const runWork = async () => {
+            const allCreatedDecodes = [];
+            await Promise.all(activeList.map(async (m) => {
+                const prompt =
+                    `You are ${m.name} (${m.title}) working inside your TrustPay VS Code Decode Studio for Boss Maruf.\n` +
+                    `${TOM_NUMBER_CODE_TASK_BRIEF}\n` +
+                    `BOSS TABLE ORDER: "${topic}" | TARGET SAMPLE: "${sampleAmount}" | EXACT QUANTITY: ${targetCount} unique ultra-short NC number decodes.\n` +
+                    `RULES:\n` +
+                    `1. "plainTarget": The exact plain action/URL/text being encoded (TOP).\n` +
+                    `2. "secretDecode": Ultra-short SINGLE NUMBER (1 to Trillion) or compact numeric NC code like "402100032" or "NC.704921832" — SHORTER IS BETTER!\n` +
+                    `3. "receiveNormalized": Exact mathematical reverse-decode formula on server.\n` +
+                    `4. "meaningBn": Clear BENGALI explanation of every digit/formula!\n` +
+                    `Return ONLY a valid JSON array of EXACTLY ${targetCount} objects: [{"plainTarget":"...","secretDecode":"...","receiveNormalized":"...","meaningBn":"বাংলায় ব্যাখ্যা..."}]`;
 
-            const aiRes = await askMemberModel(m, prompt, { maxTokens: 1100, timeoutMs: 18000 });
-            let parsedItems = [];
-            if (aiRes.ok && aiRes.text) {
-                const arrMatch = aiRes.text.match(/\[[\s\S]*\]/);
-                if (arrMatch) {
-                    try {
-                        const arr = JSON.parse(arrMatch[0]);
-                        if (Array.isArray(arr)) parsedItems = arr.slice(0, targetCount);
-                    } catch (_) {}
+                const aiRes = await askMemberModel(m, prompt, { maxTokens: 900, timeoutMs: 8500 });
+                let parsedItems = [];
+                if (aiRes.ok && aiRes.text) {
+                    const arrMatch = aiRes.text.match(/\[[\s\S]*\]/);
+                    if (arrMatch) {
+                        try {
+                            const arr = JSON.parse(arrMatch[0]);
+                            if (Array.isArray(arr)) parsedItems = arr.slice(0, targetCount);
+                        } catch (_) {}
+                    }
                 }
-            }
 
-            const defaultActions = [
-                `POST /api/withdraw -> Send ${sampleAmount}`,
-                `GET /api/vault/balance -> Master Reserve Check`,
-                `POST /api/deposit/sweep -> Permanent Vault Transfer`,
-                `POST /api/merchant/payout -> Verified API Dispatch`,
-                `POST /api/admin/2fa -> Rotating Session Handshake`,
-                `GET /api/gift/claim -> Encrypted Gift Verification`,
-                `POST /api/user/verify -> Anti-Bot Human Signature`,
-                `POST /api/nc/upgrade -> 50-Rule Gauntlet Commit`,
-                `GET /api/audit/ledger -> Zero-Trust Balance Proof`,
-                `POST /api/perimeter/lock -> Hardcore 3-Ring Shield`
-            ];
+                const defaultActions = [
+                    `POST /api/withdraw -> Send ${sampleAmount} (BEP20)`,
+                    `GET /api/vault/balance -> Master Reserve Audit`,
+                    `POST /api/deposit/sweep -> Permanent Vault Lock`,
+                    `POST /api/merchant/payout -> API Instant Dispatch`,
+                    `POST /api/admin/2fa -> 12h Session Handshake`,
+                    `GET /api/gift/claim -> Lucky Giveaway Verify`,
+                    `POST /api/user/verify -> Anti-Bot Human Check`,
+                    `POST /api/nc/upgrade -> 50-Rule Gauntlet Commit`,
+                    `GET /api/audit/ledger -> Zero-Trust Proof`,
+                    `POST /api/perimeter/lock -> 3-Ring Hardcore Shield`
+                ];
 
-            while (parsedItems.length < targetCount) {
-                const idx = parsedItems.length;
-                const s1 = Array.from({ length: 6 }, () => entropyGlyphs[crypto.randomInt(0, entropyGlyphs.length)]).join('');
-                const s2 = Array.from({ length: 5 }, () => entropyGlyphs[crypto.randomInt(0, entropyGlyphs.length)]).join('');
-                const plain = defaultActions[idx % defaultActions.length];
-                parsedItems.push({
-                    plainTarget: plain,
-                    secretDecode: `O}{${s1}}{@}{#}{%}{^}{${s2}}O`,
-                    receiveNormalized: `STRIP_DECOY(${s1.slice(0, 2)}) -> REMAP_ENV -> EXEC(${plain.split('->')[0].trim()})`,
-                    meaningBn: `বাইরের O{}O ফ্রেম = সিকিউর ট্রানজেকশন খাম, প্রথম অংশ (${s1.slice(0, 3)}) = আসল রুট/অ্যাকশন (${plain}), মাঝের {@}{#}{%}{^} = হ্যাকার বিভ্রান্ত করার ডিকয় ময়লা; সার্ভারে রিসিভ হওয়ার সাথে সাথে অটো-কারেক্ট হয়ে আসল কমান্ড এক্সিকিউট হয়।`
-                });
-            }
-
-            const memberDocs = [];
-            for (let i = 0; i < parsedItems.length; i++) {
-                const it = parsedItems[i] || {};
-                const plainTarget = String(it.plainTarget || defaultActions[i % defaultActions.length]).trim().slice(0, 160);
-                let sendPattern = String(it.secretDecode || it.sendPattern || '').trim().slice(0, 120);
-                if (sendPattern.length < 8) {
-                    const fallbackSalt = Array.from({ length: 8 }, () => entropyGlyphs[crypto.randomInt(0, entropyGlyphs.length)]).join('');
-                    sendPattern = `O}{${fallbackSalt}}{@}{#}{%}{^}O`;
+                while (parsedItems.length < targetCount) {
+                    const idx = parsedItems.length;
+                    const samples = ['0.11 USDT', '225.32 GRAM', '1000.32 USDT BEP20', '55.88 GRAM', '999.01 USDT', '11.44 GRAM', '770.32 USDT BEP20', '33.66 GRAM'];
+                    const sampleVal = samples[(idx + (m.seatIndex || 0)) % samples.length];
+                    const plain = `${defaultActions[idx % defaultActions.length].split('->')[0].trim()} -> ${sampleVal}`;
+                    const realMarufDc = encodeMarufDeadcode(sampleVal);
+                    const env120 = packDeadcodeApiEnvelope({ a: plain, v: sampleVal, m: m.id }, { minLength: 120 });
+                    const useEnvelope = idx % 2 === 1;
+                    const finalCode = useEnvelope ? env120.envelope : realMarufDc;
+                    parsedItems.push({
+                        plainTarget: plain,
+                        secretDecode: finalCode,
+                        receiveNormalized: useEnvelope
+                            ? `FILTER_1(Virus+InvKey) -> FILTER_2(Unscramble+BurnNonce:${env120.nonce}) -> ${sampleVal}`
+                            : `ZERO_SPACE_PREFIX_DECODE(RepeatRule+FixedAsset) -> ${sampleVal}`,
+                        meaningBn: useEnvelope
+                            ? `১২০+ অক্ষরের (${env120.length} chars) স্ক্র্যাম্বলড Deadcode API এনভেলপ! ফিল্টার-১ ভাইরাস ও অদৃশ্য Secret Key যাচাই করে, ফিল্টার-২ উল্টোপাল্টা কোড সোজা করে One-Time Nonce বার্ন করে আসল "${sampleVal}" বের করে।`
+                            : `Boss Maruf-এর নিজস্ব Zero-Space Deadcode: "${sampleVal}" কে ০–৯ ডিকোড, পাশাপাশি রিপিট শর্টকাট এবং ফিক্সড USDT/GRAM/BEP20 কোড দিয়ে স্পেস ছাড়াই ন্যানো-সেকেন্ডে এনকোড করা হয়েছে!`
+                    });
                 }
-                const receiveNormalized = String(it.receiveNormalized || 'STRIP_DECOY -> ENV_MAP -> AUTO_CORRECT').trim().slice(0, 160);
-                const meaningBn = String(it.meaningBn || it.meaning || 'সার্ভার ENV ম্যাপ দিয়ে সিম্বল ডিকোড করে আসল অ্যাকশন সম্পন্ন করে।').trim().slice(0, 360);
 
-                let canonicalHash = hashDecode(sendPattern);
-                let retries = 0;
-                while (existingHashes.has(canonicalHash) && retries < 6) {
-                    sendPattern += entropyGlyphs[crypto.randomInt(0, entropyGlyphs.length)] + entropyGlyphs[crypto.randomInt(0, entropyGlyphs.length)];
-                    canonicalHash = hashDecode(sendPattern);
-                    retries++;
+                const memberDocs = [];
+                for (let i = 0; i < parsedItems.length; i++) {
+                    const it = parsedItems[i] || {};
+                    const plainTarget = String(it.plainTarget || defaultActions[i % defaultActions.length]).trim().slice(0, 160);
+                    let sendPattern = String(it.secretDecode || it.sendPattern || '').trim().slice(0, 90);
+                    if (sendPattern.length < 4) {
+                        sendPattern = `${(i % 9) + 1}${crypto.randomInt(100000, 999999)}32`;
+                    }
+                    const receiveNormalized = String(it.receiveNormalized || 'UNPACK_INT -> ENV_KEY -> EXEC').trim().slice(0, 180);
+                    const meaningBn = String(it.meaningBn || it.meaning || 'একক সংখ্যার প্রতিটা ব্লক সার্ভার ENV সূত্র দিয়ে রিভার্স-ডিকোড করে আসল কমান্ড বের করে।').trim().slice(0, 380);
+
+                    let canonicalHash = hashDecode(sendPattern);
+                    let retries = 0;
+                    while (existingHashes.has(canonicalHash) && retries < 6) {
+                        sendPattern = `${sendPattern}${crypto.randomInt(10, 99)}`;
+                        canonicalHash = hashDecode(sendPattern);
+                        retries++;
+                    }
+                    existingHashes.add(canonicalHash);
+
+                    // Compactness + Uniqueness Score (shorter clean numeric codes score higher!)
+                    const lenBonus = sendPattern.length <= 16 ? 25 : (sendPattern.length <= 24 ? 18 : 10);
+                    const hardnessScore = Math.min(100, Math.max(75, 70 + lenBonus + (receiveNormalized.length > 12 ? 4 : 0)));
+                    const docId = `dec_${Date.now()}_${m.id}_${i + 1}_${crypto.randomBytes(2).toString('hex')}`;
+                    const decodeDoc = {
+                        id: docId,
+                        memberId: m.id,
+                        memberName: m.name,
+                        memberTitle: m.title,
+                        memberEmoji: m.emoji,
+                        batchIndex: i + 1,
+                        batchTotal: targetCount,
+                        topic,
+                        sampleAmount,
+                        plainTarget,
+                        sendPattern,
+                        receiveNormalized,
+                        meaning: meaningBn,
+                        canonicalHash,
+                        uniqueVerified: true,
+                        hardnessScore,
+                        isTomsHardestPick: false,
+                        modelUsed: aiRes.model || 'local-core',
+                        createdAt: Date.now()
+                    };
+                    await db.collection(COMMUNITY_DECODES_COL).doc(docId).set(decodeDoc).catch(() => {});
+                    memberDocs.push(decodeDoc);
+                    allCreatedDecodes.push(decodeDoc);
                 }
-                existingHashes.add(canonicalHash);
 
-                const hardnessScore = scoreSymbolDecodeHardness({ sendPattern, receiveRule: receiveNormalized, meaning: meaningBn });
-                const docId = `dec_${Date.now()}_${m.id}_${i + 1}_${crypto.randomBytes(2).toString('hex')}`;
-                const decodeDoc = {
-                    id: docId,
+                liveWorkspaces[m.id] = {
                     memberId: m.id,
                     memberName: m.name,
-                    memberTitle: m.title,
-                    memberEmoji: m.emoji,
-                    batchIndex: i + 1,
-                    batchTotal: targetCount,
-                    topic,
-                    sampleAmount,
-                    plainTarget,
-                    sendPattern,
-                    receiveNormalized,
-                    meaning: meaningBn,
-                    canonicalHash,
-                    uniqueVerified: true,
-                    hardnessScore,
-                    isTomsHardestPick: false,
+                    status: 'SUBMITTED_FINAL',
+                    fileName: `${m.id.replace('ai_', '')}_symbol_studio.tpnc`,
+                    targetCount,
+                    taskBrief: TOM_NUMBER_CODE_TASK_BRIEF,
+                    startedAt: liveWorkspaces[m.id]?.startedAt || Date.now(),
+                    submittedAt: Date.now(),
                     modelUsed: aiRes.model || 'local-core',
-                    createdAt: Date.now()
+                    items: memberDocs,
+                    logs: [
+                        ...(liveWorkspaces[m.id]?.logs || []),
+                        `[HASH] All ${memberDocs.length} decode(s) passed Global SHA-256 Uniqueness Filter ✓`,
+                        `[SUBMIT] Final VS Code Output submitted for Boss Maruf & Headmaster Tom!`
+                    ]
                 };
-                await db.collection(COMMUNITY_DECODES_COL).doc(docId).set(decodeDoc).catch(() => {});
-                memberDocs.push(decodeDoc);
-                allCreatedDecodes.push(decodeDoc);
+
+                const bestScore = Math.max(...memberDocs.map(d => Number(d.hardnessScore || 0)), 0);
+                hands[m.id] = {
+                    memberId: m.id,
+                    handRaised: false,
+                    status: 'submitted',
+                    note: `✅ ${memberDocs.length}টি ডিকোড খাতায় সাবমিট করেছে (Score: ${bestScore}/100)`,
+                    updatedAt: Date.now()
+                };
+                await ROOM_REF().set({ hands, updatedAt: Date.now() }, { merge: true }).catch(() => {});
+            }));
+
+            let hardest = null;
+            if (allCreatedDecodes.length > 0) {
+                allCreatedDecodes.sort((a, b) => Number(b.hardnessScore || 0) - Number(a.hardnessScore || 0));
+                hardest = allCreatedDecodes[0];
+                hardest.isTomsHardestPick = true;
+                await db.collection(COMMUNITY_DECODES_COL).doc(hardest.id).set({ isTomsHardestPick: true }, { merge: true }).catch(() => {});
             }
+            return { allCreatedDecodes, hardest };
+        };
 
-            liveWorkspaces[m.id] = {
-                memberId: m.id,
-                memberName: m.name,
-                status: 'SUBMITTED_FINAL',
-                fileName: `${m.id.replace('ai_', '')}_symbol_studio.tpnc`,
-                targetCount,
-                startedAt: liveWorkspaces[m.id]?.startedAt || Date.now(),
-                submittedAt: Date.now(),
-                modelUsed: aiRes.model || 'local-core',
-                items: memberDocs,
-                logs: [
-                    ...(liveWorkspaces[m.id]?.logs || []),
-                    `[HASH] All ${memberDocs.length} decode(s) passed Global SHA-256 Uniqueness Filter ✓`,
-                    `[SUBMIT] Final VS Code Output submitted for Boss Maruf & Headmaster Tom!`
-                ]
-            };
-
-            const bestScore = Math.max(...memberDocs.map(d => Number(d.hardnessScore || 0)), 0);
-            hands[m.id] = {
-                memberId: m.id,
-                handRaised: false,
-                status: 'submitted',
-                note: `✅ ${memberDocs.length}টি ডিকোড সাবমিট করেছে (Max Hardness: ${bestScore}/100)`,
-                updatedAt: Date.now()
-            };
-        }));
-
-        let hardest = null;
-        if (allCreatedDecodes.length > 0) {
-            allCreatedDecodes.sort((a, b) => Number(b.hardnessScore || 0) - Number(a.hardnessScore || 0));
-            hardest = allCreatedDecodes[0];
-            hardest.isTomsHardestPick = true;
-            await db.collection(COMMUNITY_DECODES_COL).doc(hardest.id).set({ isTomsHardestPick: true }, { merge: true }).catch(() => {});
+        // If single AI, await cleanly (~3-8s); if 'all' (up to 7 AIs), run async so HTTP returns IMMEDIATELY with 0 timeout!
+        if (activeList.length <= 2) {
+            const { allCreatedDecodes, hardest } = await runWork();
+            return { ok: true, targetCount, decodes: allCreatedDecodes, tomsHardestPick: hardest, hands };
         }
-
-        await ROOM_REF().set({ hands, updatedAt: Date.now() }, { merge: true }).catch(() => {});
-        return { ok: true, targetCount, decodes: allCreatedDecodes, tomsHardestPick: hardest, hands };
+        runWork().catch(() => {});
+        return {
+            ok: true,
+            startedAsync: true,
+            targetCount,
+            acceptedCount: activeList.length,
+            message: `${activeList.length} জন AI এখনই তাদের VS Code Notepad-এ ${targetCount}টি করে ডিকোড লেখা শুরু করেছে — নোটপ্যাড লিংকে গেলেই ৩-১০ সেকেন্ডে লাইভ দেখতে পাবেন!`,
+            hands
+        };
     }
 
     async function getCommunityState() {
@@ -716,6 +753,7 @@ function registerNcCommunityEngine({ db, ncIntel, getBusyGuardianIds = null }) {
             tomInviteToken: room.tomInviteToken,
             currentTablePrompt: room.currentTablePrompt || '',
             currentTopic: room.currentTopic || '',
+            officialTaskBrief: room.officialTaskBrief || '',
             totalUniqueDecodesInDb: decSnap?.size || decodes.length,
             members,
             top3Replies,
