@@ -10189,9 +10189,24 @@ function verifyDesktopAdminPassHeader(req) {
     return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
+function verifyServer3AdminBridgeHeader(req) {
+    const ts = String(req.headers['x-tp-admin-server3-ts'] || '').trim();
+    const sig = String(req.headers['x-tp-admin-server3-sig'] || '').trim();
+    const secret = String(process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.ADMIN_TOKEN_SECRET || '').trim();
+    if (!ts || !sig || !secret) return false;
+    if (Math.abs(Date.now() - Number(ts)) > 90 * 1000) return false;
+    const expected = crypto.createHmac('sha256', secret).update(`tp-s3-admin-bridge:${ts}`).digest('hex');
+    const a = Buffer.from(sig, 'utf8');
+    const b = Buffer.from(expected, 'utf8');
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
 // Strict IP Whitelist Middleware: Immediately blocks non-whitelisted IPs from accessing Admin with REAL 404
-// (Automatically recognizes Boss's Desktop Chrome Extension rotating Number-Code Pass even if IP rotates 100 crore times!)
+// (Automatically recognizes Server 3 Dedicated Admin Bridge + Boss's Desktop Extension Pass!)
 function requireAdminIpWhitelist(req, res, next) {
+    if (verifyServer3AdminBridgeHeader(req)) {
+        return next();
+    }
     const clientIp = getClientIp(req);
 
     // 1. Check Boss's Private Desktop Extension Cryptographic Number-Code Pass FIRST!
@@ -19416,42 +19431,33 @@ function requireAdminDesktopOnly(req, res, next) {
     next();
 }
 
-// Serve Admin Panel Static Assets EXCLUSIVELY under ADMIN_SECRET_PATH (IP Whitelisted & Desktop Only)
-app.use(ADMIN_SECRET_PATH, requireAdminIpWhitelist, requireAdminDesktopOnly, express.static(path.join(__dirname, 'admin/dist'), {
-    maxAge: 0,
-    etag: false,
-    setHeaders: (res, filePath) => {
-        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0');
-        res.setHeader('Pragma', 'no-cache');
-        res.setHeader('Expires', '0');
-    }
-}));
-
-// Optional Admin Web "Updating Notice" Mode (Toggle via /toggleadminweb in Master DM or ADMIN_WEB_UPDATING=true!)
-// When enabled, regular browser visits see a clean "TrustPay System Updating" notice while Boss's Private Desktop App
-// with the 164-Character Secret Deadcode Token bypasses smoothly!
+// ADMIN PANEL WEB UI REMOVED FROM SERVER 1 (MOVED EXCLUSIVELY TO DEDICATED SERVER 3: TP-Admin-Maruf!)
+// Server 1 (`trustpay-bot.com`) is now 100% pure User Panel + Telegram Bot + MiniApp!
+const ALLOW_LEGACY_SERVER1_ADMIN_WEB = String(process.env.ALLOW_LEGACY_SERVER1_ADMIN_WEB || '').toLowerCase() === 'true';
 let adminWebUpdatingMode = String(process.env.ADMIN_WEB_UPDATING || '').toLowerCase() === 'true';
 const ADMIN_UPDATING_HTML = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>TrustPay — System Updating</title></head><body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#050816;color:#f8fafc;font-family:-apple-system,Segoe UI,sans-serif;"><div style="max-width:440px;text-align:center;padding:34px;border-radius:24px;background:#0b1024;border:1px solid rgba(139,92,246,.35);box-shadow:0 24px 60px rgba(0,0,0,.6);"><div style="font-size:44px;margin-bottom:12px;">⚙️</div><h1 style="font-size:20px;margin:0 0 8px;">TrustPay System Updating</h1><p style="font-size:13px;color:#94a3b8;line-height:1.6;">Core security &amp; Deadcode gateway upgrade is in progress. Web Admin access is temporarily paused.</p></div></body></html>`;
 
-// Fallback SPA routes for Admin Panel inside ADMIN_SECRET_PATH
 const adminVaultRegex = new RegExp('^' + ADMIN_SECRET_PATH + '(/.*)?$');
-app.get(adminVaultRegex, requireAdminIpWhitelist, requireAdminDesktopOnly, (req, res) => {
-    const deskCode = String(req.query?.desktop164 || req.headers['x-tp-desktop-164'] || '').trim();
-    const isDesktopBypass = deskCode && deadcodeEngine.verify164CharDesktopSetupCode(deskCode, ADMIN_SECRET_PATH).ok;
-    if (adminWebUpdatingMode && !isDesktopBypass) {
-        res.setHeader('Cache-Control', 'no-store');
-        return res.status(503).send(ADMIN_UPDATING_HTML);
-    }
-    const adminIndex = path.join(__dirname, 'admin/dist/index.html');
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0');
-    res.setHeader('Pragma', 'no-cache');
-    res.setHeader('Expires', '0');
-    if (fs.existsSync(adminIndex)) {
-        res.sendFile(adminIndex);
-    } else {
-        res.status(404).send("Admin bundle not built yet.");
-    }
-});
+if (ALLOW_LEGACY_SERVER1_ADMIN_WEB) {
+    app.use(ADMIN_SECRET_PATH, requireAdminIpWhitelist, requireAdminDesktopOnly, express.static(path.join(__dirname, 'admin/dist'), {
+        maxAge: 0,
+        etag: false,
+        setHeaders: (res) => {
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0');
+        }
+    }));
+    app.get(adminVaultRegex, requireAdminIpWhitelist, requireAdminDesktopOnly, (req, res) => {
+        const adminIndex = path.join(__dirname, 'admin/dist/index.html');
+        if (fs.existsSync(adminIndex)) return res.sendFile(adminIndex);
+        return res.status(404).type('text/plain').send('404 Not Found');
+    });
+} else {
+    // STRICT 404: Admin Panel Web UI completely removed from User Panel Server 1!
+    app.all(adminVaultRegex, (_req, res) => {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        return res.status(404).type('text/plain').send('404 Not Found');
+    });
+}
 
 // Lightweight UptimeRobot / Keep-Alive 200 OK Endpoints (Keeps Render Free Tier Awake 24/7)
 app.get(['/ping', '/health', '/uptime'], (req, res) => {
@@ -19843,6 +19849,16 @@ function registerMasterSecurityCommands(botInstance) {
         botInstance.sendMessage(
             msg.chat.id,
             `🔓 <b>Single-Device Desktop Lock (1/1) Reset!</b>\nএখন আপনার নতুন ডেস্কটপ থেকে <code>/desktopkey</code> দিয়ে ১ বার কানেক্ট করলেই নতুন পিসি আজীবনের জন্য লক হয়ে যাবে।`,
+            { parse_mode: 'HTML' }
+        );
+    });
+
+    botInstance.onText(/\/resetmobiledevice/, async (msg) => {
+        if (!isStrictPrivateMaster(msg)) return;
+        await db.collection('settings').doc('linked_mobile_lock').delete().catch(() => {});
+        botInstance.sendMessage(
+            msg.chat.id,
+            `🔓 <b>Linked Mobile Phone Lock (Slot 2/2) Reset!</b>\nএখন Desktop App-এর <b>📱 Link Phone</b> থেকে নতুন QR স্ক্যান করে আপনার নতুন ফোন লিংক করতে পারবেন।`,
             { parse_mode: 'HTML' }
         );
     });
