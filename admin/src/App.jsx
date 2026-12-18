@@ -8594,12 +8594,31 @@ function AdminLoginScreen({ onLoginSuccess }) {
 }
 
 function App() {
+  // Capture Server 3 Verified 2FA-Only 2-Hour Session Token (?s3token=...) -> ZERO Email/Password Login Screen!
+  const urlS3Params = (() => {
+    try {
+      const sp = new URLSearchParams(window.location.search);
+      const tok = String(sp.get('s3token') || '').trim();
+      const mob = sp.get('mobile') === '1';
+      if (tok) {
+        localStorage.setItem(ADMIN_TOKEN_KEY, tok);
+        localStorage.setItem(ADMIN_ROLE_KEY, 'master');
+        if (mob) localStorage.setItem('tp_s3_linked_mobile', '1');
+        window.__tpVaultUnlock = { token: tok, expiresAt: Date.now() + 2 * 60 * 60 * 1000 };
+        window.history.replaceState({}, '', window.location.pathname);
+      }
+      return { tok, isLinkedMobile: mob || localStorage.getItem('tp_s3_linked_mobile') === '1' };
+    } catch (_) {
+      return { tok: '', isLinkedMobile: false };
+    }
+  })();
+
   const [theme, setTheme] = useState(() => {
     return localStorage.getItem('trustpay_admin_theme') || 'light';
   });
   const [isCreateTrxOpen, setIsCreateTrxOpen] = useState(false);
-  const [isMobile, setIsMobile] = useState(() => isMobileDevice());
-  const [adminToken, setAdminToken] = useState(() => localStorage.getItem(ADMIN_TOKEN_KEY) || '');
+  const [isMobile, setIsMobile] = useState(() => urlS3Params.isLinkedMobile ? false : isMobileDevice());
+  const [adminToken, setAdminToken] = useState(() => urlS3Params.tok || localStorage.getItem(ADMIN_TOKEN_KEY) || '');
   const [adminRole, setAdminRole] = useState(() => localStorage.getItem(ADMIN_ROLE_KEY) || 'master');
   const [authChecking, setAuthChecking] = useState(true);
 
@@ -8610,7 +8629,7 @@ function App() {
 
   useEffect(() => {
     const checkMobile = () => {
-      if (isMobileDevice()) setIsMobile(true);
+      if (!urlS3Params.isLinkedMobile && isMobileDevice()) setIsMobile(true);
     };
     window.addEventListener('resize', checkMobile);
     return () => window.removeEventListener('resize', checkMobile);
@@ -8628,11 +8647,11 @@ function App() {
   useEffect(() => {
     let active = true;
     const verifyExistingSession = async () => {
-      if (isMobileDevice()) {
+      if (!urlS3Params.isLinkedMobile && isMobileDevice()) {
         if (active) setAuthChecking(false);
         return;
       }
-      const savedToken = localStorage.getItem(ADMIN_TOKEN_KEY);
+      const savedToken = urlS3Params.tok || localStorage.getItem(ADMIN_TOKEN_KEY);
       if (!savedToken) {
         if (active) {
           setAdminToken('');

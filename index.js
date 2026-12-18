@@ -10395,6 +10395,11 @@ function verifyAdminToken(req) {
 }
 
 function requireAdminAuth(req, res, next) {
+    // Allow HMAC-verified Server 3 Dedicated Admin Bridge (1-of-1 Desktop OR 1-of-1 QR-Linked Phone + 2-Hour Google 2FA!)
+    if (verifyServer3AdminBridgeHeader(req) && String(req.headers['x-tp-s3-master-verified'] || '') === '1') {
+        req.adminUser = { email: 'maruf@trustpay.master', role: 'master', viaServer3: true };
+        return next();
+    }
     if (isMobileRequest(req)) {
         return res.status(403).json({
             error: 'মোবাইল ডিভাইস থেকে অ্যাডমিন প্যানেলে প্রবেশ সম্পূর্ণ নিষিদ্ধ! শুধুমাত্র ডেস্কটপ (PC/Laptop) ব্যবহার করুন।',
