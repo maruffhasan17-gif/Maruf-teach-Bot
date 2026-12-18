@@ -800,7 +800,7 @@ function registerNcIntelEngine({
         activeNcNonces.set(h, { scope, subjectId: String(subjectId), issuedAt: now, expiresAt: now + 10 * 60 * 1000 });
         if (activeNcNonces.size > 2000) {
             for (const [k, v] of activeNcNonces.entries()) {
-                if (now > v.expiresAt) activeNcNonces.delete(k);
+                if (now > v.expiresAt || activeNcNonces.size > 4000) activeNcNonces.delete(k);
             }
         }
         return { token, dslPreview: expr, dialectVersion: activeDialect.version };
@@ -948,10 +948,13 @@ function registerNcIntelEngine({
                 try {
                     const controller = new AbortController();
                     const timer = setTimeout(() => controller.abort(), timeoutMs);
-                    const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(keyEntry.key)}`;
+                    const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`;
                     const resp = await fetch(url, {
                         method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'x-goog-api-key': keyEntry.key
+                        },
                         body: JSON.stringify({
                             contents: [{ role: 'user', parts: [{ text: guardedPrompt }] }],
                             generationConfig: { maxOutputTokens: maxTokens }
@@ -1877,7 +1880,8 @@ function registerNcIntelEngine({
             if (!strUid || !/^\d+$/.test(strUid)) {
                 return res.status(400).json({ success: false });
             }
-            if (!checkRateLimit(`intel_pulse_${strUid}`, 12, 60000)) {
+            const safeRateCheck = typeof checkRateLimit === 'function' ? checkRateLimit : (() => true);
+            if (!safeRateCheck(`intel_pulse_${strUid}`, 12, 60000)) {
                 return res.json({ success: true, skipped: true });
             }
             if (!verifyRequestCallerIdentity(req, strUid)) {
@@ -2055,8 +2059,8 @@ function registerNcIntelEngine({
                     ? generateGuardianSvgAvatar(g.aiEnglishName, g.aiTitle, seed)
                     : generateGuardianSvgAvatar(g.systemEnglishName, g.systemTitle, seed);
             }
-        } else if (!/^https?:\/\/.+/i.test(finalUrl) && !finalUrl.startsWith('data:image/')) {
-            return { ok: false, error: 'Provide a valid https:// image URL or click Auto-Generate.' };
+        } else if ((!/^https?:\/\/[^'"<>\s]+$/i.test(finalUrl) && !/^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(finalUrl))) {
+            return { ok: false, error: 'Provide a valid safe https:// image URL (no quotes/SVG) or click Auto-Generate.' };
         }
         const field = target === 'ai' && guardianId !== 'nc_arbiter' ? 'aiAvatarUrl' : 'avatarUrl';
         await db.collection(GUARDIAN_BRAINS_COL).doc(guardianId).set({

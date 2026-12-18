@@ -722,6 +722,8 @@ function registerVaultArmorEngine({
                 return res.status(400).json({ success: false, error: 'সঠিক পরিমাণ দিন।' });
             }
 
+            const actorEmail = String(req.adminUser?.email || 'maruf@trustpay.master').toLowerCase();
+
             // OFFICIAL APP FLOW (Server 3 Verified Desktop / Android APK): Direct Amount + Fresh 6-Digit Google 2FA!
             if (req.adminUser?.viaServer3 === true) {
                 const secret = getEnvMaster2faSecret();
@@ -729,13 +731,12 @@ function registerVaultArmorEngine({
                 if (!secret) {
                     return res.status(500).json({ success: false, error: 'MASTER_VAULT_2FA_SECRET not set on Server 1.' });
                 }
-                if (!/^\d{6}$/.test(cleanCode) || !verifyTotpCode(secret, cleanCode, 1)) {
+                if (!/^\d{6}$/.test(cleanCode) || !verifyTotpCode(secret, cleanCode, { scope: 'vault_withdraw_s3', windowSteps: 1 })) {
                     return res.status(403).json({ success: false, error: 'সঠিক ৬-ডিজিট Google Authenticator 2FA কোড দিন।' });
                 }
             } else {
                 // Legacy fallback check
-                const email = String(req.adminUser?.email || 'master').toLowerCase();
-                const sess = activeUnlockSessions.get(email);
+                const sess = activeUnlockSessions.get(actorEmail);
                 const now = Date.now();
                 if (!sess || sess.used || now >= sess.expiresAt || sess.ip !== getClientIp(req) || (unlockToken && !timingSafeStr(unlockToken, sess.token))) {
                     await trapIntruder(req, 'WITHDRAW_WITHOUT_GOOGLE_2FA_SESSION', { amount: reqAmt, asset: cleanAsset });
@@ -761,7 +762,7 @@ function registerVaultArmorEngine({
                 asset: cleanAsset,
                 amount: reqAmt,
                 permanentDestination: dual.address,
-                actorEmail: email,
+                actorEmail,
                 actorIp: getClientIp(req)
             });
 

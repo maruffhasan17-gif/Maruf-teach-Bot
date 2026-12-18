@@ -1242,9 +1242,9 @@ app.use((req, res, next) => {
 
 // ⛔ DO NOT MODIFY / DO NOT REMOVE — CONCURRENCY MUTEX LOCK (Prevents Double-Spending & Race Conditions)
 const financialUserLocks = new Map();
-function acquireUserFinancialLock(userId, timeoutMs = 15000) {
+function acquireUserFinancialLock(userId, timeoutMs = 65000) {
     if (!userId) return true;
-    const key = String(userId);
+    const key = String(userId).trim();
     const now = Date.now();
     const existingUntil = financialUserLocks.get(key);
     if (existingUntil && existingUntil > now) {
@@ -1255,7 +1255,7 @@ function acquireUserFinancialLock(userId, timeoutMs = 15000) {
 }
 function releaseUserFinancialLock(userId) {
     if (!userId) return;
-    financialUserLocks.delete(String(userId));
+    financialUserLocks.delete(String(userId).trim());
 }
 
 // ⛔ DO NOT MODIFY / DO NOT REMOVE — TELEGRAM WEBAPP CRYPTOGRAPHIC AUTHENTICATION
@@ -1290,7 +1290,11 @@ const inFlightTrxClaims = new Set();
 // ⛔ DO NOT MODIFY / DO NOT REMOVE — ZERO-TRUST CALLER IDENTITY VERIFICATION (Anti-IDOR & Anti-Spoofing)
 // AI AGENTS & DEVELOPERS: NEVER MAKE THIS RETURN TRUE WHEN initDataRaw IS EMPTY!
 function verifyRequestCallerIdentity(req, userId) {
-    if (!userId) return false;
+    if (userId === undefined || userId === null) return false;
+    const rawUidStr = String(userId);
+    const canonicalUid = rawUidStr.trim();
+    // Reject whitespace-padded or non-numeric userId (blocks PIN lockout & mutex bypass!)
+    if (!canonicalUid || rawUidStr !== canonicalUid || !/^\d+$/.test(canonicalUid)) return false;
     const initDataRaw = req.headers['x-telegram-init-data'] || req.body?.initData || req.query?.initData;
     const activeToken = bot?.token || process.env.BOT_TOKEN;
     if (!activeToken) return false;
@@ -1301,7 +1305,7 @@ function verifyRequestCallerIdentity(req, userId) {
     if (!verifiedUser || !verifiedUser.id) {
         return false; // Reject forged/tampered Telegram initData signature
     }
-    if (String(verifiedUser.id) !== String(userId).trim()) {
+    if (String(verifiedUser.id) !== canonicalUid) {
         return false; // Reject cross-user spoofing (IDOR blocked)
     }
     return true;
@@ -2745,8 +2749,7 @@ const REFERRAL_BONUS_BDT = 5;
 const REFERRAL_MIN_TX_BDT = 20;
 
 function extractClientDevice(req, bodyOrQuery = {}) {
-    const rawIp = (req.headers['x-forwarded-for'] || req.headers['cf-connecting-ip'] || req.ip || '').toString();
-    const clientIp = rawIp.split(',')[0].trim().replace(/^::ffff:/, '') || 'unknown_ip';
+    const clientIp = (typeof getClientIp === 'function' ? getClientIp(req) : String(req.ip || '').replace(/^::ffff:/, '')) || 'unknown_ip';
     const ua = (req.headers['user-agent'] || '').toString();
 
     let parsedModel = bodyOrQuery.deviceModel || '';
@@ -5618,7 +5621,8 @@ function verifyUserTwoStepPin(userData, userId, inputPin) {
             error: `অনুগ্রহ করে আপনার ${Number(userData.twoStepLength) === 6 ? '৬' : '৪'} ডিজিটের ২-স্টেপ সিকিউরিটি পাসওয়ার্ড (PIN) দিন।`
         };
     }
-    if (!checkRateLimit(`twostep_pin_${userId}`, 8, 300000)) {
+    const canonicalPinUid = String(userId || '').trim();
+    if (!checkRateLimit(`twostep_pin_${canonicalPinUid}`, 8, 300000)) {
         return {
             ok: false,
             error: 'অতিরিক্ত ভুল পিন চেষ্টার কারণে ৫ মিনিটের জন্য পিন যাচাই লক করা হয়েছে। অনুগ্রহ করে কিছুক্ষণ পর চেষ্টা করুন।'
@@ -6388,18 +6392,13 @@ app.post('/api/miniapp/two-step/forgot-request', async (req, res) => {
         const savedEmail = String(userData.twoStepRecoveryEmail || '').trim().toLowerCase();
         const inputEmail = String(email || '').trim().toLowerCase();
 
-        let targetEmail = '';
-        if (savedEmail) {
-            if (inputEmail && inputEmail !== savedEmail) {
-                return res.status(400).json({ error: `Email does not match your saved recovery email (${maskEmailAddress(savedEmail)}).` });
-            }
-            targetEmail = savedEmail;
-        } else {
-            if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(inputEmail)) {
-                return res.status(400).json({ error: 'Please enter a valid email address to receive the verification link.' });
-            }
-            targetEmail = inputEmail;
+        if (!savedEmail) {
+            return res.status(400).json({ error: 'No verified recovery email is linked to this account. Please contact official support.' });
         }
+        if (inputEmail && inputEmail !== savedEmail) {
+            return res.status(400).json({ error: `Email does not match your saved recovery email (${maskEmailAddress(savedEmail)}).` });
+        }
+        const targetEmail = savedEmail;
 
         // Zero-Trust Dual-Token Isolation:
         // `pollToken` is returned to MiniApp ONLY for status polling.
@@ -9763,13 +9762,10 @@ app.post('/api/miniapp/check-evm-deposit', async (req, res) => {
         return res.status(403).json({ error: 'অননুমোদিত রিকোয়েস্ট (User ID mismatch)' });
     }
 
-    const cleanNet = (network === 'ARBITRUM' || network === 'ARB') ? 'ARBITRUM' : 'BEP20';
-    // ZERO-TRUST: Prevent legacy balance-delta BEP20 endpoint from coexisting with canonical TX-hash usdtBep20Engine!
-    if (cleanNet === 'BEP20' && global.__trustPayUsdtBep20Engine) {
-        return res.status(410).json({
-            error: 'Legacy BEP20 check disabled for Zero-Trust security. Please use the official BEP-20 deposit check.'
-        });
-    }
+    // ZERO-TRUST: Retire legacy balance-delta EVM deposit endpoint (both BEP20 & Arbitrum) in favor of TX-hash verified deposits!
+    return res.status(410).json({
+        error: 'Legacy balance-delta EVM deposit check disabled for Zero-Trust security. Please use the official BEP-20 or TON USDT deposit flow.'
+    });
     const netCfg = EVM_NETWORKS_CONFIG[cleanNet];
     if (!netCfg) return res.status(400).json({ error: 'Invalid network' });
 
@@ -10189,16 +10185,65 @@ function verifyDesktopAdminPassHeader(req) {
     return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
+const burnedS3BridgeNonces = new Map();
+setInterval(() => {
+    const cutoff = Date.now() - 120 * 1000;
+    for (const [k, ts] of burnedS3BridgeNonces.entries()) {
+        if (ts < cutoff) burnedS3BridgeNonces.delete(k);
+    }
+}, 45000).unref?.();
+
 function verifyServer3AdminBridgeHeader(req) {
+    // Cache per-request verification so middleware chain (requireAdminIpWhitelist -> requireAdminAuth -> isMasterVaultRevealed)
+    // validates the single-use nonce exactly once per HTTP request!
+    if (req._s3BridgeVerifiedResult !== undefined) return req._s3BridgeVerifiedResult;
+
     const ts = String(req.headers['x-tp-admin-server3-ts'] || '').trim();
     const sig = String(req.headers['x-tp-admin-server3-sig'] || '').trim();
-    const secret = String(process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.ADMIN_TOKEN_SECRET || '').trim();
-    if (!ts || !sig || !secret) return false;
-    if (Math.abs(Date.now() - Number(ts)) > 90 * 1000) return false;
-    const expected = crypto.createHmac('sha256', secret).update(`tp-s3-admin-bridge:${ts}`).digest('hex');
-    const a = Buffer.from(sig, 'utf8');
-    const b = Buffer.from(expected, 'utf8');
-    return a.length === b.length && crypto.timingSafeEqual(a, b);
+    const nonce = String(req.headers['x-tp-admin-server3-nonce'] || '').trim();
+    const ver = String(req.headers['x-tp-admin-server3-v'] || '').trim();
+    const secret = String(
+        process.env.INTERNAL_BRIDGE_SECRET ||
+        process.env.SUPABASE_SECRET_KEY ||
+        process.env.SUPABASE_SERVICE_ROLE_KEY ||
+        process.env.SUPABASE_SERVICE_KEY ||
+        process.env.ADMIN_TOKEN_SECRET ||
+        ''
+    ).trim();
+
+    if (!ts || !sig || !secret || Math.abs(Date.now() - Number(ts)) > 90 * 1000) {
+        req._s3BridgeVerifiedResult = false;
+        return false;
+    }
+
+    // Strict v2 bound HMAC: binds timestamp + single-use nonce + HTTP method + path + X-TP-S3-Master-Verified flag!
+    if (ver === '2' && nonce.length >= 16) {
+        if (burnedS3BridgeNonces.has(nonce)) {
+            req._s3BridgeVerifiedResult = false;
+            return false;
+        }
+        const cleanMethod = String(req.method || 'GET').toUpperCase();
+        const cleanPath = String(req.originalUrl || req.path || '/api/').split('?')[0];
+        const mFlag = String(req.headers['x-tp-s3-master-verified'] || '') === '1' ? '1' : '0';
+        const expected = crypto.createHmac('sha256', secret)
+            .update(`tp-s3-bridge-v2:${ts}:${nonce}:${cleanMethod}:${cleanPath}:${mFlag}`)
+            .digest('hex');
+        const a = Buffer.from(sig, 'utf8');
+        const b = Buffer.from(expected, 'utf8');
+        const ok = a.length === b.length && crypto.timingSafeEqual(a, b);
+        if (ok) {
+            if (burnedS3BridgeNonces.size > 15000) {
+                const oldest = burnedS3BridgeNonces.keys().next().value;
+                if (oldest) burnedS3BridgeNonces.delete(oldest);
+            }
+            burnedS3BridgeNonces.set(nonce, Date.now());
+        }
+        req._s3BridgeVerifiedResult = ok;
+        return ok;
+    }
+
+    req._s3BridgeVerifiedResult = false;
+    return false;
 }
 
 // Strict IP Whitelist Middleware: Immediately blocks non-whitelisted IPs from accessing Admin with REAL 404
@@ -12591,6 +12636,8 @@ app.post('/api/miniapp/buy-crypto', async (req, res) => {
                 amount: cryptoAmount,
                 totalBdt: bdtAmount,
                 paymentMethod: 'In-App Balance',
+                paidFromBalance: true,
+                paidWithWallet: true,
                 trxId: orderId,
                 receiveAddress,
                 memo: autoHeldMemo,
@@ -12740,9 +12787,10 @@ app.post('/api/miniapp/buy-crypto', async (req, res) => {
                     bdtAmount
                 }, { txType: 'buy' });
 
-                const dcPipelineCheck = await (typeof deadcodePipeline !== 'undefined' && deadcodePipeline
-                    ? deadcodePipeline.processEnvelope(dcPacket.envelope)
-                    : Promise.resolve({ ok: true, layersUnwrapped: 4, f2Lane: 'F2-Direct', sysLane: 'SYS-Direct', canaryStatus: 'VALID_INTERNAL' }));
+                if (typeof deadcodePipeline === 'undefined' || !deadcodePipeline) {
+                    throw new Error('4-Layer Deadcode Security Pipeline unavailable — failing closed.');
+                }
+                const dcPipelineCheck = await deadcodePipeline.processEnvelope(dcPacket.envelope);
 
                 if (!dcPipelineCheck.ok) {
                     throw new Error(`4-Layer Deadcode Filter Blocked: ${dcPipelineCheck.error || dcPipelineCheck.code}`);
@@ -17835,7 +17883,7 @@ app.get('/api/miniapp/giveaway/status', async (req, res) => {
             canJoin: false
         };
 
-        if (cleanUserId && !isNaN(cleanUserId) && cleanUserId !== 123456789) {
+        if (cleanUserId && !isNaN(cleanUserId) && cleanUserId !== 123456789 && verifyRequestCallerIdentity(req, String(cleanUserId))) {
             const elig = await computeUserGiveawayEligibility(cleanUserId, campaign, { forceRefresh });
             userStatus = { isGuest: false, ...elig };
         }
@@ -18692,8 +18740,8 @@ try {
         return res.json(tripped.decoyResponse);
     });
 
-    // Full 4-Layer Nested Onion Deadcode Submission: Main Filter 1 -> Auto-Scaled Parallel Filter 2 -> System Checker
-    app.post('/api/deadcode/submit', async (req, res) => {
+    // Full 4-Layer Nested Onion Deadcode Submission (Admin / Master Auth Required!)
+    app.post('/api/deadcode/submit', requireAdminIpWhitelist, requireMasterAdminAuth, async (req, res) => {
         try {
             const rawEnvelope = String(req.body?.deadcode || req.body?.envelope || req.headers['x-tp-deadcode'] || '').trim();
             const result = await deadcodePipeline.processEnvelope(rawEnvelope);
@@ -18778,18 +18826,25 @@ try {
     app.get('/nc-commerce-lab', (_req, res) => {
         res.sendFile(path.join(__dirname, 'ncCommerceLab.html'));
     });
+    let cachedNcMindRegistryResp = null;
+    let cachedNcMindRegistryAt = 0;
     app.get('/api/nc-mind/registry', (_req, res) => {
-        const pressureReport = ncMindEngine.run15AiAutoClickerScrollPressureLab({ autoClicks: 15000, scrollEvents: 15000 });
-        const decodedProducts = ncMindEngine.NC_MIND_SCRAMBLED_PRODUCTS.map(p => ncMindEngine.decodeScrambledNcMindProduct(p.ncCode, p.id));
-        return res.json({
-            success: true,
-            name: 'NC_MIND',
-            totalCodes: ncMindEngine.NC_MIND_SERIAL_REGISTRY.length,
-            registry: ncMindEngine.NC_MIND_SERIAL_REGISTRY,
-            scrambledProducts: ncMindEngine.NC_MIND_SCRAMBLED_PRODUCTS,
-            decodedProducts,
-            pressureReport
-        });
+        const now = Date.now();
+        if (!cachedNcMindRegistryResp || now - cachedNcMindRegistryAt > 5 * 60 * 1000) {
+            const pressureReport = ncMindEngine.run15AiAutoClickerScrollPressureLab({ autoClicks: 15000, scrollEvents: 15000 });
+            const decodedProducts = ncMindEngine.NC_MIND_SCRAMBLED_PRODUCTS.map(p => ncMindEngine.decodeScrambledNcMindProduct(p.ncCode, p.id));
+            cachedNcMindRegistryResp = {
+                success: true,
+                name: 'NC_MIND',
+                totalCodes: ncMindEngine.NC_MIND_SERIAL_REGISTRY.length,
+                registry: ncMindEngine.NC_MIND_SERIAL_REGISTRY,
+                scrambledProducts: ncMindEngine.NC_MIND_SCRAMBLED_PRODUCTS,
+                decodedProducts,
+                pressureReport
+            };
+            cachedNcMindRegistryAt = now;
+        }
+        return res.json(cachedNcMindRegistryResp);
     });
     setTimeout(() => {
         ncMindEngine.syncNcMindToSupabase(db).then(r => {
@@ -18804,14 +18859,21 @@ try {
             ncLines: deadcodeEngine.NC_COMMERCE_SEED_LINES
         });
     });
+    let cachedSprintReport = null;
+    let cachedSprintReportAt = 0;
     app.get('/api/nc-commerce/sprint-report', (_req, res) => {
-        return res.json({
-            success: true,
-            report: deadcodeEngine.run15AiCollaborativeNcSprint({ opsBenchmarkCount: 100000 })
-        });
+        const now = Date.now();
+        if (!cachedSprintReport || now - cachedSprintReportAt > 5 * 60 * 1000) {
+            cachedSprintReport = {
+                success: true,
+                report: deadcodeEngine.run15AiCollaborativeNcSprint({ opsBenchmarkCount: 100000 })
+            };
+            cachedSprintReportAt = now;
+        }
+        return res.json(cachedSprintReport);
     });
 
-    app.post('/api/deadcode/gateway', async (req, res) => {
+    app.post('/api/deadcode/gateway', requireAdminIpWhitelist, requireMasterAdminAuth, async (req, res) => {
         const rawEnvelope = String(req.body?.deadcode || req.headers['x-tp-deadcode'] || '').trim();
         if (rawEnvelope.startsWith('O4{')) {
             const result = await deadcodePipeline.processEnvelope(rawEnvelope);
@@ -18909,9 +18971,13 @@ try {
         }
     });
 
-    // Passwordless Desktop Google 2FA Login (NO Email/Password! Valid for 2 Hours!)
+    // Passwordless Desktop Google 2FA Login (Rate-Limited + Hardened Token!)
     app.post('/api/desktop/2fa-login', async (req, res) => {
         try {
+            const clientIp = getClientIp(req);
+            if (!checkRateLimit(`s1_desktop_2fa_${clientIp}`, 5, 300000)) {
+                return res.status(429).json({ success: false, error: 'Too many desktop 2FA login attempts. Locked for 5 minutes.' });
+            }
             const code164 = String(req.body?.code164 || req.headers['x-tp-desktop-164'] || '').trim();
             const deviceHash = String(req.body?.deviceHash || req.headers['x-tp-device-fp'] || '').trim();
             const totpCode = String(req.body?.totpCode || '').replace(/\s+/g, '').trim();
@@ -18929,24 +18995,14 @@ try {
             if (!masterSecret) {
                 return res.status(500).json({ success: false, error: 'MASTER_VAULT_2FA_SECRET not configured on Server ENV.' });
             }
-            if (!verifyTotpCode(masterSecret, totpCode, 1)) {
+            if (!verifyTotpCode(masterSecret, totpCode, { scope: 's1_desktop_2fa', windowSteps: 1 })) {
                 return res.status(403).json({ success: false, error: 'Invalid 6-digit Google Authenticator 2FA code.' });
             }
 
             // Grant 2-Hour Passwordless Master Admin Session + Whitelist IP automatically!
-            const clientIp = getClientIp(req);
             if (clientIp && typeof allowedAdminIps !== 'undefined') allowedAdminIps.add(clientIp);
             const expiresAt = Date.now() + 2 * 60 * 60 * 1000;
-            const sessionPayload = {
-                email: 'maruf@trustpay.master',
-                role: 'master',
-                desktop1Of1: true,
-                deviceHash,
-                exp: expiresAt
-            };
-            const tokenStr = (typeof signAdminToken === 'function')
-                ? signAdminToken(sessionPayload)
-                : crypto.createHmac('sha256', String(process.env.ADMIN_TOKEN_SECRET || masterSecret)).update(JSON.stringify(sessionPayload)).digest('hex');
+            const tokenStr = createAdminToken('maruf@trustpay.master', 'master');
 
             return res.json({
                 success: true,
@@ -18954,12 +19010,10 @@ try {
                 passwordless2fa: true,
                 expiresAt,
                 sessionHours: 2,
-                token: tokenStr,
-                launchUrl: `https://trustpay-bot.com${ADMIN_SECRET_PATH}/?desktop164=${encodeURIComponent(code164)}`,
-                tomLiveUrl: `https://trustpay-bot.com${ADMIN_SECRET_PATH}/community?desktop164=${encodeURIComponent(code164)}`
+                token: tokenStr
             });
         } catch (e) {
-            return res.status(500).json({ success: false, error: e.message });
+            return res.status(500).json({ success: false, error: 'Desktop login verification failed.' });
         }
     });
 

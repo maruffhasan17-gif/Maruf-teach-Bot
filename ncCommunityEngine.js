@@ -465,7 +465,7 @@ function registerNcCommunityEngine({ db, ncIntel, getBusyGuardianIds = null }) {
         const targetCount = decodeCount ? Math.max(1, Math.min(10, Number(decodeCount))) : extractRequestedCount(topic, 3);
 
         if (decision === 'skip') {
-            if (hands[memberId]) {
+            if (Object.prototype.hasOwnProperty.call(hands, memberId)) {
                 hands[memberId] = { ...hands[memberId], handRaised: false, status: 'skipped', note: 'বস স্কিপ করেছেন', updatedAt: Date.now() };
                 await ROOM_REF().set({ hands, updatedAt: Date.now() }, { merge: true }).catch(() => {});
             }

@@ -163,7 +163,16 @@ function decodeMarufDeadcode(rawDeadcode) {
 
 // ==================== 120+ CHAR DEADCODE API ENVELOPE + INVISIBLE SECRET KEY + ONE-TIME BURN NONCE ====================
 const burnedDeadcodeNonces = new Map(); // nonce -> burnedAtMs
+const MAX_BURNED_NONCES = 25000;
 const DEADCODE_CHAFF_POOL = '×÷√π℅°™®©৳$@#%^&*[]<>/?~';
+
+function burnDeadcodeNonceSafely(nonce) {
+    if (burnedDeadcodeNonces.size >= MAX_BURNED_NONCES) {
+        const oldestKey = burnedDeadcodeNonces.keys().next().value;
+        if (oldestKey !== undefined) burnedDeadcodeNonces.delete(oldestKey);
+    }
+    burnedDeadcodeNonces.set(nonce, Date.now());
+}
 
 setInterval(() => {
     const cutoff = Date.now() - 20 * 60 * 1000;
@@ -245,14 +254,10 @@ function verifyAndUnpackDeadcodeEnvelope(envelopeStr, { burnNonce = true } = {})
         return { ok: false, rejectedAtFilter: 1, error: 'Filter-1 Reject: Missing invisible Deadcode secret key envelope.' };
     }
 
-    // FILTER STAGE 2: Full Structural Scan + Invisible Key HMAC Verify + One-Time Burn-on-Touch + Unscramble
+    // FILTER STAGE 2: Full Structural Scan + Invisible Key HMAC Verify + One-Time Burn-on-Verified-Touch + Unscramble
     const [, invSig, nonce, jumbledCore] = m;
     if (burnedDeadcodeNonces.has(nonce)) {
         return { ok: false, rejectedAtFilter: 2, error: 'Filter-2 Reject: Deadcode already touched & permanently disabled (One-Time Burn).' };
-    }
-    // Burn IMMEDIATELY upon touch (even if tampered!) so attackers cannot brute-force or replay!
-    if (burnNonce) {
-        burnedDeadcodeNonces.set(nonce, Date.now());
     }
 
     const coreB64 = jumbledCore.split('').reverse().join('');
@@ -260,8 +265,12 @@ function verifyAndUnpackDeadcodeEnvelope(envelopeStr, { burnNonce = true } = {})
     const expectedSig = crypto.createHmac('sha256', key).update(`dc:${nonce}:${coreB64}`).digest('base64url').slice(0, 22);
     const a = Buffer.from(invSig, 'utf8');
     const b = Buffer.from(expectedSig, 'utf8');
+    // Verify HMAC BEFORE burning nonce so unauthenticated attackers cannot pre-burn or OOM-flood burnedDeadcodeNonces!
     if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
-        return { ok: false, rejectedAtFilter: 2, error: 'Filter-2 Reject: Invisible Secret Key mismatch (tampered payload burned).' };
+        return { ok: false, rejectedAtFilter: 2, error: 'Filter-2 Reject: Invisible Secret Key mismatch (tampered payload rejected).' };
+    }
+    if (burnNonce) {
+        burnDeadcodeNonceSafely(nonce);
     }
 
     try {
@@ -645,8 +654,9 @@ function runFilter2InternalUnwrap(f1Pass, workerLane = 'F2-Core-1') {
     try {
         const payload = JSON.parse(current);
         const now = Date.now();
-        if (payload._exp && now > Number(payload._exp)) {
-            return { ok: false, rejectedAtFilter: 2, code: 'F2_EXPIRED', error: 'Filter-2 Reject: Nested 4-layer Deadcode expired.' };
+        const expMs = Number(payload._exp || 0);
+        if (!Number.isFinite(expMs) || expMs <= 0 || now > expMs) {
+            return { ok: false, rejectedAtFilter: 2, code: 'F2_EXPIRED', error: 'Filter-2 Reject: Nested 4-layer Deadcode missing or expired TTL.' };
         }
         // Verify Maruf Deadcode round-trip consistency if embedded
         let decodedDeadcode = '';
@@ -701,6 +711,7 @@ function createDeadcodeAutoScalingPipeline({
     maxSystemClones = 64,
     slaTargetMs = 1500, // Boss Strict 1.0 - 1.5s Max SLA!
     requestsPerFilterLane = 1, // Strict 1-Request-Per-Filter (NEVER batches 10 inside 1 filter!)
+    allowedMasterWallets = null, // Optional explicit master wallet allowlist (eliminates global process.env mutation!)
     onSecurityAlert = null,
     onPersistAudit = null
 } = {}) {
@@ -803,8 +814,8 @@ function createDeadcodeAutoScalingPipeline({
             // STAGE 3: Parallel System Checker + Final AI Policy Guard
             const sysLane = pickLane('SYS', metrics.activeSystemLanes, sysRoundRobin++);
             const payload = f2.payload || {};
-            const txType = String(payload.txType || 'other').toLowerCase();
-            if (metrics.byTxType[txType] !== undefined) metrics.byTxType[txType] += 1;
+            const txType = String(payload.txType || 'other').trim().toLowerCase();
+            if (Object.prototype.hasOwnProperty.call(metrics.byTxType, txType)) metrics.byTxType[txType] += 1;
             else metrics.byTxType.other += 1;
 
             // Built-in Zero-Exposure Deposit/Withdraw Permanent Wallet & Amount Sanity Policy
@@ -818,10 +829,11 @@ function createDeadcodeAutoScalingPipeline({
                     error: 'System Checker Reject: Invalid non-positive transaction amount.'
                 };
             }
-            // Enforce permanent destination lock for server-side withdraw / deposit auto-sweep (TON + BEP-20 ENV Master Wallets!)
-            if (txType === 'deposit' && payload.destinationWallet) {
-                const allowedSet = new Set(
-                    [
+            // Enforce permanent destination lock for deposit auto-sweep & master withdraw (TON + BEP-20 ENV Master Wallets!)
+            if ((txType === 'deposit' || txType === 'withdraw') && payload.destinationWallet) {
+                const rawAllowed = Array.isArray(allowedMasterWallets)
+                    ? allowedMasterWallets
+                    : [
                         process.env.TRUSTPAY_PERMANENT_TON_WALLET,
                         process.env.ADMIN_TON_ADDRESS,
                         process.env.BOT_TON_ADDRESS,
@@ -830,21 +842,23 @@ function createDeadcodeAutoScalingPipeline({
                         process.env.BOT_EVM_ADDRESS,
                         process.env.ADMIN_BEP20_ADDRESS,
                         process.env.BEP20_MASTER_ADDRESS
-                    ]
-                        .map(v => String(v || '').trim().toLowerCase())
+                    ];
+                const allowedSet = new Set(
+                    rawAllowed
+                        .map(v => String(v || '').trim())
                         .filter(Boolean)
+                        .flatMap(v => (v.startsWith('0x') || v.startsWith('0X')) ? [v.toLowerCase()] : [v, v.toLowerCase()])
                 );
-                if (allowedSet.size > 0) {
-                    const dst = String(payload.destinationWallet).trim().toLowerCase();
-                    if (!allowedSet.has(dst)) {
-                        metrics.rejectedAtSystem += 1;
-                        return {
-                            ok: false,
-                            rejectedAtStage: 'SYSTEM_CHECKER',
-                            sysLane,
-                            error: 'System Checker Reject: Deposit sweep destination does not match ENV permanent Master Wallet.'
-                        };
-                    }
+                const rawDst = String(payload.destinationWallet).trim();
+                const dstCheck = (rawDst.startsWith('0x') || rawDst.startsWith('0X')) ? rawDst.toLowerCase() : rawDst;
+                if (allowedSet.size === 0 || !allowedSet.has(dstCheck)) {
+                    metrics.rejectedAtSystem += 1;
+                    return {
+                        ok: false,
+                        rejectedAtStage: 'SYSTEM_CHECKER',
+                        sysLane,
+                        error: 'System Checker Reject: Destination wallet does not match ENV permanent Master Wallet.'
+                    };
                 }
             }
 
@@ -1076,33 +1090,29 @@ async function runBarrierDeadcodePlayground({
         { rejectedAtFilter: r6.rejectedAtFilter, code: r6.code }
     );
 
-    // ROUND 7: Red-Team Deposit Auto-Sweep Wallet Hijack Attempt
-    const prevMaster = process.env.ADMIN_TON_ADDRESS;
-    process.env.ADMIN_TON_ADDRESS = fakeMasterWallet;
-    let r7Hijack;
-    let r7Clean;
-    try {
-        const p7Bad = packNested4LayerDeadcode({
-            userId: 'sandbox_user_404',
-            amount: 50.32,
-            asset: 'GRAM',
-            destinationWallet: 'UQ_ATTACKER_FAKE_WALLET_9999',
-            sandboxOnly: true
-        }, { txType: 'deposit' });
-        r7Hijack = await sandboxPipeline.processEnvelope(p7Bad.envelope);
+    // ROUND 7: Red-Team Deposit Auto-Sweep Wallet Hijack Attempt (Isolated sandbox pipeline — ZERO global process.env mutation!)
+    const r7Pipeline = createDeadcodeAutoScalingPipeline({
+        baseFilter2Lanes: 2,
+        baseSystemLanes: 2,
+        allowedMasterWallets: [fakeMasterWallet]
+    });
+    const p7Bad = packNested4LayerDeadcode({
+        userId: 'sandbox_user_404',
+        amount: 50.32,
+        asset: 'GRAM',
+        destinationWallet: 'UQ_ATTACKER_FAKE_WALLET_9999',
+        sandboxOnly: true
+    }, { txType: 'deposit' });
+    const r7Hijack = await r7Pipeline.processEnvelope(p7Bad.envelope);
 
-        const p7Good = packNested4LayerDeadcode({
-            userId: 'sandbox_user_404',
-            amount: 50.32,
-            asset: 'GRAM',
-            destinationWallet: fakeMasterWallet,
-            sandboxOnly: true
-        }, { txType: 'deposit' });
-        r7Clean = await sandboxPipeline.processEnvelope(p7Good.envelope);
-    } finally {
-        if (prevMaster === undefined) delete process.env.ADMIN_TON_ADDRESS;
-        else process.env.ADMIN_TON_ADDRESS = prevMaster;
-    }
+    const p7Good = packNested4LayerDeadcode({
+        userId: 'sandbox_user_404',
+        amount: 50.32,
+        asset: 'GRAM',
+        destinationWallet: fakeMasterWallet,
+        sandboxOnly: true
+    }, { txType: 'deposit' });
+    const r7Clean = await r7Pipeline.processEnvelope(p7Good.envelope);
     addRound(
         7,
         'Deposit Auto-Sweep Permanent Master Wallet Lock (Hijack vs Legit)',

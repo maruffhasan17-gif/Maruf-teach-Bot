@@ -82,38 +82,40 @@ function run3StageApiVirusFilter(req) {
     const rawUrl = String(req?.originalUrl || req?.url || req?.path || '');
     let decodedUrl = rawUrl;
     try { decodedUrl = decodeURIComponent(rawUrl); } catch (_) {}
+    let doubleDecodedUrl = decodedUrl;
+    try { doubleDecodedUrl = decodeURIComponent(decodedUrl); } catch (_) {}
 
-    // Strip huge safe data:image/* base64 strings before scanning so Gift Card Studio / Avatar uploads never false-trigger!
+    // Strip ONLY safe raster data:image/(png|jpeg|jpg|webp|gif) base64 strings (NEVER strip svg+xml!), scan up to 120KB!
     let bodyStr = '';
     try {
         if (req?.body && typeof req.body === 'object') {
-            bodyStr = JSON.stringify(req.body).replace(/data:image\/[a-zA-Z0-9+.-]+;base64,[A-Za-z0-9+/=]+/g, '[IMG_DATA]').slice(0, 20000);
+            bodyStr = JSON.stringify(req.body).replace(/data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+/gi, '[IMG_DATA]').slice(0, 120000);
         } else if (typeof req?.body === 'string') {
-            bodyStr = req.body.slice(0, 20000);
+            bodyStr = req.body.slice(0, 120000);
         }
     } catch (_) {}
 
     let queryStr = '';
     try {
-        queryStr = JSON.stringify(req?.query || {}).slice(0, 4000);
+        queryStr = JSON.stringify(req?.query || {}).slice(0, 12000);
     } catch (_) {}
 
-    const combined = `${decodedUrl}\n${queryStr}\n${bodyStr}`;
+    const combined = `${decodedUrl}\n${doubleDecodedUrl}\n${queryStr}\n${bodyStr}`;
 
-    // Stage 1: Malware / Script / XSS / Shell / Malicious URL Scheme Killer
-    const stage1Bad = /(<script\b|javascript\s*:|vbscript\s*:|data\s*:\s*text\/html|onerror\s*=|onload\s*=|eval\s*\(|Function\s*\(|child_process|\/bin\/sh|powershell\s+-e|cmd\.exe|wget\s+http|curl\s+http)/i;
+    // Stage 1: Malware / Script / XSS / SVG / Shell / Malicious URL Scheme Killer
+    const stage1Bad = /(<script\b|<iframe\b|<svg\b|data\s*:\s*image\/svg\+xml|javascript\s*:|vbscript\s*:|data\s*:\s*text\/html|onerror\s*=|onload\s*=|onfocus\s*=|onclick\s*=|eval\s*\(|Function\s*\(|child_process|\/bin\/sh|powershell\s+-e|cmd\.exe|wget\s+http|curl\s+http)/i;
     if (stage1Bad.test(combined)) {
         return {
             clean: false,
             killedAtStage: 1,
             stageName: 'Stage-1 Malware/Script/XSS Link Killer',
-            reason: 'Blocked executable script, shell, or malicious link scheme',
+            reason: 'Blocked executable script, SVG/XSS, shell, or malicious link scheme',
             durationUs: Number((process.hrtime.bigint() - startedNs) / 1000n)
         };
     }
 
-    // Stage 2: SQLi / NoSQL / Prototype Pollution Sanitizer
-    const stage2Bad = /(__proto__|constructor\.prototype|;\s*drop\s+table|\bunion\s+(?:all\s+)?select\b|\bor\s+1\s*=\s*1\b|\$where|\$ne\s*:\s*null)/i;
+    // Stage 2: SQLi / NoSQL / Prototype Pollution Sanitizer (catches nested JSON {"constructor":{"prototype":...}} too!)
+    const stage2Bad = /(__proto__|constructor\.prototype|"constructor"\s*:\s*\{|;\s*drop\s+table|\bunion\s+(?:all\s+)?select\b|\bor\s+1\s*=\s*1\b|"\$(?:where|ne|gt|gte|lt|lte|regex|in|nin)"\s*:)/i;
     if (stage2Bad.test(combined)) {
         return {
             clean: false,
@@ -124,8 +126,8 @@ function run3StageApiVirusFilter(req) {
         };
     }
 
-    // Stage 3: Null-Byte & Path Traversal Link Integrity Gate
-    if (/\u0000|%00/i.test(rawUrl + combined) || /(?:^|[\\/])\.\.(?:[\\/]|$)/.test(decodedUrl)) {
+    // Stage 3: Null-Byte & Double-Encoded Path Traversal Link Integrity Gate
+    if (/\u0000|%00/i.test(rawUrl + combined) || /(?:^|[\\/])\.\.(?:[\\/]|$)/.test(decodedUrl) || /(?:^|[\\/])\.\.(?:[\\/]|$)/.test(doubleDecodedUrl)) {
         return {
             clean: false,
             killedAtStage: 3,
@@ -144,9 +146,10 @@ function run3StageApiVirusFilter(req) {
 
 function createGlobalVirusFilterMiddleware({ onVirusKilled = null } = {}) {
     return function globalTrustPayVirusFilter(req, res, next) {
-        // Skip static asset files (.js, .css, .png, .jpg, .svg, .ico, .woff2) for zero overhead!
+        // Skip static asset files ONLY on GET/HEAD non-API paths (NEVER bypass POST/PUT or /api/*!)
         const p = String(req.path || '');
-        if (/\.(?:js|css|png|jpg|jpeg|webp|gif|svg|ico|woff2?|ttf|map)$/i.test(p)) {
+        const m = String(req.method || 'GET').toUpperCase();
+        if ((m === 'GET' || m === 'HEAD') && !p.startsWith('/api/') && /\.(?:js|css|png|jpg|jpeg|webp|gif|svg|ico|woff2?|ttf|map)$/i.test(p)) {
             return next();
         }
         const check = run3StageApiVirusFilter(req);

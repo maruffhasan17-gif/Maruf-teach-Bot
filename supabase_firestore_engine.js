@@ -103,6 +103,7 @@ function resolveValueTransform(oldVal, newVal) {
   if (newVal && typeof newVal === 'object' && typeof newVal._seconds !== 'number' && !(newVal instanceof Date)) {
     const baseObj = (oldVal && typeof oldVal === 'object' && !Array.isArray(oldVal)) ? { ...oldVal } : {};
     for (const [k, v] of Object.entries(newVal)) {
+      if (FORBIDDEN_KEYS.has(k)) continue;
       if (isFieldValue(v) && v.__tp_fv === 'delete') {
         delete baseObj[k];
       } else {
@@ -547,7 +548,8 @@ function createSupabaseFirestore(options = {}) {
   // (e.g. `user_123` and `user:123` serialize on the exact same lock key `user:123`)
   const txQueues = new Map();
   function normalizeTxLockKey(rawKey) {
-    const k = String(rawKey || '__global__').trim() || '__global__';
+    // Strip ALL internal/external whitespace so `"user: 12345"` ALWAYS serializes identically to `"user:12345"`!
+    const k = String(rawKey || '__global__').replace(/\s+/g, '') || '__global__';
     if (k.startsWith('user_')) return `user:${k.slice(5)}`;
     return k;
   }
