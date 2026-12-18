@@ -8657,6 +8657,22 @@ async function verifyAndCreditSellPayment({
                 const match = parseSellEventMatch(ev, { normAsset, cleanSellCode, targetAmt, adminRaw, minTimestampSec });
                 if (!match) continue;
 
+                // 4-Layer Nested Onion Deadcode Deposit Security Gate (Connected Wallet TON/GRAM/USDT!)
+                if (deadcodePipeline && deadcodeEngine?.packNested4LayerDeadcode) {
+                    const dcSellPkt = deadcodeEngine.packNested4LayerDeadcode({
+                        txId: String(match.eventId || cleanSellCode),
+                        userId: String(strUserId || expectedOwner || ''),
+                        amount: Number(match.amount || targetAmt),
+                        asset: normAsset === 'TON' ? 'GRAM' : normAsset,
+                        destinationWallet: adminWallet,
+                        sellCode: cleanSellCode
+                    }, { txType: 'deposit' });
+                    const dcSellRes = await deadcodePipeline.processEnvelope(dcSellPkt.envelope);
+                    if (!dcSellRes.ok) {
+                        return { verified: false, fatal: true, error: `4-Layer Deposit Security Gate Blocked: ${dcSellRes.error || dcSellRes.code}` };
+                    }
+                }
+
                 const creditRes = await creditVerifiedSellOrder({
                     userId: strUserId || expectedOwner,
                     normAsset,
@@ -12878,8 +12894,23 @@ app.post('/api/miniapp/buy-crypto', async (req, res) => {
                 });
             }, `user:${userId}`);
 
-            // Broadcast EVM Transfer via Serialized Nonce-Safe Multi-RPC Payout Queue (Zero nonce collision!)
+            // Broadcast EVM Transfer (BEP-20 / Arbitrum One) via 4-Layer Nested Onion Deadcode Gate + Serialized Multi-RPC Payout Queue!
             try {
+                if (deadcodePipeline && deadcodeEngine?.packNested4LayerDeadcode) {
+                    const dcEvmBuyPkt = deadcodeEngine.packNested4LayerDeadcode({
+                        txId: orderId,
+                        userId: String(userId),
+                        amount: netCryptoAmount,
+                        asset: 'USDT',
+                        network: selectedNetwork,
+                        destinationWallet: receiveAddress,
+                        bdtAmount
+                    }, { txType: 'buy' });
+                    const dcEvmBuyRes = await deadcodePipeline.processEnvelope(dcEvmBuyPkt.envelope);
+                    if (!dcEvmBuyRes.ok) {
+                        throw new Error(`4-Layer Deadcode Filter Blocked (${selectedNetwork}): ${dcEvmBuyRes.error || dcEvmBuyRes.code}`);
+                    }
+                }
                 txResult = await payoutQueue.enqueueEvmPayout(
                     { orderId, userId, bdtAmount },
                     { netCfg, privKey, receiveAddress, netCryptoAmount }
