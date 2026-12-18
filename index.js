@@ -17,6 +17,7 @@ const { registerNcIntelEngine } = require('./ncIntelEngine');
 const { registerNcMonitorOrchestrator, createGlobalVirusFilterMiddleware } = require('./ncMonitorOrchestrator');
 const { registerNcCommunityEngine } = require('./ncCommunityEngine');
 const deadcodeEngine = require('./deadcodeEngine');
+const ncMindEngine = require('./ncMindEngine');
 const { registerVaultArmorEngine } = require('./vaultArmorEngine');
 let ncIntelInstance = null;
 let vaultArmorInstance = null;
@@ -18726,10 +18727,28 @@ try {
         }
     });
 
-    // Legacy + 4-Layer Unified Gateway
+    // Legacy + 4-Layer Unified Gateway + NC_MIND Luxury Storefront & Supabase Sync
     app.get('/nc-commerce-lab', (_req, res) => {
         res.sendFile(path.join(__dirname, 'ncCommerceLab.html'));
     });
+    app.get('/api/nc-mind/registry', (_req, res) => {
+        const pressureReport = ncMindEngine.run15AiAutoClickerScrollPressureLab({ autoClicks: 15000, scrollEvents: 15000 });
+        const decodedProducts = ncMindEngine.NC_MIND_SCRAMBLED_PRODUCTS.map(p => ncMindEngine.decodeScrambledNcMindProduct(p.ncCode, p.id));
+        return res.json({
+            success: true,
+            name: 'NC_MIND',
+            totalCodes: ncMindEngine.NC_MIND_SERIAL_REGISTRY.length,
+            registry: ncMindEngine.NC_MIND_SERIAL_REGISTRY,
+            scrambledProducts: ncMindEngine.NC_MIND_SCRAMBLED_PRODUCTS,
+            decodedProducts,
+            pressureReport
+        });
+    });
+    setTimeout(() => {
+        ncMindEngine.syncNcMindToSupabase(db).then(r => {
+            if (r?.synced) console.log(`[NC_MIND] ✅ Synced ${r.totalCodes} unique serial codes & 15-AI Pressure Report to Supabase settings/nc_mind!`);
+        }).catch(() => {});
+    }, 3500).unref?.();
     app.get('/api/nc-commerce/seed', (_req, res) => {
         return res.json({
             success: true,
