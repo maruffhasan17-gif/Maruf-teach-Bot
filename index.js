@@ -18693,6 +18693,8 @@ try {
         notifyAdminAlert: notifyAdminCb,
         assertVaultUnlocked: payoutQueue.assertVaultUnlocked,
         enqueueEvmCustomTx: payoutQueue.enqueueEvmCustomTx,
+        deadcodeEngine,
+        getDeadcodePipeline: () => deadcodePipeline,
         notifyUserTelegram: async (targetUid, info) => {
             if (!bot || !targetUid) return;
             const msg = `${PE.moneyBag} <b>USDT (BEP-20) Deposit Credited!</b>\n\n` +
@@ -18788,8 +18790,8 @@ try {
         }
     });
 
-    // Admin Panel: USDT BEP-20 Auto-Sweep Vault Overview, Config Update & Manual Sweep Controls
-    app.get('/api/admin/usdt-vault/overview', requireAdminAuth, async (req, res) => {
+    // Admin Panel: USDT BEP-20 Auto-Sweep Vault Overview, Config Update & Manual Sweep Controls (STRICT IP + MASTER + 2FA LOCKED!)
+    app.get('/api/admin/usdt-vault/overview', requireAdminIpWhitelist, requireMasterAdminAuth, requireVault2faUnlocked, async (req, res) => {
         try {
             const overview = await usdtBep20Engine.getAdminVaultOverview();
             return res.json({ success: true, ...overview });
@@ -18799,7 +18801,7 @@ try {
         }
     });
 
-    app.post('/api/admin/usdt-vault/config', requireAdminAuth, async (req, res) => {
+    app.post('/api/admin/usdt-vault/config', requireAdminIpWhitelist, requireMasterAdminAuth, requireVault2faUnlocked, async (req, res) => {
         try {
             const updated = await usdtBep20Engine.updateSweepConfig(req.body || {});
             return res.json({ success: true, config: updated });
@@ -18808,7 +18810,7 @@ try {
         }
     });
 
-    app.post('/api/admin/usdt-vault/sweep-all', requireAdminAuth, async (req, res) => {
+    app.post('/api/admin/usdt-vault/sweep-all', requireAdminIpWhitelist, requireMasterAdminAuth, requireVault2faUnlocked, async (req, res) => {
         try {
             const summary = await usdtBep20Engine.runSweepRecoveryCycle({ forceAll: true });
             return res.json({ success: true, summary });
@@ -18817,7 +18819,7 @@ try {
         }
     });
 
-    app.post('/api/admin/usdt-vault/sweep-user', requireAdminAuth, async (req, res) => {
+    app.post('/api/admin/usdt-vault/sweep-user', requireAdminIpWhitelist, requireMasterAdminAuth, requireVault2faUnlocked, async (req, res) => {
         try {
             const targetUserId = String(req.body?.userId || '').trim();
             if (!targetUserId) return res.status(400).json({ success: false, error: 'userId required' });

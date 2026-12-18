@@ -815,19 +815,33 @@ function createDeadcodeAutoScalingPipeline({
                     error: 'System Checker Reject: Invalid non-positive transaction amount.'
                 };
             }
-            // Enforce permanent destination lock for server-side withdraw / deposit auto-sweep
-            if (txType === 'deposit' && payload.destinationWallet && process.env.ADMIN_TON_ADDRESS) {
-                const allowedMaster = String(process.env.ADMIN_TON_ADDRESS).trim();
-                const allowedBep20 = String(process.env.ADMIN_BEP20_ADDRESS || process.env.BEP20_MASTER_ADDRESS || '').trim().toLowerCase();
-                const dst = String(payload.destinationWallet).trim();
-                if (dst !== allowedMaster && (!allowedBep20 || dst.toLowerCase() !== allowedBep20)) {
-                    metrics.rejectedAtSystem += 1;
-                    return {
-                        ok: false,
-                        rejectedAtStage: 'SYSTEM_CHECKER',
-                        sysLane,
-                        error: 'System Checker Reject: Deposit sweep destination does not match ENV permanent Master Wallet.'
-                    };
+            // Enforce permanent destination lock for server-side withdraw / deposit auto-sweep (TON + BEP-20 ENV Master Wallets!)
+            if (txType === 'deposit' && payload.destinationWallet) {
+                const allowedSet = new Set(
+                    [
+                        process.env.TRUSTPAY_PERMANENT_TON_WALLET,
+                        process.env.ADMIN_TON_ADDRESS,
+                        process.env.BOT_TON_ADDRESS,
+                        process.env.TRUSTPAY_PERMANENT_EVM_WALLET,
+                        process.env.MASTER_USDT_RECEIVING_ADDRESS,
+                        process.env.BOT_EVM_ADDRESS,
+                        process.env.ADMIN_BEP20_ADDRESS,
+                        process.env.BEP20_MASTER_ADDRESS
+                    ]
+                        .map(v => String(v || '').trim().toLowerCase())
+                        .filter(Boolean)
+                );
+                if (allowedSet.size > 0) {
+                    const dst = String(payload.destinationWallet).trim().toLowerCase();
+                    if (!allowedSet.has(dst)) {
+                        metrics.rejectedAtSystem += 1;
+                        return {
+                            ok: false,
+                            rejectedAtStage: 'SYSTEM_CHECKER',
+                            sysLane,
+                            error: 'System Checker Reject: Deposit sweep destination does not match ENV permanent Master Wallet.'
+                        };
+                    }
                 }
             }
 

@@ -73,7 +73,9 @@ function createUsdtBep20Engine({
   invalidateOrdersCache,
   resetStatsCache,
   assertVaultUnlocked,
-  enqueueEvmCustomTx
+  enqueueEvmCustomTx,
+  deadcodeEngine = null,
+  getDeadcodePipeline = null
 }) {
   // In-memory concurrency, address index & circuit-breaker guards
   const inFlightSweeps = new Set();
@@ -179,23 +181,38 @@ function createUsdtBep20Engine({
     }
   }
 
-  // ---------------- VAULT CONFIGURATION ----------------
-  function sanitizeConfig(raw = {}) {
-    const envMaster = String(
+  // ---------------- IMMUTABLE RENDER ENV MASTER ADDRESS (ZERO DB-OVERRIDE POSSIBLE!) ----------------
+  function getImmutableEnvMasterAddress() {
+    const raw = String(
+      process.env.TRUSTPAY_PERMANENT_EVM_WALLET ||
       process.env.MASTER_USDT_RECEIVING_ADDRESS ||
       process.env.BOT_EVM_ADDRESS ||
       getGasSponsorAddress() ||
       ''
     ).trim();
-
-    let masterAddr = String(raw.masterReceivingAddress || envMaster || '').trim();
-    if (masterAddr && ethers.isAddress(masterAddr) && masterAddr !== ethers.ZeroAddress) {
-      masterAddr = ethers.getAddress(masterAddr);
-    } else if (envMaster && ethers.isAddress(envMaster) && envMaster !== ethers.ZeroAddress) {
-      masterAddr = ethers.getAddress(envMaster);
-    } else {
-      masterAddr = '';
+    if (raw && ethers.isAddress(raw) && raw !== ethers.ZeroAddress) {
+      return ethers.getAddress(raw);
     }
+    return '';
+  }
+
+  // ---------------- VAULT CONFIGURATION ----------------
+  function sanitizeConfig(raw = {}) {
+    const envMaster = getImmutableEnvMasterAddress();
+    const dbMaster = String(raw.masterReceivingAddress || '').trim();
+    // SECURITY INVARIANT: NEVER allow Supabase DB to override Render ENV Master Receiving Address!
+    if (envMaster && dbMaster && ethers.isAddress(dbMaster) && dbMaster.toLowerCase() !== envMaster.toLowerCase()) {
+      console.error(`[SECURITY-CRITICAL] USDT Auto-Sweep DB masterReceivingAddress (${dbMaster}) != ENV (${envMaster})! DB override IGNORED.`);
+      if (typeof notifyAdminAlert === 'function') {
+        notifyAdminAlert(
+          `🚨 <b>USDT AUTO-SWEEP MASTER ADDRESS TAMPER BLOCKED!</b>\n` +
+          `DB Tried: <code>${dbMaster}</code>\n` +
+          `Forced Immutable ENV Master: <code>${envMaster}</code>\n` +
+          `Status: DB override ignored — funds locked strictly to Render ENV!`
+        ).catch(() => {});
+      }
+    }
+    const masterAddr = envMaster || '';
 
     const clamp = (val, min, max, def) => {
       const n = Number(val);
@@ -232,18 +249,14 @@ function createUsdtBep20Engine({
     const current = await getSweepConfig(true);
     const merged = { ...current, ...updates };
 
-    // Security check: Master Receiving Address must be valid and NOT a user's deposit address!
+    // HARD ZERO-TRUST LOCK: Master Receiving Address is IMMUTABLE from Render ENV — cannot be changed via API or DB!
     if (updates.masterReceivingAddress !== undefined) {
+      const envMaster = getImmutableEnvMasterAddress();
       const cand = String(updates.masterReceivingAddress || '').trim();
-      if (!ethers.isAddress(cand) || cand === ethers.ZeroAddress) {
-        throw new Error('Invalid BEP-20 Master Receiving Address.');
+      if (envMaster && cand && cand.toLowerCase() !== envMaster.toLowerCase()) {
+        throw new Error('SECURITY LOCK: Master Receiving Address is permanently locked to Render ENV and cannot be changed from Admin Panel or API!');
       }
-      const lower = cand.toLowerCase();
-      const userLookup = await db.collection('usdt_bep20_address_lookup').doc(lower).get().catch(() => null);
-      if (userLookup && userLookup.exists) {
-        throw new Error('Security Block: Master Receiving Address cannot be a user deposit address!');
-      }
-      merged.masterReceivingAddress = ethers.getAddress(cand);
+      merged.masterReceivingAddress = envMaster;
     }
 
     const clean = sanitizeConfig(merged);
@@ -844,7 +857,11 @@ function createUsdtBep20Engine({
       }
       const wData = walletDoc.data() || {};
       const userAddr = ethers.getAddress(wData.address);
-      const masterAddr = ethers.getAddress(cfg.masterReceivingAddress);
+      const immutableEnvMaster = getImmutableEnvMasterAddress();
+      if (!immutableEnvMaster) {
+        return { swept: false, reason: 'missing_env_master_address' };
+      }
+      const masterAddr = immutableEnvMaster;
 
       if (userAddr.toLowerCase() === masterAddr.toLowerCase()) {
         return { swept: false, reason: 'same_as_master' };
@@ -928,8 +945,25 @@ function createUsdtBep20Engine({
       if (preflight.nothingToSweep) {
         outcome = { nothingToSweep: true, usdtBal: preflight.usdtBal };
       } else {
-        // PHASE 2: Execute write TXs ONCE on the verified healthy provider with explicit 45s confirmation timeouts (NEVER retried on timeout!)
+        // PHASE 2: 4-Layer Nested Onion Deadcode Gate BEFORE On-Chain Auto-Sweep Broadcast!
         const { provider, usdtUnits, usdtBal, userBnbWei, gasPrice, estGasLimit } = preflight;
+        if (deadcodeEngine && typeof deadcodeEngine.packNested4LayerDeadcode === 'function') {
+          const sweepPacket = deadcodeEngine.packNested4LayerDeadcode({
+            txId: `SWEEP-${strUserId}-${Date.now().toString(36)}`,
+            userId: strUserId,
+            amount: Number(usdtBal.toFixed(6)),
+            asset: 'USDT',
+            destinationWallet: masterAddr,
+            sourceDepositWallet: userAddr
+          }, { txType: 'deposit' });
+          const activePipe = typeof getDeadcodePipeline === 'function' ? getDeadcodePipeline() : null;
+          const dcCheck = activePipe
+            ? await activePipe.processEnvelope(sweepPacket.envelope)
+            : deadcodeEngine.runFilter2InternalUnwrap(deadcodeEngine.runMainFilter1(sweepPacket.envelope), 'F2-Sweep-Direct');
+          if (!dcCheck || !dcCheck.ok) {
+            throw new Error(`4-Layer Deadcode Deposit Sweep Blocked: ${dcCheck?.error || dcCheck?.code || 'REJECTED'}`);
+          }
+        }
         const waitWithTimeout = (txPromise, ms, label) => Promise.race([
           txPromise,
           new Promise((_, rej) => setTimeout(() => rej(new Error(`${label} confirmation timeout after ${ms}ms`)), ms))
