@@ -1,85 +1,142 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import {
-  Camera,
-  Video,
   Send,
   X,
   Upload,
-  Sparkles,
-  Crown,
-  Radio
+  UserPlus,
+  BookOpen,
+  Copy,
+  Check,
+  ChevronUp,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Sparkles
 } from 'lucide-react';
 
-const CAMERA_PRESETS = [
-  { id: 'drone', label: '🚁 Drone Orbit' },
-  { id: 'cctv1', label: '📹 CCTV-01' },
-  { id: 'cctv2', label: '📹 CCTV-02' },
-  { id: 'boss', label: '👑 Boss POV' }
-];
+const CAM_STORAGE_KEY = 'tp_boardroom_3d_cam_permanent_v1';
+const DEFAULT_CAM = { yaw: 0.42, pitch: 0.56, dist: 8.1 };
 
-function createAvatarCharacter({ colorHex, accentHex, isBoss = false, isTom = false, faceDataUrl = null }) {
-  const group = new THREE.Group();
+function loadSavedCamera() {
+  try {
+    const raw = localStorage.getItem(CAM_STORAGE_KEY);
+    if (raw) {
+      const p = JSON.parse(raw);
+      if (Number.isFinite(p.yaw) && Number.isFinite(p.pitch)) {
+        return {
+          yaw: Number(p.yaw),
+          pitch: Math.max(0.22, Math.min(1.18, Number(p.pitch))),
+          dist: Number.isFinite(p.dist) ? Number(p.dist) : DEFAULT_CAM.dist
+        };
+      }
+    }
+  } catch (_) {}
+  return { ...DEFAULT_CAM };
+}
 
-  // Executive Chair
-  const chairMat = new THREE.MeshStandardMaterial({ color: isBoss ? 0x3b0764 : 0x1e293b, roughness: 0.45, metalness: 0.25 });
-  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.1, 0.62), chairMat);
+function savePermanentCamera(cam) {
+  try {
+    localStorage.setItem(CAM_STORAGE_KEY, JSON.stringify({
+      yaw: Number(cam.yaw.toFixed(4)),
+      pitch: Number(cam.pitch.toFixed(4)),
+      dist: Number(cam.dist.toFixed(4)),
+      savedAt: Date.now()
+    }));
+  } catch (_) {}
+}
+
+function createChairMesh(isBoss = false) {
+  const chair = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({
+    color: isBoss ? 0x3b0764 : 0x1e293b,
+    roughness: 0.42,
+    metalness: 0.28
+  });
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.1, 0.64), mat);
   seat.position.set(0, 0.52, -0.05);
-  group.add(seat);
-  const back = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.85, 0.1), chairMat);
-  back.position.set(0, 0.96, -0.34);
-  group.add(back);
-  const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.5, 12), new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.7, roughness: 0.25 }));
-  leg.position.set(0, 0.26, -0.05);
-  group.add(leg);
+  chair.add(seat);
 
-  // Sculpted Torso (Executive Suit)
-  const suitMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.42, metalness: 0.22 });
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.62, 16), suitMat);
+  const back = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.88, 0.1), mat);
+  back.position.set(0, 0.96, -0.35);
+  chair.add(back);
+
+  const ped = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.06, 0.08, 0.5, 12),
+    new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.72, roughness: 0.22 })
+  );
+  ped.position.set(0, 0.26, -0.05);
+  chair.add(ped);
+  return chair;
+}
+
+function createHumanoidBody({ colorHex, accentHex, isBoss = false, isTom = false, faceDataUrl = null }) {
+  const body = new THREE.Group();
+  const suitMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.4, metalness: 0.22 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: isBoss ? 0xf1c27d : 0xe2e8f0, roughness: 0.45 });
+  const accentMat = new THREE.MeshStandardMaterial({ color: accentHex, emissive: accentHex, emissiveIntensity: 0.6, roughness: 0.2 });
+
+  // Torso
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.27, 0.62, 16), suitMat);
   torso.position.set(0, 0.88, 0);
-  group.add(torso);
+  body.add(torso);
 
-  // Subtle Chest Accent Emblem
-  const emblemMat = new THREE.MeshStandardMaterial({ color: accentHex, emissive: accentHex, emissiveIntensity: 0.55, roughness: 0.2 });
-  const tie = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.28, 0.05), emblemMat);
-  tie.position.set(0, 0.92, 0.25);
-  group.add(tie);
+  // Chest tie/emblem
+  const tie = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.26, 0.05), accentMat);
+  tie.position.set(0, 0.92, 0.24);
+  body.add(tie);
 
-  // Articulated Left & Right Arms (Pivoted at shoulders so they wave/gesture when speaking!)
-  const armMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.45 });
-  const handMat = new THREE.MeshStandardMaterial({ color: isBoss ? 0xf1c27d : 0xe2e8f0, roughness: 0.5 });
+  // Legs (for realistic walk-in animation!)
+  const legGeo = new THREE.CylinderGeometry(0.085, 0.075, 0.56, 12);
+  const leftLegPivot = new THREE.Group();
+  leftLegPivot.position.set(-0.12, 0.56, 0);
+  const lLeg = new THREE.Mesh(legGeo, suitMat);
+  lLeg.position.set(0, -0.28, 0);
+  leftLegPivot.add(lLeg);
+  body.add(leftLegPivot);
 
+  const rightLegPivot = new THREE.Group();
+  rightLegPivot.position.set(0.12, 0.56, 0);
+  const rLeg = new THREE.Mesh(legGeo, suitMat);
+  rLeg.position.set(0, -0.28, 0);
+  rightLegPivot.add(rLeg);
+  body.add(rightLegPivot);
+
+  // Articulated Arms
+  const armGeo = new THREE.CylinderGeometry(0.072, 0.062, 0.46, 12);
   const leftArmPivot = new THREE.Group();
   leftArmPivot.position.set(-0.31, 1.12, 0);
-  const lUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.065, 0.46, 12), armMat);
+  const lUpper = new THREE.Mesh(armGeo, suitMat);
   lUpper.position.set(0, -0.2, 0.1);
   lUpper.rotation.x = -0.55;
   leftArmPivot.add(lUpper);
-  const lHand = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 12), handMat);
+  const lHand = new THREE.Mesh(new THREE.SphereGeometry(0.068, 12, 12), skinMat);
   lHand.position.set(0, -0.38, 0.24);
   leftArmPivot.add(lHand);
-  group.add(leftArmPivot);
+  body.add(leftArmPivot);
 
   const rightArmPivot = new THREE.Group();
   rightArmPivot.position.set(0.31, 1.12, 0);
-  const rUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.065, 0.46, 12), armMat);
+  const rUpper = new THREE.Mesh(armGeo, suitMat);
   rUpper.position.set(0, -0.2, 0.1);
   rUpper.rotation.x = -0.55;
   rightArmPivot.add(rUpper);
-  const rHand = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 12), handMat);
+  const rHand = new THREE.Mesh(new THREE.SphereGeometry(0.068, 12, 12), skinMat);
   rHand.position.set(0, -0.38, 0.24);
   rightArmPivot.add(rHand);
-  group.add(rightArmPivot);
+  body.add(rightArmPivot);
 
-  // Head Group
+  // Head Pivot (Rotates independently to ALWAYS look directly at Boss Maruf!)
   const headPivot = new THREE.Group();
   headPivot.position.set(0, 1.38, 0);
-  const headMat = new THREE.MeshStandardMaterial({
-    color: isBoss ? 0xf1c27d : (isTom ? 0xf8fafc : 0xe2e8f0),
-    roughness: 0.35,
-    metalness: isBoss ? 0.05 : 0.25
-  });
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 24, 24), headMat);
+  const head = new THREE.Mesh(
+    new THREE.SphereGeometry(0.22, 24, 24),
+    new THREE.MeshStandardMaterial({
+      color: isBoss ? 0xf1c27d : (isTom ? 0xf8fafc : 0xe2e8f0),
+      roughness: 0.34,
+      metalness: isBoss ? 0.05 : 0.24
+    })
+  );
   headPivot.add(head);
 
   if (isBoss && faceDataUrl) {
@@ -90,33 +147,93 @@ function createAvatarCharacter({ colorHex, accentHex, isBoss = false, isTom = fa
         new THREE.CircleGeometry(0.18, 28),
         new THREE.MeshBasicMaterial({ map: tex })
       );
-      facePlane.position.set(0, 0.01, 0.215);
+      facePlane.position.set(0, 0.01, 0.216);
       headPivot.add(facePlane);
     });
   } else {
-    // Sleek glowing visor eyes for AI / Tom or clean eyes for Boss default
     const visor = new THREE.Mesh(
-      new THREE.BoxGeometry(0.24, 0.07, 0.06),
-      new THREE.MeshStandardMaterial({ color: accentHex, emissive: accentHex, emissiveIntensity: 0.85, roughness: 0.1 })
+      new THREE.BoxGeometry(0.24, 0.068, 0.06),
+      new THREE.MeshStandardMaterial({ color: accentHex, emissive: accentHex, emissiveIntensity: 0.9, roughness: 0.1 })
     );
     visor.position.set(0, 0.03, 0.19);
     headPivot.add(visor);
   }
 
-  // Crown ring for Boss or Tom
   if (isBoss || isTom) {
     const halo = new THREE.Mesh(
       new THREE.TorusGeometry(0.17, 0.022, 10, 28),
-      new THREE.MeshStandardMaterial({ color: isBoss ? 0xf59e0b : 0xa855f7, emissive: isBoss ? 0xf59e0b : 0x7c3aed, emissiveIntensity: 0.7 })
+      new THREE.MeshStandardMaterial({
+        color: isBoss ? 0xf59e0b : 0xa855f7,
+        emissive: isBoss ? 0xf59e0b : 0x7c3aed,
+        emissiveIntensity: 0.75
+      })
     );
     halo.rotation.x = Math.PI / 2;
     halo.position.set(0, 0.26, 0);
     headPivot.add(halo);
   }
+  body.add(headPivot);
 
-  group.add(headPivot);
+  return { body, leftLegPivot, rightLegPivot, leftArmPivot, rightArmPivot, headPivot };
+}
 
-  return { group, leftArmPivot, rightArmPivot, headPivot };
+function createNotepadAndPen(memberId, accentHex) {
+  const deskKit = new THREE.Group();
+
+  // Sculpted White Executive Notepad (Clickable via Raycaster!)
+  const padMat = new THREE.MeshStandardMaterial({
+    color: 0xf8fafc,
+    roughness: 0.3,
+    metalness: 0.05,
+    emissive: 0x000000,
+    emissiveIntensity: 0
+  });
+  const pad = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.03, 0.34), padMat);
+  pad.userData = { notepadMemberId: memberId };
+  deskKit.add(pad);
+
+  // Violet header binding strip on top of notepad
+  const headerBar = new THREE.Mesh(
+    new THREE.BoxGeometry(0.46, 0.034, 0.055),
+    new THREE.MeshStandardMaterial({ color: accentHex, emissive: accentHex, emissiveIntensity: 0.45 })
+  );
+  headerBar.position.set(0, 0.002, -0.145);
+  headerBar.userData = { notepadMemberId: memberId };
+  deskKit.add(headerBar);
+
+  // Faint ruled writing lines on notepad
+  const lineMat = new THREE.MeshBasicMaterial({ color: 0xcbd5e1 });
+  for (let i = 0; i < 4; i++) {
+    const ln = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.005, 0.012), lineMat);
+    ln.position.set(0, 0.016, -0.06 + i * 0.06);
+    ln.userData = { notepadMemberId: memberId };
+    deskKit.add(ln);
+  }
+
+  // Sculpted 3D Pen (Animates smoothly writing across the notepad when Boss gives a task!)
+  const penPivot = new THREE.Group();
+  penPivot.position.set(0.14, 0.032, 0.02);
+  const penBody = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.014, 0.014, 0.28, 10),
+    new THREE.MeshStandardMaterial({ color: accentHex, metalness: 0.65, roughness: 0.25 })
+  );
+  penBody.rotation.z = Math.PI / 2;
+  penBody.rotation.y = 0.4;
+  penBody.userData = { notepadMemberId: memberId };
+  penPivot.add(penBody);
+
+  const penTip = new THREE.Mesh(
+    new THREE.ConeGeometry(0.014, 0.045, 10),
+    new THREE.MeshStandardMaterial({ color: 0x0f172a })
+  );
+  penTip.position.set(-0.145, 0, -0.06);
+  penTip.rotation.z = Math.PI / 2;
+  penTip.userData = { notepadMemberId: memberId };
+  penPivot.add(penTip);
+
+  deskKit.add(penPivot);
+
+  return { deskKit, padMat, penPivot };
 }
 
 export default function Boardroom3DStage({
@@ -127,25 +244,60 @@ export default function Boardroom3DStage({
   sending = false
 }) {
   const mountRef = useRef(null);
-  const [camMode, setCamMode] = useState('drone');
-  const camModeRef = useRef('drone');
+
+  // Permanent Camera State (Controlled ONLY via the 4-Button Drone Joystick — NEVER auto-rotates!)
+  const camRef = useRef(loadSavedCamera());
+  const joyInputRef = useRef({ up: false, down: false, left: false, right: false });
+
+  // Clean Room Start: Only Boss is seated initially! Boss clicks "Invite AI" -> they walk in one by one!
+  const [invitedIds, setInvitedIds] = useState([]);
+  const invitedMetaRef = useRef({}); // id -> { invitedAt, introUntil }
+  const [inviteOpen, setInviteOpen] = useState(false);
+
   const [promptInput, setPromptInput] = useState('');
   const [bossSpeakingUntil, setBossSpeakingUntil] = useState(0);
   const bossSpeakRef = useRef(0);
-  const [bossFaceUrl, setBossFaceUrl] = useState(() => localStorage.getItem('tp_boss_3d_face') || '');
-  const [bubbles, setBubbles] = useState([]);
-  const [clockText, setClockText] = useState('');
+  const writingUntilRef = useRef(0);
+  const [isWritingPhase, setIsWritingPhase] = useState(false);
 
-  useEffect(() => { camModeRef.current = camMode; }, [camMode]);
+  const [bossFaceUrl, setBossFaceUrl] = useState(() => localStorage.getItem('tp_boss_3d_face') || '');
+  const [overlayItems, setOverlayItems] = useState([]);
+  const [selectedNotepadId, setSelectedNotepadId] = useState(null);
+  const [copiedNote, setCopiedNote] = useState(false);
+
   useEffect(() => { bossSpeakRef.current = bossSpeakingUntil; }, [bossSpeakingUntil]);
 
-  useEffect(() => {
-    const iv = setInterval(() => {
-      setClockText(new Date().toLocaleTimeString('en-GB', { hour12: false }));
-    }, 1000);
-    setClockText(new Date().toLocaleTimeString('en-GB', { hour12: false }));
-    return () => clearInterval(iv);
-  }, []);
+  // Full AI Roster available to Invite
+  const allRoster = members.length > 0 ? members : [
+    { id: 'ai_tom', name: 'Tom', badge: 'ASSISTANT', shortRoleBn: 'বস মারুফের পার্সোনাল অ্যাসিস্ট্যান্ট' },
+    { id: 'ai_rex', name: 'Rex VSG', badge: 'VAULT', shortRoleBn: 'মাস্টার ভল্ট ও ৫-লেয়ার সিকিউরিটি গার্ডিয়ান' },
+    { id: 'ai_vex', name: 'Vex NCA', badge: '50-RULE', shortRoleBn: '৫০-রুল অডিট ও ডিকোড জাজ' },
+    { id: 'ai_kael', name: 'Kael UBG', badge: 'SHIELD', shortRoleBn: 'ইউজার শিল্ড ও স্মুথনেস ইঞ্জিনিয়ার' },
+    { id: 'ai_nyx', name: 'Nyx BGA', badge: 'BUY', shortRoleBn: 'ক্রিপ্টো বাই ও সেটেলমেন্ট ইঞ্জিন' },
+    { id: 'ai_orin', name: 'Orin SBA', badge: 'DEPOSIT', shortRoleBn: 'ডিপোজিট ও অটো-সুইপ মনিটর' }
+  ];
+
+  const rosterRef = useRef(allRoster);
+  useEffect(() => { rosterRef.current = allRoster; }, [allRoster]);
+
+  const inviteMember = (memberId) => {
+    if (invitedIds.includes(memberId)) return;
+    const now = Date.now();
+    invitedMetaRef.current[memberId] = {
+      invitedAt: now,
+      introUntil: now + 8500 // Walks in (~2.2s), sits, introduces cleanly (~6.3s), then bubble disappears cleanly!
+    };
+    setInvitedIds((prev) => [...prev, memberId]);
+  };
+
+  const inviteAllMembers = () => {
+    allRoster.slice(0, 7).forEach((m, idx) => {
+      if (!invitedIds.includes(m.id)) {
+        setTimeout(() => inviteMember(m.id), idx * 550);
+      }
+    });
+    setInviteOpen(false);
+  };
 
   const handleFaceUpload = (e) => {
     const file = e.target.files?.[0];
@@ -161,17 +313,29 @@ export default function Boardroom3DStage({
     reader.readAsDataURL(file);
   };
 
-  const handleSend = async () => {
+  const handleSendTask = async () => {
     const txt = promptInput.trim();
     if (!txt || sending) return;
     setPromptInput('');
-    setBossSpeakingUntil(Date.now() + 6500);
+    const now = Date.now();
+    setBossSpeakingUntil(now + 4500);
+    // Trigger smooth 3D Pen Writing Animation on every seated AI's notepad!
+    writingUntilRef.current = now + 9000;
+    setIsWritingPhase(true);
+    setTimeout(() => setIsWritingPhase(false), 9200);
     if (typeof onSendPrompt === 'function') {
       await onSendPrompt(txt);
     }
   };
 
-  // Build & animate real Three.js 3D Executive Boardroom!
+  const setJoy = (dir, active) => {
+    joyInputRef.current[dir] = active;
+    if (!active) {
+      savePermanentCamera(camRef.current);
+    }
+  };
+
+  // Build & Animate Interactive 3D Boardroom (NO Auto-Rotate, NO Mouse-Drag Spin, Strictly 4-Button Joystick!)
   useEffect(() => {
     const el = mountRef.current;
     if (!el) return;
@@ -180,65 +344,72 @@ export default function Boardroom3DStage({
     const height = el.clientHeight || window.innerHeight;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x090d1e);
-    scene.fog = new THREE.FogExp2(0x090d1e, 0.042);
+    scene.background = new THREE.Color(0x090b1a);
+    scene.fog = new THREE.FogExp2(0x090b1a, 0.036);
 
-    const camera = new THREE.PerspectiveCamera(46, width / height, 0.1, 80);
-    camera.position.set(0, 5.2, 8.2);
+    const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 80);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     renderer.setSize(width, height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.15;
+    renderer.toneMappingExposure = 1.18;
     el.innerHTML = '';
     el.appendChild(renderer.domElement);
 
-    // Studio & Architectural Lighting
-    scene.add(new THREE.AmbientLight(0xd8b4fe, 0.65));
-    const keyLight = new THREE.DirectionalLight(0xffffff, 1.35);
-    keyLight.position.set(5, 10, 6);
+    // Architectural Luxury Lighting
+    scene.add(new THREE.AmbientLight(0xe9d5ff, 0.72));
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.38);
+    keyLight.position.set(5, 11, 6);
     scene.add(keyLight);
 
-    const purpleRim = new THREE.PointLight(0x8b5cf6, 2.2, 20);
-    purpleRim.position.set(-5, 5, -4);
+    const purpleRim = new THREE.PointLight(0x8b5cf6, 2.2, 22);
+    purpleRim.position.set(-5, 5.5, -4);
     scene.add(purpleRim);
 
-    const cyanRim = new THREE.PointLight(0x06b6d4, 1.4, 18);
-    cyanRim.position.set(5, 4.5, 4);
-    scene.add(cyanRim);
+    const tealRim = new THREE.PointLight(0x14b8a6, 1.25, 20);
+    tealRim.position.set(5, 4.5, 4);
+    scene.add(tealRim);
 
-    // Reflective Executive Floor + Subtle Grid Ring
+    // Polished Executive Floor + Violet Ring
     const floor = new THREE.Mesh(
-      new THREE.CircleGeometry(15, 64),
-      new THREE.MeshStandardMaterial({ color: 0x0d132b, roughness: 0.35, metalness: 0.4 })
+      new THREE.CircleGeometry(16, 64),
+      new THREE.MeshStandardMaterial({ color: 0x0d1229, roughness: 0.34, metalness: 0.42 })
     );
     floor.rotation.x = -Math.PI / 2;
     scene.add(floor);
 
     const floorRing = new THREE.Mesh(
-      new THREE.RingGeometry(4.6, 4.72, 64),
-      new THREE.MeshBasicMaterial({ color: 0x7c3aed, transparent: true, opacity: 0.45, side: THREE.DoubleSide })
+      new THREE.RingGeometry(4.75, 4.86, 64),
+      new THREE.MeshBasicMaterial({ color: 0x7c3aed, transparent: true, opacity: 0.4, side: THREE.DoubleSide })
     );
     floorRing.rotation.x = -Math.PI / 2;
     floorRing.position.y = 0.01;
     scene.add(floorRing);
 
-    // Glossy Executive Oval Conference Table
+    // Subtle Glowing Entrance Door Archway at Back (where invited AIs walk in from!)
+    const doorArch = new THREE.Mesh(
+      new THREE.BoxGeometry(1.7, 2.6, 0.12),
+      new THREE.MeshStandardMaterial({ color: 0x1e1b4b, emissive: 0x6d28d9, emissiveIntensity: 0.35 })
+    );
+    doorArch.position.set(0, 1.3, -7.8);
+    scene.add(doorArch);
+
+    // Glossy Oval Executive Conference Table
     const tableTop = new THREE.Mesh(
-      new THREE.CylinderGeometry(2.55, 2.55, 0.14, 48),
+      new THREE.CylinderGeometry(2.6, 2.6, 0.14, 52),
       new THREE.MeshStandardMaterial({ color: 0x151c3a, roughness: 0.18, metalness: 0.55 })
     );
-    tableTop.scale.set(1.22, 1, 0.85);
+    tableTop.scale.set(1.24, 1, 0.86);
     tableTop.position.set(0, 0.92, 0);
     scene.add(tableTop);
 
     const tableTrim = new THREE.Mesh(
-      new THREE.TorusGeometry(2.56, 0.03, 12, 64),
-      new THREE.MeshStandardMaterial({ color: 0x8b5cf6, emissive: 0x7c3aed, emissiveIntensity: 0.7 })
+      new THREE.TorusGeometry(2.61, 0.032, 12, 64),
+      new THREE.MeshStandardMaterial({ color: 0x8b5cf6, emissive: 0x7c3aed, emissiveIntensity: 0.72 })
     );
     tableTrim.rotation.x = Math.PI / 2;
-    tableTrim.scale.set(1.22, 0.85, 1);
+    tableTrim.scale.set(1.24, 0.86, 1);
     tableTrim.position.set(0, 0.94, 0);
     scene.add(tableTrim);
 
@@ -249,98 +420,109 @@ export default function Boardroom3DStage({
     tableBase.position.set(0, 0.44, 0);
     scene.add(tableBase);
 
-    // Glowing TrustPay Center Hologram Disc
     const holoDisc = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.62, 0.62, 0.03, 36),
-      new THREE.MeshStandardMaterial({ color: 0x7c3aed, emissive: 0x8b5cf6, emissiveIntensity: 0.9, transparent: true, opacity: 0.85 })
+      new THREE.CylinderGeometry(0.58, 0.58, 0.03, 36),
+      new THREE.MeshStandardMaterial({ color: 0x7c3aed, emissive: 0x8b5cf6, emissiveIntensity: 0.85, transparent: true, opacity: 0.85 })
     );
     holoDisc.position.set(0, 1.01, 0);
     scene.add(holoDisc);
 
-    // Place Sculpted 3D Characters Around Table
-    const avatars = [];
+    // 1. Boss Maruf Permanently Seated at Head of Table (z = +2.92)
+    const BOSS_POS = new THREE.Vector3(0, 0, 2.92);
+    const BOSS_HEAD_POS = new THREE.Vector3(0, 1.4, 2.92);
 
-    // 1. Boss Maruf at Head of Table (z = +2.85)
-    const bossAv = createAvatarCharacter({
+    const bossChair = createChairMesh(true);
+    bossChair.position.copy(BOSS_POS);
+    bossChair.lookAt(0, 0, 0);
+    scene.add(bossChair);
+
+    const bossBody = createHumanoidBody({
       colorHex: 0x1e1b4b,
       accentHex: 0xf59e0b,
       isBoss: true,
       faceDataUrl: bossFaceUrl || null
     });
-    bossAv.group.position.set(0, 0, 2.85);
-    bossAv.group.lookAt(0, 0, 0);
-    scene.add(bossAv.group);
-    avatars.push({
-      id: 'boss_maruf',
-      name: 'Boss Maruf',
-      badge: 'OWNER',
-      isBoss: true,
-      reply: tablePrompt || '',
-      anchor: new THREE.Vector3(0, 2.02, 2.85),
-      ...bossAv
-    });
+    bossBody.body.position.copy(BOSS_POS);
+    bossBody.body.lookAt(0, 0, 0);
+    scene.add(bossBody.body);
 
-    // 2. Seated AI Members (up to 8 around oval)
-    const displayList = (members.length > 0 ? members : [
-      { id: 'ai_tom', name: 'Tom', badge: 'ASSISTANT', latestReply: { text: 'আমি রেডি বস!' } },
-      { id: 'ai_rex', name: 'Rex VSG', badge: 'VAULT' },
-      { id: 'ai_vex', name: 'Vex NCA', badge: '50-RULE' },
-      { id: 'ai_kael', name: 'Kael UBG', badge: 'SHIELD' },
-      { id: 'ai_nyx', name: 'Nyx BGA', badge: 'BUY' },
-      { id: 'ai_orin', name: 'Orin SBA', badge: 'DEPOSIT' }
-    ]).slice(0, 8);
+    // Pre-place 7 Empty Executive Chairs around the conference table (waiting for Boss to invite!)
+    const totalSlots = 7;
+    const seatCoords = [];
+    for (let idx = 0; idx < totalSlots; idx++) {
+      const angle = Math.PI + ((idx - (totalSlots - 1) / 2) * (Math.PI * 1.28 / (totalSlots - 1)));
+      const sx = Math.sin(angle) * 3.65;
+      const sz = Math.cos(angle) * 2.75;
+      // Corresponding table edge coordinate directly in front of this chair for the 3D Notepad & Pen!
+      const nx = Math.sin(angle) * 2.45;
+      const nz = Math.cos(angle) * 1.78;
+      seatCoords.push({ seatPos: new THREE.Vector3(sx, 0, sz), notePos: new THREE.Vector3(nx, 1.005, nz) });
 
-    const palette = [0x7c3aed, 0x06b6d4, 0x10b981, 0xf43f5e, 0x6366f1, 0xec4899, 0x14b8a6, 0xf59e0b];
-    displayList.forEach((m, idx) => {
-      const total = displayList.length;
-      // Distribute nicely along the far arc (-145deg to +145deg around back of table)
-      const angle = Math.PI + ((idx - (total - 1) / 2) * (Math.PI * 1.25 / Math.max(total - 1, 1)));
-      const x = Math.sin(angle) * 3.55;
-      const z = Math.cos(angle) * 2.65;
+      const ch = createChairMesh(false);
+      ch.position.set(sx, 0, sz);
+      ch.lookAt(0, 0, 0);
+      scene.add(ch);
+    }
+
+    // Spawn Invited AI Characters (Walk-in from Entrance Door -> Sit Down -> Look at Boss + 3D Notepad & Pen!)
+    const palette = [0x8b5cf6, 0x06b6d4, 0x10b981, 0xf43f5e, 0x6366f1, 0xec4899, 0xf59e0b];
+    const clickableMeshes = [];
+    const activeActors = [];
+
+    invitedIds.slice(0, totalSlots).forEach((mid, idx) => {
+      const m = rosterRef.current.find((x) => x.id === mid) || { id: mid, name: mid, badge: 'AI', shortRoleBn: 'TrustPay AI' };
+      const slot = seatCoords[idx];
       const isTom = m.id === 'ai_tom';
-      const av = createAvatarCharacter({
+      const accentHex = isTom ? 0xa855f7 : palette[idx % palette.length];
+
+      const actor = createHumanoidBody({
         colorHex: isTom ? 0x312e81 : 0x1e293b,
-        accentHex: palette[idx % palette.length],
+        accentHex,
         isTom
       });
-      av.group.position.set(x, 0, z);
-      av.group.lookAt(0, 0, 0);
-      scene.add(av.group);
-      avatars.push({
+      const doorStart = new THREE.Vector3(0, 0, -7.2);
+      actor.body.position.copy(doorStart);
+      scene.add(actor.body);
+
+      // 3D Notepad + 3D Pen placed directly on table in front of this AI's chair!
+      const kit = createNotepadAndPen(m.id, accentHex);
+      kit.deskKit.position.copy(slot.notePos);
+      kit.deskKit.lookAt(slot.seatPos.x, slot.notePos.y, slot.seatPos.z);
+      kit.deskKit.visible = false; // Appears neatly as soon as the AI sits down!
+      scene.add(kit.deskKit);
+      kit.deskKit.traverse((obj) => {
+        if (obj.isMesh && obj.userData?.notepadMemberId) clickableMeshes.push(obj);
+      });
+
+      activeActors.push({
         id: m.id,
         name: m.name,
         badge: isTom ? 'ASSISTANT' : (m.badge || 'AI'),
-        isTom,
-        reply: m.latestReply?.text || '',
-        hasReply: Boolean(m.latestReply?.text),
-        anchor: new THREE.Vector3(x, 1.98, z),
-        ...av
+        introText: `আসসালামু আলাইকুম বস! আমি ${m.name} — ${m.shortRoleBn || m.title || 'TrustPay Specialist'}। আমি রেডি!`,
+        doorStart,
+        seatPos: slot.seatPos,
+        notePos: slot.notePos,
+        accentHex,
+        ...actor,
+        ...kit
       });
     });
 
-    // Interactive Drag-to-Orbit Control
-    let dragging = false, lastX = 0, lastY = 0;
-    let userYaw = 0, userPitch = 0.42;
-    const onDown = (cx, cy) => { dragging = true; lastX = cx; lastY = cy; };
-    const onMove = (cx, cy) => {
-      if (!dragging) return;
-      userYaw -= (cx - lastX) * 0.007;
-      userPitch = Math.max(0.18, Math.min(1.15, userPitch + (cy - lastY) * 0.005));
-      lastX = cx; lastY = cy;
+    // Raycaster ONLY for clicking directly on a 3D Notepad on the table! (NO camera drag!)
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    const onCanvasClick = (e) => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(clickableMeshes, false);
+      if (hits.length > 0) {
+        const mid = hits[0].object?.userData?.notepadMemberId;
+        if (mid) setSelectedNotepadId(mid);
+      }
     };
-    const onUp = () => { dragging = false; };
-
-    const dom = renderer.domElement;
-    const md = (e) => onDown(e.clientX, e.clientY);
-    const mm = (e) => onMove(e.clientX, e.clientY);
-    const ts = (e) => { if (e.touches[0]) onDown(e.touches[0].clientX, e.touches[0].clientY); };
-    const tm = (e) => { if (e.touches[0]) onMove(e.touches[0].clientX, e.touches[0].clientY); };
-    dom.addEventListener('mousedown', md);
-    window.addEventListener('mousemove', mm);
-    window.addEventListener('mouseup', onUp);
-    dom.addEventListener('touchstart', ts, { passive: true });
-    dom.addEventListener('touchmove', tm, { passive: true });
-    window.addEventListener('touchend', onUp);
+    renderer.domElement.addEventListener('click', onCanvasClick);
 
     const onResize = () => {
       if (!el) return;
@@ -352,186 +534,454 @@ export default function Boardroom3DStage({
     };
     window.addEventListener('resize', onResize);
 
-    // 30 FPS Desktop / 60 FPS Mobile Smooth Render Loop
+    // Smooth FPS-Locked Loop (30 FPS PC / 60 FPS Phone)
     const isMobile = window.innerWidth < 900;
     const FRAME_MS = isMobile ? (1000 / 60) : (1000 / 30);
     let lastDraw = 0;
-    let frameCount = 0;
+    let frameTick = 0;
     let rafId = 0;
 
     const animate = (now) => {
       rafId = requestAnimationFrame(animate);
       if (now - lastDraw < FRAME_MS) return;
+      const dt = Math.min(0.05, (now - lastDraw) / 1000 || 0.033);
       lastDraw = now;
       const t = now * 0.001;
+      const wallNow = Date.now();
 
-      holoDisc.rotation.y = t * 0.6;
+      holoDisc.rotation.y = t * 0.5;
 
-      // Smooth Camera Mode Transitions (Drone / CCTV-1 / CCTV-2 / Boss POV)
-      const mode = camModeRef.current;
-      const desiredPos = new THREE.Vector3();
-      const desiredLook = new THREE.Vector3(0, 1.05, 0);
-
-      if (mode === 'drone') {
-        const ang = t * 0.18 + userYaw;
-        const dist = 7.9;
-        desiredPos.set(Math.sin(ang) * dist, 3.2 + userPitch * 3.8, Math.cos(ang) * dist);
-      } else if (mode === 'cctv1') {
-        desiredPos.set(-6.4, 5.4, 5.8);
-      } else if (mode === 'cctv2') {
-        desiredPos.set(6.4, 5.4, -5.2);
-      } else if (mode === 'boss') {
-        desiredPos.set(0, 2.25, 4.4);
-        desiredLook.set(0, 1.15, -1.8);
+      // STRICT 4-BUTTON DRONE JOYSTICK CAMERA CONTROL (ZERO AUTO-ROTATE!)
+      const j = joyInputRef.current;
+      let moved = false;
+      if (j.left)  { camRef.current.yaw -= 1.15 * dt; moved = true; }
+      if (j.right) { camRef.current.yaw += 1.15 * dt; moved = true; }
+      if (j.up)    { camRef.current.pitch = Math.min(1.18, camRef.current.pitch + 0.85 * dt); moved = true; }
+      if (j.down)  { camRef.current.pitch = Math.max(0.22, camRef.current.pitch - 0.85 * dt); moved = true; }
+      if (moved) {
+        savePermanentCamera(camRef.current);
       }
-      camera.position.lerp(desiredPos, 0.08);
-      camera.lookAt(desiredLook);
 
-      // Character Speaking & Idle Animations
-      const bossTalking = Date.now() < bossSpeakRef.current;
-      avatars.forEach((av, i) => {
-        const activeSpeak = av.isBoss ? bossTalking : av.hasReply;
-        if (activeSpeak) {
-          av.leftArmPivot.rotation.x = -0.35 + Math.sin(t * 6.5 + i) * 0.42;
-          av.rightArmPivot.rotation.x = -0.35 + Math.cos(t * 6.5 + i) * 0.42;
-          av.headPivot.rotation.y = Math.sin(t * 3.2 + i) * 0.16;
-          av.headPivot.rotation.x = Math.sin(t * 4.5 + i) * 0.07;
+      const { yaw, pitch, dist } = camRef.current;
+      const horiz = Math.cos(pitch) * dist;
+      const camX = Math.sin(yaw) * horiz;
+      const camY = 1.2 + Math.sin(pitch) * dist;
+      const camZ = Math.cos(yaw) * horiz;
+      camera.position.set(camX, camY, camZ);
+      camera.lookAt(0, 1.0, 0.25);
+
+      // Boss Maruf Gesture Animation when giving a task
+      const bossTalking = wallNow < bossSpeakRef.current;
+      if (bossTalking) {
+        bossBody.leftArmPivot.rotation.x = -0.35 + Math.sin(t * 7) * 0.4;
+        bossBody.rightArmPivot.rotation.x = -0.35 + Math.cos(t * 7) * 0.4;
+        bossBody.headPivot.rotation.y = Math.sin(t * 3) * 0.14;
+      } else {
+        bossBody.leftArmPivot.rotation.x = Math.sin(t * 1.2) * 0.04;
+        bossBody.rightArmPivot.rotation.x = Math.cos(t * 1.2) * 0.04;
+        bossBody.headPivot.rotation.y = Math.sin(t * 0.6) * 0.06;
+      }
+
+      // Animate Each Invited AI: Smooth Walk-In -> Sit Down -> Look At Boss -> Write With 3D Pen on Notepad!
+      const isWritingNow = wallNow < writingUntilRef.current;
+      activeActors.forEach((a, idx) => {
+        const meta = invitedMetaRef.current[a.id] || { invitedAt: wallNow - 5000, introUntil: 0 };
+        const elapsedSec = Math.max(0, (wallNow - meta.invitedAt) / 1000);
+        const walkDuration = 2.2;
+
+        if (elapsedSec < walkDuration) {
+          // WALKING IN FROM ENTRANCE DOOR TO CHAIR!
+          const p = elapsedSec / walkDuration;
+          const ease = 1 - Math.pow(1 - p, 3);
+          a.body.position.lerpVectors(a.doorStart, a.seatPos, ease);
+          a.body.position.y = Math.abs(Math.sin(t * 9 + idx)) * 0.08;
+          a.body.lookAt(a.seatPos.x, 0, a.seatPos.z);
+          a.leftLegPivot.rotation.x = Math.sin(t * 9 + idx) * 0.55;
+          a.rightLegPivot.rotation.x = -Math.sin(t * 9 + idx) * 0.55;
+          a.leftArmPivot.rotation.x = -Math.sin(t * 9 + idx) * 0.4;
+          a.rightArmPivot.rotation.x = Math.sin(t * 9 + idx) * 0.4;
+          a.deskKit.visible = false;
         } else {
-          av.leftArmPivot.rotation.x = Math.sin(t * 1.4 + i) * 0.05;
-          av.rightArmPivot.rotation.x = Math.cos(t * 1.4 + i) * 0.05;
-          av.headPivot.rotation.y = Math.sin(t * 0.8 + i) * 0.08;
+          // SEATED IN CHAIR — LOOKING DIRECTLY AT BOSS MARUF!
+          a.body.position.copy(a.seatPos);
+          a.body.position.y = 0;
+          a.body.lookAt(0, 0, 0);
+          a.leftLegPivot.rotation.x = -1.25; // Seated knee bend!
+          a.rightLegPivot.rotation.x = -1.25;
+          a.deskKit.visible = true;
+
+          // Turn head directly toward Boss Maruf!
+          a.headPivot.lookAt(BOSS_HEAD_POS);
+
+          if (isWritingNow) {
+            // WRITING ON 3D NOTEPAD WITH 3D PEN!
+            a.headPivot.rotation.x += 0.28; // Glance down attentively at notepad while writing
+            a.rightArmPivot.rotation.x = -0.85 + Math.sin(t * 11 + idx) * 0.14;
+            a.rightArmPivot.rotation.z = -0.15 + Math.cos(t * 8 + idx) * 0.12;
+            a.leftArmPivot.rotation.x = -0.45;
+            // Pen glides fluidly back-and-forth across the 3D notepad!
+            a.penPivot.position.x = Math.sin(t * 7.5 + idx) * 0.13;
+            a.penPivot.position.z = -0.05 + ((Math.sin(t * 2.1 + idx) + 1) * 0.07);
+            a.penPivot.position.y = 0.085 + Math.abs(Math.sin(t * 14 + idx)) * 0.02;
+            a.penPivot.rotation.z = -0.45 + Math.sin(t * 9 + idx) * 0.18;
+            a.padMat.emissive.setHex(a.accentHex);
+            a.padMat.emissiveIntensity = 0.22 + Math.sin(t * 6) * 0.1;
+          } else {
+            // Calm attentive seated posture watching Boss Maruf
+            a.rightArmPivot.rotation.x = -0.15 + Math.sin(t * 1.4 + idx) * 0.04;
+            a.rightArmPivot.rotation.z = 0;
+            a.leftArmPivot.rotation.x = -0.15 + Math.cos(t * 1.4 + idx) * 0.04;
+            a.penPivot.position.set(0.14, 0.032, 0.02);
+            a.penPivot.rotation.set(0, 0, 0);
+            a.padMat.emissive.setHex(0x000000);
+            a.padMat.emissiveIntensity = 0;
+          }
         }
       });
 
       renderer.render(scene, camera);
 
-      // Project 3D head positions to 2D floating speech overlay every 3rd frame (fast & zero lag)
-      frameCount++;
-      if (frameCount % 3 === 0) {
+      // Update projected minimal tags + clickable notepad badges + temporary intro bubbles ONLY!
+      frameTick++;
+      if (frameTick % 3 === 0) {
         const w = el.clientWidth || window.innerWidth;
         const h = el.clientHeight || window.innerHeight;
-        const nextBubbles = [];
-        for (const av of avatars) {
-          const p = av.anchor.clone().project(camera);
-          if (p.z > 1) continue;
-          const sx = (p.x * 0.5 + 0.5) * w;
-          const sy = (-p.y * 0.5 + 0.5) * h;
-          if (sx < -60 || sx > w + 60 || sy < -40 || sy > h + 40) continue;
-          nextBubbles.push({
-            id: av.id,
-            name: av.name,
-            badge: av.badge,
-            isBoss: av.isBoss,
-            reply: av.reply,
-            x: Math.round(sx),
-            y: Math.round(sy)
+        const items = [];
+
+        // Boss Nameplate
+        const bp = new THREE.Vector3(0, 2.02, 2.92).project(camera);
+        if (bp.z < 1) {
+          items.push({
+            id: 'boss_maruf',
+            type: 'boss',
+            name: 'Boss Maruf',
+            badge: 'OWNER',
+            x: Math.round((bp.x * 0.5 + 0.5) * w),
+            y: Math.round((-bp.y * 0.5 + 0.5) * h)
           });
         }
-        setBubbles(nextBubbles);
+
+        for (const a of activeActors) {
+          const meta = invitedMetaRef.current[a.id] || { invitedAt: 0, introUntil: 0 };
+          const seated = (wallNow - meta.invitedAt) >= 2200;
+          const showIntro = seated && wallNow < meta.introUntil;
+
+          const hp = new THREE.Vector3(a.body.position.x, a.body.position.y + 1.98, a.body.position.z).project(camera);
+          if (hp.z < 1) {
+            items.push({
+              id: a.id,
+              type: 'ai',
+              name: a.name,
+              badge: a.badge,
+              introText: showIntro ? a.introText : '',
+              x: Math.round((hp.x * 0.5 + 0.5) * w),
+              y: Math.round((-hp.y * 0.5 + 0.5) * h)
+            });
+          }
+
+          if (seated) {
+            const np = new THREE.Vector3(a.notePos.x, a.notePos.y + 0.16, a.notePos.z).project(camera);
+            if (np.z < 1) {
+              items.push({
+                id: 'pad_' + a.id,
+                memberId: a.id,
+                name: a.name,
+                type: 'notepad',
+                writing: isWritingNow,
+                x: Math.round((np.x * 0.5 + 0.5) * w),
+                y: Math.round((-np.y * 0.5 + 0.5) * h)
+              });
+            }
+          }
+        }
+        setOverlayItems(items);
       }
     };
+
     rafId = requestAnimationFrame(animate);
 
     return () => {
       cancelAnimationFrame(rafId);
-      dom.removeEventListener('mousedown', md);
-      window.removeEventListener('mousemove', mm);
-      window.removeEventListener('mouseup', onUp);
-      dom.removeEventListener('touchstart', ts);
-      dom.removeEventListener('touchmove', tm);
-      window.removeEventListener('touchend', onUp);
+      renderer.domElement.removeEventListener('click', onCanvasClick);
       window.removeEventListener('resize', onResize);
+      savePermanentCamera(camRef.current);
       renderer.dispose();
     };
-  }, [members, bossFaceUrl, tablePrompt]);
+  }, [invitedIds, bossFaceUrl]);
+
+  const activeNotepadMember = allRoster.find((m) => m.id === selectedNotepadId) || null;
+  const notepadItems = Array.isArray(activeNotepadMember?.workspace?.items) ? activeNotepadMember.workspace.items : [];
+  const latestReplyText = activeNotepadMember?.latestReply?.text || '';
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#090d1e] text-white flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-[90] bg-[#090b1a] text-white flex flex-col overflow-hidden select-none">
       {/* 3D WebGL Canvas */}
-      <div ref={mountRef} className="absolute inset-0 w-full h-full cursor-grab active:cursor-grabbing" />
+      <div ref={mountRef} className="absolute inset-0 w-full h-full" />
 
-      {/* Projected Floating Nameplates & Speech Cards */}
+      {/* Clean Projected Nameplates, Temporary Intro Bubbles & Clickable 3D Notepad Pins */}
       <div className="absolute inset-0 pointer-events-none overflow-hidden">
-        {bubbles.map((b) => (
-          <div
-            key={b.id}
-            style={{ left: `${b.x}px`, top: `${b.y}px`, transform: 'translate(-50%, -100%)' }}
-            className="absolute flex flex-col items-center max-w-[180px]"
-          >
-            {b.reply ? (
-              <div className="mb-1.5 px-2.5 py-1.5 rounded-2xl bg-slate-950/85 backdrop-blur-md border border-purple-400/50 text-[10.5px] leading-snug text-slate-100 shadow-xl line-clamp-3">
-                {b.reply}
+        {overlayItems.map((it) => {
+          if (it.type === 'notepad') {
+            return (
+              <button
+                key={it.id}
+                type="button"
+                onClick={() => setSelectedNotepadId(it.memberId)}
+                style={{ left: `${it.x}px`, top: `${it.y}px`, transform: 'translate(-50%, -50%)' }}
+                className={`pointer-events-auto absolute px-2 py-0.5 rounded-full text-[9.5px] font-black border shadow-lg cursor-pointer transition-transform hover:scale-110 inline-flex items-center gap-1 ${
+                  it.writing
+                    ? 'bg-violet-600 text-white border-violet-300 animate-pulse'
+                    : 'bg-white/90 text-slate-900 border-violet-300 hover:bg-violet-50'
+                }`}
+                title={`Click to open ${it.name}'s Live Notepad`}
+              >
+                <BookOpen size={10} /> {it.writing ? 'Writing...' : 'Notepad'}
+              </button>
+            );
+          }
+
+          return (
+            <div
+              key={it.id}
+              style={{ left: `${it.x}px`, top: `${it.y}px`, transform: 'translate(-50%, -100%)' }}
+              className="absolute flex flex-col items-center max-w-[210px]"
+            >
+              {it.introText ? (
+                <div className="mb-1.5 px-3 py-1.5 rounded-2xl bg-slate-950/88 backdrop-blur-md border border-violet-400/55 text-[11px] leading-snug text-slate-100 shadow-2xl">
+                  {it.introText}
+                </div>
+              ) : null}
+              <div className={`px-2.5 py-0.5 rounded-full text-[10px] font-black shadow-lg border whitespace-nowrap ${
+                it.type === 'boss'
+                  ? 'bg-amber-400 text-slate-950 border-amber-300'
+                  : 'bg-slate-950/85 text-white border-violet-500/45'
+              }`}>
+                {it.name} · <span className="opacity-75">{it.badge}</span>
               </div>
-            ) : null}
-            <div className={`px-2.5 py-0.5 rounded-full text-[10px] font-black shadow-lg border whitespace-nowrap ${
-              b.isBoss
-                ? 'bg-amber-400 text-slate-950 border-amber-300'
-                : 'bg-slate-950/85 text-white border-purple-500/50'
-            }`}>
-              {b.name} · <span className="opacity-75">{b.badge}</span>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
-      {/* Top CCTV / Drone HUD */}
-      <div className="relative z-10 p-3.5 sm:p-5 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
-        <div className="pointer-events-auto flex items-center gap-2.5 px-3.5 py-2 rounded-2xl bg-slate-950/80 backdrop-blur-xl border border-purple-500/30">
-          <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse" />
+      {/* TOP HUD (ABOVE ALL APP HEADERS WITH z-[90]) */}
+      <div className="relative z-10 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+        <div className="pointer-events-auto flex items-center gap-2.5 px-4 py-2 rounded-full bg-slate-950/80 backdrop-blur-xl border border-violet-500/35">
+          <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
           <span className="text-xs font-black tracking-wide">LIVE 3D BOARDROOM</span>
-          <span className="text-[11px] font-mono text-purple-300">{clockText}</span>
+          <span className="text-[11px] font-bold text-violet-300">· {invitedIds.length} Seated</span>
         </div>
 
-        <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
-          {CAMERA_PRESETS.map((c) => (
-            <button
-              key={c.id}
-              onClick={() => setCamMode(c.id)}
-              className={`px-3 py-1.5 rounded-xl text-[11px] font-extrabold border cursor-pointer transition-all ${
-                camMode === c.id
-                  ? 'bg-purple-600 border-purple-400 text-white shadow-lg shadow-purple-600/35'
-                  : 'bg-slate-950/75 border-white/15 text-slate-300 hover:text-white'
-              }`}
-            >
-              {c.label}
-            </button>
-          ))}
+        <div className="pointer-events-auto flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setInviteOpen(true)}
+            className="px-4 py-2 rounded-full text-xs font-black bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-lg shadow-violet-600/35 inline-flex items-center gap-1.5 cursor-pointer active:scale-95"
+          >
+            <UserPlus size={14} /> Invite AI
+          </button>
 
-          <label className="px-3 py-1.5 rounded-xl text-[11px] font-extrabold border border-amber-400/40 bg-amber-500/15 text-amber-300 cursor-pointer inline-flex items-center gap-1">
-            <Upload size={12} /> My Face
+          <label className="px-3.5 py-2 rounded-full text-xs font-extrabold border border-amber-400/40 bg-amber-500/15 text-amber-300 cursor-pointer inline-flex items-center gap-1.5">
+            <Upload size={13} /> My Face
             <input type="file" accept="image/*" className="hidden" onChange={handleFaceUpload} />
           </label>
 
           <button
-            onClick={onClose}
-            className="p-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white cursor-pointer"
-            title="Exit Live 3D"
+            type="button"
+            onClick={() => { savePermanentCamera(camRef.current); onClose(); }}
+            className="w-9 h-9 rounded-full bg-rose-600 hover:bg-rose-500 text-white flex items-center justify-center cursor-pointer"
+            title="Exit Live 3D (Camera Angle Auto-Saved)"
           >
             <X size={16} />
           </button>
         </div>
       </div>
 
-      {/* Bottom Floating Live Prompt Bar */}
-      <div className="relative z-10 mt-auto p-3.5 sm:p-5 flex justify-center pointer-events-none">
-        <div className="pointer-events-auto w-full max-w-2xl p-2 rounded-2xl bg-slate-950/85 backdrop-blur-xl border border-purple-500/35 flex items-center gap-2 shadow-2xl">
+      {/* 4-BUTTON DRONE CAMERA JOYSTICK (EXCLUSIVE CAMERA CONTROL — PERMANENTLY SAVED!) */}
+      <div className="fixed right-5 bottom-24 z-20 flex flex-col items-center gap-1.5 pointer-events-auto">
+        <div className="px-2.5 py-0.5 rounded-full bg-slate-950/80 border border-violet-500/35 text-[9.5px] font-black text-violet-300 tracking-wider">
+          DRONE CAM (SAVED)
+        </div>
+        <div className="p-2.5 rounded-3xl bg-slate-950/82 backdrop-blur-xl border border-violet-500/35 shadow-2xl grid grid-cols-3 grid-rows-3 gap-1.5 w-[132px] h-[132px]">
+          <div />
+          <button
+            type="button"
+            onMouseDown={() => setJoy('up', true)}
+            onMouseUp={() => setJoy('up', false)}
+            onMouseLeave={() => setJoy('up', false)}
+            onTouchStart={() => setJoy('up', true)}
+            onTouchEnd={() => setJoy('up', false)}
+            className="rounded-xl bg-white/10 hover:bg-violet-600 active:bg-violet-500 text-white flex items-center justify-center cursor-pointer"
+            title="Camera Up"
+          >
+            <ChevronUp size={18} />
+          </button>
+          <div />
+
+          <button
+            type="button"
+            onMouseDown={() => setJoy('left', true)}
+            onMouseUp={() => setJoy('left', false)}
+            onMouseLeave={() => setJoy('left', false)}
+            onTouchStart={() => setJoy('left', true)}
+            onTouchEnd={() => setJoy('left', false)}
+            className="rounded-xl bg-white/10 hover:bg-violet-600 active:bg-violet-500 text-white flex items-center justify-center cursor-pointer"
+            title="Orbit Left"
+          >
+            <ChevronLeft size={18} />
+          </button>
+          <div className="rounded-full bg-violet-600/30 border border-violet-400/50 flex items-center justify-center">
+            <span className="w-2.5 h-2.5 rounded-full bg-violet-400" />
+          </div>
+          <button
+            type="button"
+            onMouseDown={() => setJoy('right', true)}
+            onMouseUp={() => setJoy('right', false)}
+            onMouseLeave={() => setJoy('right', false)}
+            onTouchStart={() => setJoy('right', true)}
+            onTouchEnd={() => setJoy('right', false)}
+            className="rounded-xl bg-white/10 hover:bg-violet-600 active:bg-violet-500 text-white flex items-center justify-center cursor-pointer"
+            title="Orbit Right"
+          >
+            <ChevronRight size={18} />
+          </button>
+
+          <div />
+          <button
+            type="button"
+            onMouseDown={() => setJoy('down', true)}
+            onMouseUp={() => setJoy('down', false)}
+            onMouseLeave={() => setJoy('down', false)}
+            onTouchStart={() => setJoy('down', true)}
+            onTouchEnd={() => setJoy('down', false)}
+            className="rounded-xl bg-white/10 hover:bg-violet-600 active:bg-violet-500 text-white flex items-center justify-center cursor-pointer"
+            title="Camera Down"
+          >
+            <ChevronDown size={18} />
+          </button>
+          <div />
+        </div>
+      </div>
+
+      {/* BOTTOM FLOATING BOSS COMMAND BAR */}
+      <div className="relative z-10 mt-auto p-4 sm:p-5 flex justify-center pointer-events-none">
+        <div className="pointer-events-auto w-full max-w-2xl p-2 rounded-full bg-slate-950/88 backdrop-blur-xl border border-violet-500/40 flex items-center gap-2 shadow-2xl">
           <input
             type="text"
             value={promptInput}
             onChange={(e) => setPromptInput(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') handleSend(); }}
-            placeholder="লাইভ ৩ডি টেবিলে কথা বলুন — সবার মাথার উপরে উত্তর আসবে..."
-            className="flex-1 bg-transparent px-3 py-2 text-sm text-white placeholder:text-slate-400 outline-none"
+            onKeyDown={(e) => { if (e.key === 'Enter') handleSendTask(); }}
+            placeholder={invitedIds.length === 0 ? 'আগে উপরে "Invite AI" দিয়ে AI-দের ডাকুন...' : 'কাজ দিন — সবাই কলম দিয়ে নোটপ্যাডে লিখবে, নোটপ্যাডে ক্লিক করলেই দেখতে পাবেন...'}
+            className="flex-1 bg-transparent px-4 py-2 text-sm text-white placeholder:text-slate-400 outline-none"
           />
           <button
-            onClick={handleSend}
+            type="button"
+            onClick={handleSendTask}
             disabled={sending || !promptInput.trim()}
-            className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 text-white text-xs font-black inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className="px-5 py-2.5 rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white text-xs font-black inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
-            <Send size={14} /> {sending ? 'Sending...' : 'Speak'}
+            <Send size={14} /> {isWritingPhase ? 'Writing...' : 'Assign'}
           </button>
         </div>
       </div>
+
+      {/* INVITE AI MODAL (WALK-IN ONE BY ONE OR ALL) */}
+      {inviteOpen && (
+        <div className="fixed inset-0 z-30 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4" onClick={() => setInviteOpen(false)}>
+          <div className="w-full max-w-md rounded-[28px] bg-[#111022] border border-violet-500/35 p-5 space-y-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-black text-white flex items-center gap-2">
+                  <Sparkles size={16} className="text-violet-400" /> Invite AI to Boardroom
+                </h3>
+                <p className="text-[11px] text-slate-400 mt-0.5">ইনভাইট করলেই হেঁটে এসে চেয়ারে বসে নিজের পরিচয় দেবে!</p>
+              </div>
+              <button onClick={() => setInviteOpen(false)} className="p-1.5 rounded-full bg-white/10 text-white cursor-pointer"><X size={15} /></button>
+            </div>
+
+            <button
+              type="button"
+              onClick={inviteAllMembers}
+              className="w-full py-2.5 rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 text-white text-xs font-black cursor-pointer"
+            >
+              Invite All AIs One by One
+            </button>
+
+            <div className="space-y-2 max-h-72 overflow-y-auto custom-scrollbar pr-1">
+              {allRoster.slice(0, 7).map((m) => {
+                const alreadyIn = invitedIds.includes(m.id);
+                return (
+                  <div key={m.id} className="p-3 rounded-2xl bg-white/[0.04] border border-white/10 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-xs font-black text-white truncate">{m.name} <span className="text-violet-400 text-[10px]">· {m.badge || 'AI'}</span></div>
+                      <div className="text-[11px] text-slate-400 truncate">{m.shortRoleBn || m.title || 'TrustPay Specialist'}</div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={alreadyIn}
+                      onClick={() => inviteMember(m.id)}
+                      className={`px-3.5 py-1.5 rounded-full text-[11px] font-black shrink-0 cursor-pointer ${
+                        alreadyIn ? 'bg-emerald-500/20 text-emerald-300 cursor-default' : 'bg-violet-600 hover:bg-violet-500 text-white'
+                      }`}
+                    >
+                      {alreadyIn ? 'Seated ✓' : 'Invite'}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* LIVE 3D NOTEPAD PREVIEW DRAWER (OPENS ONLY WHEN BOSS CLICKS AN AI'S NOTEPAD!) */}
+      {activeNotepadMember && (
+        <div className="fixed inset-0 z-30 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4" onClick={() => setSelectedNotepadId(null)}>
+          <div className="w-full max-w-lg rounded-[28px] bg-white text-slate-900 border border-violet-200 p-6 space-y-4 shadow-2xl max-h-[82vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between border-b border-violet-100 pb-3">
+              <div>
+                <span className="text-[10px] font-black uppercase tracking-wider text-violet-600">Live 3D Notepad Preview</span>
+                <h3 className="text-lg font-black text-[#1E1B4B]">{activeNotepadMember.name} · Notepad</h3>
+              </div>
+              <button onClick={() => setSelectedNotepadId(null)} className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center cursor-pointer"><X size={16} /></button>
+            </div>
+
+            {latestReplyText ? (
+              <div className="p-4 rounded-2xl bg-[#F6F4FF] border border-violet-200/80 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-black text-violet-700">Latest Written Note</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(latestReplyText).catch(() => {});
+                      setCopiedNote(true);
+                      setTimeout(() => setCopiedNote(false), 1500);
+                    }}
+                    className="px-2.5 py-1 rounded-full bg-violet-600 text-white text-[10px] font-black inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    {copiedNote ? <Check size={11} /> : <Copy size={11} />} {copiedNote ? 'Copied' : 'Copy'}
+                  </button>
+                </div>
+                <p className="text-xs leading-relaxed text-slate-800 whitespace-pre-wrap">{latestReplyText}</p>
+              </div>
+            ) : (
+              <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 text-center text-xs text-slate-500">
+                নিচের বক্সে কোনো কাজ বা প্রশ্ন দিন — {activeNotepadMember.name} সাথে সাথে কলম দিয়ে এই নোটপ্যাডে লিখবে!
+              </div>
+            )}
+
+            {notepadItems.length > 0 && (
+              <div className="space-y-2">
+                <div className="text-[11px] font-black uppercase text-slate-500">Saved Decodes ({notepadItems.length})</div>
+                {notepadItems.slice(0, 6).map((item, idx) => (
+                  <div key={idx} className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono break-all">
+                    {item.code || item.deadcode || item.nc || JSON.stringify(item)}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
