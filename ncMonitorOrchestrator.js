@@ -886,9 +886,15 @@ function registerNcMonitorOrchestrator({
         return next();
     }
 
-    // Global Routine AI Pause Check (persisted in Supabase `settings/ai_playground_control` so ALL servers respect Barrier Playground Mode!)
-    // Default is PAUSED (BARRIER_PLAYGROUND) per Boss Maruf's command until Boss clicks Resume!
-    let cachedPauseFlag = { paused: true, mode: 'BARRIER_PLAYGROUND', reason: 'Boss ordered ALL AI routine tasks OFF — Barrier Red-vs-Blue Playground Mode (Fake Amounts Only)', checkedAt: 0 };
+    // Global Routine AI Control (persisted in Supabase `settings/ai_playground_control`)
+    // Supports selective squad activation: e.g. Buy (`nc_guide`) + Master Vault (`nc_vault`) ON while others stay PAUSED!
+    let cachedPauseFlag = {
+        paused: false,
+        mode: 'SELECTIVE_LIVE_TEST',
+        activeSquads: ['nc_guide', 'nc_vault'],
+        reason: 'Boss Live 0.02 GRAM Trial: Buy AI (nc_guide) + Master Vault AI (nc_vault) ON; other routine loops paused.',
+        checkedAt: 0
+    };
     async function getRoutineAiControl(force = false) {
         if (!force && Date.now() - cachedPauseFlag.checkedAt < 10000) return cachedPauseFlag;
         try {
@@ -896,18 +902,19 @@ function registerNcMonitorOrchestrator({
             if (snap && snap.exists) {
                 const d = snap.data() || {};
                 cachedPauseFlag = {
-                    paused: d.paused !== false,
-                    mode: String(d.mode || (d.paused !== false ? 'BARRIER_PLAYGROUND' : 'NORMAL')),
+                    paused: Boolean(d.paused),
+                    mode: String(d.mode || (d.paused ? 'BARRIER_PLAYGROUND' : 'SELECTIVE_LIVE_TEST')),
+                    activeSquads: Array.isArray(d.activeSquads) ? d.activeSquads : ['nc_guide', 'nc_vault'],
                     reason: String(d.reason || ''),
                     updatedAt: Number(d.updatedAt || 0),
                     checkedAt: Date.now()
                 };
             } else {
-                // Seed default PAUSED state in Supabase so both Server 1 & Server 2 stay cleanly paused in Barrier Playground!
                 const seed = {
-                    paused: true,
-                    mode: 'BARRIER_PLAYGROUND',
-                    reason: 'Boss ordered ALL AI routine tasks OFF — Barrier Red-vs-Blue Playground Mode (Fake Amounts Only)',
+                    paused: false,
+                    mode: 'SELECTIVE_LIVE_TEST',
+                    activeSquads: ['nc_guide', 'nc_vault'],
+                    reason: 'Boss Live 0.02 GRAM Trial: Buy AI (nc_guide) + Master Vault AI (nc_vault) ON; other routine loops paused.',
                     updatedAt: Date.now()
                 };
                 await db.collection('settings').doc('ai_playground_control').set(seed, { merge: true }).catch(() => {});
@@ -917,10 +924,11 @@ function registerNcMonitorOrchestrator({
         return cachedPauseFlag;
     }
 
-    async function setRoutineAiPaused(paused = true, { mode = 'BARRIER_PLAYGROUND', reason = 'Boss moved ALL AIs to Barrier Red-vs-Blue Playground (Fake Amounts Only)' } = {}) {
+    async function setRoutineAiPaused(paused = true, { mode = 'BARRIER_PLAYGROUND', activeSquads = null, reason = 'Boss updated AI squad control' } = {}) {
         const doc = {
             paused: Boolean(paused),
-            mode: paused ? String(mode || 'BARRIER_PLAYGROUND') : 'NORMAL',
+            mode: paused ? String(mode || 'BARRIER_PLAYGROUND') : (Array.isArray(activeSquads) ? 'SELECTIVE_LIVE_TEST' : 'NORMAL'),
+            activeSquads: paused ? [] : (Array.isArray(activeSquads) ? activeSquads : Object.keys(SQUAD_KEY_SLICES)),
             reason: String(reason || ''),
             updatedAt: Date.now()
         };
@@ -928,6 +936,7 @@ function registerNcMonitorOrchestrator({
         cachedPauseFlag = { ...doc, checkedAt: Date.now() };
         runtimeState.routineAiPaused = doc.paused;
         runtimeState.playgroundMode = doc.mode;
+        runtimeState.activeSquads = doc.activeSquads;
         return doc;
     }
 
@@ -942,9 +951,13 @@ function registerNcMonitorOrchestrator({
                 if (runtimeState.activeBarrierSquad || runtimeState.activeAuditRunning) return; // Skip cleanly — zero server spike!
                 const ratings = await computeAndPersistAllRatings({ triggerLowMetricTasks: true });
                 const bd = getBdNowParts();
-                // Trigger 1 sequential Squad in Barrier if any squad needs <80% lift or daily 90 NC before 7 PM BD
-                const squadIds = Object.keys(SQUAD_KEY_SLICES);
-                const pickId = squadIds[runtimeState.nextBarrierQueueIndex % squadIds.length];
+                // Trigger 1 sequential Squad in Barrier (respecting selective activeSquads like Buy + Master Vault ONLY!)
+                const allSquads = Object.keys(SQUAD_KEY_SLICES);
+                const allowedSquads = (Array.isArray(ctrl.activeSquads) && ctrl.activeSquads.length > 0)
+                    ? allSquads.filter(s => ctrl.activeSquads.includes(s))
+                    : allSquads;
+                if (allowedSquads.length === 0) return;
+                const pickId = allowedSquads[runtimeState.nextBarrierQueueIndex % allowedSquads.length];
                 runtimeState.nextBarrierQueueIndex += 1;
                 const card = ratings.find(r => r.squadId === pickId);
                 const needsWork = card && (card.lowMetricTasks.length > 0 || (bd.hourBd < 19 && card.todayNcDone < card.todayNcTarget));
