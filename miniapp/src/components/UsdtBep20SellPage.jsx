@@ -10,7 +10,8 @@ import {
   Loader2,
   ExternalLink,
   Info,
-  Hash
+  Hash,
+  ChevronDown
 } from 'lucide-react';
 import {
   fetchUsdtBep20Session,
@@ -31,6 +32,16 @@ function BscNetworkLogo({ size = 13 }) {
   );
 }
 
+// Official The Open Network (TON) Blue Diamond Icon
+function TonNetworkLogo({ size = 18 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" className="shrink-0">
+      <circle cx="16" cy="16" r="16" fill="#0098EA" />
+      <path d="M10.4 10.5H21.6C22.9 10.5 23.7 11.9 23 13L17.1 22.8C16.6 23.6 15.4 23.6 14.9 22.8L9 13C8.3 11.9 9.1 10.5 10.4 10.5ZM15.2 19.8V12.2H11.1C10.7 12.2 10.5 12.6 10.7 12.9L15.2 19.8ZM16.8 19.8L21.3 12.9C21.5 12.6 21.3 12.2 20.9 12.2H16.8V19.8Z" fill="#FFFFFF" />
+    </svg>
+  );
+}
+
 export default function UsdtBep20SellPage({
   user,
   lang = 'bn',
@@ -41,6 +52,7 @@ export default function UsdtBep20SellPage({
 }) {
   const uid = user?.id || 123456789;
   const [selectedNetwork, setSelectedNetwork] = useState('BEP20'); // 'BEP20' | 'TON'
+  const [networkMenuOpen, setNetworkMenuOpen] = useState(false);
   const [loadingSession, setLoadingSession] = useState(true);
   const [sessionError, setSessionError] = useState('');
   const [depositAddress, setDepositAddress] = useState('');
@@ -402,34 +414,65 @@ export default function UsdtBep20SellPage({
         </span>
       </div>
 
-      {/* 1.5 Network Selector Pill (BEP-20 vs TON Network Memo) */}
-      <div className={`relative z-10 grid grid-cols-2 gap-2 p-1.5 rounded-2xl border mb-4 ${
-        darkMode ? 'bg-[#0F172A]/90 border-white/10' : 'bg-white border-violet-200/80 shadow-2xs'
-      }`}>
+      {/* 1.5 Clean Network Dropdown (Matching Buy Page Signature Style) */}
+      <div className="relative z-30 mb-4">
+        <label className={`text-[11px] font-black uppercase tracking-wider block mb-1.5 px-1 ${
+          darkMode ? 'text-slate-300' : 'text-slate-600'
+        }`}>
+          {lang === 'bn' ? 'নেটওয়ার্ক (NETWORK)' : 'NETWORK'}
+        </label>
         <button
           type="button"
-          onClick={() => { setCreditResult(null); setSelectedNetwork('BEP20'); }}
-          className={`h-10 rounded-xl text-[12px] font-black flex items-center justify-center gap-1.5 transition cursor-pointer ${
-            selectedNetwork === 'BEP20'
-              ? 'bg-gradient-to-r from-amber-500 to-yellow-500 text-slate-950 shadow-md'
-              : (darkMode ? 'text-slate-300 hover:bg-white/5' : 'text-slate-600 hover:bg-slate-50')
+          onClick={() => setNetworkMenuOpen((o) => !o)}
+          className={`w-full p-3 rounded-2xl border transition-all flex items-center justify-between cursor-pointer ${
+            darkMode
+              ? 'bg-[#0F172A] border-slate-700 text-white'
+              : 'bg-white border-slate-200 text-slate-900 shadow-2xs'
           }`}
         >
-          <BscNetworkLogo size={14} />
-          <span>BEP-20 (BSC)</span>
+          <div className="flex items-center gap-2.5 min-w-0">
+            {selectedNetwork === 'TON' ? <TonNetworkLogo size={20} /> : <BscNetworkLogo size={20} />}
+            <span className="font-black text-xs truncate">
+              {selectedNetwork === 'TON' ? 'The Open Network (TON)' : 'BNB Smart Chain (BEP20)'}
+            </span>
+          </div>
+          <ChevronDown size={16} className={`text-slate-400 shrink-0 transition-transform ${networkMenuOpen ? 'rotate-180' : ''}`} />
         </button>
-        <button
-          type="button"
-          onClick={() => { setCreditResult(null); setSelectedNetwork('TON'); }}
-          className={`h-10 rounded-xl text-[12px] font-black flex items-center justify-center gap-1.5 transition cursor-pointer ${
-            selectedNetwork === 'TON'
-              ? 'bg-gradient-to-r from-sky-500 to-indigo-600 text-white shadow-md'
-              : (darkMode ? 'text-slate-300 hover:bg-white/5' : 'text-slate-600 hover:bg-slate-50')
-          }`}
-        >
-          <span className="inline-flex w-3.5 h-3.5 rounded-full bg-sky-400/20 border border-white/50 items-center justify-center text-[9px]">💎</span>
-          <span>TON Network</span>
-        </button>
+
+        {networkMenuOpen && (
+          <div className={`absolute left-0 right-0 top-full mt-1.5 rounded-2xl border shadow-xl z-40 p-1.5 space-y-1 ${
+            darkMode ? 'bg-[#0F172A] border-slate-800' : 'bg-white border-slate-200'
+          }`}>
+            {[
+              { id: 'BEP20', name: 'BNB Smart Chain (BEP20)' },
+              { id: 'TON', name: 'The Open Network (TON)' }
+            ].map((net) => {
+              const isSel = selectedNetwork === net.id;
+              return (
+                <button
+                  key={net.id}
+                  type="button"
+                  onClick={() => {
+                    setCreditResult(null);
+                    setSelectedNetwork(net.id);
+                    setNetworkMenuOpen(false);
+                  }}
+                  className={`w-full p-2.5 rounded-xl flex items-center justify-between transition-all cursor-pointer ${
+                    isSel
+                      ? 'bg-purple-500/15 text-purple-600 dark:text-purple-400 font-black'
+                      : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    {net.id === 'TON' ? <TonNetworkLogo size={20} /> : <BscNetworkLogo size={20} />}
+                    <span className="text-xs truncate font-bold">{net.name}</span>
+                  </div>
+                  {isSel && <Check size={14} className="text-purple-600 dark:text-purple-400 shrink-0" />}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* 2. Open Card-less Hero Header */}

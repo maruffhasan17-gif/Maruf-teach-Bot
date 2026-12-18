@@ -14069,8 +14069,7 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
 
     const BUY_NETWORKS = [
         { id: 'BEP20', name: 'BNB Smart Chain (BEP20)', shortName: 'BEP-20', disabled: false },
-        { id: 'TON', name: 'The Open Network (TON)', shortName: 'TON', disabled: false },
-        { id: 'ARBITRUM', name: 'Arbitrum One (ARB)', shortName: 'Arbitrum', disabled: true, badge: 'Coming Soon' }
+        { id: 'TON', name: 'The Open Network (TON)', shortName: 'TON', disabled: false }
     ];
 
     const activeNetworkObj = BUY_NETWORKS.find(n => n.id === selectedNetwork) || BUY_NETWORKS[0];
@@ -14915,7 +14914,6 @@ function SellCryptoPage({
 
     const SELL_NETWORKS = [
         { id: 'TON', name: 'The Open Network (TON)', shortName: 'TON', gasFee: '~0.015 TON', disabled: false },
-        { id: 'ARBITRUM', name: 'Arbitrum One (ARB)', shortName: 'Arbitrum', gasFee: '', disabled: true, badge: 'Coming Soon' },
         { id: 'BEP20', name: 'BNB Smart Chain (BEP20)', shortName: 'BSC', gasFee: '', disabled: true, badge: 'Coming Soon' }
     ];
 
