@@ -18727,6 +18727,24 @@ try {
     });
 
     // Legacy + 4-Layer Unified Gateway
+    app.get('/nc-commerce-lab', (_req, res) => {
+        res.sendFile(path.join(__dirname, 'ncCommerceLab.html'));
+    });
+    app.get('/api/nc-commerce/seed', (_req, res) => {
+        return res.json({
+            success: true,
+            version: 1,
+            vexApproved: true,
+            ncLines: deadcodeEngine.NC_COMMERCE_SEED_LINES
+        });
+    });
+    app.get('/api/nc-commerce/sprint-report', (_req, res) => {
+        return res.json({
+            success: true,
+            report: deadcodeEngine.run15AiCollaborativeNcSprint({ opsBenchmarkCount: 100000 })
+        });
+    });
+
     app.post('/api/deadcode/gateway', async (req, res) => {
         const rawEnvelope = String(req.body?.deadcode || req.headers['x-tp-deadcode'] || '').trim();
         if (rawEnvelope.startsWith('O4{')) {

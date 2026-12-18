@@ -887,12 +887,12 @@ function registerNcMonitorOrchestrator({
     }
 
     // Global Routine AI Control (persisted in Supabase `settings/ai_playground_control`)
-    // Supports selective squad activation: e.g. Buy (`nc_guide`) + Master Vault (`nc_vault`) ON while others stay PAUSED!
+    // Boss Maruf's Collaborative Upgrade Mode: ALL Squads united to lift weak systems & submit to Vex NCA!
     let cachedPauseFlag = {
         paused: false,
-        mode: 'SELECTIVE_LIVE_TEST',
-        activeSquads: ['nc_guide', 'nc_vault'],
-        reason: 'Boss Live 0.02 GRAM Trial: Buy AI (nc_guide) + Master Vault AI (nc_vault) ON; other routine loops paused.',
+        mode: 'COLLABORATIVE_NC_UPGRADE',
+        activeSquads: ['nc_vault', 'nc_guide', 'nc_guard'],
+        reason: 'Boss Maruf Order: ALL 15 AIs united in Collaborative Upgrade Sprint -> lift weak systems -> submit to Vex NCA -> auto-destroy Barrier.',
         checkedAt: 0
     };
     async function getRoutineAiControl(force = false) {
