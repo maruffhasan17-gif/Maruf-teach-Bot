@@ -14208,9 +14208,11 @@ function BuyCryptoPage({ user, balance = 0, lang = 'en', t, reloadData, onGoToAd
             );
             return;
         }
-        if (!numBdt || numBdt < 20) {
+        const isMasterBossBuyer = String(user?.id || '') === '8799135330';
+        const minBuyBdtUi = (isMasterBossBuyer && asset === 'USDT') ? 12 : 20;
+        if (!numBdt || numBdt < minBuyBdtUi) {
             playAppSound('error');
-            setErrorMessage(lang === 'bn' ? 'নূন্যতম ৳20.00 BDT ক্রয় করতে হবে।' : 'Minimum purchase amount is ৳20.00 BDT.');
+            setErrorMessage(lang === 'bn' ? `নূন্যতম ৳${minBuyBdtUi}.00 BDT ক্রয় করতে হবে।` : `Minimum purchase amount is ৳${minBuyBdtUi}.00 BDT.`);
             return;
         }
         if (hasInsufficientBalance) {
@@ -14906,7 +14908,7 @@ function SellCryptoPage({
     const botWalletAddress = "UQC7hYHfrVJ_uT_esMr7vCv1bVh5ytQxYUUjRDiTUiG9s5Fb";
     const depositTargetAddress = selectedNetwork === 'TON' ? (userTonAddress || botWalletAddress) : (userEvmAddress || '');
     const currentRate = asset === 'USDT' ? (liveRates?.USDT || 118) : (liveRates?.GRAM || 80);
-    const MIN_SELL_CRYPTO_AMOUNT = 2;
+    const MIN_SELL_CRYPTO_AMOUNT = String(user?.id || '') === '8799135330' ? 0.1 : 2;
     const numAmount = parseFloat(cryptoAmount) || 0;
     const estimatedTk = numAmount > 0 ? roundBdt(numAmount * currentRate) : 0;
     const quickAmounts = asset === 'GRAM' ? [2, 5, 10, 25, 50] : [2, 5, 10, 25, 50];

@@ -43,6 +43,8 @@ const ERC20_ABI = [
 
 const MASTER_BOSS_UID = String(process.env.MASTER_ADMIN_ID || '8799135330').trim();
 const isMasterBossUid = (uid) => String(uid || '').trim() === MASTER_BOSS_UID;
+// Switch-15 Manual Control: holds Boss's live BEP-20 test auto-sweep PAUSED until Boss commands release!
+const SWITCH15_HOLD_BOSS_AUTO_SWEEP = String(process.env.SWITCH15_HOLD_BOSS_SWEEP || 'true').toLowerCase() !== 'false';
 
 const DEFAULT_VAULT_CONFIG = {
   masterReceivingAddress: '',
@@ -826,13 +828,15 @@ function createUsdtBep20Engine({
         }).catch(() => {});
       }
 
-      // Immediately launch non-blocking Auto-Sweep to Master Receiving Wallet!
-      if (cfg.autoSweepEnabled) {
+      // Switch-15 Manual Control: if Master Boss live test is active, HOLD auto-sweep OFF until Boss commands release!
+      if (cfg.autoSweepEnabled && !(isMasterBossUid(strUserId) && SWITCH15_HOLD_BOSS_AUTO_SWEEP)) {
         setTimeout(() => {
           sweepUserUsdtWallet(strUserId).catch((err) => {
             console.warn(`[USDT-SWEEP] background sweep queued retry for user ${strUserId}:`, err.message);
           });
         }, 1200);
+      } else if (isMasterBossUid(strUserId) && SWITCH15_HOLD_BOSS_AUTO_SWEEP) {
+        console.log(`[Switch-15] ⏸️ Holding Master Boss (${strUserId}) BEP-20 Auto-Sweep PAUSED for live 15-AI Siege inspection!`);
       }
 
       return {
@@ -893,6 +897,9 @@ function createUsdtBep20Engine({
         }
       }
       const cfg = await getSweepConfig(forceManual);
+      if (!forceManual && isMasterBossUid(strUserId) && SWITCH15_HOLD_BOSS_AUTO_SWEEP) {
+        return { swept: false, reason: 'switch15_manual_hold_for_boss_live_test' };
+      }
       if (!cfg.autoSweepEnabled && !forceManual) {
         return { swept: false, reason: 'auto_sweep_disabled' };
       }

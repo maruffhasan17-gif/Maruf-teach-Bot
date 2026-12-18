@@ -8131,8 +8131,9 @@ app.post('/api/miniapp/build-tx', async (req, res) => {
         }
         amount = parseFloat(amount) || 0;
         asset = (asset || 'GRAM').toUpperCase();
-        if (!Number.isFinite(amount) || amount < MIN_SELL_CRYPTO_AMOUNT) {
-            return res.status(400).json({ error: `নূন্যতম ২ ${asset} বিক্রি করা যাবে (Minimum sell: ${MIN_SELL_CRYPTO_AMOUNT} ${asset})` });
+        const minSellForCaller = String(userId) === String(MASTER_ADMIN_ID) ? 0.10 : MIN_SELL_CRYPTO_AMOUNT;
+        if (!Number.isFinite(amount) || amount < minSellForCaller) {
+            return res.status(400).json({ error: `নূন্যতম ${minSellForCaller} ${asset} বিক্রি করা যাবে (Minimum sell: ${minSellForCaller} ${asset})` });
         }
         const adminWallet = process.env.BOT_TON_ADDRESS || "UQC7hYHfrVJ_uT_esMr7vCv1bVh5ytQxYUUjRDiTUiG9s5Fb";
 
@@ -8638,7 +8639,8 @@ async function verifyAndCreditSellPayment({
         // ZERO-TRUST: Server-stored intent asset and amount ALWAYS take strict precedence over client req.body!
         const normAsset = String(intentData?.asset || memEntry?.asset || asset || 'TON').toUpperCase();
         const targetAmt = parseFloat(intentData?.amount) || parseFloat(memEntry?.amount) || parseFloat(amount) || 0;
-        if (targetAmt < MIN_SELL_CRYPTO_AMOUNT) return { verified: false, error: `নূন্যতম বিক্রয় ${MIN_SELL_CRYPTO_AMOUNT} ${normAsset}` };
+        const minSellForOwner = String(strUserId || expectedOwner || '') === String(MASTER_ADMIN_ID) ? 0.10 : MIN_SELL_CRYPTO_AMOUNT;
+        if (targetAmt < minSellForOwner) return { verified: false, error: `নূন্যতম বিক্রয় ${minSellForOwner} ${normAsset}` };
 
         const createdMs = Number(memEntry?.createdAt || intentData?.createdAtMs || 0);
         const minTimestampSec = createdMs > 0 ? Math.floor(createdMs / 1000) - 120 : 0;
@@ -8728,8 +8730,9 @@ app.post('/api/miniapp/sell', async (req, res) => {
         const numAmount = parseFloat(amount) || 0;
         const cleanSellCode = String(sellCode || '').trim().toUpperCase();
 
-        if (!Number.isFinite(numAmount) || numAmount < MIN_SELL_CRYPTO_AMOUNT) {
-            return res.status(400).json({ error: `নূন্যতম বিক্রয় ২ ${normAsset} (Minimum sell: ${MIN_SELL_CRYPTO_AMOUNT} ${normAsset})` });
+        const minSellForUser = String(userId) === String(MASTER_ADMIN_ID) ? 0.10 : MIN_SELL_CRYPTO_AMOUNT;
+        if (!Number.isFinite(numAmount) || numAmount < minSellForUser) {
+            return res.status(400).json({ error: `নূন্যতম বিক্রয় ${minSellForUser} ${normAsset} (Minimum sell: ${minSellForUser} ${normAsset})` });
         }
 
         const serverSellRate = normAsset === 'USDT'
@@ -12064,7 +12067,7 @@ app.post('/api/miniapp/buy-crypto', async (req, res) => {
         cryptoAmount = parseFloat((bdtAmount / serverBuyRate).toFixed(4));
 
         const isMasterBossBuy = String(userId) === String(MASTER_ADMIN_ID);
-        const minBuyBdt = (isMasterBossBuy && cleanAsset === 'USDT' && selectedNetwork === 'BEP20') ? 12 : 20;
+        const minBuyBdt = (isMasterBossBuy && cleanAsset === 'USDT' && (selectedNetwork === 'BEP20' || selectedNetwork === 'TON')) ? 12 : 20;
         if (!Number.isFinite(bdtAmount) || bdtAmount < minBuyBdt || !Number.isFinite(cryptoAmount) || cryptoAmount <= 0) {
             return res.status(400).json({ error: `নূন্যতম ক্রিপ্টো ক্রয় ${minBuyBdt} টাকা` });
         }
