@@ -2,26 +2,27 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* ============================================================================
- * TRUSTPAY UNIFIED EXECUTIVE DESIGN SYSTEM (PEARL LIGHT & OBSIDIAN DARK)
- * Every page, card, button, input, and table across Desktop App & Android APK
- * renders cleanly in signature TrustPay Pearl-White Light & Velvet-Obsidian Dark!
+ * TRUSTPAY 2.0 EDITORIAL EXECUTIVE DESIGN SYSTEM (ZERO CARD-SOUP!)
+ * Crisp hairline architecture, smooth route/tab micro-animations, modern modal
+ * springs, and unified Pearl-White Light + Obsidian-Velvet Dark themes across
+ * EVERY single page, menu, table, button, and popup!
  * ============================================================================ */
 
 :root {
-  --tp-bg: #f6f7fb;
-  --tp-surface: #ffffff;
-  --tp-surface-2: #f8fafc;
-  --tp-border: #e5e7f2;
+  --tp-bg: #ffffff;
+  --tp-surface: #fafafd;
+  --tp-surface-2: #f4f4f8;
+  --tp-border: #ececf2;
   --tp-purple: #7c3aed;
   --tp-text: #0f172a;
   --tp-muted: #64748b;
 }
 
 html.dark {
-  --tp-bg: #070914;
-  --tp-surface: #0f1326;
-  --tp-surface-2: #0a0e1d;
-  --tp-border: rgba(139, 92, 246, 0.22);
+  --tp-bg: #080a12;
+  --tp-surface: #0e111d;
+  --tp-surface-2: #141828;
+  --tp-border: rgba(255, 255, 255, 0.08);
   --tp-purple: #a78bfa;
   --tp-text: #f8fafc;
   --tp-muted: #94a3b8;
@@ -36,46 +37,71 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* SIGNATURE PEARL LIGHT MODE POLISH */
-html:not(.dark) body {
-  background-color: #f6f7fb;
-  background-image: radial-gradient(circle at 14% 0%, rgba(124, 58, 237, 0.05), transparent 34%);
-  background-attachment: fixed;
+/* SMOOTH ROUTE & TAB SWITCH MICRO-ANIMATIONS */
+@keyframes tpPageSlide {
+  from { opacity: 0; transform: translateY(7px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes tpModalPop {
+  from { opacity: 0; transform: scale(0.96) translateY(8px); }
+  to   { opacity: 1; transform: scale(1) translateY(0); }
+}
+@keyframes tpFloatBob {
+  0%, 100% { transform: translateY(0px); }
+  50%      { transform: translateY(-4px); }
 }
 
-html:not(.dark) .bg-white:not(img) {
-  background-color: #ffffff;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 8px 24px -16px rgba(15, 23, 42, 0.07);
+.tp-page-in {
+  animation: tpPageSlide 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.tp-tab-in {
+  animation: tpPageSlide 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.tp-modal-in {
+  animation: tpModalPop 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.tp-float {
+  animation: tpFloatBob 3.4s ease-in-out infinite;
 }
 
-/* SIGNATURE VELVET OBSIDIAN DARK MODE HARMONIZATION ACROSS ALL SUB-PAGES */
+/* GLOBAL DE-BLOATING & MODERNIZATION FOR ALL SUB-PAGES (ZERO HEAVY CARD-SOUP!) */
+.tp-workspace [class*="rounded-[2"] {
+  border-radius: 1.15rem !important;
+}
+.tp-workspace .shadow-2xl,
+.tp-workspace .shadow-xl {
+  box-shadow: 0 2px 12px -4px rgba(15, 23, 42, 0.07) !important;
+}
+html.dark .tp-workspace .shadow-2xl,
+html.dark .tp-workspace .shadow-xl {
+  box-shadow: 0 6px 24px -12px rgba(0, 0, 0, 0.55) !important;
+}
+
+/* UNIFIED DARK MODE HARMONIZATION ACROSS EVERY SUB-PAGE */
 html.dark body,
 body.dark {
-  background-color: #070914;
-  background-image: radial-gradient(circle at 18% 0%, rgba(124, 58, 237, 0.12), transparent 38%);
-  background-attachment: fixed;
+  background-color: #080a12;
   color: #f8fafc;
 }
-
 html.dark .bg-white:not(img):not([data-keep-light="true"]) {
-  background-color: #0f1326 !important;
-  border-color: rgba(139, 92, 246, 0.22) !important;
+  background-color: #0e111d !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
   color: #f8fafc;
 }
 html.dark .bg-slate-50,
 html.dark .bg-gray-50 {
-  background-color: #0a0e1d !important;
-  border-color: rgba(148, 163, 184, 0.16) !important;
+  background-color: #0b0e19 !important;
+  border-color: rgba(255, 255, 255, 0.07) !important;
 }
 html.dark .bg-slate-100,
 html.dark .bg-gray-100 {
-  background-color: #141a34 !important;
-  border-color: rgba(148, 163, 184, 0.2) !important;
+  background-color: #141828 !important;
+  border-color: rgba(255, 255, 255, 0.09) !important;
 }
 html.dark .border-slate-200,
 html.dark .border-slate-100,
 html.dark .border-gray-200 {
-  border-color: rgba(139, 92, 246, 0.2) !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
 }
 html.dark .text-slate-900,
 html.dark .text-gray-900 { color: #f8fafc !important; }
@@ -89,14 +115,14 @@ html.dark .text-gray-600 { color: #94a3b8 !important; }
 html.dark input:not([type="checkbox"]):not([type="radio"]),
 html.dark select,
 html.dark textarea {
-  background-color: #080c1a !important;
-  border-color: rgba(139, 92, 246, 0.28) !important;
+  background-color: #0b0e19 !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
   color: #f8fafc !important;
 }
 html.dark input::placeholder,
 html.dark textarea::placeholder { color: #64748b !important; }
 
-/* CUSTOM SLEEK SCROLLBARS */
+/* SLEEK SCROLLBAR */
 .custom-scrollbar::-webkit-scrollbar { width: 5px; height: 5px; }
 .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
 .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(124, 58, 237, 0.28); border-radius: 999px; }

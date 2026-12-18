@@ -73,6 +73,9 @@ import UsdtBep20VaultPanel from './components/UsdtBep20VaultPanel';
 import SecretVaultControlPanel from './components/SecretVaultControlPanel';
 import SystemAndApiHub from './components/SystemAndApiHub';
 import AiCommunityHub from './components/AiCommunityHub';
+import ExecutiveDashboard from './components/ExecutiveDashboard';
+import ExecutiveVaultPage from './components/ExecutiveVaultPage';
+import FloatingAiBuddy from './components/FloatingAiBuddy';
 import brandLogo from './assets/logo.png';
 
 export const API_BASE = (function() {
@@ -581,11 +584,11 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
     },
     { 
       path: '/treasury-deposit', 
-      name: 'Multi-Chain Deposit', 
-      sub: 'QR Code & Exchange Inflow', 
-      icon: <QrCode size={18} strokeWidth={2.2} />,
-      badge: '6 NETS',
-      badgeColor: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-500/40',
+      name: 'Deposit Crypto', 
+      sub: 'TON & BEP-20 Only', 
+      icon: <QrCode size={16} strokeWidth={2.2} />,
+      badge: '2 NETS',
+      badgeColor: 'bg-purple-100 text-purple-800 dark:bg-purple-500/20 dark:text-purple-300',
       masterOnly: true
     },
     { 
@@ -627,11 +630,11 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
     },
     {
       path: '/community',
-      name: 'Community',
-      sub: 'Tom + 6-AI Decode Workshop',
-      icon: <Users size={18} strokeWidth={2.2} />,
-      badge: '6 AI',
-      badgeColor: 'bg-purple-100 text-purple-800 dark:bg-purple-500/20 dark:text-purple-300 border border-purple-300 dark:border-purple-500/40',
+      name: 'AI Community',
+      sub: 'Live 3D & Open Chat',
+      icon: <Users size={16} strokeWidth={2.2} />,
+      badge: '3D',
+      badgeColor: 'bg-purple-100 text-purple-800 dark:bg-purple-500/20 dark:text-purple-300',
       masterOnly: true,
       requires2fa: true
     },
@@ -736,71 +739,55 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
         className="fixed inset-0 bg-slate-950/50 backdrop-blur-xs z-40 lg:hidden"
       />
     )}
-    <aside className={`w-64 h-screen fixed left-0 top-0 flex flex-col justify-between z-50 lg:z-40 transition-transform duration-200 border-r select-none font-sans ${
+    <aside className={`w-56 h-screen fixed left-0 top-0 flex flex-col justify-between z-50 lg:z-40 transition-transform duration-200 border-r select-none font-sans ${
       mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
     } ${
       isDark 
-        ? 'bg-[#090717]/95 border-purple-900/30 text-slate-200 shadow-2xl shadow-purple-950/40 backdrop-blur-xl' 
-        : 'bg-white/95 border-slate-200 text-slate-800 shadow-[4px_0_24px_rgba(0,0,0,0.02)] backdrop-blur-xl'
+        ? 'bg-[#0b0e18] border-white/[0.08] text-slate-200' 
+        : 'bg-[#fafafd] border-slate-200/80 text-slate-800'
     }`}>
       
-      {/* 1. Brand Header */}
-      <div className={`p-4 border-b flex items-center justify-between shrink-0 ${
-        isDark ? 'border-purple-900/20' : 'border-slate-100'
+      {/* 1. Brand Header (Minimal Iconic Rail Header) */}
+      <div className={`h-14 px-4 border-b flex items-center justify-between shrink-0 ${
+        isDark ? 'border-white/[0.08]' : 'border-slate-200/80'
       }`}>
-        <button type="button" onClick={() => navigate('/')} className="flex items-center gap-3 group min-w-0 select-none text-left cursor-pointer">
-          <div className="relative shrink-0">
-            <img 
-              src={brandLogo} 
-              alt="Trust Pay Logo" 
-              className="w-10 h-10 rounded-xl object-contain shadow-sm border border-slate-200 dark:border-purple-500/30 transition-transform group-hover:scale-105" 
-            />
-            <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 bg-emerald-500 rounded-full border-2 border-white dark:border-[#090717] shadow-sm"></span>
-          </div>
+        <button type="button" onClick={() => navigate('/')} className="flex items-center gap-2.5 group min-w-0 select-none text-left cursor-pointer">
+          <img 
+            src={brandLogo} 
+            alt="TrustPay" 
+            className="w-8 h-8 object-contain transition-transform group-hover:scale-105" 
+          />
           <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <span className="font-black text-sm tracking-tight text-slate-900 dark:text-white truncate">Trust Pay</span>
-              <span className="text-[8.5px] font-black px-1.5 py-0.2 rounded-full bg-indigo-100 dark:bg-purple-950 text-indigo-700 dark:text-purple-300 uppercase tracking-wider shrink-0">
-                {isMaster ? 'VAULT' : 'OPS PANEL'}
-              </span>
-            </div>
-            <div className="flex items-center gap-1 mt-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-              <span>Node Active</span>
-            </div>
+            <span className="font-black text-sm tracking-tight text-slate-900 dark:text-white block leading-none">Trust<span className="text-purple-600 dark:text-purple-400">Pay</span></span>
+            <span className="text-[9.5px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1 mt-0.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> {isMaster ? 'Executive' : 'Ops'}
+            </span>
           </div>
         </button>
       </div>
 
-      {/* 2. TonConnect Wallet Integration Card */}
-      <div className={`mx-3 my-2.5 p-2 rounded-xl border flex items-center justify-between shrink-0 ${
-        isDark ? 'bg-purple-950/20 border-purple-900/30' : 'bg-slate-50 border-slate-200/90'
+      {/* 2. Compact Wallet Connect Strip */}
+      <div className={`mx-3 mt-2.5 mb-1 px-2.5 py-1.5 rounded-xl border flex items-center justify-between shrink-0 ${
+        isDark ? 'bg-white/[0.03] border-white/[0.08]' : 'bg-white border-slate-200/80'
       }`}>
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="w-7 h-7 rounded-lg bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
-            <Wallet size={14} />
-          </div>
-          <div className="min-w-0">
-            <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Admin Wallet</span>
-            <span className="text-[10px] font-mono font-bold text-slate-700 dark:text-slate-300 truncate block">
-              {userTonAddress ? `${userTonAddress.slice(0, 4)}...${userTonAddress.slice(-4)}` : 'Not Connected'}
-            </span>
-          </div>
+        <div className="min-w-0">
+          <span className="text-[9px] font-bold text-slate-400 uppercase block leading-none">Wallet</span>
+          <span className="text-[10px] font-mono font-bold text-slate-700 dark:text-slate-300 truncate block mt-0.5">
+            {userTonAddress ? `${userTonAddress.slice(0, 4)}..${userTonAddress.slice(-3)}` : 'Offline'}
+          </span>
         </div>
-        <div className="ton-connect-custom-wrapper shrink-0 scale-[0.82] origin-right">
+        <div className="ton-connect-custom-wrapper shrink-0 scale-[0.76] origin-right">
           <TonConnectButton />
         </div>
       </div>
 
-      {/* 3. Navigation Links (Scrollable with categorized groups) */}
-      <nav className="flex-1 overflow-y-auto px-3 py-2 space-y-4 custom-scrollbar">
-        
-        {/* GROUP 1: OPERATIONS */}
+      {/* 3. Sleek Icon-First 1-Line Navigation Rail (ZERO bulky subtitle clutter!) */}
+      <nav className="flex-1 overflow-y-auto px-2.5 py-2 space-y-4 custom-scrollbar">
         <div>
-          <span className="text-[9px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500 px-2 mb-1.5 block">
-            OPERATIONS
+          <span className="text-[9.5px] font-extrabold uppercase tracking-widest text-slate-400 dark:text-slate-500 px-2.5 mb-1 block">
+            Workspace
           </span>
-          <div className="space-y-1">
+          <div className="space-y-0.5">
             {operationsNav.map(item => {
               const isActive = location.pathname === item.path;
               return (
@@ -811,37 +798,23 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
                   className={`w-full text-left group flex items-center justify-between px-2.5 py-2 rounded-xl transition-all cursor-pointer ${
                     isActive
                       ? isDark
-                        ? 'bg-gradient-to-r from-purple-600/30 to-indigo-600/30 text-white border border-purple-500/40 shadow-xs'
-                        : 'bg-purple-50 border border-purple-200/90 text-purple-700 shadow-2xs'
+                        ? 'bg-purple-600/18 text-purple-300 font-black'
+                        : 'bg-purple-600/10 text-purple-700 font-black'
                       : isDark
-                        ? 'text-slate-400 hover:text-white hover:bg-purple-950/30'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
+                        ? 'text-slate-400 hover:text-white hover:bg-white/[0.04] font-semibold'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 font-semibold'
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-transform group-hover:scale-105 ${
-                      isActive
-                        ? isDark ? 'bg-purple-600 text-white shadow-sm' : 'bg-purple-600 text-white shadow-sm'
-                        : isDark ? 'bg-purple-950/40 text-purple-300' : 'bg-slate-100 text-slate-600 group-hover:bg-purple-100 group-hover:text-purple-600'
-                    }`}>
+                    <span className={`shrink-0 transition-transform group-hover:scale-105 ${isActive ? 'text-purple-600 dark:text-purple-400' : 'opacity-75'}`}>
                       {item.icon}
-                    </div>
-                    <div className="min-w-0">
-                      <span className={`text-xs font-black block leading-tight truncate ${
-                        isActive 
-                          ? isDark ? 'text-white' : 'text-purple-950' 
-                          : isDark ? 'text-slate-300' : 'text-slate-800'
-                      }`}>
-                        {item.name}
-                      </span>
-                      <span className="text-[9.5px] text-slate-400 dark:text-slate-500 block leading-none mt-0.5 truncate">
-                        {item.sub}
-                      </span>
-                    </div>
+                    </span>
+                    <span className="text-xs truncate">{item.name}</span>
                   </div>
-
                   {item.badge && (
-                    <span className={`px-1.5 py-0.5 rounded-md text-[8.5px] font-black shrink-0 ${item.badgeColor}`}>
+                    <span className={`px-1.5 py-0.5 rounded-md text-[9px] font-black shrink-0 ${
+                      isActive ? 'bg-purple-600 text-white' : 'bg-slate-200/80 dark:bg-white/[0.08] text-slate-600 dark:text-slate-300'
+                    }`}>
                       {item.badge}
                     </span>
                   )}
@@ -851,12 +824,11 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
           </div>
         </div>
 
-        {/* GROUP 2: SYSTEM MANAGEMENT */}
         <div>
-          <span className="text-[9px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500 px-2 mb-1.5 block">
-            SYSTEM & AUDIT
+          <span className="text-[9.5px] font-extrabold uppercase tracking-widest text-slate-400 dark:text-slate-500 px-2.5 mb-1 block">
+            System
           </span>
-          <div className="space-y-1">
+          <div className="space-y-0.5">
             {systemNav.map(item => {
               const isActive = location.pathname === item.path;
               return (
@@ -867,46 +839,24 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
                   className={`w-full text-left group flex items-center justify-between px-2.5 py-2 rounded-xl transition-all cursor-pointer ${
                     isActive
                       ? isDark
-                        ? 'bg-gradient-to-r from-purple-600/30 to-indigo-600/30 text-white border border-purple-500/40 shadow-xs'
-                        : 'bg-purple-50 border border-purple-200/90 text-purple-700 shadow-2xs'
+                        ? 'bg-purple-600/18 text-purple-300 font-black'
+                        : 'bg-purple-600/10 text-purple-700 font-black'
                       : isDark
-                        ? 'text-slate-400 hover:text-white hover:bg-purple-950/30'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
+                        ? 'text-slate-400 hover:text-white hover:bg-white/[0.04] font-semibold'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 font-semibold'
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-transform group-hover:scale-105 ${
-                      isActive
-                        ? isDark ? 'bg-purple-600 text-white shadow-sm' : 'bg-purple-600 text-white shadow-sm'
-                        : isDark ? 'bg-purple-950/40 text-purple-300' : 'bg-slate-100 text-slate-600 group-hover:bg-purple-100 group-hover:text-purple-600'
-                    }`}>
+                    <span className={`shrink-0 transition-transform group-hover:scale-105 ${isActive ? 'text-purple-600 dark:text-purple-400' : 'opacity-75'}`}>
                       {item.icon}
-                    </div>
-                    <div className="min-w-0">
-                      <span className={`text-xs font-black block leading-tight truncate ${
-                        isActive 
-                          ? isDark ? 'text-white' : 'text-purple-950' 
-                          : isDark ? 'text-slate-300' : 'text-slate-800'
-                      }`}>
-                        {item.name}
-                      </span>
-                      <span className="text-[9.5px] text-slate-400 dark:text-slate-500 block leading-none mt-0.5 truncate">
-                        {item.sub}
-                      </span>
-                    </div>
-                  </div>
-
-                  {item.badge && (
-                    <span className={`px-1.5 py-0.5 rounded-md text-[8.5px] font-black shrink-0 ${item.badgeColor}`}>
-                      {item.badge}
                     </span>
-                  )}
+                    <span className="text-xs truncate">{item.name}</span>
+                  </div>
                 </button>
               );
             })}
           </div>
         </div>
-
       </nav>
 
       {/* 4. Bottom Action Footer */}
@@ -1035,54 +985,77 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
   );
 }
 
-// Layout Wrapper (Desktop w-64 Sidebar + True Mobile-Native Top Bar & Bottom Nav!)
+// Layout Wrapper (Brand-New Editorial w-56 Rail + Sticky Command Bar + Floating AI Buddy + Native Mobile Bar!)
 function Layout({ children, onOpenCreateTrx, onLogout, adminRole = 'master' }) {
   const { theme, toggleTheme } = useTheme();
   const isDark = theme === 'dark';
   const location = useLocation();
+  const navigate = useNavigate();
   const { pendingBuys, pendingWithdrawals } = usePendingCounts();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const pendingBuysCount = pendingBuys;
   const pendingWithdrawCount = pendingWithdrawals;
 
+  const pageTitles = {
+    '/': 'Dashboard',
+    '/bot-wallet': 'Treasury Vault',
+    '/treasury-deposit': 'Deposit Crypto',
+    '/usdt-vault': 'USDT Auto-Sweep',
+    '/api-management': 'Merchant APIs',
+    '/vault-security': 'Secret Vault',
+    '/system-api': 'System & AI',
+    '/community': 'AI Community & 3D',
+    '/buys': 'Crypto Buys',
+    '/sells': 'Crypto Sells',
+    '/withdraw': 'Fiat Withdrawals',
+    '/users': 'Users',
+    '/transactions': 'Financial History',
+    '/profit': 'Daily Profit',
+    '/tasks': 'Tasks & Ads',
+    '/broadcast': 'Broadcast',
+    '/bot-settings': 'Bot Settings',
+    '/fraud': 'Security & Firewall'
+  };
+  const currentTitle = pageTitles[location.pathname] || 'TrustPay Admin';
+
   const mobileTabs = [
     { path: '/', label: 'Home', icon: <LayoutDashboard size={19} /> },
     { path: '/bot-wallet', label: 'Vault', icon: <Wallet size={19} /> },
     { path: '/treasury-deposit', label: 'Deposit', icon: <ArrowDownToLine size={19} /> },
-    { path: '/usdt-vault', label: 'USDT', icon: <Coins size={19} /> },
+    { path: '/community', label: 'AI 3D', icon: <Users size={19} /> },
   ];
 
   return (
-    <div className={`min-h-screen flex flex-col lg:flex-row ${isDark ? 'bg-[#090d24] text-slate-100' : 'bg-[#f8fafc] text-slate-900'}`}>
-      {/* Mobile-Native Top App Bar (visible only on Mobile App < 1024px) */}
+    <div className={`min-h-screen flex flex-col lg:flex-row ${isDark ? 'bg-[#080a12] text-slate-100' : 'bg-[#ffffff] text-slate-900'}`}>
+      {/* Mobile-Native Top App Bar (< 1024px) */}
       <header className={`lg:hidden fixed top-0 inset-x-0 h-14 px-4 flex items-center justify-between z-30 border-b backdrop-blur-xl ${
-        isDark ? 'bg-[#090717]/95 border-purple-900/30' : 'bg-white/95 border-slate-200/80'
+        isDark ? 'bg-[#080a12]/95 border-white/[0.08]' : 'bg-white/95 border-slate-200/80'
       }`}>
         <div className="flex items-center gap-2.5">
           <button
+            type="button"
             onClick={() => setMobileMenuOpen(true)}
-            className={`w-9 h-9 rounded-xl flex items-center justify-center border ${
-              isDark ? 'bg-purple-950/40 border-purple-800/40 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'
+            className={`w-9 h-9 rounded-xl flex items-center justify-center border cursor-pointer ${
+              isDark ? 'bg-white/[0.04] border-white/10 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'
             }`}
             aria-label="Open menu"
           >
             <Menu size={18} />
           </button>
-          <img src={brandLogo} alt="TrustPay" className="w-8 h-8 object-contain" />
-          <span className="font-black text-base tracking-tight">Trust<span className="text-purple-600">Pay</span></span>
+          <img src={brandLogo} alt="TrustPay" className="w-7 h-7 object-contain" />
+          <span className="font-black text-sm tracking-tight">{currentTitle}</span>
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={toggleTheme}
-            className={`w-9 h-9 rounded-xl flex items-center justify-center border ${
-              isDark ? 'bg-purple-950/40 border-purple-800/40 text-amber-300' : 'bg-slate-50 border-slate-200 text-slate-700'
-            }`}
-            aria-label="Toggle theme"
-          >
-            {isDark ? <Sun size={16} /> : <Moon size={16} />}
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={toggleTheme}
+          className={`w-9 h-9 rounded-xl flex items-center justify-center border cursor-pointer ${
+            isDark ? 'bg-white/[0.04] border-white/10 text-amber-300' : 'bg-slate-50 border-slate-200 text-slate-700'
+          }`}
+          aria-label="Toggle theme"
+        >
+          {isDark ? <Sun size={16} /> : <Moon size={16} />}
+        </button>
       </header>
 
       <Sidebar 
@@ -1095,34 +1068,71 @@ function Layout({ children, onOpenCreateTrx, onLogout, adminRole = 'master' }) {
         onCloseMobile={() => setMobileMenuOpen(false)}
       />
 
-      <main className="flex-1 ml-0 lg:ml-64 px-3.5 pt-[70px] pb-24 lg:p-8 overflow-x-hidden min-w-0 w-full">
-        <div className="max-w-[1850px] w-full mx-auto">
-          {children}
-        </div>
-      </main>
+      {/* Main Column with Desktop Sticky Command Bar + Smooth Animated Content */}
+      <div className="flex-1 ml-0 lg:ml-56 flex flex-col min-w-0 w-full">
+        <header className={`hidden lg:flex sticky top-0 z-20 h-14 px-8 items-center justify-between border-b backdrop-blur-xl ${
+          isDark ? 'bg-[#080a12]/90 border-white/[0.08]' : 'bg-white/90 border-slate-200/80'
+        }`}>
+          <div className="flex items-center gap-2.5 text-xs font-extrabold">
+            <span className="text-slate-400">TrustPay</span>
+            <span className="text-slate-300 dark:text-slate-700">/</span>
+            <span className="text-slate-900 dark:text-white">{currentTitle}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onOpenCreateTrx}
+              className="h-8 px-3 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-[11px] font-black inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <PlusCircle size={13} /> New Transaction
+            </button>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className={`h-8 w-8 rounded-lg border flex items-center justify-center cursor-pointer ${
+                isDark ? 'border-white/10 text-amber-300 hover:bg-white/5' : 'border-slate-200 text-slate-700 hover:bg-slate-50'
+              }`}
+              title="Switch Light / Dark"
+            >
+              {isDark ? <Sun size={14} /> : <Moon size={14} />}
+            </button>
+          </div>
+        </header>
 
-      {/* Mobile-Native Bottom Navigation Bar (visible only on Mobile App < 1024px) */}
+        <main className="flex-1 px-4 pt-[68px] pb-24 lg:px-8 lg:pt-7 lg:pb-12 overflow-x-hidden min-w-0 w-full">
+          <div key={location.pathname} className="tp-page-in tp-workspace max-w-[1440px] w-full mx-auto">
+            {children}
+          </div>
+        </main>
+      </div>
+
+      {/* Floating Proactive AI Buddy ("বস, কী খুঁজছেন?") */}
+      <FloatingAiBuddy apiBase={API_BASE} isDark={isDark} />
+
+      {/* Mobile-Native Bottom Navigation Bar (< 1024px) */}
       <nav className={`lg:hidden fixed bottom-0 inset-x-0 h-16 px-2 grid grid-cols-5 items-center z-30 border-t backdrop-blur-xl ${
-        isDark ? 'bg-[#090717]/95 border-purple-900/30' : 'bg-white/95 border-slate-200/90'
+        isDark ? 'bg-[#080a12]/95 border-white/[0.08]' : 'bg-white/95 border-slate-200/90'
       }`}>
         {mobileTabs.map(tab => {
           const active = location.pathname === tab.path;
           return (
-            <Link
+            <button
               key={tab.path}
-              to={tab.path}
-              className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl transition-all ${
+              type="button"
+              onClick={() => navigate(tab.path)}
+              className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl cursor-pointer transition-all ${
                 active ? 'text-purple-600 dark:text-purple-400 font-black' : 'text-slate-500 dark:text-slate-400 font-semibold'
               }`}
             >
               {tab.icon}
               <span className="text-[10px] leading-none">{tab.label}</span>
-            </Link>
+            </button>
           );
         })}
         <button
+          type="button"
           onClick={() => setMobileMenuOpen(true)}
-          className="flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-slate-500 dark:text-slate-400 font-semibold"
+          className="flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-slate-500 dark:text-slate-400 font-semibold cursor-pointer"
         >
           <Menu size={19} />
           <span className="text-[10px] leading-none">More</span>
@@ -8660,9 +8670,9 @@ function App() {
             adminRole={adminRole}
           >
             <Routes>
-              <Route path="/" element={<Dashboard />} />
-              <Route path="/admin" element={<Dashboard />} />
-              <Route path="/bot-wallet" element={isMaster ? <BotWallet /> : <Dashboard />} />
+              <Route path="/" element={<ExecutiveDashboard useBotDataHook={useBotData} useOrdersDataHook={useOrdersData} useThemeHook={useTheme} apiBase={API_BASE} />} />
+              <Route path="/admin" element={<ExecutiveDashboard useBotDataHook={useBotData} useOrdersDataHook={useOrdersData} useThemeHook={useTheme} apiBase={API_BASE} />} />
+              <Route path="/bot-wallet" element={isMaster ? <ExecutiveVaultPage useBotDataHook={useBotData} useOrdersDataHook={useOrdersData} useThemeHook={useTheme} apiBase={API_BASE} /> : <ExecutiveDashboard useBotDataHook={useBotData} useOrdersDataHook={useOrdersData} useThemeHook={useTheme} apiBase={API_BASE} />} />
               <Route path="/usdt-vault" element={isMaster ? <UsdtBep20VaultPanel useThemeHook={useTheme} apiBase={API_BASE} /> : <Dashboard />} />
               <Route path="/api-management" element={isMaster ? <ApiPayoutManager useThemeHook={useTheme} apiBase={API_BASE} /> : <Dashboard />} />
               <Route path="/vault-security" element={isMaster ? <SecretVaultControlPanel useThemeHook={useTheme} apiBase={API_BASE} /> : <Dashboard />} />
