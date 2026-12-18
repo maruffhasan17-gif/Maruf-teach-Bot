@@ -12471,6 +12471,32 @@ app.post('/api/miniapp/buy-crypto', async (req, res) => {
             return res.status(404).json({ error: 'User not found' });
         }
 
+        // Compact NC-Code Balance Provenance Handshake (<90 bytes, persisted daily in Supabase!)
+        if (deadcodeEngine?.buildAndVerifyNcBalanceProvenance) {
+            const ncProv = deadcodeEngine.buildAndVerifyNcBalanceProvenance({
+                userId: String(userId),
+                currentBalance: Number(userData.balance || 0),
+                totalAddMoneyBdt: Number(userData.totalDepositedBdt || userData.totalAddMoneyBdt || 0),
+                totalCryptoSellBdt: Number(userData.totalCryptoSellBdt || 0),
+                totalReferralBdt: Number(userData.totalReferralEarned || 0),
+                totalGiftClaimedBdt: Number(userData.totalGiftClaimedBdt || 0),
+                totalSpentBdt: Number(userData.totalSpentOnCryptoBdt || 0),
+                requestedBdt: bdtAmount
+            });
+            db.collection('user_nc_provenance').doc(String(userId)).set({
+                userId: String(userId),
+                ncCode: ncProv.ncProvenanceCode,
+                verdict: ncProv.verdict,
+                updatedAt: Date.now()
+            }, { merge: true }).catch(() => {});
+            if (ncProv.verdict === 'FRAUD_HOLD') {
+                if (typeof sendSecurityAlert === 'function') {
+                    sendSecurityAlert(`🚨 <b>NC PROVENANCE HOLD!</b>\nUser: <code>${escapeHtml(String(userId))}</code>\nNC: <code>${escapeHtml(ncProv.ncProvenanceCode)}</code>`).catch(() => {});
+                }
+                return res.status(403).json({ error: 'ব্যালেন্স প্রোভেন্যান্স যাচাইকরণে অসঙ্গতি পাওয়া গেছে। অনুগ্রহ করে অ্যাডমিনের সাথে যোগাযোগ করুন।' });
+            }
+        }
+
         // 4.5 2-Step PIN Verification (if enabled by user)
         if (userData.twoStepEnabled && userData.twoStepPinHash) {
             const pinCheck = verifyUserTwoStepPin(userData, userId, req.body.twoStepPin);
@@ -18803,19 +18829,122 @@ try {
         });
     });
 
-    app.get('/api/desktop/handshake', (req, res) => {
-        const code164 = String(req.query?.code || req.headers['x-tp-desktop-164'] || '').trim();
-        const check = deadcodeEngine.verify164CharDesktopSetupCode(code164, ADMIN_SECRET_PATH);
-        if (!check.ok) {
-            return res.status(403).json({ success: false, error: check.error });
+    // ==================== SINGLE-DEVICE LIFETIME DESKTOP LOCK (LIMIT: ONLY 1 PC IN THE WORLD!) + PASSWORDLESS 2-HOUR 2FA ====================
+    app.get('/api/desktop/handshake', async (req, res) => {
+        try {
+            const code164 = String(req.query?.code || req.headers['x-tp-desktop-164'] || '').trim();
+            const deviceHash = String(req.query?.deviceHash || req.headers['x-tp-device-fp'] || '').trim();
+            const check = deadcodeEngine.verify164CharDesktopSetupCode(code164, ADMIN_SECRET_PATH);
+            if (!check.ok) {
+                return res.status(403).json({ success: false, error: check.error });
+            }
+            if (!deviceHash || deviceHash.length < 12) {
+                return res.status(400).json({ success: false, error: 'Desktop hardware device hash required.' });
+            }
+
+            const lockRef = db.collection('settings').doc('desktop_device_lock');
+            const lockSnap = await lockRef.get().catch(() => null);
+            const existing = (lockSnap && lockSnap.exists) ? (lockSnap.data() || {}) : null;
+
+            if (existing && existing.lockedDeviceHash) {
+                if (existing.lockedDeviceHash !== deviceHash) {
+                    if (typeof sendSecurityAlert === 'function') {
+                        sendSecurityAlert(
+                            `🚨 <b>UNAUTHORIZED 2ND DESKTOP BLOCKED (1-OF-1 LIMIT)!</b>\n` +
+                            `IP: <code>${escapeHtml(getClientIp(req))}</code>\n` +
+                            `Attempted Device: <code>${escapeHtml(deviceHash.slice(0, 18))}...</code>\n` +
+                            `Status: PERMANENTLY REJECTED (Single Desktop Slot Full)`
+                        ).catch(() => {});
+                    }
+                    return res.status(403).json({
+                        success: false,
+                        code: 'DEVICE_SLOT_FULL_1_OF_1',
+                        error: 'Server Limit Reached (1/1): This Desktop App is permanently bound to Master Boss\'s single desktop device.'
+                    });
+                }
+            } else {
+                // First-time lifetime bind to Boss's Desktop!
+                await lockRef.set({
+                    lockedDeviceHash: deviceHash,
+                    maxDevices: 1,
+                    boundAt: Date.now(),
+                    boundIp: getClientIp(req),
+                    note: 'Lifetime 1-of-1 Single Desktop Binding (Reset only via /resetdesktopdevice in Master DM)'
+                });
+            }
+
+            return res.json({
+                success: true,
+                connected: true,
+                deviceBound1Of1: true,
+                requiresGoogle2fa: true,
+                sessionHours: 2,
+                server: 'TrustPay Dedicated Executive Server',
+                launchUrl: `https://trustpay-bot.com${ADMIN_SECRET_PATH}/?desktop164=${encodeURIComponent(code164)}`,
+                tomLiveUrl: `https://trustpay-bot.com${ADMIN_SECRET_PATH}/community?desktop164=${encodeURIComponent(code164)}`
+            });
+        } catch (e) {
+            return res.status(500).json({ success: false, error: e.message });
         }
-        return res.json({
-            success: true,
-            connected: true,
-            server: 'TrustPay Dedicated Executive Server',
-            launchUrl: `https://trustpay-bot.com${ADMIN_SECRET_PATH}/?desktop164=${encodeURIComponent(code164)}`,
-            tomLiveUrl: `https://trustpay-bot.com${ADMIN_SECRET_PATH}/community?desktop164=${encodeURIComponent(code164)}`
-        });
+    });
+
+    // Passwordless Desktop Google 2FA Login (NO Email/Password! Valid for 2 Hours!)
+    app.post('/api/desktop/2fa-login', async (req, res) => {
+        try {
+            const code164 = String(req.body?.code164 || req.headers['x-tp-desktop-164'] || '').trim();
+            const deviceHash = String(req.body?.deviceHash || req.headers['x-tp-device-fp'] || '').trim();
+            const totpCode = String(req.body?.totpCode || '').replace(/\s+/g, '').trim();
+
+            const check = deadcodeEngine.verify164CharDesktopSetupCode(code164, ADMIN_SECRET_PATH);
+            if (!check.ok) return res.status(403).json({ success: false, error: check.error });
+
+            const lockSnap = await db.collection('settings').doc('desktop_device_lock').get().catch(() => null);
+            const lockedHash = (lockSnap && lockSnap.exists) ? String(lockSnap.data()?.lockedDeviceHash || '') : '';
+            if (!lockedHash || lockedHash !== deviceHash) {
+                return res.status(403).json({ success: false, code: 'DEVICE_NOT_AUTHORIZED', error: 'This desktop device is not the bound 1-of-1 Master Desktop.' });
+            }
+
+            const masterSecret = String(process.env.MASTER_VAULT_2FA_SECRET || '').trim();
+            if (!masterSecret) {
+                return res.status(500).json({ success: false, error: 'MASTER_VAULT_2FA_SECRET not configured on Server ENV.' });
+            }
+            if (!verifyTotpCode(masterSecret, totpCode, 1)) {
+                return res.status(403).json({ success: false, error: 'Invalid 6-digit Google Authenticator 2FA code.' });
+            }
+
+            // Grant 2-Hour Passwordless Master Admin Session + Whitelist IP automatically!
+            const clientIp = getClientIp(req);
+            if (clientIp && typeof allowedAdminIps !== 'undefined') allowedAdminIps.add(clientIp);
+            const expiresAt = Date.now() + 2 * 60 * 60 * 1000;
+            const sessionPayload = {
+                email: 'maruf@trustpay.master',
+                role: 'master',
+                desktop1Of1: true,
+                deviceHash,
+                exp: expiresAt
+            };
+            const tokenStr = (typeof signAdminToken === 'function')
+                ? signAdminToken(sessionPayload)
+                : crypto.createHmac('sha256', String(process.env.ADMIN_TOKEN_SECRET || masterSecret)).update(JSON.stringify(sessionPayload)).digest('hex');
+
+            return res.json({
+                success: true,
+                authenticated: true,
+                passwordless2fa: true,
+                expiresAt,
+                sessionHours: 2,
+                token: tokenStr,
+                launchUrl: `https://trustpay-bot.com${ADMIN_SECRET_PATH}/?desktop164=${encodeURIComponent(code164)}`,
+                tomLiveUrl: `https://trustpay-bot.com${ADMIN_SECRET_PATH}/community?desktop164=${encodeURIComponent(code164)}`
+            });
+        } catch (e) {
+            return res.status(500).json({ success: false, error: e.message });
+        }
+    });
+
+    app.get('/api/admin/deadcode/scan-50k', requireAdminIpWhitelist, requireMasterAdminAuth, requireVault2faUnlocked, (_req, res) => {
+        const result = deadcodeEngine.scan50kBatchThroughNcFilters({ totalRequests: 50000, leakedCount: 5000, missingFilterTagCount: 5000 });
+        return res.json({ success: true, result });
     });
 
     app.post('/api/admin/deadcode/test', requireAdminIpWhitelist, requireMasterAdminAuth, requireVault2faUnlocked, (req, res) => {
@@ -19701,7 +19830,18 @@ function registerMasterSecurityCommands(botInstance) {
             msg.chat.id,
             `🖥️ <b>TrustPay Private Desktop App — 164-Char Secret Deadcode Setup Key</b>\n\n` +
             `<code>${escapeHtml(code164)}</code>\n\n` +
-            `📏 <b>Length:</b> ${code164.length} chars (Zero secrets stored on PC — verified directly by Server!)`,
+            `📏 <b>Length:</b> ${code164.length} chars · <b>Limit:</b> 1-of-1 Lifetime Desktop Device Lock!\n` +
+            `<i>পিসি চেঞ্জ করলে <code>/resetdesktopdevice</code> দিয়ে স্লট রিসেট করতে পারবেন।</i>`,
+            { parse_mode: 'HTML' }
+        );
+    });
+
+    botInstance.onText(/\/resetdesktopdevice/, async (msg) => {
+        if (!isStrictPrivateMaster(msg)) return;
+        await db.collection('settings').doc('desktop_device_lock').delete().catch(() => {});
+        botInstance.sendMessage(
+            msg.chat.id,
+            `🔓 <b>Single-Device Desktop Lock (1/1) Reset!</b>\nএখন আপনার নতুন ডেস্কটপ থেকে <code>/desktopkey</code> দিয়ে ১ বার কানেক্ট করলেই নতুন পিসি আজীবনের জন্য লক হয়ে যাবে।`,
             { parse_mode: 'HTML' }
         );
     });

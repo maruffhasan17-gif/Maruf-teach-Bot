@@ -99,12 +99,19 @@ html.dark table tbody tr:hover {
   background-color: rgba(139, 92, 246, 0.08) !important;
 }
 
-/* CRISP BUTTON & CARD POLISH IN BOTH LIGHT & DARK MODES */
+/* CRISP BUTTON & CARD POLISH IN BOTH LIGHT & DARK MODES (ZERO 2-LINE DESKTOP BUTTON WRAP!) */
 button {
   transition: transform 0.12s ease, opacity 0.15s ease, box-shadow 0.18s ease, background-color 0.15s ease;
 }
 button:active:not(:disabled) {
   transform: scale(0.98);
+}
+@media (min-width: 1024px) {
+  aside button,
+  aside a,
+  .rounded-full {
+    white-space: nowrap;
+  }
 }
 
 /* Custom glowing glassmorphic scrollbar */
