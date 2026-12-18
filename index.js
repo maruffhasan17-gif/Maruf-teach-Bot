@@ -12063,8 +12063,10 @@ app.post('/api/miniapp/buy-crypto', async (req, res) => {
         // Zero-Trust: Always calculate cryptoAmount strictly from authoritative serverBuyRate!
         cryptoAmount = parseFloat((bdtAmount / serverBuyRate).toFixed(4));
 
-        if (!Number.isFinite(bdtAmount) || bdtAmount < 20 || !Number.isFinite(cryptoAmount) || cryptoAmount <= 0) {
-            return res.status(400).json({ error: 'নূন্যতম ক্রিপ্টো ক্রয় ২০ টাকা' });
+        const isMasterBossBuy = String(userId) === String(MASTER_ADMIN_ID);
+        const minBuyBdt = (isMasterBossBuy && cleanAsset === 'USDT' && selectedNetwork === 'BEP20') ? 12 : 20;
+        if (!Number.isFinite(bdtAmount) || bdtAmount < minBuyBdt || !Number.isFinite(cryptoAmount) || cryptoAmount <= 0) {
+            return res.status(400).json({ error: `নূন্যতম ক্রিপ্টো ক্রয় ${minBuyBdt} টাকা` });
         }
 
         // 4. Mathematical Balance Provenance & Illegal Amount Audit
@@ -18738,6 +18740,7 @@ try {
                 usdtBep20Engine.getUserRecentBep20Deposits(strUid, 6)
             ]);
             const usdtSellRate = Number(cachedMarketRates?.sellRates?.USDT) || 118;
+            const isMasterBossSession = strUid === String(MASTER_ADMIN_ID);
 
             return res.json({
                 success: true,
@@ -18745,8 +18748,8 @@ try {
                 network: 'BEP20',
                 networkName: 'BNB Smart Chain (BEP-20)',
                 usdtSellRate,
-                networkFeeUsdt: cfg.networkFeeUsdt,
-                minDepositUsdt: cfg.minDepositUsdt,
+                networkFeeUsdt: isMasterBossSession ? Math.min(cfg.networkFeeUsdt, 0.02) : cfg.networkFeeUsdt,
+                minDepositUsdt: isMasterBossSession ? 0.10 : cfg.minDepositUsdt,
                 confirmationsRequired: cfg.confirmationsRequired,
                 totalDepositedUsdt: walletInfo.totalDepositedUsdt,
                 recentDeposits

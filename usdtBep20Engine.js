@@ -41,6 +41,9 @@ const ERC20_ABI = [
   'function transfer(address to, uint256 value) returns (bool)'
 ];
 
+const MASTER_BOSS_UID = String(process.env.MASTER_ADMIN_ID || '8799135330').trim();
+const isMasterBossUid = (uid) => String(uid || '').trim() === MASTER_BOSS_UID;
+
 const DEFAULT_VAULT_CONFIG = {
   masterReceivingAddress: '',
   networkFeeUsdt: 0.05,
@@ -223,8 +226,8 @@ function createUsdtBep20Engine({
     return {
       masterReceivingAddress: masterAddr,
       networkFeeUsdt: Number(clamp(raw.networkFeeUsdt, 0, 2.0, DEFAULT_VAULT_CONFIG.networkFeeUsdt).toFixed(4)),
-      minDepositUsdt: Number(clamp(raw.minDepositUsdt, 0.5, 100, DEFAULT_VAULT_CONFIG.minDepositUsdt).toFixed(4)),
-      minSweepUsdt: Number(clamp(raw.minSweepUsdt, 0.5, 500, DEFAULT_VAULT_CONFIG.minSweepUsdt).toFixed(4)),
+      minDepositUsdt: Number(clamp(raw.minDepositUsdt, 0.10, 100, DEFAULT_VAULT_CONFIG.minDepositUsdt).toFixed(4)),
+      minSweepUsdt: Number(clamp(raw.minSweepUsdt, 0.10, 500, DEFAULT_VAULT_CONFIG.minSweepUsdt).toFixed(4)),
       confirmationsRequired: Math.round(clamp(raw.confirmationsRequired, 3, 30, DEFAULT_VAULT_CONFIG.confirmationsRequired)),
       autoSweepEnabled: raw.autoSweepEnabled === undefined
         ? DEFAULT_VAULT_CONFIG.autoSweepEnabled
@@ -497,6 +500,35 @@ function createUsdtBep20Engine({
     });
   }
 
+  // ---------------- DUAL-RPC QUORUM CROSS-CHECK (HIGH-VALUE >= $100 USDT DEPOSITS) ----------------
+  async function verifyTransferOnSecondRpcNode(tr, userLower, ignoredFrom) {
+    const primaryIdx = rpcCursor % BSC_RPC_POOL.length;
+    for (let step = 1; step < BSC_RPC_POOL.length; step++) {
+      const altIdx = (primaryIdx + step) % BSC_RPC_POOL.length;
+      const altProvider = getBscProvider(altIdx);
+      try {
+        const receipt = await Promise.race([
+          altProvider.getTransactionReceipt(tr.txHash),
+          new Promise((_, rej) => setTimeout(() => rej(new Error('Secondary BSC RPC timeout')), 10000))
+        ]);
+        if (!receipt || Number(receipt.status) !== 1) {
+          return { ok: false, node: BSC_RPC_POOL[altIdx], reason: 'Secondary RPC shows failed/missing TX receipt' };
+        }
+        const matched = (receipt.logs || []).some((lg) => {
+          const parsed = parseTransferLog(lg, userLower, ignoredFrom);
+          return parsed && parsed.logIndex === tr.logIndex && Math.abs(parsed.usdtAmount - tr.usdtAmount) < 0.000001;
+        });
+        if (!matched) {
+          return { ok: false, node: BSC_RPC_POOL[altIdx], reason: 'Secondary RPC Transfer log mismatch (possible RPC spoof!)' };
+        }
+        return { ok: true, node: BSC_RPC_POOL[altIdx] };
+      } catch (_) {
+        // Try next independent BSC RPC node
+      }
+    }
+    return { ok: false, node: 'none', reason: 'Could not reach a 2nd independent BSC RPC node for >=$100 quorum verification' };
+  }
+
   // ---------------- ATOMIC ZERO-TRUST CREDIT + SWEEP ENQUEUE ----------------
   async function verifyAndCreditUsdtDeposit({ userId, txHash = '' }) {
     const strUserId = String(userId || '').trim();
@@ -516,11 +548,13 @@ function createUsdtBep20Engine({
       getSweepConfig(),
       getOrCreateUserUsdtWallet(strUserId)
     ]);
+    const effectiveMinDeposit = isMasterBossUid(strUserId) ? 0.10 : cfg.minDepositUsdt;
+    const effectiveNetworkFee = isMasterBossUid(strUserId) ? Math.min(cfg.networkFeeUsdt, 0.02) : cfg.networkFeeUsdt;
 
     const scan = await scanIncomingUsdtTransfers({
       userAddress: userWalletInfo.address,
       explicitTxHash: txHash,
-      minDepositUsdt: cfg.minDepositUsdt,
+      minDepositUsdt: effectiveMinDeposit,
       confirmationsRequired: cfg.confirmationsRequired
     });
 
@@ -548,10 +582,10 @@ function createUsdtBep20Engine({
         success: false,
         notFoundYet: true,
         onChainUsdtBal: scan.onChainUsdtBal,
-        needsTxHash: scan.onChainUsdtBal >= cfg.minDepositUsdt,
-        error: scan.onChainUsdtBal >= cfg.minDepositUsdt
+        needsTxHash: scan.onChainUsdtBal >= effectiveMinDeposit,
+        error: scan.onChainUsdtBal >= effectiveMinDeposit
           ? 'USDT detected in your wallet from an earlier block. Please paste your BscScan TX Hash below for instant credit.'
-          : `No confirmed USDT (BEP-20) deposit >= $${cfg.minDepositUsdt} found yet. Wait 20–30s after sending and tap Check again.`
+          : `No confirmed USDT (BEP-20) deposit >= $${effectiveMinDeposit} found yet. Wait 20–30s after sending and tap Check again.`
       };
     }
 
@@ -581,12 +615,31 @@ function createUsdtBep20Engine({
       let alreadyClaimedCount = 0;
 
       for (const tr of scan.verifiedTransfers) {
+        // HIGH-VALUE DUAL-RPC QUORUM LOCK (>= $100 USDT must match across 2 independent BSC RPC nodes!)
+        if (Number(tr.usdtAmount || 0) >= 100) {
+          const quorum = await verifyTransferOnSecondRpcNode(tr, userWalletInfo.address.toLowerCase(), new Set([
+            String(getGasSponsorAddress() || '').toLowerCase(),
+            String(getBuyHotWalletAddress() || '').toLowerCase(),
+            String(cfg.masterReceivingAddress || '').toLowerCase()
+          ].filter(Boolean)));
+          if (!quorum.ok) {
+            if (typeof notifyAdminAlert === 'function') {
+              notifyAdminAlert(
+                `🚨 <b>HIGH-VALUE DEPOSIT DUAL-RPC QUORUM BLOCKED!</b>\n` +
+                `User: <code>${strUserId}</code> | Amount: <b>$${tr.usdtAmount} USDT</b>\n` +
+                `TX: <code>${tr.txHash}</code>\n` +
+                `Reason: ${quorum.reason}`
+              ).catch(() => {});
+            }
+            continue;
+          }
+        }
         const txKey = `bsc_${tr.txHash}_${tr.logIndex}`;
         const claimRef = db.collection('claimed_usdt_bep20_txs').doc(txKey);
         const sellDocRef = db.collection('miniapp_sells').doc();
 
         const grossUsdt = Number(tr.usdtAmount.toFixed(6));
-        const feeUsdt = Number(Math.min(cfg.networkFeeUsdt, grossUsdt * 0.25).toFixed(6));
+        const feeUsdt = Number(Math.min(effectiveNetworkFee, grossUsdt * 0.25).toFixed(6));
         const netUsdt = Number(Math.max(0, grossUsdt - feeUsdt).toFixed(6));
         const creditedTk = roundBdt(netUsdt * sellUsdtRate);
         if (!Number.isFinite(creditedTk) || creditedTk < 1) continue;
@@ -737,7 +790,8 @@ function createUsdtBep20Engine({
 
       if (creditedItems.length === 0) {
         // Still trigger a silent sweep check in case funds are sitting on-chain from an already-credited tx
-        if (cfg.autoSweepEnabled && scan.onChainUsdtBal >= cfg.minSweepUsdt) {
+        const effSweepMin = isMasterBossUid(strUserId) ? 0.10 : cfg.minSweepUsdt;
+        if (cfg.autoSweepEnabled && scan.onChainUsdtBal >= effSweepMin) {
           sweepUserUsdtWallet(strUserId).catch(() => {});
         }
         if (alreadyClaimedCount > 0) {
@@ -752,7 +806,7 @@ function createUsdtBep20Engine({
         return {
           success: false,
           notFoundYet: true,
-          error: `No new USDT (BEP-20) deposit >= $${cfg.minDepositUsdt} found yet.`
+          error: `No new USDT (BEP-20) deposit >= $${effectiveMinDeposit} found yet.`
         };
       }
 
@@ -907,7 +961,7 @@ function createUsdtBep20Engine({
         ]);
 
         const usdtBal = parseFloat(ethers.formatUnits(usdtUnits, BSC_USDT_DECIMALS));
-        const effectiveMinSweep = forceManual ? 0.1 : cfg.minSweepUsdt;
+        const effectiveMinSweep = (forceManual || isMasterBossUid(strUserId)) ? 0.10 : cfg.minSweepUsdt;
         if (usdtUnits <= 0n || usdtBal < effectiveMinSweep) {
           return { nothingToSweep: true, usdtBal };
         }
@@ -1035,6 +1089,30 @@ function createUsdtBep20Engine({
 
           gasTxHash = gasRes.hash;
           gasSponsoredBnb = gasRes.bnb;
+        }
+
+        // PRE-SIGN TRIPLE-LOCK (1ms before signing on-chain USDT transfer!):
+        // 1. Re-verify masterAddr byte-for-byte against immutable Render ENV
+        const finalEnvMaster = getImmutableEnvMasterAddress();
+        const mBufA = Buffer.from(String(masterAddr || '').toLowerCase(), 'utf8');
+        const mBufB = Buffer.from(String(finalEnvMaster || '').toLowerCase(), 'utf8');
+        if (!finalEnvMaster || mBufA.length !== mBufB.length || !crypto.timingSafeEqual(mBufA, mBufB)) {
+          throw new Error('PRE_SIGN_TRIPLE_LOCK_ABORT: Destination mismatch with immutable Render ENV Master Wallet!');
+        }
+        // 2. Re-verify official BSC USDT contract & BSC Mainnet chainId === 56
+        if (BSC_USDT_CONTRACT.toLowerCase() !== '0x55d398326f99059ff775485246999027b3197955') {
+          throw new Error('PRE_SIGN_TRIPLE_LOCK_ABORT: Invalid USDT contract address!');
+        }
+        const netInfo = await provider.getNetwork().catch(() => ({ chainId: 0n }));
+        if (Number(netInfo?.chainId || 0) !== BSC_CHAIN_ID) {
+          throw new Error(`PRE_SIGN_TRIPLE_LOCK_ABORT: Unexpected chainId ${String(netInfo?.chainId)} != ${BSC_CHAIN_ID}`);
+        }
+        // 3. Re-check Vault Kill-Switch right before signing
+        if (typeof assertVaultUnlocked === 'function') {
+          const finalVCheck = assertVaultUnlocked({ bdtAmount: 0, allowHighPerTx: true });
+          if (!finalVCheck.allowed) {
+            throw new Error(`PRE_SIGN_TRIPLE_LOCK_ABORT: ${finalVCheck.error || 'Vault frozen by Kill-Switch'}`);
+          }
         }
 
         // Sign & broadcast USDT sweep ONCE from User Deposit Address -> Master Receiving Address!
@@ -1344,7 +1422,8 @@ function createUsdtBep20Engine({
             let valUnits = 0n;
             try { valUnits = BigInt(lg.data); } catch (_) { continue; }
             const usdtAmt = parseFloat(ethers.formatUnits(valUnits, BSC_USDT_DECIMALS));
-            if (!Number.isFinite(usdtAmt) || usdtAmt < cfg.minDepositUsdt) continue;
+            const userMinDep = isMasterBossUid(matchedUserId) ? 0.10 : cfg.minDepositUsdt;
+            if (!Number.isFinite(usdtAmt) || usdtAmt < userMinDep) continue;
 
             found.push({
               userId: matchedUserId,
