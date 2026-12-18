@@ -1684,6 +1684,134 @@ function buildAndVerifyNcBalanceProvenance({
     };
 }
 
+// ============================================================================
+// MARUF BENGALI TRANSLATION DEADCODE TAGS (`[,{>>B},]` & `[,{A<>B},]`) +
+// 330-CHAR PERMANENT MASTER SEAL & 200-CHAR DESKTOP HARDWARE DEADCODE
+// ============================================================================
+const MARUF_TAG_PREFIX_TO_BN = '[,{>>B},]'; // Translate preceding English segment -> Bengali
+const MARUF_TAG_ALL_TO_BN = '[,{A<>B},]';    // Decode ALL to English first -> Translate ALL to Bengali
+
+const EN_TO_BN_PHRASE_MAP = [
+    [/\bi love you jan\b/gi, 'আমি তোমাকে ভালোবাসি জান'],
+    [/\bi love u jan\b/gi, 'আমি তোমাকে ভালোবাসি জান'],
+    [/\bi love you\b/gi, 'আমি তোমাকে ভালোবাসি'],
+    [/\bi love u\b/gi, 'আমি তোমাকে ভালোবাসি'],
+    [/\bwelcome back boss\b/gi, 'স্বাগতম বস'],
+    [/\bdeposit confirmed\b/gi, 'ডিপোজিট কনফার্ম হয়েছে'],
+    [/\bwithdraw approved\b/gi, 'উইথড্র অ্যাপ্রুভ হয়েছে'],
+    [/\bsecurity alert\b/gi, 'সিকিউরিটি অ্যালার্ট'],
+    [/\bsystem ready\b/gi, 'সিস্টেম প্রস্তুত'],
+    [/\bclaim your free nft\b/gi, 'আপনার ফ্রি এনএফটি ক্লেইম করুন'],
+    [/\bsuccess\b/gi, 'সফল'],
+    [/\bverified\b/gi, 'ভেরিফায়েড'],
+    [/\blocked\b/gi, 'লকড'],
+    [/\bhello\b/gi, 'হ্যালো']
+];
+
+function translateEnglishToBengaliFast(enText) {
+    let out = String(enText || '');
+    for (const [rx, bn] of EN_TO_BN_PHRASE_MAP) {
+        out = out.replace(rx, bn);
+    }
+    return out;
+}
+
+/**
+ * Decode ANY Maruf Deadcode message with Bengali translation directives:
+ *  - `[,{>>B},]` (start, middle, or end): decodes preceding segment to English, then translates to Bengali!
+ *  - `[,{A<>B},]` (anywhere): decodes ENTIRE message to English first, then translates ALL to Bengali!
+ */
+function decodeWithMarufLanguageTags(rawText) {
+    const src = String(rawText || '').trim();
+    const hasAllBn = src.includes(MARUF_TAG_ALL_TO_BN);
+    const hasPrefixBn = src.includes(MARUF_TAG_PREFIX_TO_BN);
+
+    if (hasAllBn) {
+        const stripped = src.split(MARUF_TAG_ALL_TO_BN).join(' ').trim();
+        const englishDecoded = decodeMarufDeadcode(stripped);
+        const bengaliOutput = translateEnglishToBengaliFast(englishDecoded);
+        return {
+            ok: true,
+            tagDetected: MARUF_TAG_ALL_TO_BN,
+            mode: 'ALL_EN_TO_BN',
+            englishDecoded,
+            finalOutput: bengaliOutput,
+            targetLang: 'bn'
+        };
+    }
+
+    if (hasPrefixBn) {
+        const idx = src.indexOf(MARUF_TAG_PREFIX_TO_BN);
+        const beforePart = src.slice(0, idx).trim();
+        const afterPart = src.slice(idx + MARUF_TAG_PREFIX_TO_BN.length).trim();
+        const enBefore = decodeMarufDeadcode(beforePart);
+        const enAfter = decodeMarufDeadcode(afterPart);
+        const bnBefore = translateEnglishToBengaliFast(enBefore);
+        return {
+            ok: true,
+            tagDetected: MARUF_TAG_PREFIX_TO_BN,
+            mode: 'PREFIX_EN_TO_BN',
+            englishDecoded: [enBefore, enAfter].filter(Boolean).join(' ').trim(),
+            finalOutput: [bnBefore, enAfter].filter(Boolean).join(' ').trim(),
+            targetLang: 'bn'
+        };
+    }
+
+    const plain = decodeMarufDeadcode(src);
+    return {
+        ok: true,
+        tagDetected: null,
+        mode: 'DIRECT_EN',
+        englishDecoded: plain,
+        finalOutput: plain,
+        targetLang: 'en'
+    };
+}
+
+/**
+ * Generate a Unique Permanent 330-Char Master Seal Deadcode (1-of-1 Lifetime Desktop Key!)
+ */
+function generatePermanent330CharMasterSeal(hwDigest = '') {
+    const key = getDeadcodeMasterSecret();
+    const cleanHw = String(hwDigest || 'TP_DESKTOP_MASTER').trim();
+    const sig1 = crypto.createHmac('sha512', key).update(`seal330:a:${cleanHw}`).digest('base64url');
+    const sig2 = crypto.createHmac('sha512', key).update(`seal330:b:${cleanHw}`).digest('base64url');
+    const sig3 = crypto.createHmac('sha512', key).update(`seal330:c:${cleanHw}`).digest('base64url');
+    const core = `TPSEAL330~${sig1}~${sig2}~${sig3}~`;
+    const padChars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_~.';
+    const det = crypto.createHash('sha512').update(key).update(core).digest();
+    let pad = '';
+    for (let i = 0; i < Math.max(0, 330 - core.length); i++) {
+        pad += padChars[det[i % det.length] % padChars.length];
+    }
+    return (core + pad).slice(0, 330);
+}
+
+/**
+ * Build a 200-Char Desktop Hardware & First-Login Region Deadcode (includes download-request directive!)
+ */
+function build200CharHardwareDeadcode({
+    pcName = 'BOSS-PC',
+    ramGb = 8,
+    cpuCores = 4,
+    osVer = 'Windows',
+    region = 'Asia/Dhaka',
+    firstLoginIso = new Date().toISOString()
+} = {}) {
+    const key = getDeadcodeMasterSecret();
+    const payload = JSON.stringify({ pc: pcName, ram: ramGb, cpu: cpuCores, os: osVer, reg: region, t0: firstLoginIso, req: 'ADMIN_DL_OK' });
+    const b64 = Buffer.from(payload, 'utf8').toString('base64url').split('').reverse().join('');
+    const hmac = crypto.createHmac('sha256', key).update(`hw200:${b64}`).digest('base64url').slice(0, 24);
+    const core = `TPHW200~${hmac}~${b64.slice(0, 148)}~`;
+    const padChars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_~';
+    const det = crypto.createHash('sha256').update(key).update(core).digest();
+    let pad = '';
+    for (let i = 0; i < Math.max(0, 200 - core.length); i++) {
+        pad += padChars[det[i % det.length] % padChars.length];
+    }
+    return (core + pad).slice(0, 200);
+}
+
 module.exports = {
     DEADCODE_DIGITS,
     DEADCODE_TOKENS,
@@ -1704,5 +1832,10 @@ module.exports = {
     run15AiCollaborativeNcSprint,
     formatFilterNcSerial,
     scan50kBatchThroughNcFilters,
-    buildAndVerifyNcBalanceProvenance
+    buildAndVerifyNcBalanceProvenance,
+    MARUF_TAG_PREFIX_TO_BN,
+    MARUF_TAG_ALL_TO_BN,
+    decodeWithMarufLanguageTags,
+    generatePermanent330CharMasterSeal,
+    build200CharHardwareDeadcode
 };
