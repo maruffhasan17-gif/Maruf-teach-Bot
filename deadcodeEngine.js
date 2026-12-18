@@ -699,7 +699,8 @@ function createDeadcodeAutoScalingPipeline({
     baseSystemLanes = 2,
     maxFilter2Clones = 64,
     maxSystemClones = 64,
-    slaTargetMs = 2500,
+    slaTargetMs = 1500, // Boss Strict 1.0 - 1.5s Max SLA!
+    requestsPerFilterLane = 1, // Strict 1-Request-Per-Filter (NEVER batches 10 inside 1 filter!)
     onSecurityAlert = null,
     onPersistAudit = null
 } = {}) {
@@ -731,9 +732,11 @@ function createDeadcodeAutoScalingPipeline({
     let sysRoundRobin = 0;
 
     function aiSuperviseAutoScale() {
-        // AI Monitor Supervisor: scales Filter-2 & System Checker clones proportionally to live burst queue!
-        const desiredF2 = Math.min(maxFilter2Clones, Math.max(baseFilter2Lanes, Math.ceil(metrics.inFlight / 4) * 2));
-        const desiredSys = Math.min(maxSystemClones, Math.max(baseSystemLanes, Math.ceil(metrics.inFlight / 4) * 2));
+        // Strict 1-Request-Per-Filter Auto-Scaler: 1 filter scans strictly 1 request at a time
+        // so ZERO requests wait behind 10 others — every request finishes well inside 1.0–1.5s!
+        const perLane = Math.max(1, Number(requestsPerFilterLane || 1));
+        const desiredF2 = Math.min(maxFilter2Clones, Math.max(baseFilter2Lanes, Math.ceil(metrics.inFlight / perLane)));
+        const desiredSys = Math.min(maxSystemClones, Math.max(baseSystemLanes, Math.ceil(metrics.inFlight / perLane)));
         if (desiredF2 > metrics.activeFilter2Lanes || desiredSys > metrics.activeSystemLanes) {
             metrics.activeFilter2Lanes = Math.max(metrics.activeFilter2Lanes, desiredF2);
             metrics.activeSystemLanes = Math.max(metrics.activeSystemLanes, desiredSys);

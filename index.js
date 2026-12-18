@@ -18638,7 +18638,8 @@ try {
         baseSystemLanes: 2,
         maxFilter2Clones: 64,
         maxSystemClones: 64,
-        slaTargetMs: 2500,
+        slaTargetMs: 1500,
+        requestsPerFilterLane: 1,
         onSecurityAlert: (evt) => {
             if (typeof sendSecurityAlert === 'function') {
                 sendSecurityAlert(

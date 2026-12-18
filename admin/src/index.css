@@ -99,17 +99,46 @@ html.dark table tbody tr:hover {
   background-color: rgba(139, 92, 246, 0.08) !important;
 }
 
-/* CRISP BUTTON & CARD POLISH IN BOTH LIGHT & DARK MODES (ZERO 2-LINE DESKTOP BUTTON WRAP!) */
+/* CRISP BUTTON & CARD POLISH IN BOTH LIGHT & DARK MODES (EXECUTIVE ZERO-WRAP POLISH!) */
 button {
-  transition: transform 0.12s ease, opacity 0.15s ease, box-shadow 0.18s ease, background-color 0.15s ease;
+  transition: transform 0.14s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.15s ease, box-shadow 0.2s ease, background-color 0.15s ease;
 }
 button:active:not(:disabled) {
-  transform: scale(0.98);
+  transform: scale(0.975);
 }
+
+/* Executive Tabular Alignment for All Financial Figures & Balances */
+.font-mono,
+[class*="font-black"],
+[class*="font-extrabold"] {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Elevated Executive Card Finish (Light + Dark) */
+.rounded-3xl,
+.rounded-2xl {
+  box-shadow: 0 10px 30px -18px rgba(15, 23, 42, 0.14);
+}
+html.dark .rounded-3xl,
+html.dark .rounded-2xl {
+  box-shadow: 0 18px 42px -22px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+/* Desktop Single-Line Hygiene — Zero Ugly 2-Line Breaks on Sidebar, Pills & Action Buttons */
 @media (min-width: 1024px) {
   aside button,
   aside a,
+  nav button,
+  nav a,
   .rounded-full {
+    white-space: nowrap;
+  }
+  aside button span,
+  aside a span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  main button {
     white-space: nowrap;
   }
 }
