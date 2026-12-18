@@ -76,6 +76,12 @@ import AiCommunityHub from './components/AiCommunityHub';
 import ExecutiveDashboard from './components/ExecutiveDashboard';
 import ExecutiveVaultPage from './components/ExecutiveVaultPage';
 import FloatingAiBuddy from './components/FloatingAiBuddy';
+import TrustPayShell from './components/TrustPayShell';
+import { BuyOrdersView, SellOrdersView, FiatWithdrawalsView } from './components/ExecutiveOrdersPages';
+import { UsersManagementView } from './components/ExecutiveUsersPage';
+import { BotSettingsView } from './components/ExecutiveSettingsPage';
+import { FraudLogsView, MockTrxToolView, BroadcastCenterView } from './components/ExecutiveBroadcastSecurity';
+import { CreateTrxModalView } from './components/CreateTrxModalView';
 import brandLogo from './assets/logo.png';
 
 export const API_BASE = (function() {
@@ -985,14 +991,14 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
   );
 }
 
-// Layout Wrapper (Brand-New Editorial w-56 Rail + Sticky Command Bar + Floating AI Buddy + Native Mobile Bar!)
+// Layout Wrapper -> Brand-New TrustPay Botanical Pearl-Glass Floating Shell!
 function Layout({ children, onOpenCreateTrx, onLogout, adminRole = 'master' }) {
   const { theme, toggleTheme } = useTheme();
   const isDark = theme === 'dark';
   const location = useLocation();
-  const navigate = useNavigate();
+  const userTonAddress = useTonAddress();
   const { pendingBuys, pendingWithdrawals } = usePendingCounts();
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const isMaster = adminRole !== 'ops';
 
   const pendingBuysCount = pendingBuys;
   const pendingWithdrawCount = pendingWithdrawals;
@@ -1015,130 +1021,58 @@ function Layout({ children, onOpenCreateTrx, onLogout, adminRole = 'master' }) {
     '/tasks': 'Tasks & Ads',
     '/broadcast': 'Broadcast',
     '/bot-settings': 'Bot Settings',
-    '/fraud': 'Security & Firewall'
+    '/fraud': 'Security & Firewall',
+    '/mock-tool': 'Mock SMS Simulator'
   };
   const currentTitle = pageTitles[location.pathname] || 'TrustPay Admin';
 
-  const mobileTabs = [
-    { path: '/', label: 'Home', icon: <LayoutDashboard size={19} /> },
-    { path: '/bot-wallet', label: 'Vault', icon: <Wallet size={19} /> },
-    { path: '/treasury-deposit', label: 'Deposit', icon: <ArrowDownToLine size={19} /> },
-    { path: '/community', label: 'AI 3D', icon: <Users size={19} /> },
+  const allOperationsNav = [
+    { path: '/', name: 'Dashboard', icon: <LayoutDashboard size={16} strokeWidth={2.2} /> },
+    { path: '/bot-wallet', name: 'Treasury Vault', icon: <Wallet size={16} strokeWidth={2.2} />, masterOnly: true },
+    { path: '/treasury-deposit', name: 'Deposit Crypto', icon: <QrCode size={16} strokeWidth={2.2} />, badge: '2 NETS', masterOnly: true },
+    { path: '/usdt-vault', name: 'USDT Sweep', icon: <ShieldAlert size={16} strokeWidth={2.2} />, badge: 'BEP20', masterOnly: true },
+    { path: '/api-management', name: 'Merchant APIs', icon: <Zap size={16} strokeWidth={2.2} />, badge: 'API', masterOnly: true },
+    { path: '/vault-security', name: 'Secret Vault', icon: <Shield size={16} strokeWidth={2.2} />, masterOnly: true },
+    { path: '/system-api', name: 'System & API', icon: <Activity size={16} strokeWidth={2.2} />, badge: 'AI', masterOnly: true },
+    { path: '/community', name: 'AI Community', icon: <Users size={16} strokeWidth={2.2} />, badge: '3D', masterOnly: true },
+    { path: '/transactions', name: 'History', icon: <Coins size={16} strokeWidth={2.2} /> },
+    { path: '/profit', name: 'Daily Profit', icon: <TrendingUp size={16} strokeWidth={2.2} />, badge: 'P&L', masterOnly: true },
+    { path: '/buys', name: 'Crypto Buys', icon: <ShoppingCart size={16} strokeWidth={2.2} />, badge: pendingBuysCount > 0 ? `${pendingBuysCount}` : null, masterOnly: true },
+    { path: '/sells', name: 'Crypto Sales', icon: <Repeat size={16} strokeWidth={2.2} /> },
+    { path: '/withdraw', name: 'Fiat Cashouts', icon: <CreditCard size={16} strokeWidth={2.2} />, badge: pendingWithdrawCount > 0 ? `${pendingWithdrawCount}` : null, masterOnly: true },
+    { path: '/users', name: 'Users', icon: <Users size={16} strokeWidth={2.2} /> },
   ];
+  const operationsNav = allOperationsNav.filter(i => !i.masterOnly || isMaster);
+
+  const allSystemNav = [
+    { path: '/tasks', name: 'Tasks & Ads', icon: <Gift size={16} strokeWidth={2.2} />, masterOnly: true },
+    { path: '/broadcast', name: 'Broadcast', icon: <Send size={16} strokeWidth={2.2} />, masterOnly: true },
+    { path: '/bot-settings', name: 'Bot Settings', icon: <Settings size={16} strokeWidth={2.2} />, masterOnly: true },
+    { path: '/fraud', name: 'Firewall', icon: <ShieldAlert size={16} strokeWidth={2.2} />, masterOnly: true },
+    { path: '/mock-tool', name: 'Mock SMS', icon: <Zap size={16} strokeWidth={2.2} />, masterOnly: true },
+  ];
+  const systemNav = isMaster ? allSystemNav : allSystemNav.filter(i => !i.masterOnly);
 
   return (
-    <div className={`min-h-screen flex flex-col lg:flex-row ${isDark ? 'bg-[#080a12] text-slate-100' : 'bg-[#ffffff] text-slate-900'}`}>
-      {/* Mobile-Native Top App Bar (< 1024px) */}
-      <header className={`lg:hidden fixed top-0 inset-x-0 h-14 px-4 flex items-center justify-between z-30 border-b backdrop-blur-xl ${
-        isDark ? 'bg-[#080a12]/95 border-white/[0.08]' : 'bg-white/95 border-slate-200/80'
-      }`}>
-        <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen(true)}
-            className={`w-9 h-9 rounded-xl flex items-center justify-center border cursor-pointer ${
-              isDark ? 'bg-white/[0.04] border-white/10 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'
-            }`}
-            aria-label="Open menu"
-          >
-            <Menu size={18} />
-          </button>
-          <img src={brandLogo} alt="TrustPay" className="w-7 h-7 object-contain" />
-          <span className="font-black text-sm tracking-tight">{currentTitle}</span>
-        </div>
-        <button
-          type="button"
-          onClick={toggleTheme}
-          className={`w-9 h-9 rounded-xl flex items-center justify-center border cursor-pointer ${
-            isDark ? 'bg-white/[0.04] border-white/10 text-amber-300' : 'bg-slate-50 border-slate-200 text-slate-700'
-          }`}
-          aria-label="Toggle theme"
-        >
-          {isDark ? <Sun size={16} /> : <Moon size={16} />}
-        </button>
-      </header>
-
-      <Sidebar 
-        onOpenCreateTrx={onOpenCreateTrx} 
-        pendingBuysCount={pendingBuysCount}
-        pendingWithdrawCount={pendingWithdrawCount}
-        onLogout={onLogout}
-        adminRole={adminRole}
-        mobileOpen={mobileMenuOpen}
-        onCloseMobile={() => setMobileMenuOpen(false)}
-      />
-
-      {/* Main Column with Desktop Sticky Command Bar + Smooth Animated Content */}
-      <div className="flex-1 ml-0 lg:ml-56 flex flex-col min-w-0 w-full">
-        <header className={`hidden lg:flex sticky top-0 z-20 h-14 px-8 items-center justify-between border-b backdrop-blur-xl ${
-          isDark ? 'bg-[#080a12]/90 border-white/[0.08]' : 'bg-white/90 border-slate-200/80'
-        }`}>
-          <div className="flex items-center gap-2.5 text-xs font-extrabold">
-            <span className="text-slate-400">TrustPay</span>
-            <span className="text-slate-300 dark:text-slate-700">/</span>
-            <span className="text-slate-900 dark:text-white">{currentTitle}</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onOpenCreateTrx}
-              className="h-8 px-3 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-[11px] font-black inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <PlusCircle size={13} /> New Transaction
-            </button>
-            <button
-              type="button"
-              onClick={toggleTheme}
-              className={`h-8 w-8 rounded-lg border flex items-center justify-center cursor-pointer ${
-                isDark ? 'border-white/10 text-amber-300 hover:bg-white/5' : 'border-slate-200 text-slate-700 hover:bg-slate-50'
-              }`}
-              title="Switch Light / Dark"
-            >
-              {isDark ? <Sun size={14} /> : <Moon size={14} />}
-            </button>
-          </div>
-        </header>
-
-        <main className="flex-1 px-4 pt-[68px] pb-24 lg:px-8 lg:pt-7 lg:pb-12 overflow-x-hidden min-w-0 w-full">
-          <div key={location.pathname} className="tp-page-in tp-workspace max-w-[1440px] w-full mx-auto">
-            {children}
-          </div>
-        </main>
-      </div>
-
-      {/* Floating Proactive AI Buddy ("বস, কী খুঁজছেন?") */}
-      <FloatingAiBuddy apiBase={API_BASE} isDark={isDark} />
-
-      {/* Mobile-Native Bottom Navigation Bar (< 1024px) */}
-      <nav className={`lg:hidden fixed bottom-0 inset-x-0 h-16 px-2 grid grid-cols-5 items-center z-30 border-t backdrop-blur-xl ${
-        isDark ? 'bg-[#080a12]/95 border-white/[0.08]' : 'bg-white/95 border-slate-200/90'
-      }`}>
-        {mobileTabs.map(tab => {
-          const active = location.pathname === tab.path;
-          return (
-            <button
-              key={tab.path}
-              type="button"
-              onClick={() => navigate(tab.path)}
-              className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl cursor-pointer transition-all ${
-                active ? 'text-purple-600 dark:text-purple-400 font-black' : 'text-slate-500 dark:text-slate-400 font-semibold'
-              }`}
-            >
-              {tab.icon}
-              <span className="text-[10px] leading-none">{tab.label}</span>
-            </button>
-          );
-        })}
-        <button
-          type="button"
-          onClick={() => setMobileMenuOpen(true)}
-          className="flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-slate-500 dark:text-slate-400 font-semibold cursor-pointer"
-        >
-          <Menu size={19} />
-          <span className="text-[10px] leading-none">More</span>
-        </button>
-      </nav>
-    </div>
+    <TrustPayShell
+      brandLogo={brandLogo}
+      isDark={isDark}
+      toggleTheme={toggleTheme}
+      isMaster={isMaster}
+      userTonAddress={userTonAddress}
+      TonConnectButtonComp={TonConnectButton}
+      operationsNav={operationsNav}
+      systemNav={systemNav}
+      onOpenCreateTrx={onOpenCreateTrx}
+      onLogout={onLogout}
+      FloatingBuddyComp={FloatingAiBuddy}
+      apiBase={API_BASE}
+      currentTitle={currentTitle}
+      pendingBuysCount={pendingBuysCount}
+      pendingWithdrawCount={pendingWithdrawCount}
+    >
+      {children}
+    </TrustPayShell>
   );
 }
 // =========================================================================
@@ -8660,8 +8594,10 @@ function App() {
 
   const isMaster = adminRole !== 'ops';
 
+  const dashEl = <ExecutiveDashboard useBotDataHook={useBotData} useOrdersDataHook={useOrdersData} useThemeHook={useTheme} apiBase={API_BASE} />;
+
   return (
-    <ThemeContext.Provider value={{ theme, toggleTheme }}>
+    <ThemeContext.Provider value={{ theme, toggleTheme, isDark: theme === 'dark' }}>
       <TonConnectUIProvider manifestUrl={`${API_BASE}/tonconnect-manifest.json`}>
         <Router>
           <Layout
@@ -8670,36 +8606,36 @@ function App() {
             adminRole={adminRole}
           >
             <Routes>
-              <Route path="/" element={<ExecutiveDashboard useBotDataHook={useBotData} useOrdersDataHook={useOrdersData} useThemeHook={useTheme} apiBase={API_BASE} />} />
-              <Route path="/admin" element={<ExecutiveDashboard useBotDataHook={useBotData} useOrdersDataHook={useOrdersData} useThemeHook={useTheme} apiBase={API_BASE} />} />
-              <Route path="/bot-wallet" element={isMaster ? <ExecutiveVaultPage useBotDataHook={useBotData} useOrdersDataHook={useOrdersData} useThemeHook={useTheme} apiBase={API_BASE} /> : <ExecutiveDashboard useBotDataHook={useBotData} useOrdersDataHook={useOrdersData} useThemeHook={useTheme} apiBase={API_BASE} />} />
-              <Route path="/usdt-vault" element={isMaster ? <UsdtBep20VaultPanel useThemeHook={useTheme} apiBase={API_BASE} /> : <Dashboard />} />
-              <Route path="/api-management" element={isMaster ? <ApiPayoutManager useThemeHook={useTheme} apiBase={API_BASE} /> : <Dashboard />} />
-              <Route path="/vault-security" element={isMaster ? <SecretVaultControlPanel useThemeHook={useTheme} apiBase={API_BASE} /> : <Dashboard />} />
-              <Route path="/system-api" element={isMaster ? <SystemAndApiHub useThemeHook={useTheme} apiBase={API_BASE} /> : <Dashboard />} />
-              <Route path="/community" element={isMaster ? <AiCommunityHub useThemeHook={useTheme} apiBase={API_BASE} /> : <Dashboard />} />
-              <Route path="/treasury-deposit" element={isMaster ? <TreasuryDepositPage useBotDataHook={useBotData} useThemeHook={useTheme} apiBase={API_BASE} /> : <Dashboard />} />
-              <Route path="/deposit" element={isMaster ? <TreasuryDepositPage useBotDataHook={useBotData} useThemeHook={useTheme} apiBase={API_BASE} /> : <Dashboard />} />
-              <Route path="/buys" element={isMaster ? <BuyOrders /> : <Dashboard />} />
-              <Route path="/sells" element={<SellOrders />} />
-              <Route path="/withdraw" element={isMaster ? <FiatWithdrawals /> : <Dashboard />} />
-              <Route path="/withdrawals" element={isMaster ? <FiatWithdrawals /> : <Dashboard />} />
-              <Route path="/users" element={<UsersManagement />} />
-              <Route path="/giveaway" element={<Dashboard />} />
-              <Route path="/tasks" element={isMaster ? <TasksAdsManager useThemeHook={useTheme} apiBase={API_BASE} /> : <Dashboard />} />
-              <Route path="/broadcast" element={isMaster ? <BroadcastCenter /> : <Dashboard />} />
-              <Route path="/bot-settings" element={isMaster ? <BotSettings /> : <Dashboard />} />
-              <Route path="/fraud" element={isMaster ? <FraudLogs /> : <Dashboard />} />
-              <Route path="/mock-tool" element={isMaster ? <MockTrxTool /> : <Dashboard />} />
+              <Route path="/" element={dashEl} />
+              <Route path="/admin" element={dashEl} />
+              <Route path="/bot-wallet" element={isMaster ? <ExecutiveVaultPage useBotDataHook={useBotData} useOrdersDataHook={useOrdersData} useThemeHook={useTheme} apiBase={API_BASE} /> : dashEl} />
+              <Route path="/usdt-vault" element={isMaster ? <UsdtBep20VaultPanel useThemeHook={useTheme} apiBase={API_BASE} /> : dashEl} />
+              <Route path="/api-management" element={isMaster ? <ApiPayoutManager useThemeHook={useTheme} apiBase={API_BASE} /> : dashEl} />
+              <Route path="/vault-security" element={isMaster ? <SecretVaultControlPanel useThemeHook={useTheme} apiBase={API_BASE} /> : dashEl} />
+              <Route path="/system-api" element={isMaster ? <SystemAndApiHub useThemeHook={useTheme} apiBase={API_BASE} /> : dashEl} />
+              <Route path="/community" element={isMaster ? <AiCommunityHub useThemeHook={useTheme} apiBase={API_BASE} /> : dashEl} />
+              <Route path="/treasury-deposit" element={isMaster ? <TreasuryDepositPage useBotDataHook={useBotData} useThemeHook={useTheme} apiBase={API_BASE} /> : dashEl} />
+              <Route path="/deposit" element={isMaster ? <TreasuryDepositPage useBotDataHook={useBotData} useThemeHook={useTheme} apiBase={API_BASE} /> : dashEl} />
+              <Route path="/buys" element={isMaster ? <BuyOrdersView useOrdersDataHook={useOrdersData} useThemeHook={useTheme} apiBase={API_BASE} /> : dashEl} />
+              <Route path="/sells" element={<SellOrdersView useOrdersDataHook={useOrdersData} useThemeHook={useTheme} apiBase={API_BASE} />} />
+              <Route path="/withdraw" element={isMaster ? <FiatWithdrawalsView useOrdersDataHook={useOrdersData} useThemeHook={useTheme} apiBase={API_BASE} /> : dashEl} />
+              <Route path="/withdrawals" element={isMaster ? <FiatWithdrawalsView useOrdersDataHook={useOrdersData} useThemeHook={useTheme} apiBase={API_BASE} /> : dashEl} />
+              <Route path="/users" element={<UsersManagementView useBotDataHook={useBotData} useOrdersDataHook={useOrdersData} useThemeHook={useTheme} apiBase={API_BASE} />} />
+              <Route path="/giveaway" element={dashEl} />
+              <Route path="/tasks" element={isMaster ? <TasksAdsManager useThemeHook={useTheme} apiBase={API_BASE} /> : dashEl} />
+              <Route path="/broadcast" element={isMaster ? <BroadcastCenterView useBotDataHook={useBotData} useThemeHook={useTheme} apiBase={API_BASE} /> : dashEl} />
+              <Route path="/bot-settings" element={isMaster ? <BotSettingsView useBotDataHook={useBotData} useThemeHook={useTheme} apiBase={API_BASE} /> : dashEl} />
+              <Route path="/fraud" element={isMaster ? <FraudLogsView useBotDataHook={useBotData} useThemeHook={useTheme} apiBase={API_BASE} /> : dashEl} />
+              <Route path="/mock-tool" element={isMaster ? <MockTrxToolView useThemeHook={useTheme} apiBase={API_BASE} /> : dashEl} />
               <Route path="/transactions" element={<FinancialHistoryHub useOrdersDataHook={useOrdersData} useBotDataHook={useBotData} useThemeHook={useTheme} apiBase={API_BASE} />} />
-              <Route path="/profit" element={isMaster ? <DailyProfitLedger useThemeHook={useTheme} apiBase={API_BASE} /> : <Dashboard />} />
-              <Route path="/ledger" element={isMaster ? <DailyProfitLedger useThemeHook={useTheme} apiBase={API_BASE} /> : <Dashboard />} />
+              <Route path="/profit" element={isMaster ? <DailyProfitLedger useThemeHook={useTheme} apiBase={API_BASE} /> : dashEl} />
+              <Route path="/ledger" element={isMaster ? <DailyProfitLedger useThemeHook={useTheme} apiBase={API_BASE} /> : dashEl} />
               <Route path="/history" element={<FinancialHistoryHub useOrdersDataHook={useOrdersData} useBotDataHook={useBotData} useThemeHook={useTheme} apiBase={API_BASE} />} />
               <Route path="/revenue" element={<FinancialHistoryHub useOrdersDataHook={useOrdersData} useBotDataHook={useBotData} useThemeHook={useTheme} apiBase={API_BASE} />} />
-              <Route path="*" element={<Dashboard />} />
+              <Route path="*" element={dashEl} />
             </Routes>
           </Layout>
-          {isMaster && <CreateTrxModal isOpen={isCreateTrxOpen} onClose={() => setIsCreateTrxOpen(false)} />}
+          {isMaster && <CreateTrxModalView isOpen={isCreateTrxOpen} onClose={() => setIsCreateTrxOpen(false)} useThemeHook={useTheme} apiBase={API_BASE} />}
         </Router>
       </TonConnectUIProvider>
     </ThemeContext.Provider>

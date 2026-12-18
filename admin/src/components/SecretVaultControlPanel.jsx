@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   Shield, ShieldAlert, ShieldCheck, Lock, Unlock, Activity, Users,
   RefreshCw, Save, AlertTriangle, CheckCircle2, Eye, EyeOff, KeyRound,
-  Cpu, Layers, Clock, Copy, Check
+  Cpu, Layers, Clock, Copy, Check, Loader2
 } from 'lucide-react';
 
 export default function SecretVaultControlPanel({ useThemeHook, apiBase }) {
@@ -143,107 +143,159 @@ export default function SecretVaultControlPanel({ useThemeHook, apiBase }) {
   };
 
   const cardClass = isDark
-    ? 'bg-[#0F0C24]/90 border-purple-900/40 text-slate-100'
-    : 'bg-white border-slate-200 text-slate-900 shadow-sm';
+    ? 'bg-[#111022]/95 border-violet-500/20 text-slate-100 shadow-[0_18px_40px_-16px_rgba(0,0,0,0.6)]'
+    : 'bg-white border-violet-200/70 text-[#1E1B4B] shadow-[0_14px_36px_-14px_rgba(109,40,217,0.14)]';
   const inputClass = isDark
-    ? 'bg-[#090717] border-purple-800/50 text-white placeholder-slate-500 focus:border-violet-400'
-    : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:border-violet-600';
+    ? 'bg-[#090816] border-violet-500/25 text-white placeholder-slate-500 focus:border-violet-400 focus:ring-2 focus:ring-violet-500/20'
+    : 'bg-[#FAF8FF] border-violet-200/80 text-[#1E1B4B] placeholder-slate-400 focus:bg-white focus:border-violet-500 focus:ring-2 focus:ring-violet-500/15';
+  const headingText = isDark ? 'text-white' : 'text-[#1E1B4B]';
+  const mutedText = isDark ? 'text-slate-400' : 'text-slate-500';
+  const dividerBorder = isDark ? 'border-violet-500/15' : 'border-violet-100';
 
   const q = data?.queue || {};
   const isPaused = Boolean(q.emergencyPaused || q.tripped);
 
   return (
-    <div className="space-y-6 pb-10">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-violet-500/20 text-violet-400 border border-violet-500/30">
-              MASTER OWNER ONLY
-            </span>
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-              ZERO-TRUST HARDENED
-            </span>
+    <div className="space-y-6 pb-12 tp-page-in">
+      {/* Header Pearl Pod */}
+      <div className={`p-5 sm:p-6 rounded-[28px] border flex flex-wrap items-center justify-between gap-4 relative overflow-hidden ${cardClass}`}>
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute -right-12 -top-12 w-52 h-52 rounded-full blur-3xl ${
+            isDark ? 'bg-violet-600/15' : 'bg-violet-300/25'
+          }`}
+        />
+        <div className="relative flex items-start gap-3.5">
+          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#7C3AED] via-[#A855F7] to-[#D946EF] text-white flex items-center justify-center shrink-0 shadow-[0_10px_24px_-8px_rgba(124,58,237,0.5)]">
+            <Shield size={24} />
           </div>
-          <h1 className="text-2xl font-black tracking-tight mt-1.5 flex items-center gap-2.5">
-            <Shield className="text-violet-400" size={26} />
-            Secret Master Vault &amp; Ops RBAC Command
-          </h1>
-          <p className={`text-xs mt-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-            High-scale serialized payout queues, anomaly circuit breaker, Panel-1 Simple Ops Sub-Admin isolation &amp; immutable audit logs.
-          </p>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className={`px-3 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border ${
+                isDark
+                  ? 'bg-violet-500/15 text-violet-300 border-violet-500/30'
+                  : 'bg-violet-50 text-violet-700 border-violet-200/80'
+              }`}>
+                MASTER OWNER ONLY
+              </span>
+              <span className={`px-3 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border inline-flex items-center gap-1.5 ${
+                isDark
+                  ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                  : 'bg-emerald-50 text-emerald-700 border-emerald-200/90'
+              }`}>
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.8)]" />
+                ZERO-TRUST HARDENED
+              </span>
+            </div>
+            <h1 className={`text-xl sm:text-2xl font-black tracking-tight mt-1.5 ${headingText}`}>
+              Secret Master Vault &amp; Ops RBAC Command
+            </h1>
+            <p className={`text-xs mt-1 max-w-2xl ${mutedText}`}>
+              High-scale serialized payout queues, anomaly circuit breaker, Panel-1 Simple Ops Sub-Admin isolation &amp; immutable audit logs.
+            </p>
+          </div>
         </div>
         <button
           onClick={() => loadOverview()}
           disabled={loading}
-          className="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-bold flex items-center gap-2 cursor-pointer disabled:opacity-50"
+          className="relative h-11 px-5 rounded-full bg-gradient-to-r from-[#7C3AED] via-[#9333EA] to-[#D946EF] hover:brightness-105 active:scale-[0.98] text-white text-xs font-black flex items-center gap-2 cursor-pointer disabled:opacity-55 transition shadow-[0_10px_24px_-8px_rgba(124,58,237,0.5)]"
         >
           <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-          Refresh Live Telemetry
+          <span>{loading ? 'Syncing Telemetry...' : 'Refresh Live Telemetry'}</span>
         </button>
       </div>
 
       {msg && (
-        <div className={`p-3.5 rounded-2xl border flex items-center gap-2.5 text-xs font-bold ${
+        <div className={`px-4 py-3.5 rounded-[22px] border flex items-center gap-2.5 text-xs font-bold tp-tab-in ${
           msg.type === 'success'
-            ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
-            : 'bg-rose-500/10 border-rose-500/30 text-rose-400'
+            ? (isDark
+                ? 'bg-emerald-500/12 border-emerald-500/30 text-emerald-300'
+                : 'bg-emerald-50 border-emerald-200 text-emerald-700 shadow-[0_8px_22px_-12px_rgba(16,185,129,0.3)]')
+            : (isDark
+                ? 'bg-rose-500/12 border-rose-500/30 text-rose-300'
+                : 'bg-rose-50 border-rose-200 text-rose-700 shadow-[0_8px_22px_-12px_rgba(225,29,72,0.28)]')
         }`}>
-          {msg.type === 'success' ? <CheckCircle2 size={16} /> : <AlertTriangle size={16} />}
+          {msg.type === 'success' ? <CheckCircle2 size={16} className="shrink-0" /> : <AlertTriangle size={16} className="shrink-0" />}
           <span>{msg.text}</span>
         </div>
       )}
 
       {/* Live Queue & Circuit Breaker KPI Row */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className={`p-4 rounded-2xl border ${cardClass}`}>
-          <div className="flex items-center justify-between text-xs font-bold text-slate-400">
-            <span>Auto-Payout Engine</span>
-            {isPaused ? <Lock size={15} className="text-rose-400" /> : <Unlock size={15} className="text-emerald-400" />}
+        <div className={`p-5 rounded-[28px] border transition-all ${cardClass}`}>
+          <div className="flex items-center justify-between gap-2">
+            <span className={`text-[11px] font-extrabold uppercase tracking-wider ${mutedText}`}>Auto-Payout Engine</span>
+            <div className={`w-10 h-10 rounded-2xl border flex items-center justify-center shrink-0 ${
+              isPaused
+                ? (isDark ? 'bg-rose-500/15 border-rose-500/25 text-rose-400' : 'bg-rose-50 border-rose-200/80 text-rose-600')
+                : (isDark ? 'bg-emerald-500/15 border-emerald-500/25 text-emerald-400' : 'bg-emerald-50 border-emerald-200/80 text-emerald-600')
+            }`}>
+              {isPaused ? <Lock size={17} /> : <Unlock size={17} />}
+            </div>
           </div>
-          <div className={`text-xl font-black mt-2 ${isPaused ? 'text-rose-400' : 'text-emerald-400'}`}>
+          <div className={`text-lg sm:text-xl font-black mt-3 tracking-tight ${
+            isPaused
+              ? (isDark ? 'text-rose-400' : 'text-rose-600')
+              : (isDark ? 'text-emerald-400' : 'text-emerald-600')
+          }`}>
             {q.emergencyPaused ? 'EMERGENCY PAUSED' : q.tripped ? 'TRIPPED (LOCKED)' : 'ACTIVE & LIVE'}
           </div>
-          <p className="text-[11px] text-slate-400 mt-1">
+          <p className={`text-[11px] font-medium mt-1 ${mutedText}`}>
             {q.tripReason || 'Zero nonce/seqno collisions'}
           </p>
         </div>
 
-        <div className={`p-4 rounded-2xl border ${cardClass}`}>
-          <div className="flex items-center justify-between text-xs font-bold text-slate-400">
-            <span>Live Queue Depth</span>
-            <Layers size={15} className="text-sky-400" />
+        <div className={`p-5 rounded-[28px] border transition-all ${cardClass}`}>
+          <div className="flex items-center justify-between gap-2">
+            <span className={`text-[11px] font-extrabold uppercase tracking-wider ${mutedText}`}>Live Queue Depth</span>
+            <div className={`w-10 h-10 rounded-2xl border flex items-center justify-center shrink-0 ${
+              isDark ? 'bg-sky-500/15 border-sky-500/25 text-sky-400' : 'bg-sky-50 border-sky-200/80 text-sky-600'
+            }`}>
+              <Layers size={17} />
+            </div>
           </div>
-          <div className="text-xl font-black mt-2 font-mono">
+          <div className={`text-lg sm:text-xl font-black mt-3 font-mono tracking-tight ${headingText}`}>
             TON: {q.tonQueueDepth ?? 0} · BSC: {q.evmQueueDepth ?? 0}
           </div>
-          <p className="text-[11px] text-slate-400 mt-1">
+          <p className={`text-[11px] font-medium mt-1 ${mutedText}`}>
             Processed: {q.totalProcessedTon ?? 0} TON · {q.totalProcessedBep20 ?? 0} BEP-20
           </p>
         </div>
 
-        <div className={`p-4 rounded-2xl border ${cardClass}`}>
-          <div className="flex items-center justify-between text-xs font-bold text-slate-400">
-            <span>Rolling 1-Min Velocity</span>
-            <Activity size={15} className="text-amber-400" />
+        <div className={`p-5 rounded-[28px] border transition-all ${cardClass}`}>
+          <div className="flex items-center justify-between gap-2">
+            <span className={`text-[11px] font-extrabold uppercase tracking-wider ${mutedText}`}>Rolling 1-Min Velocity</span>
+            <div className={`w-10 h-10 rounded-2xl border flex items-center justify-center shrink-0 ${
+              isDark ? 'bg-amber-500/15 border-amber-500/25 text-amber-400' : 'bg-amber-50 border-amber-200/80 text-amber-500'
+            }`}>
+              <Activity size={17} />
+            </div>
           </div>
-          <div className="text-xl font-black mt-2 font-mono">
-            ৳{Number(q.rolling1MinBdt || 0).toLocaleString()} / {q.rolling1MinTxCount ?? 0} TX
+          <div className={`text-lg sm:text-xl font-black mt-3 font-mono tracking-tight ${headingText}`}>
+            <span className="text-violet-600 dark:text-violet-400">৳</span>{Number(q.rolling1MinBdt || 0).toLocaleString()} / {q.rolling1MinTxCount ?? 0} TX
           </div>
-          <p className="text-[11px] text-slate-400 mt-1">
+          <p className={`text-[11px] font-medium mt-1 ${mutedText}`}>
             Cap: ৳{Number(q.maxPerMinuteBdt || 0).toLocaleString()} · {q.maxPerMinuteTxCount ?? 0} TX/min
           </p>
         </div>
 
-        <div className={`p-4 rounded-2xl border ${cardClass}`}>
-          <div className="flex items-center justify-between text-xs font-bold text-slate-400">
-            <span>Panel 1 (Simple Ops)</span>
-            <Users size={15} className="text-violet-400" />
+        <div className={`p-5 rounded-[28px] border transition-all ${cardClass}`}>
+          <div className="flex items-center justify-between gap-2">
+            <span className={`text-[11px] font-extrabold uppercase tracking-wider ${mutedText}`}>Panel 1 (Simple Ops)</span>
+            <div className={`w-10 h-10 rounded-2xl border flex items-center justify-center shrink-0 ${
+              isDark ? 'bg-violet-500/15 border-violet-500/25 text-violet-400' : 'bg-violet-50 border-violet-200/80 text-violet-600'
+            }`}>
+              <Users size={17} />
+            </div>
           </div>
-          <div className={`text-xl font-black mt-2 ${data?.opsAccount?.enabled ? 'text-violet-400' : 'text-slate-400'}`}>
+          <div className={`text-lg sm:text-xl font-black mt-3 tracking-tight ${
+            data?.opsAccount?.enabled
+              ? (isDark ? 'text-violet-400' : 'text-violet-600')
+              : mutedText
+          }`}>
             {data?.opsAccount?.enabled ? 'ENABLED (ISOLATED)' : 'DISABLED'}
           </div>
-          <p className="text-[11px] text-slate-400 mt-1 truncate">
+          <p className={`text-[11px] font-medium mt-1 truncate ${mutedText}`}>
             {data?.opsAccount?.email || 'No Ops Sub-Admin configured'}
           </p>
         </div>
@@ -252,27 +304,32 @@ export default function SecretVaultControlPanel({ useThemeHook, apiBase }) {
       {/* Main 2-Column Command Deck */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* 1. Circuit Breaker & Kill Switch */}
-        <div className={`p-5 rounded-3xl border space-y-4 ${cardClass}`}>
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-rose-500/15 text-rose-400 flex items-center justify-center">
-                <ShieldAlert size={18} />
+        <div className={`p-6 rounded-[28px] border space-y-5 ${cardClass}`}>
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className={`w-11 h-11 rounded-2xl border flex items-center justify-center shrink-0 ${
+                isDark
+                  ? 'bg-rose-500/15 border-rose-500/25 text-rose-400'
+                  : 'bg-rose-50 border-rose-200/80 text-rose-600'
+              }`}>
+                <ShieldAlert size={20} />
               </div>
               <div>
-                <h2 className="font-black text-sm">Anomaly Circuit Breaker &amp; Kill-Switch</h2>
-                <p className="text-[11px] text-slate-400">Instantly freeze or tune auto-payout burst limits</p>
+                <h2 className={`font-black text-base tracking-tight ${headingText}`}>Anomaly Circuit Breaker &amp; Kill-Switch</h2>
+                <p className={`text-[11.5px] ${mutedText}`}>Instantly freeze or tune auto-payout burst limits</p>
               </div>
             </div>
           </div>
 
-          <div className="flex gap-3">
+          <div className="flex flex-col sm:flex-row gap-3">
             <button
               type="button"
               disabled={savingCb || q.emergencyPaused}
               onClick={() => handleToggleEmergencyPause(true)}
-              className="flex-1 py-2.5 px-3 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-40 text-white text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
+              className="flex-1 h-11 px-4 rounded-full bg-gradient-to-r from-rose-600 to-pink-600 hover:brightness-105 active:scale-[0.98] disabled:opacity-40 text-white text-xs font-black flex items-center justify-center gap-2 cursor-pointer transition shadow-[0_10px_24px_-8px_rgba(225,29,72,0.45)]"
             >
-              <Lock size={14} /> Emergency Pause Payouts
+              {savingCb ? <Loader2 size={14} className="animate-spin" /> : <Lock size={14} />}
+              <span>Emergency Pause Payouts</span>
             </button>
             <button
               type="button"
@@ -282,83 +339,93 @@ export default function SecretVaultControlPanel({ useThemeHook, apiBase }) {
                   handleToggleEmergencyPause(false);
                 }
               }}
-              className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
+              className="flex-1 h-11 px-4 rounded-full bg-gradient-to-r from-[#059669] via-[#10B981] to-[#14B8A6] hover:brightness-105 active:scale-[0.98] disabled:opacity-40 text-white text-xs font-black flex items-center justify-center gap-2 cursor-pointer transition shadow-[0_10px_24px_-8px_rgba(16,185,129,0.5)]"
             >
-              <Unlock size={14} /> Resume &amp; Reset Lock
+              {savingCb ? <Loader2 size={14} className="animate-spin" /> : <Unlock size={14} />}
+              <span>Resume &amp; Reset Lock</span>
             </button>
           </div>
 
-          <form onSubmit={handleSaveCbLimits} className="space-y-3 pt-2 border-t border-slate-700/30">
-            <div className="grid grid-cols-2 gap-3">
+          <form onSubmit={handleSaveCbLimits} className={`space-y-4 pt-4 border-t ${dividerBorder}`}>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
-                <label className="block text-[11px] font-bold text-slate-400 mb-1">Max Auto-Payout / Min (BDT)</label>
+                <label className={`block text-[11px] font-bold mb-1.5 ${mutedText}`}>Max Auto-Payout / Min (BDT)</label>
                 <input
                   type="number"
                   min="5000"
                   value={maxPerMinBdt}
                   onChange={e => setMaxPerMinBdt(e.target.value)}
-                  className={`w-full px-3 py-2 rounded-xl border text-xs font-mono font-bold outline-none ${inputClass}`}
+                  className={`w-full h-11 px-3.5 rounded-2xl border text-xs font-mono font-bold outline-none transition ${inputClass}`}
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-bold text-slate-400 mb-1">Max Auto TXs / Min</label>
+                <label className={`block text-[11px] font-bold mb-1.5 ${mutedText}`}>Max Auto TXs / Min</label>
                 <input
                   type="number"
                   min="5"
                   value={maxPerMinTx}
                   onChange={e => setMaxPerMinTx(e.target.value)}
-                  className={`w-full px-3 py-2 rounded-xl border text-xs font-mono font-bold outline-none ${inputClass}`}
+                  className={`w-full h-11 px-3.5 rounded-2xl border text-xs font-mono font-bold outline-none transition ${inputClass}`}
                 />
               </div>
             </div>
             <button
               type="submit"
               disabled={savingCb}
-              className="w-full py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="w-full h-11 rounded-full bg-gradient-to-r from-[#7C3AED] via-[#9333EA] to-[#D946EF] hover:brightness-105 active:scale-[0.98] text-white text-xs font-black flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 transition shadow-[0_10px_24px_-8px_rgba(124,58,237,0.48)]"
             >
-              <Save size={14} /> Save Circuit Breaker Limits
+              {savingCb ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+              <span>{savingCb ? 'Saving Limits...' : 'Save Circuit Breaker Limits'}</span>
             </button>
           </form>
         </div>
 
         {/* 2. Panel 1: Simple TrustPay Ops Panel (Isolated Sub-Admin Account) */}
-        <div className={`p-5 rounded-3xl border space-y-4 ${cardClass}`}>
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-violet-500/15 text-violet-400 flex items-center justify-center">
-              <KeyRound size={18} />
+        <div className={`p-6 rounded-[28px] border space-y-5 ${cardClass}`}>
+          <div className="flex items-center gap-3">
+            <div className={`w-11 h-11 rounded-2xl border flex items-center justify-center shrink-0 ${
+              isDark
+                ? 'bg-violet-500/15 border-violet-500/25 text-violet-400'
+                : 'bg-violet-50 border-violet-200/80 text-violet-600'
+            }`}>
+              <KeyRound size={20} />
             </div>
             <div>
-              <h2 className="font-black text-sm">Panel 1: Simple Ops Sub-Admin Account</h2>
-              <p className="text-[11px] text-slate-400">
+              <h2 className={`font-black text-base tracking-tight ${headingText}`}>Panel 1: Simple Ops Sub-Admin Account</h2>
+              <p className={`text-[11.5px] ${mutedText}`}>
                 App control ONLY (Orders, Users, Cashouts, Tasks). ZERO access to Vault, Wallets, Sweeps, or APIs!
               </p>
             </div>
           </div>
 
-          <form onSubmit={handleSaveOpsAccount} className="space-y-3">
-            <label className="flex items-center justify-between p-3 rounded-xl border border-violet-500/25 bg-violet-500/5 cursor-pointer">
-              <span className="text-xs font-bold">Enable Simple Ops Panel Login</span>
+          <form onSubmit={handleSaveOpsAccount} className="space-y-3.5">
+            <label className={`flex items-center justify-between p-3.5 rounded-2xl border cursor-pointer transition ${
+              isDark
+                ? 'border-violet-500/25 bg-violet-500/10 hover:bg-violet-500/15'
+                : 'border-violet-200/80 bg-violet-50/70 hover:bg-violet-50'
+            }`}>
+              <span className={`text-xs font-bold ${headingText}`}>Enable Simple Ops Panel Login</span>
               <input
                 type="checkbox"
                 checked={opsEnabled}
                 onChange={e => setOpsEnabled(e.target.checked)}
-                className="w-4 h-4 accent-violet-500"
+                className="w-4 h-4 accent-violet-600 cursor-pointer"
               />
             </label>
 
             <div>
-              <label className="block text-[11px] font-bold text-slate-400 mb-1">Ops Panel Email</label>
+              <label className={`block text-[11px] font-bold mb-1.5 ${mutedText}`}>Ops Panel Email</label>
               <input
                 type="email"
                 value={opsEmail}
                 onChange={e => setOpsEmail(e.target.value)}
                 placeholder="ops.manager@trustpay.com"
-                className={`w-full px-3 py-2 rounded-xl border text-xs font-bold outline-none ${inputClass}`}
+                className={`w-full h-11 px-3.5 rounded-2xl border text-xs font-bold outline-none transition ${inputClass}`}
               />
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-slate-400 mb-1">
+              <label className={`block text-[11px] font-bold mb-1.5 ${mutedText}`}>
                 Ops Panel Password {data?.opsAccount?.hasPassword ? '(leave blank to keep current)' : '(min 10 chars)'}
               </label>
               <div className="relative">
@@ -367,14 +434,16 @@ export default function SecretVaultControlPanel({ useThemeHook, apiBase }) {
                   value={opsPassword}
                   onChange={e => setOpsPassword(e.target.value)}
                   placeholder="Enter strong password..."
-                  className={`w-full px-3 py-2 pr-9 rounded-xl border text-xs font-mono font-bold outline-none ${inputClass}`}
+                  className={`w-full h-11 px-3.5 pr-10 rounded-2xl border text-xs font-mono font-bold outline-none transition ${inputClass}`}
                 />
                 <button
                   type="button"
                   onClick={() => setShowOpsPass(v => !v)}
-                  className="absolute right-2.5 top-2.5 text-slate-400 hover:text-white cursor-pointer"
+                  className={`absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer transition ${
+                    isDark ? 'text-slate-400 hover:text-white' : 'text-slate-400 hover:text-[#1E1B4B]'
+                  }`}
                 >
-                  {showOpsPass ? <EyeOff size={15} /> : <Eye size={15} />}
+                  {showOpsPass ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
               </div>
             </div>
@@ -382,66 +451,82 @@ export default function SecretVaultControlPanel({ useThemeHook, apiBase }) {
             <button
               type="submit"
               disabled={savingOps}
-              className="w-full py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:opacity-95 text-white text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="w-full h-11 rounded-full bg-gradient-to-r from-[#7C3AED] via-[#9333EA] to-[#D946EF] hover:brightness-105 active:scale-[0.98] text-white text-xs font-black flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 transition shadow-[0_10px_24px_-8px_rgba(124,58,237,0.48)]"
             >
-              <ShieldCheck size={14} /> Save &amp; Enforce Isolated Ops Role
+              {savingOps ? <Loader2 size={14} className="animate-spin" /> : <ShieldCheck size={15} />}
+              <span>{savingOps ? 'Enforcing Isolated Role...' : 'Save & Enforce Isolated Ops Role'}</span>
             </button>
           </form>
         </div>
       </div>
 
       {/* Immutable Security Audit Log */}
-      <div className={`p-5 rounded-3xl border ${cardClass}`}>
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-2">
-            <Cpu size={18} className="text-violet-400" />
-            <h2 className="font-black text-sm">Immutable Zero-Trust Security Audit Trail</h2>
+      <div className={`p-6 rounded-[28px] border ${cardClass}`}>
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div className="flex items-center gap-3">
+            <div className={`w-10 h-10 rounded-2xl border flex items-center justify-center shrink-0 ${
+              isDark
+                ? 'bg-violet-500/15 border-violet-500/25 text-violet-400'
+                : 'bg-violet-50 border-violet-200/80 text-violet-600'
+            }`}>
+              <Cpu size={18} />
+            </div>
+            <div>
+              <h2 className={`font-black text-base tracking-tight ${headingText}`}>Immutable Zero-Trust Security Audit Trail</h2>
+              <p className={`text-[11px] ${mutedText}`}>Cryptographically logged master &amp; ops control actions</p>
+            </div>
           </div>
-          <span className="text-[11px] font-mono text-slate-400">
+          <span className={`px-3 py-1 rounded-full text-[11px] font-mono font-bold border ${
+            isDark
+              ? 'bg-violet-500/10 border-violet-500/20 text-violet-300'
+              : 'bg-violet-50 border-violet-200/80 text-violet-700'
+          }`}>
             Latest {(data?.auditLogs || []).length} events
           </span>
         </div>
 
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto custom-scrollbar">
           <table className="w-full text-left text-xs">
             <thead>
-              <tr className="border-b border-slate-700/40 text-[10px] uppercase text-slate-400">
-                <th className="py-2 pr-3">Time</th>
-                <th className="py-2 pr-3">Actor / Role</th>
-                <th className="py-2 pr-3">Action</th>
-                <th className="py-2 pr-3">Target</th>
-                <th className="py-2">IP</th>
+              <tr className={`border-b text-[10px] font-black uppercase tracking-wider ${
+                isDark ? 'border-violet-500/20 text-slate-400' : 'border-violet-100 text-slate-500'
+              }`}>
+                <th className="py-2.5 pr-3">Time</th>
+                <th className="py-2.5 pr-3">Actor / Role</th>
+                <th className="py-2.5 pr-3">Action</th>
+                <th className="py-2.5 pr-3">Target</th>
+                <th className="py-2.5">IP</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/40">
+            <tbody className={isDark ? 'divide-y divide-violet-500/10' : 'divide-y divide-violet-100/80'}>
               {(data?.auditLogs || []).length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-6 text-center text-slate-400">
+                  <td colSpan={5} className={`py-8 text-center font-medium ${mutedText}`}>
                     No security audit events recorded yet.
                   </td>
                 </tr>
               ) : (
                 (data.auditLogs || []).map((log) => (
-                  <tr key={log.id} className="hover:bg-white/[0.02]">
-                    <td className="py-2.5 pr-3 font-mono text-[11px] text-slate-400 whitespace-nowrap">
-                      <Clock size={11} className="inline mr-1 opacity-60" />
+                  <tr key={log.id} className={isDark ? 'hover:bg-violet-500/[0.06] transition-colors' : 'hover:bg-violet-50/50 transition-colors'}>
+                    <td className={`py-3 pr-3 font-mono text-[11px] whitespace-nowrap ${mutedText}`}>
+                      <Clock size={11} className="inline mr-1.5 opacity-60" />
                       {log.createdAt ? new Date(log.createdAt).toLocaleString() : '-'}
                     </td>
-                    <td className="py-2.5 pr-3">
-                      <span className="font-bold">{log.actorEmail}</span>
-                      <span className={`ml-1.5 px-1.5 py-0.5 rounded text-[9px] font-black uppercase ${
+                    <td className="py-3 pr-3">
+                      <span className={`font-bold ${headingText}`}>{log.actorEmail}</span>
+                      <span className={`ml-1.5 px-2 py-0.5 rounded-full text-[9px] font-black uppercase border ${
                         log.actorRole === 'master'
-                          ? 'bg-violet-500/20 text-violet-300'
+                          ? (isDark ? 'bg-violet-500/20 text-violet-300 border-violet-500/30' : 'bg-violet-50 text-violet-700 border-violet-200')
                           : log.actorRole === 'ops'
-                            ? 'bg-sky-500/20 text-sky-300'
-                            : 'bg-rose-500/20 text-rose-300'
+                            ? (isDark ? 'bg-sky-500/20 text-sky-300 border-sky-500/30' : 'bg-sky-50 text-sky-700 border-sky-200')
+                            : (isDark ? 'bg-rose-500/20 text-rose-300 border-rose-500/30' : 'bg-rose-50 text-rose-700 border-rose-200')
                       }`}>
                         {log.actorRole}
                       </span>
                     </td>
-                    <td className="py-2.5 pr-3 font-mono font-bold text-emerald-400">{log.action}</td>
-                    <td className="py-2.5 pr-3 font-mono text-[11px] text-slate-300 max-w-[220px] truncate">{log.target || '-'}</td>
-                    <td className="py-2.5 font-mono text-[11px] text-slate-400">{log.ip || '-'}</td>
+                    <td className={`py-3 pr-3 font-mono font-bold ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`}>{log.action}</td>
+                    <td className={`py-3 pr-3 font-mono text-[11px] max-w-[220px] truncate ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>{log.target || '-'}</td>
+                    <td className={`py-3 font-mono text-[11px] ${mutedText}`}>{log.ip || '-'}</td>
                   </tr>
                 ))
               )}

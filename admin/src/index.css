@@ -2,127 +2,310 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* ============================================================================
- * TRUSTPAY 2.0 EDITORIAL EXECUTIVE DESIGN SYSTEM (ZERO CARD-SOUP!)
- * Crisp hairline architecture, smooth route/tab micro-animations, modern modal
- * springs, and unified Pearl-White Light + Obsidian-Velvet Dark themes across
- * EVERY single page, menu, table, button, and popup!
+ * TRUSTPAY BOTANICAL PEARL-GLASS DESIGN SYSTEM
+ * Airy lavender-pearl Light Mode (#F6F4FF) + Deep Amethyst Dark Mode (#080714)
+ * Smooth motion choreography, floating pearl pods (.tp-pod), tactile pill
+ * micro-springs (.tp-pill-btn), and full dark-mode sub-page harmonization.
  * ============================================================================ */
 
 :root {
-  --tp-bg: #ffffff;
-  --tp-surface: #fafafd;
-  --tp-surface-2: #f4f4f8;
-  --tp-border: #ececf2;
-  --tp-purple: #7c3aed;
-  --tp-text: #0f172a;
-  --tp-muted: #64748b;
+  --tp-bg: #F6F4FF;
+  --tp-surface: #FFFFFF;
+  --tp-surface-2: #F3F0FF;
+  --tp-border: rgba(124, 58, 237, 0.12);
+  --tp-purple: #7C3AED;
+  --tp-orchid: #A855F7;
+  --tp-emerald: #10B981;
+  --tp-text: #15112B;
+  --tp-muted: #64607D;
 }
 
 html.dark {
-  --tp-bg: #080a12;
-  --tp-surface: #0e111d;
-  --tp-surface-2: #141828;
-  --tp-border: rgba(255, 255, 255, 0.08);
-  --tp-purple: #a78bfa;
-  --tp-text: #f8fafc;
-  --tp-muted: #94a3b8;
+  --tp-bg: #080714;
+  --tp-surface: #120F24;
+  --tp-surface-2: #1A1533;
+  --tp-border: rgba(167, 139, 250, 0.14);
+  --tp-purple: #A78BFA;
+  --tp-orchid: #C084FC;
+  --tp-emerald: #34D399;
+  --tp-text: #F5F3FF;
+  --tp-muted: #9D96B8;
   color-scheme: dark;
 }
 
 body {
-  background-color: var(--tp-bg);
+  background-color: #F6F4FF;
+  background-image:
+    radial-gradient(ellipse 82% 56% at 10% 0%, rgba(167, 139, 250, 0.16), transparent 62%),
+    radial-gradient(ellipse 68% 52% at 92% 6%, rgba(216, 180, 254, 0.20), transparent 56%),
+    radial-gradient(ellipse 56% 48% at 50% 100%, rgba(16, 185, 129, 0.05), transparent 66%);
+  background-attachment: fixed;
   color: var(--tp-text);
   font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  transition: background-color 0.28s ease, color 0.24s ease;
 }
 
-/* SMOOTH ROUTE & TAB SWITCH MICRO-ANIMATIONS */
+html.dark body,
+body.dark {
+  background-color: #080714;
+  background-image:
+    radial-gradient(ellipse 78% 56% at 12% 0%, rgba(124, 58, 237, 0.19), transparent 60%),
+    radial-gradient(ellipse 64% 52% at 92% 8%, rgba(168, 85, 247, 0.14), transparent 55%),
+    radial-gradient(ellipse 52% 46% at 50% 100%, rgba(16, 185, 129, 0.06), transparent 65%);
+  background-attachment: fixed;
+  color: #F5F3FF;
+}
+
+/* ============================================================================
+ * SMOOTH ROUTE, TAB, MODAL & STAGGER MOTION CHOREOGRAPHY
+ * ============================================================================ */
+
 @keyframes tpPageSlide {
-  from { opacity: 0; transform: translateY(7px); }
-  to   { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.995);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
+
+@keyframes tpTabSlide {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 @keyframes tpModalPop {
-  from { opacity: 0; transform: scale(0.96) translateY(8px); }
-  to   { opacity: 1; transform: scale(1) translateY(0); }
+  from {
+    opacity: 0;
+    transform: scale(0.955) translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
 }
+
+@keyframes tpStaggerReveal {
+  from {
+    opacity: 0;
+    transform: translateY(11px) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 @keyframes tpFloatBob {
   0%, 100% { transform: translateY(0px); }
   50%      { transform: translateY(-4px); }
 }
 
 .tp-page-in {
-  animation: tpPageSlide 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: tpPageSlide 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
+
 .tp-tab-in {
-  animation: tpPageSlide 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: tpTabSlide 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
+
 .tp-modal-in {
-  animation: tpModalPop 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: tpModalPop 0.25s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
+
 .tp-float {
   animation: tpFloatBob 3.4s ease-in-out infinite;
 }
 
-/* GLOBAL DE-BLOATING & MODERNIZATION FOR ALL SUB-PAGES (ZERO HEAVY CARD-SOUP!) */
-.tp-workspace [class*="rounded-[2"] {
-  border-radius: 1.15rem !important;
+/* Staggered child entrance for executive grids, pods & rows */
+.tp-stagger > * {
+  animation: tpStaggerReveal 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
-.tp-workspace .shadow-2xl,
-.tp-workspace .shadow-xl {
-  box-shadow: 0 2px 12px -4px rgba(15, 23, 42, 0.07) !important;
+.tp-stagger > *:nth-child(1)  { animation-delay: 0ms; }
+.tp-stagger > *:nth-child(2)  { animation-delay: 45ms; }
+.tp-stagger > *:nth-child(3)  { animation-delay: 90ms; }
+.tp-stagger > *:nth-child(4)  { animation-delay: 135ms; }
+.tp-stagger > *:nth-child(5)  { animation-delay: 180ms; }
+.tp-stagger > *:nth-child(6)  { animation-delay: 225ms; }
+.tp-stagger > *:nth-child(7)  { animation-delay: 270ms; }
+.tp-stagger > *:nth-child(8)  { animation-delay: 315ms; }
+.tp-stagger > *:nth-child(9)  { animation-delay: 360ms; }
+.tp-stagger > *:nth-child(10) { animation-delay: 405ms; }
+.tp-stagger > *:nth-child(n+11) { animation-delay: 440ms; }
+
+/* Tactile TrustPay Pill Button Micro-Spring */
+.tp-pill-btn {
+  transition:
+    transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    filter 0.2s ease;
+  will-change: transform;
 }
-html.dark .tp-workspace .shadow-2xl,
-html.dark .tp-workspace .shadow-xl {
-  box-shadow: 0 6px 24px -12px rgba(0, 0, 0, 0.55) !important;
+.tp-pill-btn:hover:not(:disabled) {
+  transform: translateY(-1.5px) scale(1.015);
+  filter: brightness(1.03);
+}
+.tp-pill-btn:active:not(:disabled) {
+  transform: translateY(0.5px) scale(0.968);
+  filter: brightness(0.98);
 }
 
-/* UNIFIED DARK MODE HARMONIZATION ACROSS EVERY SUB-PAGE */
-html.dark body,
-body.dark {
-  background-color: #080a12;
-  color: #f8fafc;
+/* Signature Floating Pearl Pod (Light: White Pearl + Soft Violet Shadow, Dark: Amethyst Glass) */
+.tp-pod {
+  border-radius: 26px;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(139, 92, 246, 0.13);
+  box-shadow:
+    0 14px 36px -14px rgba(109, 40, 217, 0.12),
+    0 2px 8px -2px rgba(21, 17, 43, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  transition:
+    border-color 0.22s ease,
+    box-shadow 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
 }
+
+html.dark .tp-pod {
+  background: rgba(18, 15, 36, 0.86);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border: 1px solid rgba(167, 139, 250, 0.15);
+  box-shadow:
+    0 20px 44px -18px rgba(0, 0, 0, 0.72),
+    0 0 0 1px rgba(139, 92, 246, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.tp-pod-hover:hover {
+  transform: translateY(-2px);
+  border-color: rgba(124, 58, 237, 0.24);
+  box-shadow:
+    0 20px 44px -14px rgba(109, 40, 217, 0.18),
+    0 4px 12px -3px rgba(21, 17, 43, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96);
+}
+
+html.dark .tp-pod-hover:hover {
+  border-color: rgba(167, 139, 250, 0.28);
+  box-shadow:
+    0 24px 52px -16px rgba(0, 0, 0, 0.82),
+    0 0 24px -8px rgba(139, 92, 246, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.09);
+}
+
+/* ============================================================================
+ * GLOBAL WORKSPACE REFINEMENT (SOFT PEARL HARMONY, PRESERVING .tp-pod)
+ * ============================================================================ */
+
+.tp-workspace [class*="rounded-[2"]:not(.tp-pod) {
+  border-radius: 1.35rem;
+}
+
+.tp-workspace .shadow-2xl:not(.tp-pod),
+.tp-workspace .shadow-xl:not(.tp-pod) {
+  box-shadow: 0 12px 30px -14px rgba(109, 40, 217, 0.12), 0 2px 6px -2px rgba(15, 23, 42, 0.04) !important;
+}
+
+html.dark .tp-workspace .shadow-2xl:not(.tp-pod),
+html.dark .tp-workspace .shadow-xl:not(.tp-pod) {
+  box-shadow: 0 16px 36px -16px rgba(0, 0, 0, 0.65) !important;
+}
+
+/* ============================================================================
+ * UNIFIED DARK MODE HARMONIZATION ACROSS EVERY SUB-PAGE
+ * ============================================================================ */
+
 html.dark .bg-white:not(img):not([data-keep-light="true"]) {
-  background-color: #0e111d !important;
-  border-color: rgba(255, 255, 255, 0.08) !important;
-  color: #f8fafc;
+  background-color: #120F24 !important;
+  border-color: rgba(167, 139, 250, 0.13) !important;
+  color: #F5F3FF;
 }
+
 html.dark .bg-slate-50,
 html.dark .bg-gray-50 {
-  background-color: #0b0e19 !important;
-  border-color: rgba(255, 255, 255, 0.07) !important;
+  background-color: #0E0B1D !important;
+  border-color: rgba(167, 139, 250, 0.10) !important;
 }
+
 html.dark .bg-slate-100,
 html.dark .bg-gray-100 {
-  background-color: #141828 !important;
-  border-color: rgba(255, 255, 255, 0.09) !important;
+  background-color: #1A1533 !important;
+  border-color: rgba(167, 139, 250, 0.13) !important;
 }
+
 html.dark .border-slate-200,
 html.dark .border-slate-100,
 html.dark .border-gray-200 {
-  border-color: rgba(255, 255, 255, 0.08) !important;
+  border-color: rgba(167, 139, 250, 0.12) !important;
 }
+
 html.dark .text-slate-900,
-html.dark .text-gray-900 { color: #f8fafc !important; }
+html.dark .text-gray-900 { color: #F5F3FF !important; }
 html.dark .text-slate-800,
-html.dark .text-gray-800 { color: #e2e8f0 !important; }
+html.dark .text-gray-800 { color: #E2DFF2 !important; }
 html.dark .text-slate-700,
-html.dark .text-gray-700 { color: #cbd5e1 !important; }
+html.dark .text-gray-700 { color: #C7C1DF !important; }
 html.dark .text-slate-600,
-html.dark .text-gray-600 { color: #94a3b8 !important; }
+html.dark .text-gray-600 { color: #9D96B8 !important; }
 
 html.dark input:not([type="checkbox"]):not([type="radio"]),
 html.dark select,
 html.dark textarea {
-  background-color: #0b0e19 !important;
-  border-color: rgba(255, 255, 255, 0.12) !important;
-  color: #f8fafc !important;
+  background-color: #0E0B1D !important;
+  border-color: rgba(167, 139, 250, 0.18) !important;
+  color: #F5F3FF !important;
 }
-html.dark input::placeholder,
-html.dark textarea::placeholder { color: #64748b !important; }
 
-/* SLEEK SCROLLBAR */
-.custom-scrollbar::-webkit-scrollbar { width: 5px; height: 5px; }
-.custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
-.custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(124, 58, 237, 0.28); border-radius: 999px; }
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #716B8F !important;
+}
+
+/* ============================================================================
+ * SLEEK SCROLLBAR & REDUCED MOTION ACCESSIBILITY
+ * ============================================================================ */
+
+.custom-scrollbar::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(124, 58, 237, 0.24);
+  border-radius: 999px;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(124, 58, 237, 0.42);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tp-page-in,
+  .tp-tab-in,
+  .tp-modal-in,
+  .tp-stagger > *,
+  .tp-float {
+    animation: none !important;
+  }
+  .tp-pill-btn:hover:not(:disabled),
+  .tp-pill-btn:active:not(:disabled),
+  .tp-pod-hover:hover {
+    transform: none !important;
+  }
+}

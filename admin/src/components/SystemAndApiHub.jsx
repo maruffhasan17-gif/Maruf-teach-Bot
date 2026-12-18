@@ -12,7 +12,17 @@ import {
   BookOpen,
   Users,
   AlertTriangle,
-  ExternalLink
+  ExternalLink,
+  Loader2,
+  BarChart3,
+  Swords,
+  Search,
+  Handshake,
+  Siren,
+  Pause,
+  Play,
+  FlaskConical,
+  Sparkles
 } from 'lucide-react';
 
 function getAdminDeviceFp() {
@@ -31,8 +41,50 @@ function getAdminDeviceFp() {
   }
 }
 
+function LotusWatermark({ isDark }) {
+  return (
+    <svg
+      viewBox="0 0 220 180"
+      fill="none"
+      aria-hidden="true"
+      className={`pointer-events-none select-none absolute -right-4 -top-2 w-56 h-44 transition-opacity ${
+        isDark ? 'opacity-[0.09] text-violet-300' : 'opacity-[0.15] text-violet-400'
+      }`}
+    >
+      <path
+        d="M110 158C110 158 76 122 76 80C76 52 94 26 110 12C126 26 144 52 144 80C144 122 110 158 110 158Z"
+        stroke="currentColor"
+        strokeWidth="1.5"
+      />
+      <path
+        d="M110 158C110 158 52 132 38 88C30 62 40 38 56 26C78 44 98 86 110 158Z"
+        stroke="currentColor"
+        strokeWidth="1.4"
+      />
+      <path
+        d="M110 158C110 158 168 132 182 88C190 62 180 38 164 26C142 44 122 86 110 158Z"
+        stroke="currentColor"
+        strokeWidth="1.4"
+      />
+      <path
+        d="M110 158C110 158 34 148 16 116C26 98 54 96 82 114"
+        stroke="currentColor"
+        strokeWidth="1.3"
+      />
+      <path
+        d="M110 158C110 158 186 148 204 116C194 98 166 96 138 114"
+        stroke="currentColor"
+        strokeWidth="1.3"
+      />
+      <path d="M110 26V154" stroke="currentColor" strokeWidth="1" strokeDasharray="3 4" />
+    </svg>
+  );
+}
+
 export default function SystemAndApiHub({ useThemeHook, apiBase }) {
-  const { isDark } = useThemeHook();
+  const themeObj = typeof useThemeHook === 'function' ? useThemeHook() : { isDark: false };
+  const isDark = themeObj.isDark ?? themeObj.theme === 'dark';
+
   const [vaultUnlocked, setVaultUnlocked] = useState(true);
   const [checking2fa, setChecking2fa] = useState(false);
   const [state, setState] = useState(null);
@@ -285,39 +337,62 @@ export default function SystemAndApiHub({ useThemeHook, apiBase }) {
     }
   };
 
+  // Shared TrustPay Botanical Pearl-Glass tokens
+  const podCls = isDark
+    ? 'bg-[#111022]/95 border border-violet-500/20 text-violet-50 shadow-[0_16px_40px_-14px_rgba(0,0,0,0.55)]'
+    : 'bg-white border border-violet-200/70 text-[#1E1B4B] shadow-[0_14px_36px_-14px_rgba(109,40,217,0.14)]';
+
+  const subPodCls = isDark
+    ? 'bg-[#171530]/85 border border-violet-500/15 text-violet-100'
+    : 'bg-[#FAF8FF] border border-violet-200/65 text-[#1E1B4B]';
+
+  const headingCls = isDark ? 'text-white' : 'text-[#1E1B4B]';
+  const mutedCls = isDark ? 'text-violet-200/65' : 'text-[#64618A]';
+  const dividerCls = isDark ? 'border-violet-500/15' : 'border-violet-100';
+  const trackCls = isDark ? 'bg-violet-950/75' : 'bg-violet-100/90';
+
+  const selectCls = isDark
+    ? 'bg-[#171530] border-violet-500/25 text-violet-100 focus:border-violet-400'
+    : 'bg-[#FAF8FF] border-violet-200/80 text-[#1E1B4B] focus:bg-white focus:border-violet-400 shadow-[0_4px_14px_-8px_rgba(109,40,217,0.16)]';
+
   // STRICT ZERO-LEAK 2FA LOCK SCREEN
   if (checking2fa) {
     return (
-      <div className="p-8 text-center text-sm font-bold text-slate-400">
-        Checking Master Google 2FA Authorization...
+      <div className={`max-w-md mx-auto my-12 p-8 rounded-[28px] text-center flex flex-col items-center gap-3 ${podCls}`}>
+        <Loader2 size={24} className="animate-spin text-violet-500" />
+        <span className={`text-sm font-extrabold ${headingCls}`}>Checking Master Google 2FA Authorization...</span>
       </div>
     );
   }
 
   if (!vaultUnlocked) {
     return (
-      <div className="max-w-xl mx-auto my-12 p-8 rounded-3xl border text-center space-y-4 bg-gradient-to-br from-slate-900 via-[#0d1026] to-slate-950 border-purple-500/35 text-white shadow-2xl">
-        <div className="w-16 h-16 mx-auto rounded-2xl bg-purple-600/20 border border-purple-500/40 flex items-center justify-center text-purple-300">
-          <Lock size={30} />
-        </div>
-        <h2 className="text-xl font-black">System &amp; API Hub Locked (Google 2FA Required)</h2>
-        <p className="text-xs text-slate-300 leading-relaxed">
-          এই সেকশনটি শুধুমাত্র <b>Master Google Authenticator 2FA</b> আনলক করার পরেই খুলবে।
-          বাম দিকের উপরে থাকা <b>TrustPay লোগোতে পরপর ৫ বার ট্যাপ</b> করে আপনার Google 2FA কোড দিন — সাথে সাথেই <b>System &amp; API</b> আনলক হয়ে যাবে!
-        </p>
-        <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-extrabold">
-          <ShieldCheck size={15} /> Zero-Leak Server-Side 2FA Protection Active
+      <div className={`relative overflow-hidden max-w-xl mx-auto my-12 p-8 rounded-[28px] text-center space-y-4 ${podCls}`}>
+        <LotusWatermark isDark={isDark} />
+        <div className="relative z-10 space-y-4">
+          <div className="w-16 h-16 mx-auto rounded-[22px] bg-gradient-to-br from-[#7C3AED] via-[#A855F7] to-[#D946EF] text-white flex items-center justify-center shadow-[0_12px_28px_-8px_rgba(168,85,247,0.52)]">
+            <Lock size={28} />
+          </div>
+          <h2 className={`text-xl font-black tracking-tight ${headingCls}`}>
+            System &amp; API Hub Locked (Google 2FA Required)
+          </h2>
+          <p className={`text-xs leading-relaxed ${mutedCls}`}>
+            এই সেকশনটি শুধুমাত্র <b className={headingCls}>Master Google Authenticator 2FA</b> আনলক করার পরেই খুলবে।
+            বাম দিকের উপরে থাকা <b className={headingCls}>TrustPay লোগোতে পরপর ৫ বার ট্যাপ</b> করে আপনার Google 2FA কোড দিন — সাথে সাথেই <b className={headingCls}>System &amp; API</b> আনলক হয়ে যাবে!
+          </p>
+          <div
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-full border text-xs font-extrabold ${
+              isDark
+                ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300'
+                : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+            }`}
+          >
+            <ShieldCheck size={15} /> Zero-Leak Server-Side 2FA Protection Active
+          </div>
         </div>
       </div>
     );
   }
-
-  const cardCls = isDark
-    ? 'bg-[#0b1022] border-slate-800/80 text-slate-100'
-    : 'bg-white border-slate-200 text-slate-900';
-  const subCardCls = isDark
-    ? 'bg-[#070b18] border-slate-800/70'
-    : 'bg-slate-50 border-slate-200/90';
 
   const providers = state?.providers || {};
   const slots = state?.arbiterConcurrencySlots || {};
@@ -334,173 +409,359 @@ export default function SystemAndApiHub({ useThemeHook, apiBase }) {
   return (
     <div className="space-y-5 pb-10">
       {toast.msg && (
-        <div className={`fixed top-5 right-5 z-[1000] px-4 py-3 rounded-2xl text-xs font-black text-white shadow-2xl ${toast.err ? 'bg-rose-600' : 'bg-emerald-600'}`}>
+        <div
+          className={`fixed top-5 right-5 z-[1000] inline-flex items-center gap-2 px-4 py-3 rounded-full text-xs font-black text-white shadow-[0_14px_34px_-8px_rgba(15,23,42,0.4)] ${
+            toast.err
+              ? 'bg-gradient-to-r from-rose-600 to-pink-600'
+              : 'bg-gradient-to-r from-[#059669] via-[#0D9488] to-[#10B981]'
+          }`}
+        >
+          <span className="w-2 h-2 rounded-full bg-white/90 animate-pulse" />
           {toast.msg}
         </div>
       )}
 
-      {/* TOP HERO BANNER */}
-      <div className="rounded-3xl p-5 border border-purple-500/35 bg-gradient-to-r from-purple-950/70 via-indigo-950/70 to-slate-950 text-white shadow-xl">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <Cpu size={20} className="text-fuchsia-400" />
-              <h1 className="text-lg font-black tracking-tight">System &amp; API · Autonomous NC Guardians Command</h1>
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">
-                2FA UNLOCKED
-              </span>
+      {/* TOP BOTANICAL PEARL HERO COMMAND POD */}
+      <div className={`relative overflow-hidden rounded-[28px] p-5 sm:p-6 transition-colors ${podCls}`}>
+        <LotusWatermark isDark={isDark} />
+
+        <div className="relative z-10 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="space-y-2.5">
+              {/* Floating Greeting & Status Capsules */}
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={`inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-[11px] font-extrabold border ${
+                    isDark
+                      ? 'bg-[#1A1736] border-violet-400/25 text-violet-300'
+                      : 'bg-white border-violet-200/80 text-violet-700 shadow-[0_6px_18px_-8px_rgba(109,40,217,0.22)]'
+                  }`}
+                >
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.7)]" />
+                  Headmaster Tom · Dialect v{state?.dialect?.version || 1}
+                </span>
+                <span
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10.5px] font-black border ${
+                    isDark
+                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/35'
+                      : 'bg-emerald-50 text-emerald-700 border-emerald-200/90'
+                  }`}
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  2FA UNLOCKED
+                </span>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 rounded-[16px] bg-gradient-to-br from-[#7C3AED] via-[#A855F7] to-[#D946EF] text-white flex items-center justify-center shadow-[0_10px_22px_-6px_rgba(168,85,247,0.52)] shrink-0">
+                  <Cpu size={20} />
+                </div>
+                <div>
+                  <h1 className={`text-lg sm:text-xl font-black tracking-tight ${headingCls}`}>
+                    System &amp; API · Autonomous NC Guardians Command
+                  </h1>
+                  <div className={`flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11.5px] mt-1 ${mutedCls}`}>
+                    <span>
+                      OpenRouter:{' '}
+                      <b className={isDark ? 'text-violet-200' : 'text-[#1E1B4B]'}>
+                        {monitor?.providers?.openrouterCount ?? providers.openrouter ?? 0}/10
+                      </b>
+                    </span>
+                    <span>·</span>
+                    <span>
+                      Groq:{' '}
+                      <b className={isDark ? 'text-violet-200' : 'text-[#1E1B4B]'}>
+                        {monitor?.providers?.groqCount ?? providers.groq ?? 0}/10
+                      </b>
+                    </span>
+                    <span>·</span>
+                    <span>
+                      Gemini:{' '}
+                      <b className={isDark ? 'text-violet-200' : 'text-[#1E1B4B]'}>
+                        {providers.gemini || 0}
+                      </b>
+                    </span>
+                    <span>·</span>
+                    <span>
+                      Deadline:{' '}
+                      <b className={isDark ? 'text-emerald-300' : 'text-emerald-700'}>
+                        90 NC by 7 PM BD
+                      </b>
+                    </span>
+                  </div>
+                </div>
+              </div>
             </div>
-            <p className="text-xs text-slate-300 mt-1">
-              Headmaster Tom · Dialect v{state?.dialect?.version || 1} · OpenRouter: <b>{monitor?.providers?.openrouterCount ?? providers.openrouter ?? 0}/10</b> · Groq: <b>{monitor?.providers?.groqCount ?? providers.groq ?? 0}/10</b> · Gemini: <b>{providers.gemini || 0}</b> · Deadline: <b>90 NC by 7 PM BD</b>
-            </p>
+
+            {/* Refresh Circular Orb */}
+            <button
+              onClick={() => fetchLive(false, true)}
+              disabled={loading}
+              className={`w-11 h-11 rounded-full border inline-flex items-center justify-center transition-all cursor-pointer shrink-0 disabled:opacity-60 ${
+                isDark
+                  ? 'bg-[#191732] border-violet-500/25 text-violet-200 hover:bg-violet-500/15'
+                  : 'bg-white border-violet-200/80 text-[#1E1B4B] shadow-[0_8px_20px_-8px_rgba(109,40,217,0.22)] hover:bg-violet-50'
+              }`}
+              title="Sync Now"
+              aria-label="Sync Now"
+            >
+              <RefreshCw size={16} className={loading ? 'animate-spin text-violet-500' : ''} />
+            </button>
           </div>
 
+          {/* ACTION CONTROLS BAR — SIGNATURE ROUNDED-FULL PILL CTAs WITH CIRCULAR ICON RINGS */}
           <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={pullUpgradeData}
               disabled={Boolean(busyAction)}
-              className="px-3.5 py-2 rounded-xl text-xs font-black bg-gradient-to-r from-emerald-600 to-teal-500 text-white cursor-pointer disabled:opacity-50 shadow-lg"
+              className="pl-1.5 pr-4 py-1.5 rounded-full text-xs font-black bg-gradient-to-r from-[#059669] via-[#0D9488] to-[#10B981] hover:brightness-105 active:scale-[0.98] text-white inline-flex items-center gap-2 shadow-[0_10px_22px_-8px_rgba(16,185,129,0.5)] transition-all cursor-pointer disabled:opacity-50"
             >
-              {busyAction === 'upgrade_data' ? '📊 Collecting...' : '📊 Upgrade Data'}
+              <span className="w-6 h-6 rounded-full bg-white/20 border border-white/30 flex items-center justify-center shrink-0">
+                {busyAction === 'upgrade_data' ? <Loader2 size={12} className="animate-spin" /> : <BarChart3 size={12} />}
+              </span>
+              <span>{busyAction === 'upgrade_data' ? 'Collecting...' : 'Upgrade Data'}</span>
             </button>
+
             <select
               value={tacticalSquad}
               onChange={(e) => setTacticalSquad(e.target.value)}
-              className="px-2.5 py-2 rounded-xl bg-slate-900 border border-purple-500/35 text-xs font-bold text-white outline-none"
+              className={`px-3.5 py-2 rounded-full border text-xs font-extrabold outline-none transition-colors cursor-pointer ${selectCls}`}
             >
               <option value="nc_vault">🛡️ Rex Vault 3-AI</option>
               <option value="nc_guide">👁️ Kael User 2-AI</option>
               <option value="nc_guard">⚔️ Zane API 3-AI</option>
             </select>
+
             <select
               value={barrierMins}
               onChange={(e) => setBarrierMins(Number(e.target.value))}
-              className="px-2.5 py-2 rounded-xl bg-slate-900 border border-purple-500/35 text-xs font-bold text-white outline-none"
+              className={`px-3.5 py-2 rounded-full border text-xs font-extrabold outline-none transition-colors cursor-pointer ${selectCls}`}
             >
               <option value={5}>⏱️ 5m</option>
               <option value={10}>⏱️ 10m</option>
               <option value={15}>⏱️ 15m</option>
             </select>
+
             <button
               onClick={runTactical3AiBarrier}
               disabled={Boolean(busyAction)}
-              className="px-3.5 py-2 rounded-xl text-xs font-black bg-gradient-to-r from-purple-600 to-pink-600 text-white cursor-pointer disabled:opacity-50"
+              className="pl-1.5 pr-4 py-1.5 rounded-full text-xs font-black bg-gradient-to-r from-[#7C3AED] via-[#A855F7] to-[#D946EF] hover:brightness-105 active:scale-[0.98] text-white inline-flex items-center gap-2 shadow-[0_10px_24px_-8px_rgba(168,85,247,0.52)] transition-all cursor-pointer disabled:opacity-50"
             >
-              {busyAction === 'tactical' ? '⚔️ 3-AI Barrier...' : '⚔️ 3-AI Tactical Barrier'}
+              <span className="w-6 h-6 rounded-full bg-white/20 border border-white/35 flex items-center justify-center shrink-0">
+                {busyAction === 'tactical' ? <Loader2 size={12} className="animate-spin" /> : <Swords size={12} />}
+              </span>
+              <span>{busyAction === 'tactical' ? '3-AI Barrier...' : '3-AI Tactical Barrier'}</span>
             </button>
+
+            <button
+              onClick={runBarrier}
+              disabled={Boolean(busyAction)}
+              className={`px-3.5 py-2 rounded-full text-xs font-black border inline-flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50 ${
+                isDark
+                  ? 'bg-violet-500/15 border-violet-400/30 text-violet-200 hover:bg-violet-500/25'
+                  : 'bg-violet-50 border-violet-200/90 text-violet-700 hover:bg-violet-100'
+              }`}
+              title="Run Clone Barrier across all guardians"
+            >
+              {busyAction === 'barrier' ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+              <span>{busyAction === 'barrier' ? 'Cloning...' : 'Run Clone Barrier'}</span>
+            </button>
+
             <button
               onClick={runAuditNow}
               disabled={Boolean(busyAction)}
-              className="px-3 py-2 rounded-xl text-xs font-black bg-indigo-600 hover:bg-indigo-500 text-white cursor-pointer disabled:opacity-50"
+              className={`px-3.5 py-2 rounded-full text-xs font-black border inline-flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50 ${
+                isDark
+                  ? 'bg-indigo-500/18 border-indigo-400/30 text-indigo-200 hover:bg-indigo-500/28'
+                  : 'bg-indigo-50 border-indigo-200/90 text-indigo-700 hover:bg-indigo-100'
+              }`}
             >
-              {busyAction === 'audit' ? '🔍 Auditing...' : '🔍 Audit 6×/Day'}
+              {busyAction === 'audit' ? <Loader2 size={12} className="animate-spin" /> : <Search size={12} />}
+              <span>{busyAction === 'audit' ? 'Auditing...' : 'Audit 6×/Day'}</span>
             </button>
+
             <button
               onClick={runPeerChat}
               disabled={Boolean(busyAction)}
-              className="px-3 py-2 rounded-xl text-xs font-black bg-amber-600 hover:bg-amber-500 text-white cursor-pointer disabled:opacity-50"
+              className={`px-3.5 py-2 rounded-full text-xs font-black border inline-flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50 ${
+                isDark
+                  ? 'bg-amber-500/18 border-amber-400/30 text-amber-200 hover:bg-amber-500/28'
+                  : 'bg-amber-50 border-amber-200/90 text-amber-700 hover:bg-amber-100'
+              }`}
             >
-              {busyAction === 'peer' ? '🤝 Asking...' : '🤝 Peer AI'}
+              {busyAction === 'peer' ? <Loader2 size={12} className="animate-spin" /> : <Handshake size={12} />}
+              <span>{busyAction === 'peer' ? 'Asking...' : 'Peer AI'}</span>
             </button>
+
             <button
               onClick={runRescue}
               disabled={Boolean(busyAction)}
-              className="px-3 py-2 rounded-xl text-xs font-black bg-rose-600 hover:bg-rose-500 text-white cursor-pointer disabled:opacity-50"
+              className={`px-3.5 py-2 rounded-full text-xs font-black border inline-flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50 ${
+                isDark
+                  ? 'bg-rose-500/18 border-rose-400/30 text-rose-200 hover:bg-rose-500/28'
+                  : 'bg-rose-50 border-rose-200/90 text-rose-700 hover:bg-rose-100'
+              }`}
             >
-              {busyAction === 'rescue' ? '🚨 Rescuing...' : '🚨 Rescue'}
+              {busyAction === 'rescue' ? <Loader2 size={12} className="animate-spin" /> : <Siren size={12} />}
+              <span>{busyAction === 'rescue' ? 'Rescuing...' : 'Rescue'}</span>
             </button>
+
             <a
               href={`${adminBasePath}/nc-arena`}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-black bg-cyan-600 hover:bg-cyan-500 text-white"
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-black border transition-all ${
+                isDark
+                  ? 'bg-cyan-500/18 border-cyan-400/30 text-cyan-200 hover:bg-cyan-500/28'
+                  : 'bg-cyan-50 border-cyan-200/90 text-cyan-800 hover:bg-cyan-100'
+              }`}
             >
-              <Shield size={14} /> 50-Rule Lab <ExternalLink size={12} />
+              <Shield size={13} /> 50-Rule Lab <ExternalLink size={11} />
             </a>
-            <button
-              onClick={() => fetchLive(false, true)}
-              className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white cursor-pointer"
-              title="Sync Now"
-            >
-              <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
-            </button>
           </div>
-        </div>
 
-        {/* VEX NCA 3-WAY CONCURRENCY STRIP */}
-        <div className="mt-4 pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-          <div className="flex flex-wrap items-center gap-2 font-mono">
-            <span className="font-black text-pink-300">⚡ Vex NCA 3-Way:</span>
-            <span className="px-2.5 py-1 rounded-full bg-black/40 border border-white/15">Slot 1 (Barrier): {slots.barrierPrioritySlot || 'IDLE'}</span>
-            <span className="px-2.5 py-1 rounded-full bg-black/40 border border-white/15">Lane A: {slots.upgradeCheckLaneA || 'IDLE'}</span>
-            <span className="px-2.5 py-1 rounded-full bg-black/40 border border-white/15">Lane B: {slots.upgradeCheckLaneB || 'IDLE'}</span>
+          {/* VEX NCA 3-WAY CONCURRENCY STRIP */}
+          <div className={`pt-3.5 border-t flex flex-wrap items-center justify-between gap-2.5 text-[11px] ${dividerCls}`}>
+            <div className="flex flex-wrap items-center gap-2 font-mono">
+              <span className={`font-black ${isDark ? 'text-fuchsia-300' : 'text-violet-700'}`}>
+                ⚡ Vex NCA 3-Way:
+              </span>
+              <span className={`px-3 py-1 rounded-full border font-bold ${subPodCls}`}>
+                Slot 1 (Barrier): <b className={isDark ? 'text-emerald-300' : 'text-emerald-700'}>{slots.barrierPrioritySlot || 'IDLE'}</b>
+              </span>
+              <span className={`px-3 py-1 rounded-full border font-bold ${subPodCls}`}>
+                Lane A: <b className={isDark ? 'text-violet-300' : 'text-violet-700'}>{slots.upgradeCheckLaneA || 'IDLE'}</b>
+              </span>
+              <span className={`px-3 py-1 rounded-full border font-bold ${subPodCls}`}>
+                Lane B: <b className={isDark ? 'text-cyan-300' : 'text-cyan-700'}>{slots.upgradeCheckLaneB || 'IDLE'}</b>
+              </span>
+            </div>
+            <span
+              className={`px-3 py-1 rounded-full border text-[10.5px] font-extrabold ${
+                isDark
+                  ? 'bg-amber-500/12 border-amber-400/25 text-amber-300'
+                  : 'bg-amber-50 border-amber-200/90 text-amber-800'
+              }`}
+            >
+              📜 Maruf Boss Strict Rule: Auto-Destroy Barrier Immediately After Finish
+            </span>
           </div>
-          <span className="font-extrabold text-amber-300">
-            📜 Maruf Boss Strict Rule: Auto-Destroy Barrier Immediately After Finish
-          </span>
         </div>
       </div>
 
       {/* BARRIER RED-VS-BLUE DEADCODE PLAYGROUND (100% FAKE AMOUNTS) + GLOBAL AI PAUSE + 4-LAYER FILTER CLONES */}
-      <div className={`rounded-3xl border p-5 space-y-4 ${cardCls}`}>
+      <div className={`rounded-[28px] p-5 space-y-4 ${podCls}`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <ShieldCheck size={18} className="text-emerald-400" />
-              <h2 className="text-sm font-black">🛡️ Barrier Red-vs-Blue Deadcode Playground (4-Layer Onion + Canary + Auto-Clone Filters)</h2>
-              <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black border ${deadcodeStatus?.aiControl?.paused ? 'bg-amber-500/20 text-amber-300 border-amber-400/40' : 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40'}`}>
-                {deadcodeStatus?.aiControl?.paused ? '⏸️ ALL ROUTINE AI PAUSED (PLAYGROUND MODE)' : '▶️ ROUTINE AI ACTIVE'}
-              </span>
+          <div className="flex items-start gap-3">
+            <div
+              className={`w-11 h-11 rounded-[16px] border flex items-center justify-center shrink-0 ${
+                isDark
+                  ? 'bg-emerald-500/15 border-emerald-400/25 text-emerald-300'
+                  : 'bg-emerald-50 border-emerald-200/80 text-emerald-600'
+              }`}
+            >
+              <ShieldCheck size={20} />
             </div>
-            <p className="text-[11px] text-slate-400 mt-1">
-              ১০০% <b>Fake Sandbox Amount</b> দিয়ে সব AI + Tom একসাথে Barrier-এ Secret 4-Layer Deadcode Link বানিয়ে ক্র্যাক/ক্যানারি/রিপ্লে/১,৫০০ Burst টেস্ট করে (কোনো আসল ফান্ড টাচ হয় না)।
-            </p>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className={`text-sm font-black tracking-tight ${headingCls}`}>
+                  Barrier Red-vs-Blue Deadcode Playground (4-Layer Onion + Canary + Auto-Clone Filters)
+                </h2>
+                <span
+                  className={`inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[10px] font-black border ${
+                    deadcodeStatus?.aiControl?.paused
+                      ? isDark
+                        ? 'bg-amber-500/20 text-amber-300 border-amber-400/40'
+                        : 'bg-amber-50 text-amber-700 border-amber-200'
+                      : isDark
+                        ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40'
+                        : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  }`}
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      deadcodeStatus?.aiControl?.paused ? 'bg-amber-500' : 'bg-emerald-500 animate-pulse'
+                    }`}
+                  />
+                  {deadcodeStatus?.aiControl?.paused ? 'ALL ROUTINE AI PAUSED (PLAYGROUND MODE)' : 'ROUTINE AI ACTIVE'}
+                </span>
+              </div>
+              <p className={`text-[11.5px] mt-1 leading-relaxed ${mutedCls}`}>
+                ১০০% <b className={headingCls}>Fake Sandbox Amount</b> দিয়ে সব AI + Tom একসাথে Barrier-এ Secret 4-Layer Deadcode Link বানিয়ে ক্র্যাক/ক্যানারি/রিপ্লে/১,৫০০ Burst টেস্ট করে (কোনো আসল ফান্ড টাচ হয় না)।
+              </p>
+            </div>
           </div>
+
           <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={() => togglePauseAllAis(!deadcodeStatus?.aiControl?.paused)}
               disabled={Boolean(busyAction)}
-              className={`px-3 py-2 rounded-xl text-xs font-black text-white cursor-pointer disabled:opacity-50 ${deadcodeStatus?.aiControl?.paused ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-amber-600 hover:bg-amber-500'}`}
+              className={`pl-2 pr-4 py-1.5 rounded-full text-xs font-black text-white inline-flex items-center gap-2 transition-all cursor-pointer disabled:opacity-50 ${
+                deadcodeStatus?.aiControl?.paused
+                  ? 'bg-gradient-to-r from-[#059669] to-[#10B981] shadow-[0_8px_20px_-6px_rgba(16,185,129,0.48)]'
+                  : 'bg-gradient-to-r from-amber-500 to-orange-500 shadow-[0_8px_20px_-6px_rgba(245,158,11,0.45)]'
+              }`}
             >
-              {busyAction === 'pause' ? '...' : (deadcodeStatus?.aiControl?.paused ? '▶️ Resume Routine AI' : '⏸️ Pause All AI Jobs')}
+              <span className="w-6 h-6 rounded-full bg-white/20 border border-white/30 flex items-center justify-center shrink-0">
+                {busyAction === 'pause' ? (
+                  <Loader2 size={12} className="animate-spin" />
+                ) : deadcodeStatus?.aiControl?.paused ? (
+                  <Play size={12} />
+                ) : (
+                  <Pause size={12} />
+                )}
+              </span>
+              <span>
+                {busyAction === 'pause'
+                  ? 'Updating...'
+                  : deadcodeStatus?.aiControl?.paused
+                    ? 'Resume Routine AI'
+                    : 'Pause All AI Jobs'}
+              </span>
             </button>
+
             <button
               onClick={runBarrierPlayground}
               disabled={Boolean(busyAction)}
-              className="px-3.5 py-2 rounded-xl text-xs font-black bg-gradient-to-r from-cyan-600 to-indigo-600 text-white cursor-pointer disabled:opacity-50 shadow-lg"
+              className="pl-2 pr-4 py-1.5 rounded-full text-xs font-black bg-gradient-to-r from-[#7C3AED] via-[#A855F7] to-[#D946EF] hover:brightness-105 active:scale-[0.98] text-white inline-flex items-center gap-2 shadow-[0_10px_24px_-8px_rgba(168,85,247,0.52)] transition-all cursor-pointer disabled:opacity-50"
             >
-              {busyAction === 'playground' ? '🧪 Running 8 Rounds + 1,500 Burst...' : '🧪 Run Live Barrier Playground (Fake Amounts)'}
+              <span className="w-6 h-6 rounded-full bg-white/20 border border-white/35 flex items-center justify-center shrink-0">
+                {busyAction === 'playground' ? <Loader2 size={12} className="animate-spin" /> : <FlaskConical size={12} />}
+              </span>
+              <span>
+                {busyAction === 'playground' ? 'Running 8 Rounds + 1,500 Burst...' : 'Run Live Barrier Playground (Fake Amounts)'}
+              </span>
             </button>
           </div>
         </div>
 
         {/* Live Pipeline Telemetry */}
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-center">
-          <div className={`rounded-2xl border p-2.5 ${subCardCls}`}>
-            <div className="text-[10px] text-slate-400 font-bold">Nested Layers</div>
-            <div className="text-sm font-black text-cyan-400">4-Layer Onion</div>
+          <div className={`rounded-[20px] border p-3 ${subPodCls}`}>
+            <div className={`text-[10.5px] font-bold ${mutedCls}`}>Nested Layers</div>
+            <div className={`text-sm font-black mt-0.5 ${isDark ? 'text-cyan-300' : 'text-cyan-700'}`}>4-Layer Onion</div>
           </div>
-          <div className={`rounded-2xl border p-2.5 ${subCardCls}`}>
-            <div className="text-[10px] text-slate-400 font-bold">Filter-2 Lanes (Peak)</div>
-            <div className="text-sm font-black text-purple-400">
+          <div className={`rounded-[20px] border p-3 ${subPodCls}`}>
+            <div className={`text-[10.5px] font-bold ${mutedCls}`}>Filter-2 Lanes (Peak)</div>
+            <div className={`text-sm font-black mt-0.5 ${isDark ? 'text-violet-300' : 'text-violet-700'}`}>
               {deadcodeStatus?.pipeline?.activeFilter2Lanes ?? 2} / {playgroundReport?.pipelineMetrics?.peakFilter2Lanes ?? deadcodeStatus?.pipeline?.peakFilter2Lanes ?? 2}
             </div>
           </div>
-          <div className={`rounded-2xl border p-2.5 ${subCardCls}`}>
-            <div className="text-[10px] text-slate-400 font-bold">Canary Traps Blocked</div>
-            <div className="text-sm font-black text-rose-400">
+          <div className={`rounded-[20px] border p-3 ${subPodCls}`}>
+            <div className={`text-[10.5px] font-bold ${mutedCls}`}>Canary Traps Blocked</div>
+            <div className={`text-sm font-black mt-0.5 ${isDark ? 'text-rose-300' : 'text-rose-600'}`}>
               {(deadcodeStatus?.pipeline?.canaryTripsBlocked ?? 0) + (playgroundReport?.pipelineMetrics?.canaryTripsBlocked ?? 0)}
             </div>
           </div>
-          <div className={`rounded-2xl border p-2.5 ${subCardCls}`}>
-            <div className="text-[10px] text-slate-400 font-bold">SLA Target (&lt;2.5s)</div>
-            <div className="text-sm font-black text-emerald-400">
+          <div className={`rounded-[20px] border p-3 ${subPodCls}`}>
+            <div className={`text-[10.5px] font-bold ${mutedCls}`}>SLA Target (&lt;2.5s)</div>
+            <div className={`text-sm font-black mt-0.5 ${isDark ? 'text-emerald-300' : 'text-emerald-700'}`}>
               {playgroundReport?.pipelineMetrics?.maxObservedLatencyMs !== undefined ? `${playgroundReport.pipelineMetrics.maxObservedLatencyMs}ms` : 'READY'}
             </div>
           </div>
-          <div className={`rounded-2xl border p-2.5 ${subCardCls}`}>
-            <div className="text-[10px] text-slate-400 font-bold">Playground Score</div>
-            <div className="text-sm font-black text-amber-400">
+          <div className={`rounded-[20px] border p-3 col-span-2 sm:col-span-1 ${subPodCls}`}>
+            <div className={`text-[10.5px] font-bold ${mutedCls}`}>Playground Score</div>
+            <div className={`text-sm font-black mt-0.5 ${isDark ? 'text-amber-300' : 'text-amber-700'}`}>
               {playgroundReport ? `${playgroundReport.score} (${playgroundReport.scorePct}%)` : 'Not Run Yet'}
             </div>
           </div>
@@ -509,15 +770,25 @@ export default function SystemAndApiHub({ useThemeHook, apiBase }) {
         {playgroundReport?.rounds?.length > 0 && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
             {playgroundReport.rounds.map((rd) => (
-              <div key={rd.id} className={`rounded-2xl border p-3 text-xs ${subCardCls}`}>
+              <div key={rd.id} className={`rounded-[20px] border p-3.5 text-xs ${subPodCls}`}>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-black">#{rd.id} {rd.title}</span>
-                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${rd.passed ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'}`}>
+                  <span className={`font-black ${headingCls}`}>#{rd.id} {rd.title}</span>
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-[10px] font-black border ${
+                      rd.passed
+                        ? isDark
+                          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/30'
+                          : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : isDark
+                          ? 'bg-rose-500/20 text-rose-300 border-rose-400/30'
+                          : 'bg-rose-50 text-rose-700 border-rose-200'
+                    }`}
+                  >
                     {rd.passed ? '✅ PASS' : '❌ FAIL'}
                   </span>
                 </div>
-                <div className="text-[10px] text-slate-400 mt-1">
-                  🟦 {rd.generatorAi} vs 🟥 {rd.testerAi} · <b>{rd.fakeAmountLabel}</b>
+                <div className={`text-[10.5px] mt-1 ${mutedCls}`}>
+                  🟦 {rd.generatorAi} vs 🟥 {rd.testerAi} · <b className={headingCls}>{rd.fakeAmountLabel}</b>
                 </div>
               </div>
             ))}
@@ -530,44 +801,110 @@ export default function SystemAndApiHub({ useThemeHook, apiBase }) {
         <div className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {(monitor.ratings || []).map((card) => (
-              <div key={card.squadId} className={`rounded-3xl border p-4 space-y-3 ${cardCls}`}>
+              <div key={card.squadId} className={`rounded-[28px] p-5 space-y-3.5 ${podCls}`}>
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <div className="text-xs font-black">{card.squadName}</div>
-                    <div className="text-[10px] text-slate-400 mt-0.5">{card.role}</div>
+                    <div className={`text-xs font-black ${headingCls}`}>{card.squadName}</div>
+                    <div className={`text-[10.5px] mt-0.5 ${mutedCls}`}>{card.role}</div>
                   </div>
-                  <div className="text-right shrink-0">
-                    <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/15 text-emerald-400">
+                  <div className="text-right shrink-0 flex flex-wrap justify-end gap-1">
+                    <span
+                      className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-black border ${
+                        isDark
+                          ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/25'
+                          : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      }`}
+                    >
                       Sec {card.securityPct}%
                     </span>
-                    <span className="inline-block ml-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-cyan-500/15 text-cyan-400">
+                    <span
+                      className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-black border ${
+                        isDark
+                          ? 'bg-violet-500/15 text-violet-300 border-violet-400/25'
+                          : 'bg-violet-50 text-violet-700 border-violet-200'
+                      }`}
+                    >
                       Skill {card.skillPct}%
                     </span>
                   </div>
                 </div>
-                <div className="grid grid-cols-2 gap-1.5">
+
+                <div className="grid grid-cols-2 gap-2">
                   {(monitor.ratingKeys || []).map((rk) => {
                     const val = Number(card.metrics?.[rk.key] ?? 85);
                     const low = val < 80;
                     return (
-                      <div key={rk.key} className={`px-2 py-1.5 rounded-xl border text-[10px] ${low ? 'border-rose-500/50 bg-rose-500/10' : subCardCls}`}>
-                        <div className="flex justify-between font-bold">
-                          <span className="truncate">{rk.label}</span>
-                          <span className={low ? 'text-rose-400 font-black' : 'text-emerald-400 font-black'}>{val}%</span>
+                      <div
+                        key={rk.key}
+                        className={`px-2.5 py-2 rounded-2xl border text-[10.5px] ${
+                          low
+                            ? isDark
+                              ? 'border-rose-500/45 bg-rose-500/12'
+                              : 'border-rose-200 bg-rose-50/80'
+                            : subPodCls
+                        }`}
+                      >
+                        <div className="flex justify-between font-bold gap-1">
+                          <span className={`truncate ${headingCls}`}>{rk.label}</span>
+                          <span
+                            className={
+                              low
+                                ? isDark
+                                  ? 'text-rose-300 font-black'
+                                  : 'text-rose-600 font-black'
+                                : isDark
+                                  ? 'text-emerald-300 font-black'
+                                  : 'text-emerald-700 font-black'
+                            }
+                          >
+                            {val}%
+                          </span>
                         </div>
-                        <div className="h-1 rounded-full bg-slate-800 mt-1 overflow-hidden">
-                          <div className={`h-full ${low ? 'bg-rose-500' : 'bg-gradient-to-r from-cyan-400 to-emerald-400'}`} style={{ width: `${val}%` }} />
+                        <div className={`h-1.5 rounded-full mt-1.5 overflow-hidden ${trackCls}`}>
+                          <div
+                            className={`h-full rounded-full ${
+                              low ? 'bg-rose-500' : 'bg-gradient-to-r from-[#059669] via-[#10B981] to-[#34D399]'
+                            }`}
+                            style={{ width: `${val}%` }}
+                          />
                         </div>
                       </div>
                     );
                   })}
                 </div>
-                <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] font-mono text-slate-400 pt-1 border-t border-slate-800/60">
-                  <span>Tactical Barriers: <b className="text-purple-400">{card.tacticalBarriersCompleted || 0}</b> · Acc: <b className="text-emerald-400">{card.lastAccuracyPct || 99}%</b></span>
+
+                <div className={`flex flex-wrap items-center justify-between gap-1 text-[10.5px] font-mono pt-2.5 border-t ${dividerCls} ${mutedCls}`}>
+                  <span>
+                    Tactical Barriers:{' '}
+                    <b className={isDark ? 'text-violet-300' : 'text-violet-700'}>
+                      {card.tacticalBarriersCompleted || 0}
+                    </b>{' '}
+                    · Acc:{' '}
+                    <b className={isDark ? 'text-emerald-300' : 'text-emerald-700'}>
+                      {card.lastAccuracyPct || 99}%
+                    </b>
+                  </span>
                   {card.restingAiActive ? (
-                    <span className="text-amber-400 font-black">😴 1 AI Resting · 2 AIs + Peer Help</span>
+                    <span className={`font-black ${isDark ? 'text-amber-300' : 'text-amber-700'}`}>
+                      😴 1 AI Resting · 2 AIs + Peer Help
+                    </span>
                   ) : (
-                    <span>&lt;80% Tasks: <b className={card.lowMetricTasks?.length ? 'text-rose-400' : 'text-emerald-400'}>{card.lowMetricTasks?.length || 0}</b></span>
+                    <span>
+                      &lt;80% Tasks:{' '}
+                      <b
+                        className={
+                          card.lowMetricTasks?.length
+                            ? isDark
+                              ? 'text-rose-300'
+                              : 'text-rose-600'
+                            : isDark
+                              ? 'text-emerald-300'
+                              : 'text-emerald-700'
+                        }
+                      >
+                        {card.lowMetricTasks?.length || 0}
+                      </b>
+                    </span>
                   )}
                 </div>
               </div>
@@ -576,49 +913,101 @@ export default function SystemAndApiHub({ useThemeHook, apiBase }) {
 
           {/* MONITOR PERIMETER, 3-STAGE VIRUS FILTER & 10-MINOR-BUG BATCH QUEUE */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div className={`rounded-3xl border p-4 ${cardCls}`}>
-              <div className="flex items-center justify-between mb-2">
-                <h3 className="text-xs font-black flex items-center gap-1.5">
-                  <ShieldCheck size={15} className="text-emerald-400" /> 3-Stage API Virus Filter &amp; 3-Barrier Admin Perimeter
-                </h3>
-                <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${monitor.runtimeState?.adminPerimeterRings?.hardcoreModeActive ? 'bg-rose-500/20 text-rose-400' : 'bg-emerald-500/15 text-emerald-400'}`}>
+            <div className={`rounded-[28px] p-5 ${podCls}`}>
+              <div className="flex items-center justify-between gap-2 mb-3.5">
+                <div className="flex items-center gap-2.5">
+                  <div
+                    className={`w-9 h-9 rounded-[14px] border flex items-center justify-center shrink-0 ${
+                      isDark
+                        ? 'bg-emerald-500/15 border-emerald-400/25 text-emerald-300'
+                        : 'bg-emerald-50 border-emerald-200/80 text-emerald-600'
+                    }`}
+                  >
+                    <ShieldCheck size={17} />
+                  </div>
+                  <h3 className={`text-xs font-black ${headingCls}`}>
+                    3-Stage API Virus Filter &amp; 3-Barrier Admin Perimeter
+                  </h3>
+                </div>
+                <span
+                  className={`text-[10px] font-black px-3 py-1 rounded-full border shrink-0 ${
+                    monitor.runtimeState?.adminPerimeterRings?.hardcoreModeActive
+                      ? isDark
+                        ? 'bg-rose-500/20 text-rose-300 border-rose-400/30'
+                        : 'bg-rose-50 text-rose-700 border-rose-200'
+                      : isDark
+                        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/25'
+                        : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  }`}
+                >
                   {monitor.runtimeState?.adminPerimeterRings?.hardcoreModeActive ? '🔥 HARDCORE MODE' : '🛡️ 3 RINGS ARMED'}
                 </span>
               </div>
-              <div className="grid grid-cols-3 gap-2 text-[10.5px] font-mono">
-                <div className={`p-2.5 rounded-xl border ${subCardCls}`}>
-                  <div className="text-slate-400">API Inspected</div>
-                  <div className="text-sm font-black text-cyan-400">{monitor.runtimeState?.virusFilterStats?.inspected || 0}</div>
+              <div className="grid grid-cols-3 gap-2.5 text-[10.5px] font-mono">
+                <div className={`p-3 rounded-[18px] border ${subPodCls}`}>
+                  <div className={mutedCls}>API Inspected</div>
+                  <div className={`text-base font-black mt-0.5 ${isDark ? 'text-cyan-300' : 'text-cyan-700'}`}>
+                    {monitor.runtimeState?.virusFilterStats?.inspected || 0}
+                  </div>
                 </div>
-                <div className={`p-2.5 rounded-xl border ${subCardCls}`}>
-                  <div className="text-slate-400">Viruses Killed</div>
-                  <div className="text-sm font-black text-rose-400">{monitor.runtimeState?.virusFilterStats?.killed || 0}</div>
+                <div className={`p-3 rounded-[18px] border ${subPodCls}`}>
+                  <div className={mutedCls}>Viruses Killed</div>
+                  <div className={`text-base font-black mt-0.5 ${isDark ? 'text-rose-300' : 'text-rose-600'}`}>
+                    {monitor.runtimeState?.virusFilterStats?.killed || 0}
+                  </div>
                 </div>
-                <div className={`p-2.5 rounded-xl border ${subCardCls}`}>
-                  <div className="text-slate-400">Filter Latency</div>
-                  <div className="text-sm font-black text-emerald-400">{monitor.runtimeState?.virusFilterStats?.lastAvgUs || 12} µs</div>
+                <div className={`p-3 rounded-[18px] border ${subPodCls}`}>
+                  <div className={mutedCls}>Filter Latency</div>
+                  <div className={`text-base font-black mt-0.5 ${isDark ? 'text-emerald-300' : 'text-emerald-700'}`}>
+                    {monitor.runtimeState?.virusFilterStats?.lastAvgUs || 12} µs
+                  </div>
                 </div>
               </div>
             </div>
 
-            <div className={`rounded-3xl border p-4 ${cardCls}`}>
-              <div className="flex items-center justify-between mb-2">
-                <h3 className="text-xs font-black flex items-center gap-1.5">
-                  <AlertTriangle size={15} className="text-amber-400" /> 6×/Day Read-Only Audit · Minor Bug Batch (Alert at 10)
-                </h3>
-                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400">
+            <div className={`rounded-[28px] p-5 ${podCls}`}>
+              <div className="flex items-center justify-between gap-2 mb-3.5">
+                <div className="flex items-center gap-2.5">
+                  <div
+                    className={`w-9 h-9 rounded-[14px] border flex items-center justify-center shrink-0 ${
+                      isDark
+                        ? 'bg-amber-500/15 border-amber-400/25 text-amber-300'
+                        : 'bg-amber-50 border-amber-200/80 text-amber-600'
+                    }`}
+                  >
+                    <AlertTriangle size={17} />
+                  </div>
+                  <h3 className={`text-xs font-black ${headingCls}`}>
+                    6×/Day Read-Only Audit · Minor Bug Batch (Alert at 10)
+                  </h3>
+                </div>
+                <span
+                  className={`text-[10px] font-black px-3 py-1 rounded-full border shrink-0 ${
+                    isDark
+                      ? 'bg-amber-500/15 text-amber-300 border-amber-400/25'
+                      : 'bg-amber-50 text-amber-700 border-amber-200'
+                  }`}
+                >
                   {monitor.queuedMinorCount || 0} / 10 Queued
                 </span>
               </div>
-              <div className="max-h-[82px] overflow-y-auto space-y-1 text-[11px]">
+              <div className={`max-h-[88px] overflow-y-auto space-y-1.5 text-[11px] custom-scrollbar p-3 rounded-[18px] border ${subPodCls}`}>
                 {(monitor.minorBugs || []).length === 0 ? (
-                  <div className="text-slate-400">No minor UI/dark-light glitches queued. Click "🔍 Audit 6×/Day" to run an instant scan!</div>
-                ) : (monitor.minorBugs || []).slice(0, 5).map((b) => (
-                  <div key={b.id} className="flex justify-between gap-2 text-slate-300">
-                    <span className="truncate"><b>[{b.location}]</b> {b.detail}</span>
-                    <span className="text-[9.5px] font-mono text-amber-400 shrink-0">{b.status}</span>
+                  <div className={mutedCls}>
+                    No minor UI/dark-light glitches queued. Click &quot;Audit 6×/Day&quot; to run an instant scan!
                   </div>
-                ))}
+                ) : (
+                  (monitor.minorBugs || []).slice(0, 5).map((b) => (
+                    <div key={b.id} className={`flex justify-between gap-2 ${headingCls}`}>
+                      <span className="truncate">
+                        <b>[{b.location}]</b> {b.detail}
+                      </span>
+                      <span className={`text-[9.5px] font-mono font-bold shrink-0 ${isDark ? 'text-amber-300' : 'text-amber-700'}`}>
+                        {b.status}
+                      </span>
+                    </div>
+                  ))
+                )}
               </div>
             </div>
           </div>
@@ -627,63 +1016,132 @@ export default function SystemAndApiHub({ useThemeHook, apiBase }) {
 
       {/* ROW 1: LEADERBOARD + BOSS CHAT */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className={`lg:col-span-7 rounded-3xl border p-5 ${cardCls}`}>
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm font-black flex items-center gap-2">
-              <Trophy size={16} className="text-amber-400" /> Guardian Competition &amp; System Heartbeats
-            </h2>
-            <span className="text-[10px] font-black px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-400">LIVE 5s</span>
+        <div className={`lg:col-span-7 rounded-[28px] p-5 ${podCls}`}>
+          <div className="flex items-center justify-between gap-2 mb-4">
+            <div className="flex items-center gap-3">
+              <div
+                className={`w-10 h-10 rounded-[15px] border flex items-center justify-center shrink-0 ${
+                  isDark
+                    ? 'bg-amber-500/15 border-amber-400/25 text-amber-300'
+                    : 'bg-amber-50 border-amber-200/80 text-amber-600'
+                }`}
+              >
+                <Trophy size={18} />
+              </div>
+              <div>
+                <h2 className={`text-sm font-black tracking-tight ${headingCls}`}>
+                  Guardian Competition &amp; System Heartbeats
+                </h2>
+                <p className={`text-[11px] ${mutedCls}`}>Real-time morale, serial approvals &amp; weekly standings</p>
+              </div>
+            </div>
+            <span
+              className={`inline-flex items-center gap-1.5 text-[10px] font-black px-3 py-1 rounded-full border ${
+                isDark
+                  ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/25'
+                  : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+              }`}
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" /> LIVE 5s
+            </span>
           </div>
+
           <div className="space-y-2.5">
             {leaderboard.map((g, i) => {
               const st = hbs[g.id]?.status || 'HEALTHY';
+              const healthy = st === 'HEALTHY' || st === 'RECOVERED';
               return (
-                <div key={g.id} className={`p-3 rounded-2xl border flex items-center justify-between gap-3 ${subCardCls}`}>
+                <div
+                  key={g.id}
+                  className={`p-3.5 rounded-[20px] border flex items-center justify-between gap-3 transition-all ${subPodCls} ${
+                    isDark ? 'hover:border-violet-400/35' : 'hover:bg-white hover:border-violet-300/80'
+                  }`}
+                >
                   <div className="flex items-center gap-3 min-w-0">
-                    <span className="text-lg w-6 text-center">{['🥇', '🥈', '🥉'][i] || `#${i + 1}`}</span>
-                    <img src={g.avatarUrl} alt="" className="w-10 h-10 rounded-xl border border-purple-500/40" />
+                    <span className="text-lg w-6 text-center shrink-0">{['🥇', '🥈', '🥉'][i] || `#${i + 1}`}</span>
+                    <img
+                      src={g.avatarUrl}
+                      alt=""
+                      className={`w-10 h-10 rounded-[14px] border shrink-0 object-cover ${
+                        isDark ? 'border-violet-400/40' : 'border-violet-200'
+                      }`}
+                    />
                     <div className="min-w-0">
-                      <div className="text-xs font-black truncate">
+                      <div className={`text-xs font-black truncate ${headingCls}`}>
                         {g.systemEnglishName} {g.systemTitle} {g.level}{' '}
-                        <span className="text-purple-400">+ {g.aiEnglishName} {g.aiTitle} {g.level}</span>
+                        <span className={isDark ? 'text-violet-300' : 'text-violet-700'}>
+                          + {g.aiEnglishName} {g.aiTitle} {g.level}
+                        </span>
                       </div>
-                      <div className="text-[10.5px] font-mono text-slate-400">
-                        Serial: <b className="text-emerald-400">{g.lastSerialApproved}</b> · Morale: <b className="text-amber-400">{g.morale || 100}%</b> · Status: <b className={st === 'HEALTHY' || st === 'RECOVERED' ? 'text-emerald-400' : 'text-rose-400'}>{st}</b>
+                      <div className={`text-[10.5px] font-mono mt-0.5 ${mutedCls}`}>
+                        Serial: <b className={isDark ? 'text-emerald-300' : 'text-emerald-700'}>{g.lastSerialApproved}</b> · Morale:{' '}
+                        <b className={isDark ? 'text-amber-300' : 'text-amber-700'}>{g.morale || 100}%</b> · Status:{' '}
+                        <b className={healthy ? (isDark ? 'text-emerald-300' : 'text-emerald-700') : (isDark ? 'text-rose-300' : 'text-rose-600')}>
+                          {st}
+                        </b>
                       </div>
                     </div>
                   </div>
                   <div className="text-right shrink-0">
-                    <div className="text-base font-black font-mono text-cyan-400">{g.weeklyScore || 0}</div>
-                    <div className="text-[9px] font-bold text-slate-400">WEEKLY PTS</div>
+                    <div className={`text-base font-black font-mono ${isDark ? 'text-cyan-300' : 'text-violet-700'}`}>
+                      {g.weeklyScore || 0}
+                    </div>
+                    <div className={`text-[9px] font-extrabold tracking-wider ${mutedCls}`}>WEEKLY PTS</div>
                   </div>
                 </div>
               );
             })}
-            <div className="p-3 rounded-2xl border border-pink-500/35 bg-pink-500/10 flex items-center justify-between">
+
+            <div
+              className={`p-3.5 rounded-[20px] border flex items-center justify-between gap-3 ${
+                isDark
+                  ? 'border-fuchsia-500/35 bg-fuchsia-500/10'
+                  : 'border-fuchsia-200/90 bg-gradient-to-r from-fuchsia-50/90 to-violet-50/80'
+              }`}
+            >
               <div className="flex items-center gap-3">
                 <span className="text-base w-6 text-center">🔴</span>
                 <div>
-                  <div className="text-xs font-black">Vex NCA {arbiter.level || 1} <span className="text-[10px] px-2 py-0.5 rounded-full bg-pink-500/20 text-pink-300 ml-1">50-Rule Judge</span></div>
-                  <div className="text-[10.5px] font-mono text-pink-300/90">
+                  <div className={`text-xs font-black flex flex-wrap items-center gap-1.5 ${headingCls}`}>
+                    <span>Vex NCA {arbiter.level || 1}</span>
+                    <span
+                      className={`text-[10px] px-2.5 py-0.5 rounded-full border font-extrabold ${
+                        isDark
+                          ? 'bg-fuchsia-500/20 text-fuchsia-200 border-fuchsia-400/30'
+                          : 'bg-white text-fuchsia-700 border-fuchsia-200'
+                      }`}
+                    >
+                      50-Rule Judge
+                    </span>
+                  </div>
+                  <div className={`text-[10.5px] font-mono mt-0.5 ${isDark ? 'text-fuchsia-200/85' : 'text-fuchsia-800/85'}`}>
                     Bugs Caught: <b>{arbiter.bugsCaught || 0}</b> · Approved: <b>{arbiter.totalApproved || 0}</b> · Blocked: <b>{arbiter.totalRejected || 0}</b>
                   </div>
                 </div>
               </div>
-              <div className="font-mono font-black text-pink-400">Lv.{arbiter.level || 1}</div>
+              <div className={`font-mono font-black text-sm shrink-0 ${isDark ? 'text-fuchsia-300' : 'text-fuchsia-700'}`}>
+                Lv.{arbiter.level || 1}
+              </div>
             </div>
           </div>
         </div>
 
         {/* DIRECT BOSS <-> AI CHAT */}
-        <div className={`lg:col-span-5 rounded-3xl border p-5 flex flex-col ${cardCls}`}>
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm font-black flex items-center gap-2">
-              <Zap size={16} className="text-pink-400" /> Direct Boss ↔ Guardian &amp; AI Chat
-            </h2>
+        <div className={`lg:col-span-5 rounded-[28px] p-5 flex flex-col ${podCls}`}>
+          <div className="flex items-center justify-between gap-2 mb-3.5">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-[14px] bg-gradient-to-br from-[#7C3AED] via-[#A855F7] to-[#D946EF] text-white flex items-center justify-center shadow-[0_8px_18px_-6px_rgba(168,85,247,0.48)] shrink-0">
+                <Zap size={16} />
+              </div>
+              <h2 className={`text-sm font-black tracking-tight ${headingCls}`}>
+                Direct Boss ↔ Guardian &amp; AI Chat
+              </h2>
+            </div>
+
             <select
               value={chatTarget}
               onChange={(e) => setChatTarget(e.target.value)}
-              className={`px-2.5 py-1 rounded-xl text-[11px] font-bold border outline-none ${subCardCls}`}
+              className={`px-3 py-1.5 rounded-full text-[11px] font-extrabold border outline-none cursor-pointer ${selectCls}`}
             >
               <option value="all">🔥 ALL SQUAD</option>
               <option value="nc_vault">🛡️ Rex + Vex</option>
@@ -691,34 +1149,61 @@ export default function SystemAndApiHub({ useThemeHook, apiBase }) {
               <option value="nc_guard">⚔️ Zane + Orin</option>
             </select>
           </div>
-          <div className={`flex-1 min-h-[240px] max-h-[300px] overflow-y-auto p-3 rounded-2xl border space-y-2 mb-3 ${subCardCls}`}>
+
+          <div
+            className={`flex-1 min-h-[245px] max-h-[310px] overflow-y-auto p-3.5 rounded-[22px] border space-y-2.5 mb-3 custom-scrollbar ${
+              isDark
+                ? 'bg-[#0B0A1A]/75 border-violet-500/15'
+                : 'bg-[#FAF8FF]/95 border-violet-100'
+            }`}
+          >
             {chatHistory.length === 0 ? (
-              <div className="text-center text-xs text-slate-400 py-10">বস, আপনার গার্ডিয়ানদের সাথে সরাসরি কথা বলুন!</div>
-            ) : chatHistory.slice(-20).map((m) => (
-              <div
-                key={m.id}
-                className={`max-w-[88%] px-3 py-2 rounded-2xl text-xs ${m.sender === 'boss' ? 'ml-auto bg-purple-600 text-white' : (isDark ? 'bg-slate-800/90 text-slate-100' : 'bg-white border border-slate-200 text-slate-800')}`}
-              >
-                <div className="text-[10px] font-black opacity-75 mb-0.5">{m.senderName || m.sender}</div>
-                <div>{m.text}</div>
+              <div className={`text-center text-xs font-semibold py-12 ${mutedCls}`}>
+                বস, আপনার গার্ডিয়ানদের সাথে সরাসরি কথা বলুন!
               </div>
-            ))}
+            ) : (
+              chatHistory.slice(-20).map((m) => (
+                <div
+                  key={m.id}
+                  className={`max-w-[88%] px-3.5 py-2.5 rounded-[18px] text-xs leading-relaxed ${
+                    m.sender === 'boss'
+                      ? 'ml-auto bg-gradient-to-r from-[#7C3AED] via-[#9333EA] to-[#C026D3] text-white rounded-br-md shadow-[0_8px_20px_-8px_rgba(147,51,234,0.52)]'
+                      : isDark
+                        ? 'bg-[#171530] border border-violet-500/20 text-violet-50 rounded-bl-md'
+                        : 'bg-white border border-violet-200/75 text-[#1E1B4B] rounded-bl-md shadow-[0_6px_16px_-10px_rgba(109,40,217,0.16)]'
+                  }`}
+                >
+                  <div className={`text-[10px] font-black mb-0.5 ${m.sender === 'boss' ? 'text-white/80' : isDark ? 'text-violet-300' : 'text-violet-700'}`}>
+                    {m.senderName || m.sender}
+                  </div>
+                  <div className="font-medium break-words">{m.text}</div>
+                </div>
+              ))
+            )}
           </div>
-          <div className="flex gap-2">
+
+          <div className="flex items-center gap-2">
             <input
               type="text"
               value={chatInput}
               onChange={(e) => setChatInput(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && sendBossChat()}
               placeholder="বস, মেসেজ বা নির্দেশ লিখুন..."
-              className={`flex-1 px-3 py-2 rounded-xl text-xs border outline-none ${subCardCls}`}
+              className={`flex-1 px-4 py-2.5 rounded-full text-xs font-medium border outline-none transition-all ${
+                isDark
+                  ? 'bg-[#171530] border-violet-500/20 text-white placeholder:text-violet-300/45 focus:border-violet-400'
+                  : 'bg-[#FAF8FF] border-violet-200/80 text-[#1E1B4B] placeholder:text-[#8A85AD] focus:bg-white focus:border-violet-400 focus:ring-2 focus:ring-violet-200/60'
+              }`}
             />
             <button
               onClick={() => sendBossChat()}
               disabled={sendingChat}
-              className="px-4 py-2 rounded-xl text-xs font-black bg-purple-600 hover:bg-purple-500 text-white inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+              className="pl-2 pr-4 py-2 rounded-full text-xs font-black bg-gradient-to-r from-[#059669] via-[#0D9488] to-[#10B981] hover:brightness-105 active:scale-[0.98] text-white inline-flex items-center gap-2 shadow-[0_10px_22px_-8px_rgba(16,185,129,0.5)] transition-all cursor-pointer disabled:opacity-50 shrink-0"
             >
-              <Send size={13} /> {sendingChat ? '...' : 'Send'}
+              <span className="w-6 h-6 rounded-full bg-white/20 border border-white/30 flex items-center justify-center shrink-0">
+                {sendingChat ? <Loader2 size={12} className="animate-spin" /> : <Send size={12} />}
+              </span>
+              <span>{sendingChat ? '...' : 'Send'}</span>
             </button>
           </div>
         </div>
@@ -726,10 +1211,25 @@ export default function SystemAndApiHub({ useThemeHook, apiBase }) {
 
       {/* ROW 2: DAILY 25 NC TASKS + BARRIER UPGRADE % & INVENTED NC CODES */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className={`lg:col-span-5 rounded-3xl border p-5 ${cardCls}`}>
-          <h2 className="text-sm font-black mb-3 flex items-center gap-2">
-            <Activity size={16} className="text-cyan-400" /> Daily 25 NC Tasks &amp; Barrier Upgrade %
-          </h2>
+        <div className={`lg:col-span-5 rounded-[28px] p-5 ${podCls}`}>
+          <div className="flex items-center gap-3 mb-4">
+            <div
+              className={`w-10 h-10 rounded-[15px] border flex items-center justify-center shrink-0 ${
+                isDark
+                  ? 'bg-cyan-500/15 border-cyan-400/25 text-cyan-300'
+                  : 'bg-cyan-50 border-cyan-200/80 text-cyan-700'
+              }`}
+            >
+              <Activity size={18} />
+            </div>
+            <div>
+              <h2 className={`text-sm font-black tracking-tight ${headingCls}`}>
+                Daily 25 NC Tasks &amp; Barrier Upgrade %
+              </h2>
+              <p className={`text-[11px] ${mutedCls}`}>Daily output progress &amp; upgrade milestones</p>
+            </div>
+          </div>
+
           <div className="space-y-3">
             {dailyTasks.map((t) => {
               const done = Number(t.todayCompleted || 0);
@@ -737,23 +1237,47 @@ export default function SystemAndApiHub({ useThemeHook, apiBase }) {
               const pct = Math.min(100, Math.round((done / Math.max(1, target)) * 100));
               const upPct = Math.min(100, Number(t.upgradeProgressPct || 0));
               return (
-                <div key={t.guardianId} className={`p-3 rounded-2xl border space-y-1.5 ${subCardCls}`}>
-                  <div className="flex items-center justify-between text-xs font-black">
-                    <span>{t.guardianName} + {t.aiName}</span>
-                    <div className="flex gap-1.5">
-                      <span className="px-2 py-0.5 rounded-full text-[10px] bg-cyan-500/15 text-cyan-400">Upgrade {upPct}%</span>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] bg-amber-500/15 text-amber-400">{done}/{target} NC</span>
+                <div key={t.guardianId} className={`p-3.5 rounded-[20px] border space-y-2 ${subPodCls}`}>
+                  <div className="flex items-center justify-between gap-2 text-xs font-black">
+                    <span className={`truncate ${headingCls}`}>{t.guardianName} + {t.aiName}</span>
+                    <div className="flex gap-1.5 shrink-0">
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-[10px] border font-black ${
+                          isDark
+                            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/25'
+                            : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        }`}
+                      >
+                        Upgrade {upPct}%
+                      </span>
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-[10px] border font-black ${
+                          isDark
+                            ? 'bg-violet-500/15 text-violet-300 border-violet-400/25'
+                            : 'bg-violet-50 text-violet-700 border-violet-200'
+                        }`}
+                      >
+                        {done}/{target} NC
+                      </span>
                     </div>
                   </div>
-                  <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
-                    <div className="h-full bg-gradient-to-r from-purple-500 to-pink-500" style={{ width: `${pct}%` }} />
+                  <div className={`h-1.5 rounded-full overflow-hidden ${trackCls}`}>
+                    <div className="h-full rounded-full bg-gradient-to-r from-[#7C3AED] via-[#A855F7] to-[#D946EF]" style={{ width: `${pct}%` }} />
                   </div>
-                  <div className="h-1.5 rounded-full bg-slate-900 overflow-hidden">
-                    <div className="h-full bg-gradient-to-r from-cyan-400 to-emerald-400" style={{ width: `${upPct}%` }} />
+                  <div className={`h-1.5 rounded-full overflow-hidden ${trackCls}`}>
+                    <div className="h-full rounded-full bg-gradient-to-r from-[#059669] via-[#10B981] to-[#34D399]" style={{ width: `${upPct}%` }} />
                   </div>
-                  <div className="flex justify-between text-[10px] font-mono text-slate-400">
-                    <span>Barrier Pts: <b className="text-cyan-400">{t.barrierPoints || 0}</b></span>
-                    <span>Backlog Debt: <b className={Number(t.backlogDebt || 0) > 0 ? 'text-rose-400' : 'text-emerald-400'}>{t.backlogDebt || 0}</b> · Total: <b>{t.totalInventedAllTime || 0}</b></span>
+                  <div className={`flex justify-between text-[10.5px] font-mono ${mutedCls}`}>
+                    <span>
+                      Barrier Pts: <b className={isDark ? 'text-cyan-300' : 'text-violet-700'}>{t.barrierPoints || 0}</b>
+                    </span>
+                    <span>
+                      Backlog Debt:{' '}
+                      <b className={Number(t.backlogDebt || 0) > 0 ? (isDark ? 'text-rose-300' : 'text-rose-600') : (isDark ? 'text-emerald-300' : 'text-emerald-700')}>
+                        {t.backlogDebt || 0}
+                      </b>{' '}
+                      · Total: <b className={headingCls}>{t.totalInventedAllTime || 0}</b>
+                    </span>
                   </div>
                 </div>
               );
@@ -761,94 +1285,181 @@ export default function SystemAndApiHub({ useThemeHook, apiBase }) {
           </div>
         </div>
 
-        <div className={`lg:col-span-7 rounded-3xl border p-5 ${cardCls}`}>
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm font-black">🧬 AI-Invented Short NC Language Library (Supabase)</h2>
-            <span className="text-[10px] font-black px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-400">{inventedCodes.length} Verified</span>
-          </div>
-          <div className="max-h-[290px] overflow-y-auto space-y-2">
-            {inventedCodes.length === 0 ? (
-              <p className="text-xs text-slate-400">Click "🧠 Run Clone Barrier" above to watch AIs invent verified NC codes!</p>
-            ) : inventedCodes.slice(0, 25).map((c) => (
-              <div key={c.id} className={`p-2.5 rounded-xl border ${subCardCls}`}>
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="font-mono font-black text-cyan-400">{c.ncCode}</span>
-                  <span className="text-[10px] font-bold text-emerald-400">{c.creatorBadge} · {c.gauntletScore || '50/50'}</span>
-                </div>
-                <div className="text-xs font-bold mt-0.5">{c.meaning}</div>
-                <div className="text-[11px] text-slate-400">{c.logic}</div>
+        <div className={`lg:col-span-7 rounded-[28px] p-5 ${podCls}`}>
+          <div className="flex items-center justify-between gap-2 mb-4">
+            <div className="flex items-center gap-3">
+              <div
+                className={`w-10 h-10 rounded-[15px] border flex items-center justify-center shrink-0 ${
+                  isDark
+                    ? 'bg-violet-500/15 border-violet-400/25 text-violet-300'
+                    : 'bg-violet-50 border-violet-200/80 text-violet-600'
+                }`}
+              >
+                <Sparkles size={18} />
               </div>
-            ))}
+              <div>
+                <h2 className={`text-sm font-black tracking-tight ${headingCls}`}>
+                  🧬 AI-Invented Short NC Language Library (Supabase)
+                </h2>
+                <p className={`text-[11px] ${mutedCls}`}>Gauntlet-verified defensive micro-primitives</p>
+              </div>
+            </div>
+            <span
+              className={`text-[10.5px] font-black px-3 py-1 rounded-full border shrink-0 ${
+                isDark
+                  ? 'bg-amber-500/15 text-amber-300 border-amber-400/25'
+                  : 'bg-amber-50 text-amber-700 border-amber-200'
+              }`}
+            >
+              {inventedCodes.length} Verified
+            </span>
+          </div>
+
+          <div className="max-h-[300px] overflow-y-auto space-y-2.5 custom-scrollbar pr-1">
+            {inventedCodes.length === 0 ? (
+              <div className={`py-12 px-4 rounded-[20px] border text-center text-xs font-semibold ${subPodCls} ${mutedCls}`}>
+                Click &quot;Run Clone Barrier&quot; above to watch AIs invent verified NC codes!
+              </div>
+            ) : (
+              inventedCodes.slice(0, 25).map((c) => (
+                <div key={c.id} className={`p-3 rounded-[18px] border ${subPodCls}`}>
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className={`font-mono font-black ${isDark ? 'text-cyan-300' : 'text-violet-700'}`}>
+                      {c.ncCode}
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                        isDark
+                          ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/25'
+                          : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      }`}
+                    >
+                      {c.creatorBadge} · {c.gauntletScore || '50/50'}
+                    </span>
+                  </div>
+                  <div className={`text-xs font-extrabold mt-1 ${headingCls}`}>{c.meaning}</div>
+                  <div className={`text-[11px] mt-0.5 leading-relaxed ${mutedCls}`}>{c.logic}</div>
+                </div>
+              ))
+            )}
           </div>
         </div>
       </div>
 
       {/* ROW 3: PRIVATE AI KHATA (NOTEBOOKS) + FRIENDLY PEER AI CHAT */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <div className={`rounded-3xl border p-5 ${cardCls}`}>
-          <h2 className="text-sm font-black mb-3 flex items-center gap-2">
-            <BookOpen size={16} className="text-amber-400" /> 📓 Private AI Scratchpad Notebooks ("খাতা")
-          </h2>
-          <div className="max-h-[260px] overflow-y-auto space-y-2.5">
+        <div className={`rounded-[28px] p-5 ${podCls}`}>
+          <div className="flex items-center gap-3 mb-4">
+            <div
+              className={`w-10 h-10 rounded-[15px] border flex items-center justify-center shrink-0 ${
+                isDark
+                  ? 'bg-amber-500/15 border-amber-400/25 text-amber-300'
+                  : 'bg-amber-50 border-amber-200/80 text-amber-600'
+              }`}
+            >
+              <BookOpen size={18} />
+            </div>
+            <div>
+              <h2 className={`text-sm font-black tracking-tight ${headingCls}`}>
+                📓 Private AI Scratchpad Notebooks (&quot;খাতা&quot;)
+              </h2>
+              <p className={`text-[11px] ${mutedCls}`}>Encrypted internal drafts before gauntlet review</p>
+            </div>
+          </div>
+
+          <div className="max-h-[280px] overflow-y-auto space-y-3 custom-scrollbar pr-1">
             {notebooks.map((nb) => (
-              <div key={nb.guardianId} className={`p-3 rounded-2xl border space-y-1.5 ${subCardCls}`}>
-                <div className="flex justify-between text-xs font-black text-amber-400">
-                  <span>{nb.ownerBadge || nb.guardianId}</span>
-                  <span className="font-mono text-[10px] text-slate-400">{(nb.entries || []).length} draft(s)</span>
+              <div key={nb.guardianId} className={`p-3.5 rounded-[20px] border space-y-2 ${subPodCls}`}>
+                <div className="flex justify-between items-center text-xs font-black">
+                  <span className={isDark ? 'text-amber-300' : 'text-amber-700'}>{nb.ownerBadge || nb.guardianId}</span>
+                  <span className={`font-mono text-[10px] font-bold ${mutedCls}`}>
+                    {(nb.entries || []).length} draft(s)
+                  </span>
                 </div>
                 {(nb.entries || []).slice(-3).reverse().map((e) => (
                   <div
                     key={e.id}
-                    className={`p-3 rounded-xl border text-[11.5px] ${
+                    className={`p-3 rounded-2xl border text-[11.5px] ${
                       isDark
-                        ? 'bg-[#040712] border-cyan-500/25 text-slate-200'
-                        : 'bg-slate-900 border-slate-700 text-slate-100 shadow-sm'
+                        ? 'bg-[#090818] border-violet-500/25 text-violet-100'
+                        : 'bg-[#1E1B4B] border-indigo-900/60 text-indigo-50 shadow-[0_8px_20px_-10px_rgba(30,27,75,0.45)]'
                     }`}
                   >
-                    <div className="flex justify-between items-center text-[10px] text-slate-400 mb-1">
+                    <div className="flex justify-between items-center text-[10px] text-indigo-200/75 mb-1">
                       <span className="font-bold text-amber-300">{e.title || 'NC Draft'}</span>
                       <span>{e.ts ? new Date(e.ts).toLocaleTimeString() : ''}</span>
                     </div>
                     <div className="font-mono font-black text-cyan-300 break-all">{e.draftNc}</div>
-                    <div className="text-slate-200 mt-1 leading-relaxed">{e.thought}</div>
+                    <div className="text-indigo-100/90 mt-1 leading-relaxed">{e.thought}</div>
                   </div>
                 ))}
                 {(!nb.entries || nb.entries.length === 0) && (
-                  <div className="text-[11px] text-slate-400">খাতা ফাঁকা — পরের ব্যারিয়ার ড্রাফটের অপেক্ষায়।</div>
+                  <div className={`text-[11px] ${mutedCls}`}>খাতা ফাঁকা — পরের ব্যারিয়ার ড্রাফটের অপেক্ষায়।</div>
                 )}
               </div>
             ))}
           </div>
         </div>
 
-        <div className={`rounded-3xl border p-5 ${cardCls}`}>
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm font-black flex items-center gap-2">
-              <Users size={16} className="text-pink-400" /> 🤝 Friendly Peer-to-Peer AI Discussions
-            </h2>
-            <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-pink-500/15 text-pink-400">Vex NCA Excluded</span>
+        <div className={`rounded-[28px] p-5 ${podCls}`}>
+          <div className="flex items-center justify-between gap-2 mb-4">
+            <div className="flex items-center gap-3">
+              <div
+                className={`w-10 h-10 rounded-[15px] border flex items-center justify-center shrink-0 ${
+                  isDark
+                    ? 'bg-fuchsia-500/15 border-fuchsia-400/25 text-fuchsia-300'
+                    : 'bg-fuchsia-50 border-fuchsia-200/80 text-fuchsia-600'
+                }`}
+              >
+                <Users size={18} />
+              </div>
+              <div>
+                <h2 className={`text-sm font-black tracking-tight ${headingCls}`}>
+                  🤝 Friendly Peer-to-Peer AI Discussions
+                </h2>
+                <p className={`text-[11px] ${mutedCls}`}>Cross-squad security brainstorming feed</p>
+              </div>
+            </div>
+            <span
+              className={`text-[10px] font-black px-3 py-1 rounded-full border shrink-0 ${
+                isDark
+                  ? 'bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-400/25'
+                  : 'bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200'
+              }`}
+            >
+              Vex NCA Excluded
+            </span>
           </div>
-          <div className="max-h-[260px] overflow-y-auto space-y-2">
+
+          <div className="max-h-[280px] overflow-y-auto space-y-2.5 custom-scrollbar pr-1">
             {peerMessages.length === 0 ? (
-              <p className="text-xs text-slate-400">Click "🤝 Peer AI Chat" above to let Guardians exchange friendly security ideas!</p>
-            ) : peerMessages.slice(0, 20).map((p) => {
-              let cleanText = String(p.text || '').trim();
-              if (cleanText.startsWith('{') && cleanText.endsWith('}')) {
-                try {
-                  const parsed = JSON.parse(cleanText);
-                  cleanText = String(parsed.opinion || parsed.reply || parsed.message || parsed.text || cleanText);
-                } catch (_) {}
-              }
-              return (
-                <div key={p.id} className={`p-3 rounded-xl border ${subCardCls}`}>
-                  <div className="flex justify-between text-[10.5px] font-bold text-pink-500">
-                    <span>🤝 {p.fromName || p.fromId} → {p.toId}</span>
-                    <span className="text-slate-400">{p.createdAt ? new Date(p.createdAt).toLocaleTimeString() : ''}</span>
+              <div className={`py-12 px-4 rounded-[20px] border text-center text-xs font-semibold ${subPodCls} ${mutedCls}`}>
+                Click &quot;Peer AI&quot; above to let Guardians exchange friendly security ideas!
+              </div>
+            ) : (
+              peerMessages.slice(0, 20).map((p) => {
+                let cleanText = String(p.text || '').trim();
+                if (cleanText.startsWith('{') && cleanText.endsWith('}')) {
+                  try {
+                    const parsed = JSON.parse(cleanText);
+                    cleanText = String(parsed.opinion || parsed.reply || parsed.message || parsed.text || cleanText);
+                  } catch (_) {}
+                }
+                return (
+                  <div key={p.id} className={`p-3.5 rounded-[18px] border ${subPodCls}`}>
+                    <div className="flex justify-between items-center gap-2 text-[10.5px] font-extrabold">
+                      <span className={isDark ? 'text-fuchsia-300' : 'text-fuchsia-700'}>
+                        🤝 {p.fromName || p.fromId} → {p.toId}
+                      </span>
+                      <span className={`font-mono font-normal ${mutedCls}`}>
+                        {p.createdAt ? new Date(p.createdAt).toLocaleTimeString() : ''}
+                      </span>
+                    </div>
+                    <div className={`text-xs mt-1.5 leading-relaxed font-medium ${headingCls}`}>{cleanText}</div>
                   </div>
-                  <div className={`text-xs mt-1 leading-relaxed ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>{cleanText}</div>
-                </div>
-              );
-            })}
+                );
+              })
+            )}
           </div>
         </div>
       </div>

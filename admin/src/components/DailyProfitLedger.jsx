@@ -20,8 +20,66 @@ import {
   Filter,
   Check,
   Copy,
-  BarChart3
+  BarChart3,
+  Loader2
 } from 'lucide-react';
+
+const BotanicalLotusWatermark = ({ className = '' }) => (
+  <svg
+    viewBox="0 0 220 180"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    aria-hidden="true"
+    className={`pointer-events-none select-none ${className}`}
+  >
+    <path
+      d="M110 158C110 158 92 122 92 86C92 52 110 24 110 24C110 24 128 52 128 86C128 122 110 158 110 158Z"
+      stroke="currentColor"
+      strokeWidth="1.2"
+    />
+    <path
+      d="M110 158C110 158 72 134 56 98C42 66 56 36 56 36C56 36 86 58 100 94C112 124 110 158 110 158Z"
+      stroke="currentColor"
+      strokeWidth="1.2"
+    />
+    <path
+      d="M110 158C110 158 148 134 164 98C178 66 164 36 164 36C164 36 134 58 120 94C108 124 110 158 110 158Z"
+      stroke="currentColor"
+      strokeWidth="1.2"
+    />
+    <path
+      d="M110 158C110 158 54 148 28 118C12 100 18 76 18 76C18 76 52 84 78 112C98 134 110 158 110 158Z"
+      stroke="currentColor"
+      strokeWidth="1.1"
+    />
+    <path
+      d="M110 158C110 158 166 148 192 118C208 100 202 76 202 76C202 76 168 84 142 112C122 134 110 158 110 158Z"
+      stroke="currentColor"
+      strokeWidth="1.1"
+    />
+    <path
+      d="M174 52C174 52 184 32 198 20C198 20 200 44 188 60C181 69 174 52 174 52Z"
+      stroke="currentColor"
+      strokeWidth="1.1"
+    />
+    <path
+      d="M168 158C172 120 176 86 186 56"
+      stroke="currentColor"
+      strokeWidth="1"
+      strokeDasharray="2 3"
+    />
+  </svg>
+);
+
+const splitCurrencyParts = (value, decimals = 2) => {
+  const num = Number.isFinite(Number(value)) ? Math.abs(Number(value)) : 0;
+  const formatted = num.toLocaleString(undefined, {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  });
+  const [whole, frac] = formatted.split('.');
+  return { whole, frac };
+};
 
 export default function DailyProfitLedger({ useThemeHook = () => ({ theme: 'dark' }), apiBase }) {
   const { theme } = useThemeHook();
@@ -31,6 +89,7 @@ export default function DailyProfitLedger({ useThemeHook = () => ({ theme: 'dark
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [sendingReport, setSendingReport] = useState(false);
+  const [sendingDateKey, setSendingDateKey] = useState(null);
   const [toastMessage, setToastMessage] = useState(null);
   const [selectedDateFilter, setSelectedDateFilter] = useState('all'); // 'all' | 'today' | 'yesterday' | 'week' | 'month'
   const [copiedKey, setCopiedKey] = useState(null);
@@ -74,6 +133,7 @@ export default function DailyProfitLedger({ useThemeHook = () => ({ theme: 'dark
   // Send Report to Telegram Group
   const handleSendTelegramReport = async (dateKey = null) => {
     setSendingReport(true);
+    setSendingDateKey(dateKey || '__header__');
     try {
       const res = await fetch(`${apiBase}/api/admin/send-profit-report`, {
         method: 'POST',
@@ -90,6 +150,7 @@ export default function DailyProfitLedger({ useThemeHook = () => ({ theme: 'dark
       showToast("নেটওয়ার্ক সমস্যা: " + e.message, "error");
     } finally {
       setSendingReport(false);
+      setSendingDateKey(null);
     }
   };
 
@@ -192,252 +253,369 @@ export default function DailyProfitLedger({ useThemeHook = () => ({ theme: 'dark
     };
   }, [selectedDateFilter, todayData, allTime, filteredHistory]);
 
+  const pearlPod = isDark
+    ? 'bg-[#111022]/95 border border-violet-500/20 shadow-[0_18px_42px_-16px_rgba(6,4,22,0.82)] backdrop-blur-xl'
+    : 'bg-white/95 border border-violet-200/70 shadow-[0_14px_34px_-12px_rgba(124,58,237,0.13)] backdrop-blur-xl';
+
+  const innerRowBase = isDark
+    ? 'bg-[#171530]/80 border border-violet-500/15 hover:border-violet-500/30'
+    : 'bg-[#FBF9FF]/90 border border-violet-100 hover:border-violet-200/90';
+
+  const netProfitParts = splitCurrencyParts(activeMetrics.netProfit, 2);
+  const grossIncomeParts = splitCurrencyParts(activeMetrics.grossIncome, 2);
+  const expensesParts = splitCurrencyParts(activeMetrics.totalExpenses, 2);
+  const savingsParts = splitCurrencyParts(activeMetrics.recommendedSavings, 2);
+  const cashFlowParts = splitCurrencyParts(activeMetrics.netCashFlow, 2);
+
   return (
-    <div className={`p-4 md:p-8 space-y-6 max-w-7xl mx-auto font-sans min-h-screen ${
-      isDark ? 'text-slate-100' : 'text-slate-900'
+    <div className={`p-3 md:p-6 space-y-6 max-w-7xl mx-auto font-sans min-h-screen tp-tab-in ${
+      isDark ? 'text-slate-100' : 'text-[#1E1B4B]'
     }`}>
       
-      {/* Toast Notification */}
+      {/* Floating Botanical Pearl Toast Notification */}
       {toastMessage && (
-        <div className={`fixed top-6 right-6 z-50 flex items-center gap-3 px-4 py-3 rounded-xl shadow-2xl transition-all border ${
+        <div className={`fixed top-6 right-6 z-50 flex items-center gap-3 px-4 py-3 rounded-full shadow-2xl transition-all border backdrop-blur-xl tp-tab-in ${
           toastMessage.type === 'error'
-            ? (isDark ? 'bg-rose-950/90 text-rose-200 border-rose-800' : 'bg-rose-50 text-rose-900 border-rose-200 shadow-lg')
-            : (isDark ? 'bg-emerald-950/90 text-emerald-200 border-emerald-800' : 'bg-emerald-50 text-emerald-900 border-emerald-200 shadow-lg')
+            ? (isDark ? 'bg-[#1f1022]/95 text-rose-200 border-rose-500/40' : 'bg-white/95 text-rose-900 border-rose-200 shadow-[0_12px_28px_-8px_rgba(244,63,94,0.28)]')
+            : (isDark ? 'bg-[#101f22]/95 text-emerald-200 border-emerald-500/40' : 'bg-white/95 text-emerald-900 border-emerald-200 shadow-[0_12px_28px_-8px_rgba(16,185,129,0.28)]')
         }`}>
-          {toastMessage.type === 'error' ? <AlertTriangle size={18} className="text-rose-500" /> : <CheckCircle2 size={18} className="text-emerald-500" />}
-          <span className="text-sm font-semibold">{toastMessage.msg}</span>
+          <span className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${
+            toastMessage.type === 'error'
+              ? (isDark ? 'bg-rose-500/20 text-rose-400' : 'bg-rose-50 text-rose-600')
+              : (isDark ? 'bg-emerald-500/20 text-emerald-400' : 'bg-emerald-50 text-emerald-600')
+          }`}>
+            {toastMessage.type === 'error' ? <AlertTriangle size={15} /> : <CheckCircle2 size={15} />}
+          </span>
+          <span className="text-xs md:text-sm font-bold pr-1">{toastMessage.msg}</span>
         </div>
       )}
 
-      {/* ─── 1. Header Banner ─────────────────────────────────── */}
-      <div className={`p-6 rounded-2xl border relative overflow-hidden backdrop-blur-xl ${
-        isDark 
-          ? 'bg-gradient-to-r from-purple-950/40 via-slate-900/60 to-emerald-950/30 border-purple-900/30 shadow-2xl'
-          : 'bg-gradient-to-r from-purple-50 via-white to-emerald-50 border-purple-100 shadow-sm'
-      }`}>
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 mb-1">
-              <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider ${
-                isDark ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+      {/* ─── 1. Botanical Pearl-Glass Header Pod ─────────────────────────────────── */}
+      <div className={`p-6 md:p-7 rounded-[28px] relative overflow-hidden ${pearlPod}`}>
+        <BotanicalLotusWatermark
+          className={`absolute -right-6 -bottom-8 w-60 h-52 ${
+            isDark ? 'text-violet-400/15' : 'text-violet-400/20'
+          }`}
+        />
+
+        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider border ${
+                isDark
+                  ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                  : 'bg-emerald-50/90 text-emerald-700 border-emerald-200/80'
               }`}>
+                <span className="w-2 h-2 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.85)]" />
                 A-to-Z Financial Audit
               </span>
-              <span className={`text-xs flex items-center gap-1 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+              <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold border ${
+                isDark
+                  ? 'bg-violet-500/15 border-violet-500/30 text-violet-200'
+                  : 'bg-white border-violet-200/80 text-[#7C3AED] shadow-[0_4px_12px_-4px_rgba(124,58,237,0.16)]'
+              }`}>
                 <Sparkles size={12} className="text-amber-500" />
                 ১ টাকারও নিখুঁত হিসাব
               </span>
+              {loading && (
+                <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold border ${
+                  isDark
+                    ? 'bg-white/[0.05] border-violet-500/20 text-violet-300'
+                    : 'bg-violet-50 border-violet-200 text-[#7C3AED]'
+                }`}>
+                  <Loader2 size={12} className="animate-spin" />
+                  লোড হচ্ছে...
+                </span>
+              )}
             </div>
-            <h1 className={`text-2xl md:text-3xl font-black tracking-tight flex items-center gap-3 ${isDark ? 'text-white' : 'text-slate-900'}`}>
-              <BarChart3 className={isDark ? 'text-emerald-400' : 'text-emerald-600'} size={32} />
-              Daily Profit Ledger & Financial Hub
+
+            <h1 className={`text-2xl md:text-3xl font-black tracking-tight flex items-center gap-3 ${
+              isDark ? 'text-white' : 'text-[#1E1B4B]'
+            }`}>
+              <span className="w-11 h-11 rounded-[18px] flex items-center justify-center shrink-0 bg-gradient-to-br from-[#7C3AED] via-[#A855F7] to-[#D946EF] text-white shadow-[0_8px_20px_-6px_rgba(147,51,234,0.55)]">
+                <BarChart3 size={22} />
+              </span>
+              <span>Daily Profit Ledger & Financial Hub</span>
             </h1>
-            <p className={`text-sm mt-1 ${isDark ? 'text-slate-400' : 'text-slate-600 font-medium'}`}>
+
+            <p className={`text-xs md:text-sm max-w-2xl ${isDark ? 'text-slate-400' : 'text-slate-500 font-medium'}`}>
               প্রতিদিনের ট্রেডিং স্প্রেড, ক্যাশআউট ফি, বোনাস খরচ এবং সেভিংস তহবিলের লাইভ অডিট।
             </p>
           </div>
 
-          {/* Quick Actions */}
-          <div className="flex items-center gap-3 shrink-0">
+          {/* Quick Actions (Signature Pill Buttons) */}
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <button
+              type="button"
               onClick={() => handleSendTelegramReport(null)}
               disabled={sendingReport}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-sm shadow-md transition-all cursor-pointer ${
+              className={`flex items-center gap-2 px-5 py-2.5 rounded-full font-extrabold text-xs md:text-sm transition-all cursor-pointer active:scale-[0.98] ${
                 sendingReport
-                  ? (isDark ? 'bg-purple-800/60 text-purple-200 cursor-not-allowed' : 'bg-purple-200 text-purple-700 cursor-not-allowed')
-                  : 'bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white shadow-purple-500/20 hover:scale-[1.02]'
+                  ? (isDark ? 'bg-violet-500/20 border border-violet-500/30 text-violet-200 cursor-not-allowed' : 'bg-violet-100 border border-violet-200 text-[#7C3AED] cursor-not-allowed')
+                  : 'bg-gradient-to-r from-[#7C3AED] via-[#9333EA] to-[#D946EF] hover:brightness-105 text-white shadow-[0_10px_24px_-8px_rgba(147,51,234,0.55)]'
               }`}
             >
-              <Send size={16} className={sendingReport ? 'animate-spin' : ''} />
-              {sendingReport ? 'পাঠানো হচ্ছে...' : 'Telegram গ্রুপে রিপোর্ট পাঠান'}
+              {sendingReport && sendingDateKey === '__header__' ? (
+                <Loader2 size={15} className="animate-spin" />
+              ) : (
+                <Send size={15} />
+              )}
+              <span>{sendingReport ? 'পাঠানো হচ্ছে...' : 'Telegram গ্রুপে রিপোর্ট পাঠান'}</span>
             </button>
 
             <button
+              type="button"
               onClick={() => fetchLedger(true)}
               disabled={refreshing}
-              className={`p-2.5 rounded-xl border transition-all cursor-pointer ${
+              className={`h-10 px-4 rounded-full border text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer active:scale-[0.98] ${
                 isDark 
-                  ? 'bg-slate-800/80 border-slate-700 hover:bg-slate-700 text-slate-300' 
-                  : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700 shadow-sm'
+                  ? 'bg-[#181633] border-violet-500/25 hover:bg-violet-500/20 text-violet-200' 
+                  : 'bg-white border-violet-200/80 hover:bg-violet-50 text-[#1E1B4B] shadow-[0_6px_16px_-6px_rgba(124,58,237,0.18)]'
               }`}
               title="রিফ্রেশ করুন"
             >
-              <RefreshCw size={18} className={refreshing ? 'animate-spin text-purple-500' : ''} />
+              <RefreshCw size={15} className={refreshing ? 'animate-spin text-[#7C3AED]' : ''} />
+              <span className="hidden sm:inline">{refreshing ? 'সিঙ্ক হচ্ছে...' : 'রিফ্রেশ'}</span>
             </button>
           </div>
         </div>
       </div>
 
-      {/* ─── 2. Top Metric Cards ─────────────────────────────── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      {/* ─── 2. Top Metric Pearl Pods (5-Card Grid) ─────────────────────────────── */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
         
         {/* Card 1: Net Profit */}
-        <div className={`p-5 rounded-2xl border transition-all relative overflow-hidden ${
-          activeMetrics.isProfit
-            ? (isDark ? 'bg-emerald-950/20 border-emerald-500/30 shadow-lg shadow-emerald-950/20' : 'bg-emerald-50/90 border-emerald-200 shadow-sm')
-            : (isDark ? 'bg-rose-950/20 border-rose-500/30 shadow-lg shadow-rose-950/20' : 'bg-rose-50/90 border-rose-200 shadow-sm')
-        }`}>
-          <div className="flex items-center justify-between">
-            <span className={`text-xs font-bold uppercase tracking-wider ${
-              activeMetrics.isProfit 
-                ? (isDark ? 'text-emerald-400' : 'text-emerald-800') 
-                : (isDark ? 'text-rose-400' : 'text-rose-800')
-            }`}>
-              {activeMetrics.isProfit ? 'আজকের নিট লাভ (Net Profit)' : 'আজকের নিট ক্ষতি (Net Loss)'}
-            </span>
-            <div className={`p-2 rounded-xl ${
-              activeMetrics.isProfit 
-                ? (isDark ? 'bg-emerald-500/20 text-emerald-400' : 'bg-emerald-100 text-emerald-700') 
-                : (isDark ? 'bg-rose-500/20 text-rose-400' : 'bg-rose-100 text-rose-700')
-            }`}>
-              {activeMetrics.isProfit ? <TrendingUp size={18} /> : <TrendingDown size={18} />}
+        <div className={`group p-5 rounded-[28px] transition-all duration-200 hover:-translate-y-0.5 relative overflow-hidden flex flex-col justify-between ${pearlPod}`}>
+          <div className={`absolute -top-10 -right-10 w-28 h-28 rounded-full blur-2xl pointer-events-none ${
+            activeMetrics.isProfit
+              ? (isDark ? 'bg-emerald-500/15' : 'bg-emerald-200/40')
+              : (isDark ? 'bg-rose-500/15' : 'bg-rose-200/40')
+          }`} />
+          <div className="relative z-10">
+            <div className="flex items-start justify-between gap-2">
+              <span className={`text-[11px] font-extrabold uppercase tracking-wider leading-snug ${
+                activeMetrics.isProfit 
+                  ? (isDark ? 'text-emerald-300' : 'text-emerald-700') 
+                  : (isDark ? 'text-rose-300' : 'text-rose-700')
+              }`}>
+                {activeMetrics.isProfit ? 'আজকের নিট লাভ (Net Profit)' : 'আজকের নিট ক্ষতি (Net Loss)'}
+              </span>
+              <div className={`w-10 h-10 rounded-[16px] flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105 ${
+                activeMetrics.isProfit
+                  ? 'bg-gradient-to-br from-emerald-500 via-teal-500 to-emerald-600 text-white shadow-[0_8px_18px_-6px_rgba(16,185,129,0.55)]'
+                  : 'bg-gradient-to-br from-rose-500 to-pink-600 text-white shadow-[0_8px_18px_-6px_rgba(244,63,94,0.5)]'
+              }`}>
+                {activeMetrics.isProfit ? <TrendingUp size={18} /> : <TrendingDown size={18} />}
+              </div>
+            </div>
+
+            <div className="mt-4 flex items-baseline gap-0.5 tabular-nums flex-wrap">
+              <span className={`text-lg font-black ${
+                activeMetrics.isProfit
+                  ? (isDark ? 'text-emerald-400' : 'text-emerald-600')
+                  : (isDark ? 'text-rose-400' : 'text-rose-600')
+              }`}>
+                {activeMetrics.isProfit ? '+' : '-'}৳
+              </span>
+              <span className={`text-[25px] leading-none font-black tracking-tight ${isDark ? 'text-white' : 'text-[#1E1B4B]'}`}>
+                {netProfitParts.whole}
+              </span>
+              <span className={`text-sm font-bold ${isDark ? 'text-slate-500' : 'text-slate-400/85'}`}>
+                .{netProfitParts.frac}
+              </span>
+              <span className={`text-[10px] font-bold ml-1 ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>BDT</span>
             </div>
           </div>
-          <div className="mt-3">
-            <div className={`text-3xl font-black tracking-tight ${
+
+          <div className={`relative z-10 flex flex-wrap items-center gap-1.5 mt-3.5 pt-3 border-t text-[11px] ${
+            isDark ? 'border-violet-500/15' : 'border-violet-100'
+          }`}>
+            <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-black border ${
               activeMetrics.isProfit 
-                ? (isDark ? 'text-emerald-300' : 'text-emerald-900') 
-                : (isDark ? 'text-rose-300' : 'text-rose-900')
+                ? (isDark ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-emerald-50 text-emerald-700 border-emerald-200/80') 
+                : (isDark ? 'bg-rose-500/15 text-rose-300 border-rose-500/30' : 'bg-rose-50 text-rose-700 border-rose-200/80')
             }`}>
-              {activeMetrics.isProfit ? '+' : '-'}৳{Math.abs(activeMetrics.netProfit).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              <span className="text-xs font-medium ml-1.5 opacity-70">BDT</span>
-            </div>
-            <div className="flex items-center gap-2 mt-2 text-xs">
-              <span className={`px-2 py-0.5 rounded font-black ${
-                activeMetrics.isProfit 
-                  ? (isDark ? 'bg-emerald-500/20 text-emerald-300' : 'bg-emerald-100 text-emerald-800 border border-emerald-200') 
-                  : (isDark ? 'bg-rose-500/20 text-rose-300' : 'bg-rose-100 text-rose-800 border border-rose-200')
-              }`}>
-                {activeMetrics.isProfit ? '✓ লাভজনক (PROFIT)' : '✕ ঘাটতি (LOSS)'}
-              </span>
-              <span className={isDark ? 'text-slate-400' : 'text-slate-600'}>
-                সব খরচ বাদ দিয়ে
-              </span>
-            </div>
+              {activeMetrics.isProfit ? '✓ লাভজনক (PROFIT)' : '✕ ঘাটতি (LOSS)'}
+            </span>
+            <span className={`text-[10px] font-semibold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+              সব খরচ বাদ দিয়ে
+            </span>
           </div>
         </div>
 
         {/* Card 2: Gross Income */}
-        <div className={`p-5 rounded-2xl border transition-all ${
-          isDark ? 'bg-slate-900/60 border-slate-800' : 'bg-white border-slate-200 shadow-sm'
-        }`}>
-          <div className="flex items-center justify-between">
-            <span className={`text-xs font-bold uppercase tracking-wider ${isDark ? 'text-purple-400' : 'text-purple-700'}`}>
-              মোট আয় (Gross Revenue)
-            </span>
-            <div className={`p-2 rounded-xl ${isDark ? 'bg-purple-500/10 text-purple-400' : 'bg-purple-100 text-purple-700'}`}>
-              <DollarSign size={18} />
+        <div className={`group p-5 rounded-[28px] transition-all duration-200 hover:-translate-y-0.5 flex flex-col justify-between ${pearlPod}`}>
+          <div>
+            <div className="flex items-start justify-between gap-2">
+              <span className={`text-[11px] font-extrabold uppercase tracking-wider leading-snug ${
+                isDark ? 'text-violet-300' : 'text-[#7C3AED]'
+              }`}>
+                মোট আয় (Gross Revenue)
+              </span>
+              <div className={`w-10 h-10 rounded-[16px] flex items-center justify-center border shrink-0 transition-transform duration-200 group-hover:scale-105 ${
+                isDark ? 'bg-violet-500/15 border-violet-500/30 text-violet-300' : 'bg-violet-50/90 border-violet-200/80 text-[#7C3AED]'
+              }`}>
+                <DollarSign size={18} />
+              </div>
+            </div>
+
+            <div className="mt-4 flex items-baseline gap-0.5 tabular-nums flex-wrap">
+              <span className={`text-lg font-black ${isDark ? 'text-violet-400' : 'text-[#7C3AED]'}`}>৳</span>
+              <span className={`text-[25px] leading-none font-black tracking-tight ${isDark ? 'text-white' : 'text-[#1E1B4B]'}`}>
+                {grossIncomeParts.whole}
+              </span>
+              <span className={`text-sm font-bold ${isDark ? 'text-slate-500' : 'text-slate-400/85'}`}>
+                .{grossIncomeParts.frac}
+              </span>
+              <span className={`text-[10px] font-bold ml-1 ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>BDT</span>
             </div>
           </div>
-          <div className="mt-3">
-            <div className={`text-3xl font-black tracking-tight ${isDark ? 'text-purple-300' : 'text-purple-900'}`}>
-              ৳{activeMetrics.grossIncome.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              <span className="text-xs font-medium ml-1.5 opacity-70">BDT</span>
-            </div>
-            <div className={`flex items-center gap-2 mt-2 text-xs ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-              <span>স্প্রেড: <b>৳{activeMetrics.spreadProfit.toFixed(0)}</b></span>
-              <span>•</span>
-              <span>উইথড্র ফি: <b>৳{activeMetrics.withdrawFees.toFixed(0)}</b></span>
-            </div>
+
+          <div className={`flex flex-wrap items-center gap-1.5 mt-3.5 pt-3 border-t text-[11px] ${
+            isDark ? 'border-violet-500/15 text-slate-400' : 'border-violet-100 text-slate-500'
+          }`}>
+            <span>স্প্রেড: <b className={isDark ? 'text-violet-200' : 'text-[#1E1B4B]'}>৳{activeMetrics.spreadProfit.toFixed(0)}</b></span>
+            <span>•</span>
+            <span>উইথড্র ফি: <b className={isDark ? 'text-violet-200' : 'text-[#1E1B4B]'}>৳{activeMetrics.withdrawFees.toFixed(0)}</b></span>
           </div>
         </div>
 
         {/* Card 3: Total Expenses */}
-        <div className={`p-5 rounded-2xl border transition-all ${
-          isDark ? 'bg-slate-900/60 border-slate-800' : 'bg-white border-slate-200 shadow-sm'
-        }`}>
-          <div className="flex items-center justify-between">
-            <span className={`text-xs font-bold uppercase tracking-wider ${isDark ? 'text-amber-400' : 'text-amber-700'}`}>
-              সিস্টেম ব্যয় (Expenses)
-            </span>
-            <div className={`p-2 rounded-xl ${isDark ? 'bg-amber-500/10 text-amber-400' : 'bg-amber-100 text-amber-700'}`}>
-              <CreditCard size={18} />
+        <div className={`group p-5 rounded-[28px] transition-all duration-200 hover:-translate-y-0.5 flex flex-col justify-between ${pearlPod}`}>
+          <div>
+            <div className="flex items-start justify-between gap-2">
+              <span className={`text-[11px] font-extrabold uppercase tracking-wider leading-snug ${
+                isDark ? 'text-amber-300' : 'text-amber-700'
+              }`}>
+                সিস্টেম ব্যয় (Expenses)
+              </span>
+              <div className={`w-10 h-10 rounded-[16px] flex items-center justify-center border shrink-0 transition-transform duration-200 group-hover:scale-105 ${
+                isDark ? 'bg-amber-500/15 border-amber-500/30 text-amber-300' : 'bg-amber-50/90 border-amber-200/80 text-amber-600'
+              }`}>
+                <CreditCard size={18} />
+              </div>
+            </div>
+
+            <div className="mt-4 flex items-baseline gap-0.5 tabular-nums flex-wrap">
+              <span className={`text-lg font-black ${isDark ? 'text-amber-400' : 'text-amber-600'}`}>৳</span>
+              <span className={`text-[25px] leading-none font-black tracking-tight ${isDark ? 'text-white' : 'text-[#1E1B4B]'}`}>
+                {expensesParts.whole}
+              </span>
+              <span className={`text-sm font-bold ${isDark ? 'text-slate-500' : 'text-slate-400/85'}`}>
+                .{expensesParts.frac}
+              </span>
+              <span className={`text-[10px] font-bold ml-1 ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>BDT</span>
             </div>
           </div>
-          <div className="mt-3">
-            <div className={`text-3xl font-black tracking-tight ${isDark ? 'text-amber-300' : 'text-amber-900'}`}>
-              ৳{activeMetrics.totalExpenses.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              <span className="text-xs font-medium ml-1.5 opacity-70">BDT</span>
-            </div>
-            <div className={`flex items-center gap-2 mt-2 text-xs ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-              <span>স্পিন: <b>৳{activeMetrics.spinCost.toFixed(0)}</b></span>
-              <span>•</span>
-              <span>রেফারেল: <b>৳{activeMetrics.referralCost.toFixed(0)}</b></span>
-            </div>
+
+          <div className={`flex flex-wrap items-center gap-1.5 mt-3.5 pt-3 border-t text-[11px] ${
+            isDark ? 'border-violet-500/15 text-slate-400' : 'border-violet-100 text-slate-500'
+          }`}>
+            <span>স্পিন: <b className={isDark ? 'text-amber-200' : 'text-[#1E1B4B]'}>৳{activeMetrics.spinCost.toFixed(0)}</b></span>
+            <span>•</span>
+            <span>রেফারেল: <b className={isDark ? 'text-amber-200' : 'text-[#1E1B4B]'}>৳{activeMetrics.referralCost.toFixed(0)}</b></span>
           </div>
         </div>
 
         {/* Card 4: Recommended Savings */}
-        <div className={`p-5 rounded-2xl border transition-all ${
-          isDark ? 'bg-indigo-950/20 border-indigo-500/30' : 'bg-indigo-50/90 border-indigo-200 shadow-sm'
-        }`}>
-          <div className="flex items-center justify-between">
-            <span className={`text-xs font-bold uppercase tracking-wider ${isDark ? 'text-indigo-400' : 'text-indigo-800'}`}>
-              সেভিংস তহবিল (Savings - 70%)
-            </span>
-            <div className={`p-2 rounded-xl ${isDark ? 'bg-indigo-500/20 text-indigo-400' : 'bg-indigo-100 text-indigo-700'}`}>
-              <PiggyBank size={18} />
+        <div className={`group p-5 rounded-[28px] transition-all duration-200 hover:-translate-y-0.5 flex flex-col justify-between ${pearlPod}`}>
+          <div>
+            <div className="flex items-start justify-between gap-2">
+              <span className={`text-[11px] font-extrabold uppercase tracking-wider leading-snug ${
+                isDark ? 'text-indigo-300' : 'text-indigo-700'
+              }`}>
+                সেভিংস তহবিল (Savings - 70%)
+              </span>
+              <div className="w-10 h-10 rounded-[16px] flex items-center justify-center shrink-0 bg-gradient-to-br from-[#7C3AED] via-[#9333EA] to-[#D946EF] text-white shadow-[0_8px_18px_-6px_rgba(147,51,234,0.5)] transition-transform duration-200 group-hover:scale-105">
+                <PiggyBank size={18} />
+              </div>
+            </div>
+
+            <div className="mt-4 flex items-baseline gap-0.5 tabular-nums flex-wrap">
+              <span className={`text-lg font-black ${isDark ? 'text-violet-400' : 'text-[#7C3AED]'}`}>৳</span>
+              <span className={`text-[25px] leading-none font-black tracking-tight ${isDark ? 'text-white' : 'text-[#1E1B4B]'}`}>
+                {savingsParts.whole}
+              </span>
+              <span className={`text-sm font-bold ${isDark ? 'text-slate-500' : 'text-slate-400/85'}`}>
+                .{savingsParts.frac}
+              </span>
+              <span className={`text-[10px] font-bold ml-1 ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>BDT</span>
             </div>
           </div>
-          <div className="mt-3">
-            <div className={`text-3xl font-black tracking-tight ${isDark ? 'text-indigo-300' : 'text-indigo-950'}`}>
-              ৳{activeMetrics.recommendedSavings.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              <span className="text-xs font-medium ml-1.5 opacity-70">BDT</span>
-            </div>
-            <div className={`flex items-center gap-2 mt-2 text-xs ${isDark ? 'text-indigo-400/80' : 'text-indigo-700 font-semibold'}`}>
-              <ShieldCheck size={14} />
-              <span>নিরাপদে ব্যাংকে জমানোর সুপারিশ</span>
-            </div>
+
+          <div className={`flex items-center gap-1.5 mt-3.5 pt-3 border-t text-[11px] font-semibold ${
+            isDark ? 'border-violet-500/15 text-indigo-300/90' : 'border-violet-100 text-indigo-700'
+          }`}>
+            <ShieldCheck size={13} className="shrink-0" />
+            <span className="truncate">নিরাপদে ব্যাংকে জমানোর সুপারিশ</span>
           </div>
         </div>
 
         {/* Card 5: Net Cash Flow (Add Money vs Withdraw) */}
-        <div className={`p-5 rounded-2xl border transition-all ${
-          isDark ? 'bg-cyan-950/20 border-cyan-500/30' : 'bg-cyan-50/90 border-cyan-200 shadow-sm'
-        }`}>
-          <div className="flex items-center justify-between">
-            <span className={`text-xs font-bold uppercase tracking-wider ${isDark ? 'text-cyan-400' : 'text-cyan-800'}`}>
-              নিট ক্যাশ ফ্লো (Cash In vs Out)
-            </span>
-            <div className={`p-2 rounded-xl ${isDark ? 'bg-cyan-500/20 text-cyan-400' : 'bg-cyan-100 text-cyan-700'}`}>
-              <Wallet size={18} />
+        <div className={`group p-5 rounded-[28px] transition-all duration-200 hover:-translate-y-0.5 flex flex-col justify-between ${pearlPod}`}>
+          <div>
+            <div className="flex items-start justify-between gap-2">
+              <span className={`text-[11px] font-extrabold uppercase tracking-wider leading-snug ${
+                isDark ? 'text-cyan-300' : 'text-cyan-700'
+              }`}>
+                নিট ক্যাশ ফ্লো (Cash In vs Out)
+              </span>
+              <div className={`w-10 h-10 rounded-[16px] flex items-center justify-center border shrink-0 transition-transform duration-200 group-hover:scale-105 ${
+                isDark ? 'bg-cyan-500/15 border-cyan-500/30 text-cyan-300' : 'bg-cyan-50/90 border-cyan-200/80 text-cyan-600'
+              }`}>
+                <Wallet size={18} />
+              </div>
+            </div>
+
+            <div className="mt-4 flex items-baseline gap-0.5 tabular-nums flex-wrap">
+              <span className={`text-lg font-black ${isDark ? 'text-cyan-400' : 'text-cyan-600'}`}>
+                {activeMetrics.netCashFlow >= 0 ? '+' : '-'}৳
+              </span>
+              <span className={`text-[25px] leading-none font-black tracking-tight ${isDark ? 'text-white' : 'text-[#1E1B4B]'}`}>
+                {cashFlowParts.whole}
+              </span>
+              <span className={`text-sm font-bold ${isDark ? 'text-slate-500' : 'text-slate-400/85'}`}>
+                .{cashFlowParts.frac}
+              </span>
+              <span className={`text-[10px] font-bold ml-1 ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>BDT</span>
             </div>
           </div>
-          <div className="mt-3">
-            <div className={`text-3xl font-black tracking-tight ${isDark ? 'text-cyan-300' : 'text-cyan-950'}`}>
-              {activeMetrics.netCashFlow >= 0 ? '+' : '-'}৳{Math.abs(activeMetrics.netCashFlow).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              <span className="text-xs font-medium ml-1.5 opacity-70">BDT</span>
-            </div>
-            <div className={`flex items-center gap-2 mt-2 text-xs ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-              <span>ডিপোজিট: <b className={isDark ? 'text-emerald-400' : 'text-emerald-700'}>৳{activeMetrics.depositVolume.toFixed(0)}</b></span>
-              <span>•</span>
-              <span>উইথড্র: <b className={isDark ? 'text-rose-400' : 'text-rose-700'}>৳{activeMetrics.withdrawPaid.toFixed(0)}</b></span>
-            </div>
+
+          <div className={`flex flex-wrap items-center gap-1.5 mt-3.5 pt-3 border-t text-[11px] ${
+            isDark ? 'border-violet-500/15 text-slate-400' : 'border-violet-100 text-slate-500'
+          }`}>
+            <span>ডিপোজিট: <b className={isDark ? 'text-emerald-400' : 'text-emerald-700'}>৳{activeMetrics.depositVolume.toFixed(0)}</b></span>
+            <span>•</span>
+            <span>উইথড্র: <b className={isDark ? 'text-rose-400' : 'text-rose-700'}>৳{activeMetrics.withdrawPaid.toFixed(0)}</b></span>
           </div>
         </div>
 
       </div>
 
-      {/* ─── 3. Detailed Audit Card (A to Z Breakdown) ───────── */}
-      <div className={`p-6 rounded-2xl border backdrop-blur-xl ${
-        isDark ? 'bg-slate-900/70 border-slate-800' : 'bg-white border-slate-200 shadow-sm'
-      }`}>
-        <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b ${
-          isDark ? 'border-slate-800/80' : 'border-slate-200'
+      {/* ─── 3. Detailed Audit Pearl Pod (A to Z Breakdown) ───────── */}
+      <div className={`p-6 md:p-7 rounded-[28px] ${pearlPod}`}>
+        <div className={`flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b ${
+          isDark ? 'border-violet-500/15' : 'border-violet-100'
         }`}>
           <div>
-            <h2 className={`text-lg font-black flex items-center gap-2 ${isDark ? 'text-white' : 'text-slate-900'}`}>
-              <Coins className={isDark ? 'text-purple-400' : 'text-purple-600'} size={20} />
-              A-to-Z হিসাবের খুঁটিনাটি (Financial Balance Sheet)
+            <h2 className={`text-lg font-black flex items-center gap-2.5 ${isDark ? 'text-white' : 'text-[#1E1B4B]'}`}>
+              <span className={`w-9 h-9 rounded-[14px] flex items-center justify-center border ${
+                isDark ? 'bg-violet-500/15 border-violet-500/30 text-violet-300' : 'bg-violet-50 border-violet-200/80 text-[#7C3AED]'
+              }`}>
+                <Coins size={18} />
+              </span>
+              <span>A-to-Z হিসাবের খুঁটিনাটি (Financial Balance Sheet)</span>
             </h2>
-            <p className={`text-xs mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+            <p className={`text-xs mt-1.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
               গ্যাস ফি সম্পূর্ণ ইউজারের ব্যালেন্স থেকে কর্তিত এবং উইথড্র ফি সরাসরি আপনার পকেটে আয় হিসেবে যুক্ত।
             </p>
           </div>
 
-          {/* Date Filter Tabs */}
-          <div className={`flex items-center gap-1.5 p-1 rounded-xl border ${
-            isDark ? 'bg-slate-950/60 border-slate-800' : 'bg-slate-100 border-slate-200'
+          {/* Pill-Shaped Date Filter Tabs */}
+          <div className={`flex flex-wrap items-center gap-1 p-1.5 rounded-full border self-start lg:self-auto ${
+            isDark
+              ? 'bg-[#0b0a18]/90 border-violet-500/20'
+              : 'bg-[#F6F3FF]/90 border-violet-200/70'
           }`}>
             {[
               { id: 'all', label: 'সব দিন (All)' },
@@ -448,13 +626,14 @@ export default function DailyProfitLedger({ useThemeHook = () => ({ theme: 'dark
             ].map(tab => (
               <button
                 key={tab.id}
+                type="button"
                 onClick={() => setSelectedDateFilter(tab.id)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold transition-all cursor-pointer ${
                   selectedDateFilter === tab.id
-                    ? 'bg-purple-600 text-white shadow'
+                    ? 'bg-gradient-to-r from-[#7C3AED] via-[#9333EA] to-[#C026D3] text-white shadow-[0_6px_16px_-4px_rgba(147,51,234,0.55)]'
                     : (isDark 
-                        ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50' 
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/70')
+                        ? 'text-slate-400 hover:text-white hover:bg-violet-500/10' 
+                        : 'text-slate-600 hover:text-[#1E1B4B] hover:bg-white/90')
                 }`}
               >
                 {tab.label}
@@ -463,192 +642,304 @@ export default function DailyProfitLedger({ useThemeHook = () => ({ theme: 'dark
           </div>
         </div>
 
-        {/* Detailed Two-Column Breakdown */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6">
-          
-          {/* Left: আয়ের খাত (Inflows / Revenues) */}
-          <div className="space-y-3">
-            <div className={`flex items-center gap-2 text-xs font-black uppercase tracking-wider pb-2 border-b ${
-              isDark ? 'text-emerald-400 border-emerald-900/30' : 'text-emerald-800 border-emerald-200'
-            }`}>
-              <ArrowDownLeft size={16} />
-              আয়ের উৎস সমূহ (Inflows & Revenue Streams)
+        {/* Animated Period Content */}
+        <div key={selectedDateFilter} className="tp-tab-in">
+          {/* Detailed Two-Column Breakdown */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6">
+            
+            {/* Left: আয়ের খাত (Inflows / Revenues) */}
+            <div className="space-y-3">
+              <div className={`flex items-center justify-between pb-2.5 border-b ${
+                isDark ? 'border-emerald-500/20' : 'border-emerald-100'
+              }`}>
+                <div className={`flex items-center gap-2 text-xs font-black uppercase tracking-wider ${
+                  isDark ? 'text-emerald-300' : 'text-emerald-700'
+                }`}>
+                  <span className={`w-6 h-6 rounded-full flex items-center justify-center border ${
+                    isDark ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400' : 'bg-emerald-50 border-emerald-200 text-emerald-600'
+                  }`}>
+                    <ArrowDownLeft size={13} />
+                  </span>
+                  <span>আয়ের উৎস সমূহ (Inflows & Revenue Streams)</span>
+                </div>
+              </div>
+
+              <div className="space-y-2.5 text-sm">
+                <div className={`flex justify-between items-center py-3 px-4 rounded-2xl transition-colors ${innerRowBase}`}>
+                  <div className="flex items-center gap-2.5">
+                    <span className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 border ${
+                      isDark ? 'bg-violet-500/15 border-violet-500/30 text-violet-300' : 'bg-violet-50 border-violet-200 text-[#7C3AED]'
+                    }`}>
+                      <Check size={12} strokeWidth={2.75} />
+                    </span>
+                    <span className={isDark ? 'text-slate-200 font-medium' : 'text-[#1E1B4B] font-semibold'}>
+                      🛒 মোট ক্রিপ্টো ক্রয় ভলিউম (Buy Inflow)
+                    </span>
+                  </div>
+                  <span className={`font-black font-mono tabular-nums ${isDark ? 'text-white' : 'text-[#1E1B4B]'}`}>
+                    ৳{activeMetrics.buyVolume.toLocaleString()} BDT
+                  </span>
+                </div>
+
+                <div className={`flex justify-between items-center py-3 px-4 rounded-2xl transition-colors ${innerRowBase}`}>
+                  <div className="flex items-center gap-2.5">
+                    <span className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 border ${
+                      isDark ? 'bg-violet-500/15 border-violet-500/30 text-violet-300' : 'bg-violet-50 border-violet-200 text-[#7C3AED]'
+                    }`}>
+                      <Check size={12} strokeWidth={2.75} />
+                    </span>
+                    <span className={isDark ? 'text-slate-200 font-medium' : 'text-[#1E1B4B] font-semibold'}>
+                      🔄 মোট ক্রিপ্টো বিক্রয় ভলিউম (Sell Outflow)
+                    </span>
+                  </div>
+                  <span className={`font-black font-mono tabular-nums ${isDark ? 'text-white' : 'text-[#1E1B4B]'}`}>
+                    ৳{activeMetrics.sellVolume.toLocaleString()} BDT
+                  </span>
+                </div>
+
+                <div className={`flex justify-between items-center py-3 px-4 rounded-2xl border transition-colors ${
+                  isDark ? 'bg-emerald-500/[0.08] border-emerald-500/25' : 'bg-emerald-50/75 border-emerald-200/80'
+                }`}>
+                  <div className="flex items-center gap-2.5">
+                    <span className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 border ${
+                      isDark ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300' : 'bg-white border-emerald-200 text-emerald-600'
+                    }`}>
+                      <Check size={12} strokeWidth={2.75} />
+                    </span>
+                    <span className={`font-bold ${isDark ? 'text-emerald-200' : 'text-emerald-900'}`}>
+                      📈 ক্রিপ্টো ট্রেডিং স্প্রেড মার্জিন লাভ (Spread Profit)
+                    </span>
+                  </div>
+                  <span className={`font-black font-mono tabular-nums ${isDark ? 'text-emerald-300' : 'text-emerald-700'}`}>
+                    +৳{activeMetrics.spreadProfit.toFixed(2)} BDT
+                  </span>
+                </div>
+
+                <div className={`flex justify-between items-center py-3 px-4 rounded-2xl border transition-colors ${
+                  isDark ? 'bg-emerald-500/[0.08] border-emerald-500/25' : 'bg-emerald-50/75 border-emerald-200/80'
+                }`}>
+                  <div className="flex items-center gap-2.5">
+                    <span className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 border ${
+                      isDark ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300' : 'bg-white border-emerald-200 text-emerald-600'
+                    }`}>
+                      <Check size={12} strokeWidth={2.75} />
+                    </span>
+                    <span className={`font-bold ${isDark ? 'text-emerald-200' : 'text-emerald-900'}`}>
+                      💳 ক্যাশআউট সার্ভিস ফি আয় (Withdrawal Fees)
+                    </span>
+                  </div>
+                  <span className={`font-black font-mono tabular-nums ${isDark ? 'text-emerald-300' : 'text-emerald-700'}`}>
+                    +৳{activeMetrics.withdrawFees.toFixed(2)} BDT
+                  </span>
+                </div>
+
+                <div className={`flex justify-between items-center py-3 px-4 rounded-2xl text-xs transition-colors ${innerRowBase}`}>
+                  <span className={isDark ? 'text-slate-400 font-medium' : 'text-slate-600 font-medium'}>
+                    ⛽ ব্লকচেইন গ্যাস ফি (On-chain Gas)
+                  </span>
+                  <span className={`px-2.5 py-0.5 rounded-full font-mono font-bold border ${
+                    isDark ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300' : 'bg-emerald-50 border-emerald-200/80 text-emerald-700'
+                  }`}>
+                    ৳০.০০ (ইউজার বহন করে)
+                  </span>
+                </div>
+              </div>
             </div>
 
-            <div className="space-y-2.5 text-sm">
-              <div className={`flex justify-between items-center py-2.5 px-3.5 rounded-xl border ${
-                isDark ? 'bg-slate-950/40 border-slate-800/60' : 'bg-slate-50 border-slate-200'
+            {/* Right: ব্যয়ের খাত (Expenses) */}
+            <div className="space-y-3">
+              <div className={`flex items-center justify-between pb-2.5 border-b ${
+                isDark ? 'border-rose-500/20' : 'border-rose-100'
               }`}>
-                <span className={isDark ? 'text-slate-300' : 'text-slate-700 font-medium'}>🛒 মোট ক্রিপ্টো ক্রয় ভলিউম (Buy Inflow)</span>
-                <span className={`font-bold ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>৳{activeMetrics.buyVolume.toLocaleString()} BDT</span>
+                <div className={`flex items-center gap-2 text-xs font-black uppercase tracking-wider ${
+                  isDark ? 'text-rose-300' : 'text-rose-700'
+                }`}>
+                  <span className={`w-6 h-6 rounded-full flex items-center justify-center border ${
+                    isDark ? 'bg-rose-500/15 border-rose-500/30 text-rose-400' : 'bg-rose-50 border-rose-200 text-rose-600'
+                  }`}>
+                    <ArrowUpRight size={13} />
+                  </span>
+                  <span>সিস্টেম ব্যয় সমূহ (Platform Expenses)</span>
+                </div>
               </div>
 
-              <div className={`flex justify-between items-center py-2.5 px-3.5 rounded-xl border ${
-                isDark ? 'bg-slate-950/40 border-slate-800/60' : 'bg-slate-50 border-slate-200'
-              }`}>
-                <span className={isDark ? 'text-slate-300' : 'text-slate-700 font-medium'}>🔄 মোট ক্রিপ্টো বিক্রয় ভলিউম (Sell Outflow)</span>
-                <span className={`font-bold ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>৳{activeMetrics.sellVolume.toLocaleString()} BDT</span>
-              </div>
+              <div className="space-y-2.5 text-sm">
+                <div className={`flex justify-between items-center py-3 px-4 rounded-2xl border transition-colors ${
+                  isDark ? 'bg-rose-500/[0.08] border-rose-500/25' : 'bg-rose-50/75 border-rose-200/80'
+                }`}>
+                  <span className={isDark ? 'text-rose-200 font-medium' : 'text-rose-900 font-semibold'}>
+                    🎰 ডেইলি স্পিন রিওয়ার্ড বিতরণ (Spin Wins)
+                  </span>
+                  <span className={`font-black font-mono tabular-nums ${isDark ? 'text-rose-300' : 'text-rose-700'}`}>
+                    -৳{activeMetrics.spinCost.toFixed(2)} BDT
+                  </span>
+                </div>
 
-              <div className={`flex justify-between items-center py-2.5 px-3.5 rounded-xl border ${
-                isDark ? 'bg-emerald-950/20 border-emerald-800/40' : 'bg-emerald-50 border-emerald-200'
-              }`}>
-                <span className={`font-semibold ${isDark ? 'text-emerald-300' : 'text-emerald-900'}`}>📈 ক্রিপ্টো ট্রেডিং স্প্রেড মার্জিন লাভ (Spread Profit)</span>
-                <span className={`font-black ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}>+৳{activeMetrics.spreadProfit.toFixed(2)} BDT</span>
-              </div>
+                <div className={`flex justify-between items-center py-3 px-4 rounded-2xl border transition-colors ${
+                  isDark ? 'bg-rose-500/[0.08] border-rose-500/25' : 'bg-rose-50/75 border-rose-200/80'
+                }`}>
+                  <span className={isDark ? 'text-rose-200 font-medium' : 'text-rose-900 font-semibold'}>
+                    👥 রেফারেল বোনাস কমিশন বিতরণ (Referral ৳5)
+                  </span>
+                  <span className={`font-black font-mono tabular-nums ${isDark ? 'text-rose-300' : 'text-rose-700'}`}>
+                    -৳{activeMetrics.referralCost.toFixed(2)} BDT
+                  </span>
+                </div>
 
-              <div className={`flex justify-between items-center py-2.5 px-3.5 rounded-xl border ${
-                isDark ? 'bg-emerald-950/20 border-emerald-800/40' : 'bg-emerald-50 border-emerald-200'
-              }`}>
-                <span className={`font-semibold ${isDark ? 'text-emerald-300' : 'text-emerald-900'}`}>💳 ক্যাশআউট সার্ভিস ফি আয় (Withdrawal Fees)</span>
-                <span className={`font-black ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}>+৳{activeMetrics.withdrawFees.toFixed(2)} BDT</span>
-              </div>
+                <div className={`flex justify-between items-center py-3 px-4 rounded-2xl text-xs transition-colors ${innerRowBase}`}>
+                  <span className={isDark ? 'text-slate-400 font-medium' : 'text-slate-600 font-medium'}>
+                    🏦 বিকাশ/নগদ সেন্ড মানি চার্জ
+                  </span>
+                  <span className={`px-2.5 py-0.5 rounded-full font-mono font-bold border ${
+                    isDark ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300' : 'bg-emerald-50 border-emerald-200/80 text-emerald-700'
+                  }`}>
+                    ৳০.০০ (ইউজার ফি থেকে মেটানো)
+                  </span>
+                </div>
 
-              <div className={`flex justify-between items-center py-2.5 px-3.5 rounded-xl border text-xs ${
-                isDark ? 'bg-slate-950/40 border-slate-800/60' : 'bg-slate-50 border-slate-200'
-              }`}>
-                <span className={isDark ? 'text-slate-400' : 'text-slate-600'}>⛽ ব্লকচেইন গ্যাস ফি (On-chain Gas)</span>
-                <span className={`font-mono font-bold ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}>৳০.০০ (ইউজার বহন করে)</span>
+                <div className={`flex justify-between items-center py-3 px-4 rounded-2xl text-xs transition-colors ${innerRowBase}`}>
+                  <span className={isDark ? 'text-slate-400 font-medium' : 'text-slate-600 font-medium'}>
+                    🛡️ সার্ভার ও ডাটাবেস অপ্টিমাইজেশন
+                  </span>
+                  <span className={`px-2.5 py-0.5 rounded-full font-mono font-bold border ${
+                    isDark ? 'bg-violet-500/15 border-violet-500/30 text-violet-200' : 'bg-violet-50 border-violet-200/80 text-[#7C3AED]'
+                  }`}>
+                    ইনক্লুডেড
+                  </span>
+                </div>
+
+                <div className={`flex justify-between items-center py-3 px-4 rounded-2xl border font-bold ${
+                  isDark ? 'bg-amber-500/[0.1] border-amber-500/30' : 'bg-amber-50/85 border-amber-200/80'
+                }`}>
+                  <span className={isDark ? 'text-amber-200' : 'text-amber-900'}>
+                    📉 মোট পরিচালন খরচ (Total Deductions)
+                  </span>
+                  <span className={`font-black font-mono tabular-nums ${isDark ? 'text-amber-300' : 'text-amber-700'}`}>
+                    -৳{activeMetrics.totalExpenses.toFixed(2)} BDT
+                  </span>
+                </div>
               </div>
             </div>
+
           </div>
 
-          {/* Right: ব্যয়ের খাত (Expenses) */}
-          <div className="space-y-3">
-            <div className={`flex items-center gap-2 text-xs font-black uppercase tracking-wider pb-2 border-b ${
-              isDark ? 'text-rose-400 border-rose-900/30' : 'text-rose-800 border-rose-200'
-            }`}>
-              <ArrowUpRight size={16} />
-              সিস্টেম ব্যয় সমূহ (Platform Expenses)
-            </div>
-
-            <div className="space-y-2.5 text-sm">
-              <div className={`flex justify-between items-center py-2.5 px-3.5 rounded-xl border ${
-                isDark ? 'bg-rose-950/20 border-rose-800/40' : 'bg-rose-50 border-rose-200'
-              }`}>
-                <span className={isDark ? 'text-rose-300' : 'text-rose-900 font-medium'}>🎰 ডেইলি স্পিন রিওয়ার্ড বিতরণ (Spin Wins)</span>
-                <span className={`font-black ${isDark ? 'text-rose-400' : 'text-rose-700'}`}>-৳{activeMetrics.spinCost.toFixed(2)} BDT</span>
-              </div>
-
-              <div className={`flex justify-between items-center py-2.5 px-3.5 rounded-xl border ${
-                isDark ? 'bg-rose-950/20 border-rose-800/40' : 'bg-rose-50 border-rose-200'
-              }`}>
-                <span className={isDark ? 'text-rose-300' : 'text-rose-900 font-medium'}>👥 রেফারেল বোনাস কমিশন বিতরণ (Referral ৳5)</span>
-                <span className={`font-black ${isDark ? 'text-rose-400' : 'text-rose-700'}`}>-৳{activeMetrics.referralCost.toFixed(2)} BDT</span>
-              </div>
-
-              <div className={`flex justify-between items-center py-2.5 px-3.5 rounded-xl border ${
-                isDark ? 'bg-slate-950/40 border-slate-800/60' : 'bg-slate-50 border-slate-200'
-              }`}>
-                <span className={isDark ? 'text-slate-400' : 'text-slate-600'}>🏦 বিকাশ/নগদ সেন্ড মানি চার্জ</span>
-                <span className={`font-mono font-bold ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}>৳০.০০ (ইউজার ফি থেকে মেটানো)</span>
-              </div>
-
-              <div className={`flex justify-between items-center py-2.5 px-3.5 rounded-xl border ${
-                isDark ? 'bg-slate-950/40 border-slate-800/60' : 'bg-slate-50 border-slate-200'
-              }`}>
-                <span className={isDark ? 'text-slate-400' : 'text-slate-600'}>🛡️ সার্ভার ও ডাটাবেস অপ্টিমাইজেশন</span>
-                <span className={`font-mono font-medium ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>ইনক্লুডেড</span>
-              </div>
-
-              <div className={`flex justify-between items-center py-2.5 px-3.5 rounded-xl border font-bold ${
-                isDark ? 'bg-amber-950/20 border-amber-800/40' : 'bg-amber-50 border-amber-200'
-              }`}>
-                <span className={isDark ? 'text-amber-300' : 'text-amber-900'}>📉 মোট পরিচালন খরচ (Total Deductions)</span>
-                <span className={isDark ? 'text-amber-400' : 'text-amber-700'}>-৳{activeMetrics.totalExpenses.toFixed(2)} BDT</span>
-              </div>
-            </div>
-          </div>
-
-        </div>
-
-        {/* Cash Flow Summary Bar */}
-        <div className={`mt-6 p-4 rounded-xl border grid grid-cols-1 sm:grid-cols-3 gap-4 ${
-          isDark ? 'bg-slate-950/60 border-slate-800' : 'bg-slate-50 border-slate-200'
-        }`}>
-          <div className="flex items-center gap-3">
-            <div className={`p-2.5 rounded-lg ${isDark ? 'bg-emerald-500/20 text-emerald-400' : 'bg-emerald-100 text-emerald-700'}`}>
-              <ArrowDownLeft size={20} />
-            </div>
-            <div>
-              <div className={`text-xs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>মোট Add Money (ডিপোজিট)</div>
-              <div className={`text-base font-black ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}>
-                +৳{activeMetrics.depositVolume.toLocaleString()} BDT <span className={`text-xs font-normal ${isDark ? 'text-slate-500' : 'text-slate-500'}`}>({activeMetrics.depositCount}টি সফল)</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <div className={`p-2.5 rounded-lg ${isDark ? 'bg-rose-500/20 text-rose-400' : 'bg-rose-100 text-rose-700'}`}>
-              <ArrowUpRight size={20} />
-            </div>
-            <div>
-              <div className={`text-xs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>মোট Cash Out (উইথড্র পেইড)</div>
-              <div className={`text-base font-black ${isDark ? 'text-rose-400' : 'text-rose-700'}`}>
-                -৳{activeMetrics.withdrawPaid.toLocaleString()} BDT <span className={`text-xs font-normal ${isDark ? 'text-slate-500' : 'text-slate-500'}`}>({activeMetrics.withdrawCount}টি পেইড)</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <div className={`p-2.5 rounded-lg ${isDark ? 'bg-cyan-500/20 text-cyan-400' : 'bg-cyan-100 text-cyan-700'}`}>
-              <Wallet size={20} />
-            </div>
-            <div>
-              <div className={`text-xs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>নিট ক্যাশ ব্যালেন্স পরিবর্তন</div>
-              <div className={`text-base font-black ${isDark ? 'text-cyan-300' : 'text-cyan-800'}`}>
-                {activeMetrics.netCashFlow >= 0 ? '+' : '-'}৳{Math.abs(activeMetrics.netCashFlow).toLocaleString()} BDT
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* ─── Bottom Line Divider & Final Verdict ─────────────── */}
-        <div className={`mt-8 pt-6 border-t ${isDark ? 'border-slate-800' : 'border-slate-200'}`}>
-          <div className={`p-5 rounded-2xl border flex flex-col md:flex-row md:items-center justify-between gap-4 ${
-            activeMetrics.isProfit
-              ? (isDark 
-                  ? 'bg-gradient-to-r from-emerald-950/40 to-slate-900 border-emerald-500/40' 
-                  : 'bg-gradient-to-r from-emerald-50 to-white border-emerald-200 shadow-sm')
-              : (isDark 
-                  ? 'bg-gradient-to-r from-rose-950/40 to-slate-900 border-rose-500/40' 
-                  : 'bg-gradient-to-r from-rose-50 to-white border-rose-200 shadow-sm')
+          {/* Cash Flow Summary Bar (Sleek Inner Pearl Strip) */}
+          <div className={`mt-6 p-4 rounded-[22px] border grid grid-cols-1 sm:grid-cols-3 gap-4 ${
+            isDark ? 'bg-[#0c0b1a]/80 border-violet-500/20' : 'bg-[#FBF9FF] border-violet-200/70'
           }`}>
-            <div>
-              <span className={`text-xs font-black uppercase tracking-wider ${
-                activeMetrics.isProfit 
-                  ? (isDark ? 'text-emerald-400' : 'text-emerald-800') 
-                  : (isDark ? 'text-rose-400' : 'text-rose-800')
+            <div className="flex items-center gap-3.5">
+              <div className={`w-11 h-11 rounded-[16px] flex items-center justify-center border shrink-0 ${
+                isDark ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300' : 'bg-emerald-50 border-emerald-200/80 text-emerald-600'
               }`}>
-                {activeMetrics.isProfit ? '🎉 চূড়ান্ত ফলাফল: নিখুঁত লাভ (Net Profit Confirmed)' : '⚠️ চূড়ান্ত ফলাফল: ঘাটতি'}
-              </span>
-              <div className={`text-2xl md:text-3xl font-black mt-1 ${
-                activeMetrics.isProfit 
-                  ? (isDark ? 'text-emerald-300' : 'text-emerald-900') 
-                  : (isDark ? 'text-rose-300' : 'text-rose-900')
-              }`}>
-                {activeMetrics.isProfit ? '+' : '-'}৳{Math.abs(activeMetrics.netProfit).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} BDT
-              </div>
-              <p className={`text-xs mt-1 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                {activeMetrics.isProfit 
-                  ? 'সব ধরণের অপারেশনাল খরচ ও বোনাস বিতরণের পর আপনার ব্যবসায়ের খাঁটি নিট আয়।'
-                  : 'খরচ আয়ের চেয়ে সাময়িকভাবে বেশি। স্পিন বা রেফারেল রেট সমন্বয় করুন।'}
-              </p>
-            </div>
-
-            {/* Savings Strategy Card */}
-            <div className={`flex items-center gap-4 p-3.5 rounded-xl border shrink-0 ${
-              isDark ? 'bg-slate-950/80 border-slate-800' : 'bg-indigo-50/80 border-indigo-200'
-            }`}>
-              <div className={`p-3 rounded-xl ${isDark ? 'bg-indigo-500/20 text-indigo-400' : 'bg-indigo-100 text-indigo-700'}`}>
-                <PiggyBank size={24} />
+                <ArrowDownLeft size={20} />
               </div>
               <div>
-                <div className={`text-xs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>প্রস্তাবিত সেভিংস তহবিল (৭০%)</div>
-                <div className={`text-lg font-black ${isDark ? 'text-indigo-300' : 'text-indigo-900'}`}>
-                  ৳{activeMetrics.recommendedSavings.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} BDT
+                <div className={`text-xs font-bold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>মোট Add Money (ডিপোজিট)</div>
+                <div className={`text-base font-black font-mono tabular-nums ${isDark ? 'text-emerald-300' : 'text-emerald-700'}`}>
+                  +৳{activeMetrics.depositVolume.toLocaleString()} BDT{' '}
+                  <span className={`text-[11px] font-sans font-semibold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                    ({activeMetrics.depositCount}টি সফল)
+                  </span>
                 </div>
-                <div className={`text-[11px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>বাকি ৩০% (৳{(activeMetrics.netProfit * 0.3).toFixed(2)}) লিকুইডিটি বাফার</div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3.5">
+              <div className={`w-11 h-11 rounded-[16px] flex items-center justify-center border shrink-0 ${
+                isDark ? 'bg-rose-500/15 border-rose-500/30 text-rose-300' : 'bg-rose-50 border-rose-200/80 text-rose-600'
+              }`}>
+                <ArrowUpRight size={20} />
+              </div>
+              <div>
+                <div className={`text-xs font-bold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>মোট Cash Out (উইথড্র পেইড)</div>
+                <div className={`text-base font-black font-mono tabular-nums ${isDark ? 'text-rose-300' : 'text-rose-700'}`}>
+                  -৳{activeMetrics.withdrawPaid.toLocaleString()} BDT{' '}
+                  <span className={`text-[11px] font-sans font-semibold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                    ({activeMetrics.withdrawCount}টি পেইড)
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3.5">
+              <div className={`w-11 h-11 rounded-[16px] flex items-center justify-center border shrink-0 ${
+                isDark ? 'bg-cyan-500/15 border-cyan-500/30 text-cyan-300' : 'bg-cyan-50 border-cyan-200/80 text-cyan-600'
+              }`}>
+                <Wallet size={20} />
+              </div>
+              <div>
+                <div className={`text-xs font-bold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>নিট ক্যাশ ব্যালেন্স পরিবর্তন</div>
+                <div className={`text-base font-black font-mono tabular-nums ${isDark ? 'text-cyan-300' : 'text-[#1E1B4B]'}`}>
+                  {activeMetrics.netCashFlow >= 0 ? '+' : '-'}৳{Math.abs(activeMetrics.netCashFlow).toLocaleString()} BDT
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* ─── Bottom Line Divider & Final Verdict ─────────────── */}
+          <div className={`mt-6 pt-6 border-t ${isDark ? 'border-violet-500/15' : 'border-violet-100'}`}>
+            <div className={`p-5 md:p-6 rounded-[24px] border flex flex-col md:flex-row md:items-center justify-between gap-5 ${
+              activeMetrics.isProfit
+                ? (isDark 
+                    ? 'bg-gradient-to-r from-emerald-950/35 via-[#14132b] to-violet-950/30 border-emerald-500/30' 
+                    : 'bg-gradient-to-r from-emerald-50/80 via-white to-violet-50/70 border-emerald-200/80')
+                : (isDark 
+                    ? 'bg-gradient-to-r from-rose-950/35 via-[#14132b] to-violet-950/30 border-rose-500/30' 
+                    : 'bg-gradient-to-r from-rose-50/80 via-white to-violet-50/70 border-rose-200/80')
+            }`}>
+              <div>
+                <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider border ${
+                  activeMetrics.isProfit 
+                    ? (isDark ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300' : 'bg-emerald-50 border-emerald-200/80 text-emerald-700') 
+                    : (isDark ? 'bg-rose-500/15 border-rose-500/30 text-rose-300' : 'bg-rose-50 border-rose-200/80 text-rose-700')
+                }`}>
+                  {activeMetrics.isProfit ? '🎉 চূড়ান্ত ফলাফল: নিখুঁত লাভ (Net Profit Confirmed)' : '⚠️ চূড়ান্ত ফলাফল: ঘাটতি'}
+                </span>
+                <div className="mt-2.5 flex items-baseline gap-1 tabular-nums">
+                  <span className={`text-xl font-black ${
+                    activeMetrics.isProfit
+                      ? (isDark ? 'text-emerald-400' : 'text-emerald-600')
+                      : (isDark ? 'text-rose-400' : 'text-rose-600')
+                  }`}>
+                    {activeMetrics.isProfit ? '+' : '-'}৳
+                  </span>
+                  <span className={`text-3xl md:text-4xl font-black tracking-tight ${
+                    isDark ? 'text-white' : 'text-[#1E1B4B]'
+                  }`}>
+                    {netProfitParts.whole}
+                  </span>
+                  <span className={`text-lg font-bold ${isDark ? 'text-slate-500' : 'text-slate-400/85'}`}>
+                    .{netProfitParts.frac}
+                  </span>
+                  <span className={`text-xs font-bold ml-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>BDT</span>
+                </div>
+                <p className={`text-xs mt-1.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                  {activeMetrics.isProfit 
+                    ? 'সব ধরণের অপারেশনাল খরচ ও বোনাস বিতরণের পর আপনার ব্যবসায়ের খাঁটি নিট আয়।'
+                    : 'খরচ আয়ের চেয়ে সাময়িকভাবে বেশি। স্পিন বা রেফারেল রেট সমন্বয় করুন।'}
+                </p>
+              </div>
+
+              {/* Savings Strategy Pearl Card */}
+              <div className={`flex items-center gap-4 p-4 rounded-[20px] border shrink-0 ${
+                isDark
+                  ? 'bg-[#111022]/90 border-violet-500/25'
+                  : 'bg-white/95 border-violet-200/80 shadow-[0_8px_22px_-10px_rgba(124,58,237,0.18)]'
+              }`}>
+                <div className="w-12 h-12 rounded-[16px] flex items-center justify-center shrink-0 bg-gradient-to-br from-[#7C3AED] via-[#A855F7] to-[#D946EF] text-white shadow-[0_8px_18px_-6px_rgba(147,51,234,0.5)]">
+                  <PiggyBank size={22} />
+                </div>
+                <div>
+                  <div className={`text-xs font-bold ${isDark ? 'text-violet-300' : 'text-[#7C3AED]'}`}>
+                    প্রস্তাবিত সেভিংস তহবিল (৭০%)
+                  </div>
+                  <div className={`text-lg font-black tabular-nums ${isDark ? 'text-white' : 'text-[#1E1B4B]'}`}>
+                    ৳{activeMetrics.recommendedSavings.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} BDT
+                  </div>
+                  <div className={`text-[11px] font-medium ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                    বাকি ৩০% (৳{(activeMetrics.netProfit * 0.3).toFixed(2)}) লিকুইডিটি বাফার
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -656,50 +947,63 @@ export default function DailyProfitLedger({ useThemeHook = () => ({ theme: 'dark
 
       </div>
 
-      {/* ─── 4. Historical Date-by-Date Audit Table ──────────── */}
-      <div className={`p-6 rounded-2xl border backdrop-blur-xl ${
-        isDark ? 'bg-slate-900/70 border-slate-800' : 'bg-white border-slate-200 shadow-sm'
-      }`}>
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
+      {/* ─── 4. Historical Date-by-Date Audit Table Pearl Pod ──────────── */}
+      <div className={`rounded-[28px] overflow-hidden ${pearlPod}`}>
+        <div className={`px-6 py-5 border-b flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+          isDark ? 'border-violet-500/15 bg-violet-500/[0.04]' : 'border-violet-100 bg-[#FBF9FF]/80'
+        }`}>
           <div>
-            <h3 className={`text-lg font-black flex items-center gap-2 ${isDark ? 'text-white' : 'text-slate-900'}`}>
-              <Calendar className={isDark ? 'text-emerald-400' : 'text-emerald-600'} size={20} />
-              তারিখভিত্তিক দৈনিক হিস্ট্রি লেজার (Date-by-Date Records)
+            <h3 className={`text-lg font-black flex items-center gap-2.5 ${isDark ? 'text-white' : 'text-[#1E1B4B]'}`}>
+              <span className={`w-9 h-9 rounded-[14px] flex items-center justify-center border ${
+                isDark ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300' : 'bg-emerald-50 border-emerald-200/80 text-emerald-600'
+              }`}>
+                <Calendar size={18} />
+              </span>
+              <span>তারিখভিত্তিক দৈনিক হিস্ট্রি লেজার (Date-by-Date Records)</span>
             </h3>
-            <p className={`text-xs mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+            <p className={`text-xs mt-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
               প্রতিদিনের ট্রানজেকশনের ১ টাকার হিসাবও এখানে সংরক্ষিত থাকে।
             </p>
           </div>
 
-          <span className={`text-xs font-mono ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+          <span className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-extrabold border self-start sm:self-auto ${
+            isDark
+              ? 'bg-violet-500/15 border-violet-500/30 text-violet-200'
+              : 'bg-white border-violet-200/80 text-[#7C3AED] shadow-xs'
+          }`}>
+            <span className="w-2 h-2 rounded-full bg-emerald-500" />
             সর্বমোট {filteredHistory.length}টি দিনের ডাটা সংরক্ষিত
           </span>
         </div>
 
         {/* Table */}
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto custom-scrollbar">
           <table className="w-full text-left text-xs">
             <thead>
-              <tr className={`border-b ${isDark ? 'border-slate-800 text-slate-400' : 'border-slate-200 text-slate-600 bg-slate-50'}`}>
-                <th className="py-3 px-3 font-bold uppercase tracking-wider">তারিখ (Date)</th>
-                <th className={`py-3 px-3 font-bold uppercase tracking-wider ${isDark ? 'text-cyan-400' : 'text-cyan-700'}`}>ডিপোজিট (Add)</th>
-                <th className={`py-3 px-3 font-bold uppercase tracking-wider ${isDark ? 'text-rose-400' : 'text-rose-700'}`}>উইথড্র (Out)</th>
-                <th className="py-3 px-3 font-bold uppercase tracking-wider">ক্রয় ভলিউম</th>
-                <th className="py-3 px-3 font-bold uppercase tracking-wider">বিক্রয় ভলিউম</th>
-                <th className={`py-3 px-3 font-bold uppercase tracking-wider ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}>স্প্রেড লাভ</th>
-                <th className={`py-3 px-3 font-bold uppercase tracking-wider ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}>উইথড্র ফি</th>
-                <th className={`py-3 px-3 font-bold uppercase tracking-wider ${isDark ? 'text-rose-400' : 'text-rose-700'}`}>স্পিন খরচ</th>
-                <th className={`py-3 px-3 font-bold uppercase tracking-wider ${isDark ? 'text-rose-400' : 'text-rose-700'}`}>রেফারেল খরচ</th>
-                <th className="py-3 px-3 font-bold uppercase tracking-wider text-right">নিট লাভ (Net)</th>
-                <th className="py-3 px-3 font-bold uppercase tracking-wider text-right">সেভিংস</th>
-                <th className="py-3 px-3 font-bold uppercase tracking-wider text-center">স্ট্যাটাস</th>
-                <th className="py-3 px-3 font-bold uppercase tracking-wider text-center">টেলিগ্রাম</th>
+              <tr className={`border-b ${
+                isDark
+                  ? 'bg-[#0d0c1d]/80 border-violet-500/15 text-slate-400'
+                  : 'bg-[#F8F5FF]/70 border-violet-100 text-slate-500'
+              }`}>
+                <th className="py-3.5 px-4 font-extrabold uppercase text-[10px] tracking-wider">তারিখ (Date)</th>
+                <th className={`py-3.5 px-3 font-extrabold uppercase text-[10px] tracking-wider ${isDark ? 'text-cyan-300' : 'text-cyan-700'}`}>ডিপোজিট (Add)</th>
+                <th className={`py-3.5 px-3 font-extrabold uppercase text-[10px] tracking-wider ${isDark ? 'text-rose-300' : 'text-rose-700'}`}>উইথড্র (Out)</th>
+                <th className="py-3.5 px-3 font-extrabold uppercase text-[10px] tracking-wider">ক্রয় ভলিউম</th>
+                <th className="py-3.5 px-3 font-extrabold uppercase text-[10px] tracking-wider">বিক্রয় ভলিউম</th>
+                <th className={`py-3.5 px-3 font-extrabold uppercase text-[10px] tracking-wider ${isDark ? 'text-emerald-300' : 'text-emerald-700'}`}>স্প্রেড লাভ</th>
+                <th className={`py-3.5 px-3 font-extrabold uppercase text-[10px] tracking-wider ${isDark ? 'text-emerald-300' : 'text-emerald-700'}`}>উইথড্র ফি</th>
+                <th className={`py-3.5 px-3 font-extrabold uppercase text-[10px] tracking-wider ${isDark ? 'text-rose-300' : 'text-rose-700'}`}>স্পিন খরচ</th>
+                <th className={`py-3.5 px-3 font-extrabold uppercase text-[10px] tracking-wider ${isDark ? 'text-rose-300' : 'text-rose-700'}`}>রেফারেল খরচ</th>
+                <th className="py-3.5 px-3 font-extrabold uppercase text-[10px] tracking-wider text-right">নিট লাভ (Net)</th>
+                <th className="py-3.5 px-3 font-extrabold uppercase text-[10px] tracking-wider text-right">সেভিংস</th>
+                <th className="py-3.5 px-3 font-extrabold uppercase text-[10px] tracking-wider text-center">স্ট্যাটাস</th>
+                <th className="py-3.5 px-4 font-extrabold uppercase text-[10px] tracking-wider text-center">টেলিগ্রাম</th>
               </tr>
             </thead>
-            <tbody className={`divide-y ${isDark ? 'divide-slate-800/60' : 'divide-slate-200'}`}>
+            <tbody className={`divide-y ${isDark ? 'divide-violet-500/10' : 'divide-violet-100/80'}`}>
               {filteredHistory.length === 0 ? (
                 <tr>
-                  <td colSpan="13" className={`py-12 text-center font-medium ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
+                  <td colSpan="13" className={`py-14 text-center font-bold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                     কোনো তারিখের অডিট ডাটা পাওয়া যায়নি।
                   </td>
                 </tr>
@@ -707,89 +1011,108 @@ export default function DailyProfitLedger({ useThemeHook = () => ({ theme: 'dark
                 filteredHistory.map((item, idx) => {
                   const net = Number(item.netProfit || 0);
                   const isPos = net >= 0;
+                  const rowKey = item.dateKey || item.date;
+                  const isRowSending = sendingReport && sendingDateKey === rowKey;
+
                   return (
                     <tr 
-                      key={item.dateKey || item.date || idx}
+                      key={rowKey || idx}
                       className={`transition-colors ${
-                        isDark ? 'hover:bg-slate-800/40' : 'hover:bg-slate-50'
+                        isDark ? 'hover:bg-violet-500/[0.06]' : 'hover:bg-violet-50/45'
                       }`}
                     >
-                      <td className={`py-3.5 px-3 font-semibold ${isDark ? 'text-slate-200' : 'text-slate-900'}`}>
-                        <div className="font-bold">{item.dateDisplay || item.date}</div>
-                        <div className={`text-[10px] font-mono ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>{item.dateKey || item.date}</div>
+                      <td className={`py-3.5 px-4 font-semibold whitespace-nowrap ${isDark ? 'text-slate-200' : 'text-[#1E1B4B]'}`}>
+                        <div className="flex items-center gap-2.5">
+                          <span className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 border ${
+                            isPos
+                              ? (isDark ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-400' : 'bg-emerald-50 border-emerald-200 text-emerald-600')
+                              : (isDark ? 'bg-rose-500/15 border-rose-500/35 text-rose-400' : 'bg-rose-50 border-rose-200 text-rose-600')
+                          }`}>
+                            {isPos ? <Check size={12} strokeWidth={2.75} /> : <AlertTriangle size={11} />}
+                          </span>
+                          <div>
+                            <div className="font-extrabold">{item.dateDisplay || item.date}</div>
+                            <div className={`text-[10px] font-mono ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>{rowKey}</div>
+                          </div>
+                        </div>
                       </td>
 
-                      <td className={`py-3.5 px-3 font-mono font-bold ${isDark ? 'text-cyan-300' : 'text-cyan-800'}`}>
+                      <td className={`py-3.5 px-3 font-mono font-bold whitespace-nowrap tabular-nums ${isDark ? 'text-cyan-300' : 'text-cyan-700'}`}>
                         ৳{Number(item.depositVolumeBdt || 0).toLocaleString()}
-                        <span className={`text-[10px] ml-1 ${isDark ? 'text-slate-500' : 'text-slate-500'}`}>({item.depositOrdersCount || 0})</span>
+                        <span className={`text-[10px] ml-1 ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>({item.depositOrdersCount || 0})</span>
                       </td>
 
-                      <td className={`py-3.5 px-3 font-mono font-bold ${isDark ? 'text-rose-300' : 'text-rose-700'}`}>
+                      <td className={`py-3.5 px-3 font-mono font-bold whitespace-nowrap tabular-nums ${isDark ? 'text-rose-300' : 'text-rose-600'}`}>
                         ৳{Number(item.withdrawTotalBdt || 0).toLocaleString()}
-                        <span className={`text-[10px] ml-1 ${isDark ? 'text-slate-500' : 'text-slate-500'}`}>({item.withdrawOrdersCount || 0})</span>
+                        <span className={`text-[10px] ml-1 ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>({item.withdrawOrdersCount || 0})</span>
                       </td>
 
-                      <td className={`py-3.5 px-3 font-mono ${isDark ? 'text-slate-300' : 'text-slate-800 font-semibold'}`}>
+                      <td className={`py-3.5 px-3 font-mono whitespace-nowrap tabular-nums ${isDark ? 'text-slate-200' : 'text-[#1E1B4B] font-semibold'}`}>
                         ৳{Number(item.buyVolumeBdt || 0).toLocaleString()}
-                        <span className={`text-[10px] ml-1 ${isDark ? 'text-slate-500' : 'text-slate-500'}`}>({item.buyOrdersCount || 0})</span>
+                        <span className={`text-[10px] ml-1 ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>({item.buyOrdersCount || 0})</span>
                       </td>
 
-                      <td className={`py-3.5 px-3 font-mono ${isDark ? 'text-slate-300' : 'text-slate-800 font-semibold'}`}>
+                      <td className={`py-3.5 px-3 font-mono whitespace-nowrap tabular-nums ${isDark ? 'text-slate-200' : 'text-[#1E1B4B] font-semibold'}`}>
                         ৳{Number(item.sellVolumeBdt || 0).toLocaleString()}
-                        <span className={`text-[10px] ml-1 ${isDark ? 'text-slate-500' : 'text-slate-500'}`}>({item.sellOrdersCount || 0})</span>
+                        <span className={`text-[10px] ml-1 ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>({item.sellOrdersCount || 0})</span>
                       </td>
 
-                      <td className={`py-3.5 px-3 font-mono font-bold ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}>
+                      <td className={`py-3.5 px-3 font-mono font-bold whitespace-nowrap tabular-nums ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`}>
                         +৳{Number(item.tradingSpreadProfit || 0).toFixed(0)}
                       </td>
 
-                      <td className={`py-3.5 px-3 font-mono font-bold ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}>
+                      <td className={`py-3.5 px-3 font-mono font-bold whitespace-nowrap tabular-nums ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`}>
                         +৳{Number(item.withdrawFeesCollected || 0).toFixed(0)}
                       </td>
 
-                      <td className={`py-3.5 px-3 font-mono font-semibold ${isDark ? 'text-rose-400' : 'text-rose-700'}`}>
+                      <td className={`py-3.5 px-3 font-mono font-semibold whitespace-nowrap tabular-nums ${isDark ? 'text-rose-400' : 'text-rose-600'}`}>
                         -৳{Number(item.spinRewardsBdt || 0).toFixed(0)}
                       </td>
 
-                      <td className={`py-3.5 px-3 font-mono font-semibold ${isDark ? 'text-rose-400' : 'text-rose-700'}`}>
+                      <td className={`py-3.5 px-3 font-mono font-semibold whitespace-nowrap tabular-nums ${isDark ? 'text-rose-400' : 'text-rose-600'}`}>
                         -৳{Number(item.referralBonusesBdt || 0).toFixed(0)}
                       </td>
 
-                      <td className="py-3.5 px-3 font-mono font-black text-right text-sm">
+                      <td className="py-3.5 px-3 font-mono font-black text-right text-sm whitespace-nowrap tabular-nums">
                         <span className={
                           isPos 
-                            ? (isDark ? 'text-emerald-400' : 'text-emerald-700') 
-                            : (isDark ? 'text-rose-400' : 'text-rose-700')
+                            ? (isDark ? 'text-emerald-400' : 'text-emerald-600') 
+                            : (isDark ? 'text-rose-400' : 'text-rose-600')
                         }>
                           {isPos ? '+' : ''}৳{net.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </span>
                       </td>
 
-                      <td className={`py-3.5 px-3 font-mono font-bold text-right ${isDark ? 'text-indigo-300' : 'text-indigo-800'}`}>
+                      <td className={`py-3.5 px-3 font-mono font-bold text-right whitespace-nowrap tabular-nums ${isDark ? 'text-violet-300' : 'text-[#7C3AED]'}`}>
                         ৳{Number(item.recommendedSavingsBdt || 0).toFixed(0)}
                       </td>
 
-                      <td className="py-3.5 px-3 text-center">
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider border ${
+                      <td className="py-3.5 px-3 text-center whitespace-nowrap">
+                        <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border ${
                           isPos
-                            ? (isDark ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' : 'bg-emerald-100 text-emerald-800 border-emerald-200')
-                            : (isDark ? 'bg-rose-500/20 text-rose-300 border-rose-500/30' : 'bg-rose-100 text-rose-800 border-rose-200')
+                            ? (isDark ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-emerald-50 text-emerald-700 border-emerald-200/80')
+                            : (isDark ? 'bg-rose-500/15 text-rose-300 border-rose-500/30' : 'bg-rose-50 text-rose-700 border-rose-200/80')
                         }`}>
+                          {isPos ? <CheckCircle2 size={11} /> : <AlertTriangle size={11} />}
                           {isPos ? 'PROFIT' : 'LOSS'}
                         </span>
                       </td>
 
-                      <td className="py-3.5 px-3 text-center">
+                      <td className="py-3.5 px-4 text-center whitespace-nowrap">
                         <button
-                          onClick={() => handleSendTelegramReport(item.dateKey || item.date)}
-                          className={`p-1.5 rounded-lg transition-all cursor-pointer ${
-                            isDark 
-                              ? 'bg-purple-600/20 text-purple-300 hover:bg-purple-600 hover:text-white' 
-                              : 'bg-purple-100 text-purple-700 hover:bg-purple-600 hover:text-white shadow-xs'
+                          type="button"
+                          disabled={sendingReport}
+                          onClick={() => handleSendTelegramReport(rowKey)}
+                          className={`inline-flex items-center justify-center w-8 h-8 rounded-full border transition-all cursor-pointer ${
+                            isRowSending
+                              ? (isDark ? 'bg-violet-500/25 border-violet-400/40 text-violet-200 cursor-wait' : 'bg-violet-100 border-violet-300 text-[#7C3AED] cursor-wait')
+                              : (isDark 
+                                  ? 'bg-violet-500/15 border-violet-500/30 text-violet-300 hover:bg-gradient-to-r hover:from-[#7C3AED] hover:to-[#C026D3] hover:text-white hover:border-transparent' 
+                                  : 'bg-white border-violet-200/80 text-[#7C3AED] hover:bg-gradient-to-r hover:from-[#7C3AED] hover:to-[#C026D3] hover:text-white hover:border-transparent shadow-xs')
                           }`}
                           title="এই দিনের রিপোর্ট টেলিগ্রাম গ্রুপে পাঠান"
                         >
-                          <Send size={13} />
+                          {isRowSending ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />}
                         </button>
                       </td>
                     </tr>
