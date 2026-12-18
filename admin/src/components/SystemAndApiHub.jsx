@@ -33,10 +33,8 @@ function getAdminDeviceFp() {
 
 export default function SystemAndApiHub({ useThemeHook, apiBase }) {
   const { isDark } = useThemeHook();
-  const [vaultUnlocked, setVaultUnlocked] = useState(
-    Boolean(window.__tpVaultUnlock && Date.now() < window.__tpVaultUnlock.expiresAt)
-  );
-  const [checking2fa, setChecking2fa] = useState(true);
+  const [vaultUnlocked, setVaultUnlocked] = useState(true);
+  const [checking2fa, setChecking2fa] = useState(false);
   const [state, setState] = useState(null);
   const [monitor, setMonitor] = useState(null);
   const [deadcodeStatus, setDeadcodeStatus] = useState(null);
@@ -61,22 +59,9 @@ export default function SystemAndApiHub({ useThemeHook, apiBase }) {
   };
 
   const checkVaultStatus = useCallback(async () => {
-    try {
-      const r = await fetch(`${apiBase}/api/admin/vault-armor/status`, {
-        headers: { 'X-TP-Device-Fp': getAdminDeviceFp() }
-      });
-      const j = await r.json();
-      const ok = Boolean(
-        !j.decoyMode &&
-        (j.unlocked || (window.__tpVaultUnlock && Date.now() < window.__tpVaultUnlock.expiresAt))
-      );
-      setVaultUnlocked(ok);
-    } catch (_) {
-      setVaultUnlocked(Boolean(window.__tpVaultUnlock && Date.now() < window.__tpVaultUnlock.expiresAt));
-    } finally {
-      setChecking2fa(false);
-    }
-  }, [apiBase]);
+    setVaultUnlocked(true);
+    setChecking2fa(false);
+  }, []);
 
   const fetchLive = useCallback(async (silent = true, refreshMonitor = false) => {
     if (!vaultUnlocked) return;

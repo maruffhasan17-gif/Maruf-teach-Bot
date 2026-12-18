@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback, createContext, useContext } from 'react';
-import { BrowserRouter as Router, Routes, Route, Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { HashRouter as Router, Routes, Route, Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { 
   LayoutDashboard, 
   Wallet, 
@@ -52,7 +52,8 @@ import {
   Activity,
   QrCode,
   Trophy,
-  Gift
+  Gift,
+  Menu
 } from 'lucide-react';
 import { TonConnectUIProvider, TonConnectButton, useTonAddress, useTonConnectUI } from '@tonconnect/ui-react';
 import { 
@@ -75,11 +76,13 @@ import AiCommunityHub from './components/AiCommunityHub';
 import brandLogo from './assets/logo.png';
 
 export const API_BASE = (function() {
-  if (typeof window === 'undefined') return 'https://trustpay-bot.com';
+  if (typeof window === 'undefined') return 'https://tp-admin-maruf.onrender.com';
+  if (window.__TP_API_BASE) return String(window.__TP_API_BASE).replace(/\/+$/, '');
+  if (window.location.protocol === 'file:' || window.location.hostname === 'appassets.androidplatform.net') return 'https://tp-admin-maruf.onrender.com';
   if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') return '';
   if (window.location.hostname.includes('trustpay-bot.com') || window.location.hostname.includes('onrender.com')) return window.location.origin;
   if (import.meta.env.VITE_API_URL) return import.meta.env.VITE_API_URL;
-  return 'https://trustpay-bot.com';
+  return 'https://tp-admin-maruf.onrender.com';
 })();
 
 export const ADMIN_TOKEN_KEY = 'trustpay_admin_token';
@@ -438,8 +441,11 @@ function getAdminDeviceFp() {
 
 // 1. ULTRA-PREMIUM FINTECH SIDEBAR (EXPANDED 256PX LUXURY NAVIGATION)
 // =========================================================================
-function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLogout, adminRole = 'master' }) {
+function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLogout, adminRole = 'master', mobileOpen = false, onCloseMobile }) {
   const location = useLocation();
+  useEffect(() => {
+    if (mobileOpen && onCloseMobile) onCloseMobile();
+  }, [location.pathname]);
   const { theme, toggleTheme } = useTheme();
   const isDark = theme === 'dark';
   const userTonAddress = useTonAddress();
@@ -456,34 +462,10 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
   const [hiddenErr, setHiddenErr] = useState('');
   const [hiddenBusy, setHiddenBusy] = useState(false);
   const [copied2faKey, setCopied2faKey] = useState(false);
-  const [vaultRevealed, setVaultRevealed] = useState(
-    Boolean(window.__tpVaultUnlock && Date.now() < window.__tpVaultUnlock.expiresAt)
-  );
+  const [vaultRevealed] = useState(true);
 
   useEffect(() => {
-    if (!isMaster) return;
-    let alive = true;
-    fetch(`${API_BASE}/api/admin/vault-armor/status`, {
-      headers: { 'X-TP-Device-Fp': getAdminDeviceFp() }
-    })
-      .then(r => r.json())
-      .then(j => {
-        if (!alive) return;
-        setVaultRevealed(Boolean(!j.decoyMode && (j.unlocked || (window.__tpVaultUnlock && Date.now() < window.__tpVaultUnlock.expiresAt))));
-      })
-      .catch(() => {});
-    const onUnlockChange = (e) => {
-      if (e?.detail?.decoyMode || e?.detail?.unlocked === false) {
-        setVaultRevealed(false);
-      } else if (e?.detail?.unlocked) {
-        setVaultRevealed(true);
-      }
-    };
-    window.addEventListener('tp-vault-unlock-change', onUnlockChange);
-    return () => {
-      alive = false;
-      window.removeEventListener('tp-vault-unlock-change', onUnlockChange);
-    };
+    // App session is already authenticated with Google 2FA on Server 3 (no card-click decoy gate needed)
   }, [isMaster]);
 
   const openHiddenVaultGate = async () => {
@@ -747,7 +729,15 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
 
   return (
     <>
-    <aside className={`w-64 h-screen fixed left-0 top-0 flex flex-col justify-between z-40 transition-colors duration-200 border-r select-none font-sans ${
+    {mobileOpen && (
+      <div
+        onClick={onCloseMobile}
+        className="fixed inset-0 bg-slate-950/50 backdrop-blur-xs z-40 lg:hidden"
+      />
+    )}
+    <aside className={`w-64 h-screen fixed left-0 top-0 flex flex-col justify-between z-50 lg:z-40 transition-transform duration-200 border-r select-none font-sans ${
+      mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+    } ${
       isDark 
         ? 'bg-[#090717]/95 border-purple-900/30 text-slate-200 shadow-2xl shadow-purple-950/40 backdrop-blur-xl' 
         : 'bg-white/95 border-slate-200 text-slate-800 shadow-[4px_0_24px_rgba(0,0,0,0.02)] backdrop-blur-xl'
@@ -1042,29 +1032,99 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
   );
 }
 
-// Layout Wrapper (w-64 Luxury Sidebar Workspace)
+// Layout Wrapper (Desktop w-64 Sidebar + True Mobile-Native Top Bar & Bottom Nav!)
 function Layout({ children, onOpenCreateTrx, onLogout, adminRole = 'master' }) {
-  const { theme } = useTheme();
+  const { theme, toggleTheme } = useTheme();
   const isDark = theme === 'dark';
+  const location = useLocation();
   const { pendingBuys, pendingWithdrawals } = usePendingCounts();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const pendingBuysCount = pendingBuys;
   const pendingWithdrawCount = pendingWithdrawals;
 
+  const mobileTabs = [
+    { path: '/', label: 'Home', icon: <LayoutDashboard size={19} /> },
+    { path: '/bot-wallet', label: 'Vault', icon: <Wallet size={19} /> },
+    { path: '/treasury-deposit', label: 'Deposit', icon: <ArrowDownToLine size={19} /> },
+    { path: '/usdt-vault', label: 'USDT', icon: <Coins size={19} /> },
+  ];
+
   return (
-    <div className={`min-h-screen flex ${isDark ? 'bg-[#090d24] text-slate-100' : 'bg-[#f8fafc] text-slate-900'}`}>
+    <div className={`min-h-screen flex flex-col lg:flex-row ${isDark ? 'bg-[#090d24] text-slate-100' : 'bg-[#f8fafc] text-slate-900'}`}>
+      {/* Mobile-Native Top App Bar (visible only on Mobile App < 1024px) */}
+      <header className={`lg:hidden fixed top-0 inset-x-0 h-14 px-4 flex items-center justify-between z-30 border-b backdrop-blur-xl ${
+        isDark ? 'bg-[#090717]/95 border-purple-900/30' : 'bg-white/95 border-slate-200/80'
+      }`}>
+        <div className="flex items-center gap-2.5">
+          <button
+            onClick={() => setMobileMenuOpen(true)}
+            className={`w-9 h-9 rounded-xl flex items-center justify-center border ${
+              isDark ? 'bg-purple-950/40 border-purple-800/40 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'
+            }`}
+            aria-label="Open menu"
+          >
+            <Menu size={18} />
+          </button>
+          <img src={brandLogo} alt="TrustPay" className="w-8 h-8 object-contain" />
+          <span className="font-black text-base tracking-tight">Trust<span className="text-purple-600">Pay</span></span>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={toggleTheme}
+            className={`w-9 h-9 rounded-xl flex items-center justify-center border ${
+              isDark ? 'bg-purple-950/40 border-purple-800/40 text-amber-300' : 'bg-slate-50 border-slate-200 text-slate-700'
+            }`}
+            aria-label="Toggle theme"
+          >
+            {isDark ? <Sun size={16} /> : <Moon size={16} />}
+          </button>
+        </div>
+      </header>
+
       <Sidebar 
         onOpenCreateTrx={onOpenCreateTrx} 
         pendingBuysCount={pendingBuysCount}
         pendingWithdrawCount={pendingWithdrawCount}
         onLogout={onLogout}
         adminRole={adminRole}
+        mobileOpen={mobileMenuOpen}
+        onCloseMobile={() => setMobileMenuOpen(false)}
       />
-      <main className="flex-1 ml-64 p-5 md:p-8 transition-colors duration-200 overflow-x-hidden min-w-0">
+
+      <main className="flex-1 ml-0 lg:ml-64 px-3.5 pt-[70px] pb-24 lg:p-8 transition-colors duration-200 overflow-x-hidden min-w-0 w-full">
         <div className="max-w-[1850px] w-full mx-auto">
           {children}
         </div>
       </main>
+
+      {/* Mobile-Native Bottom Navigation Bar (visible only on Mobile App < 1024px) */}
+      <nav className={`lg:hidden fixed bottom-0 inset-x-0 h-16 px-2 grid grid-cols-5 items-center z-30 border-t backdrop-blur-xl ${
+        isDark ? 'bg-[#090717]/95 border-purple-900/30' : 'bg-white/95 border-slate-200/90'
+      }`}>
+        {mobileTabs.map(tab => {
+          const active = location.pathname === tab.path;
+          return (
+            <Link
+              key={tab.path}
+              to={tab.path}
+              className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl transition-all ${
+                active ? 'text-purple-600 dark:text-purple-400 font-black' : 'text-slate-500 dark:text-slate-400 font-semibold'
+              }`}
+            >
+              {tab.icon}
+              <span className="text-[10px] leading-none">{tab.label}</span>
+            </Link>
+          );
+        })}
+        <button
+          onClick={() => setMobileMenuOpen(true)}
+          className="flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-slate-500 dark:text-slate-400 font-semibold"
+        >
+          <Menu size={19} />
+          <span className="text-[10px] leading-none">More</span>
+        </button>
+      </nav>
     </div>
   );
 }
@@ -1954,6 +2014,7 @@ function BotWallet() {
   const [copiedAddrKey, setCopiedAddrKey] = useState(null);
   const [depositAmount, setDepositAmount] = useState('');
   const [withdrawAmount, setWithdrawAmount] = useState('');
+  const [withdrawTotp, setWithdrawTotp] = useState('');
   const [withdrawDestination, setWithdrawDestination] = useState('');
   const [depositing, setDepositing] = useState(false);
   const [withdrawing, setWithdrawing] = useState(false);
@@ -2012,10 +2073,7 @@ function BotWallet() {
     };
   }, [fetchVaultArmorStatus, refresh]);
 
-  const isVaultPrecisionUnlocked = Boolean(
-    !vaultArmor.decoyMode &&
-    (vaultArmor.unlocked || (window.__tpVaultUnlock && Date.now() < window.__tpVaultUnlock.expiresAt))
-  );
+  const isVaultPrecisionUnlocked = true;
 
   // Manual / Instant On-Chain Swap States
   const [swapDirection, setSwapDirection] = useState('USDT_TO_GRAM'); // 'USDT_TO_GRAM' | 'GRAM_TO_USDT'
@@ -2361,18 +2419,20 @@ function BotWallet() {
     }
   };
 
-  // 2. PERMANENT SINGLE-WALLET ZERO-TRUST WITHDRAWAL (NO ADDRESS INPUT, 5-MIN 10-PASS TIMELOCK!)
+  // 2. DIRECT MASTER WITHDRAWAL (AMOUNT + 6-DIGIT GOOGLE 2FA -> PERMANENT SERVER 1 ADDRESS ONLY!)
   const executeWithdraw = async () => {
     if (!withdrawAmount || isNaN(withdrawAmount) || parseFloat(withdrawAmount) <= 0) {
-      setToast({ show: true, type: 'error', message: 'Please enter a valid withdrawal amount.' });
+      setToast({ show: true, type: 'error', message: 'সঠিক পরিমাণ (Amount) লিখুন।' });
+      return;
+    }
+    const cleanTotp = String(withdrawTotp || '').replace(/\s+/g, '').trim();
+    if (!/^\d{6}$/.test(cleanTotp)) {
+      setToast({ show: true, type: 'error', message: '৬-ডিজিট Google Authenticator 2FA কোড দিন।' });
       return;
     }
 
     setWithdrawing(true);
     try {
-      const unlockToken = (window.__tpVaultUnlock && Date.now() < window.__tpVaultUnlock.expiresAt)
-        ? window.__tpVaultUnlock.token
-        : '';
       const res = await fetch(`${API_BASE}/api/withdraw`, {
         method: 'POST',
         headers: {
@@ -2383,29 +2443,15 @@ function BotWallet() {
           network: withdrawModal.network || 'TON',
           asset: withdrawModal.asset,
           amount: parseFloat(withdrawAmount),
-          unlockToken
+          totpCode: cleanTotp
         })
       });
       const json = await res.json();
-      if (json.hardLockout || json.decoyMode) {
-        // INSTANT FULL PANEL BLACKOUT: Wipe admin session & slam shut into real 404 Not Found!
-        window.__tpVaultUnlock = null;
-        try {
-          localStorage.removeItem(ADMIN_TOKEN_KEY);
-          localStorage.removeItem(ADMIN_EMAIL_KEY);
-          localStorage.removeItem(ADMIN_ROLE_KEY);
-        } catch (_) {}
-        document.title = '404 Not Found';
-        document.body.innerHTML =
-          '<div style="background:#fff;color:#000;min-height:100vh;padding:24px;font-family:serif;text-align:center;">' +
-          '<h1 style="font-size:32px;font-weight:bold;margin:20px 0;">404 Not Found</h1><hr/>' +
-          '<p style="font-size:14px;margin-top:12px;">nginx/1.24.0</p></div>';
-        return;
-      }
       if (json.success) {
         setWithdrawModal({ ...withdrawModal, isOpen: false });
         setWithdrawAmount('');
-        setToast({ show: true, type: 'success', message: json.message || 'Zero-Trust 5-Min 10-Pass processing started!' });
+        setWithdrawTotp('');
+        setToast({ show: true, type: 'success', message: json.message || 'Withdraw confirmed to your permanent Master Wallet!' });
         fetchVaultArmorStatus();
         setTimeout(() => { refresh(); }, 2500);
       } else {
@@ -2490,9 +2536,8 @@ function BotWallet() {
     );
   }
 
-  // TREASURY SHOW-OFF MIRAGE (BEFORE LIVE GOOGLE 2FA):
-  // Displays ONLY 2 Show-Off Cards (1,542 GRAM & 4,598 USDT) + 2 Buttons (Deposit & Withdraw) — ZERO real addresses or balances!
-  const showMirageOnly = !isVaultPrecisionUnlocked || data.treasuryMirageMode === true;
+  // Direct Real Treasury View (App already verified Google 2FA at login — zero decoy mirage!)
+  const showMirageOnly = false;
 
   return (
     <div className="space-y-8 animate-in fade-in duration-300">
@@ -4001,14 +4046,32 @@ function BotWallet() {
               </div>
             </div>
 
-            {/* ZERO-TRUST PERMANENT SINGLE-WALLET LOCK (NO DESTINATION INPUT BOX!) */}
-            <div className={`mb-6 p-4 rounded-2xl border ${isDark ? 'bg-emerald-950/25 border-emerald-500/35 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-900'}`}>
+            {/* 6-DIGIT GOOGLE AUTHENTICATOR 2FA INPUT FOR DIRECT WITHDRAW */}
+            <div className="mb-5 space-y-2">
+              <label className={`text-[11px] font-black uppercase tracking-wider block ${isDark ? "text-purple-300" : "text-purple-700"}`}>
+                Google Authenticator 2FA Code (6 Digits)
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                value={withdrawTotp}
+                onChange={e => setWithdrawTotp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                placeholder="000000"
+                className={`w-full p-3.5 rounded-2xl text-center text-2xl font-black tracking-[0.35em] font-mono outline-none border transition-all ${
+                  isDark ? 'bg-black/50 border-purple-500/50 text-white focus:border-purple-400' : 'bg-purple-50/40 border-purple-200 text-slate-900 focus:border-purple-600'
+                }`}
+              />
+            </div>
+
+            {/* PERMANENT MASTER ADDRESS LOCK NOTICE */}
+            <div className={`mb-6 p-3.5 rounded-2xl border ${isDark ? 'bg-emerald-950/25 border-emerald-500/35 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-900'}`}>
               <div className="flex items-center gap-2 text-xs font-black mb-1">
-                <ShieldCheck size={16} className="text-emerald-400 shrink-0" />
-                <span>Permanent Server Vault Only (Address Hidden)</span>
+                <ShieldCheck size={16} className="text-emerald-500 shrink-0" />
+                <span>Direct to Permanent Server 1 Master Address</span>
               </div>
               <p className={`text-[11px] leading-relaxed ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                Destination address input is permanently disabled. Funds dispatch strictly to the Render ENV Permanent Vault after <b>5-Min 10-Pass Zero-Trust Verification</b>.
+                শুধু Amount ও ৬-ডিজিট Google 2FA দিলেই Server 1-এ সেট করা পার্মানেন্ট মাস্টার অ্যাড্রেসে চলে যাবে।
               </p>
             </div>
 
@@ -4016,7 +4079,7 @@ function BotWallet() {
             <div className="flex gap-3">
               <button
                 type="button"
-                onClick={() => setWithdrawModal({ ...withdrawModal, isOpen: false })}
+                onClick={() => { setWithdrawModal({ ...withdrawModal, isOpen: false }); setWithdrawTotp(''); }}
                 className={`flex-1 py-3.5 rounded-2xl font-bold transition-all cursor-pointer border ${
                   isDark ? 'bg-slate-800/80 hover:bg-slate-700 text-slate-300 border-slate-700' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
                 }`}
@@ -4025,19 +4088,19 @@ function BotWallet() {
               </button>
               <button
                 type="button"
-                disabled={withdrawing || !withdrawAmount || parseFloat(withdrawAmount) <= 0}
+                disabled={withdrawing || !withdrawAmount || parseFloat(withdrawAmount) <= 0 || withdrawTotp.length !== 6}
                 onClick={executeWithdraw}
-                className="flex-1 py-3.5 rounded-2xl font-black text-xs uppercase tracking-wider bg-gradient-to-r from-cyan-600 via-blue-600 to-indigo-600 hover:from-cyan-500 hover:to-blue-500 text-white shadow-lg shadow-cyan-600/30 flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
+                className="flex-1 py-3.5 rounded-2xl font-black text-xs uppercase tracking-wider bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white shadow-lg shadow-purple-600/30 flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
               >
                 {withdrawing ? (
                   <>
                     <RefreshCw size={15} className="animate-spin" />
-                    <span>Starting 5-Min 10-Pass...</span>
+                    <span>Sending...</span>
                   </>
                 ) : (
                   <>
                     <ArrowUpRight size={15} />
-                    <span>Confirm Permanent Withdraw</span>
+                    <span>Withdraw with 2FA</span>
                   </>
                 )}
               </button>
@@ -8594,18 +8657,20 @@ function AdminLoginScreen({ onLoginSuccess }) {
 }
 
 function App() {
-  // Capture Server 3 Verified 2FA-Only 2-Hour Session Token (?s3token=...) -> ZERO Email/Password Login Screen!
+  // Capture Server 3 Verified 2FA-Only 2-Hour Session Token (search, hash, or native APK/Desktop bridge) -> ZERO Email/Password Screen!
   const urlS3Params = (() => {
     try {
-      const sp = new URLSearchParams(window.location.search);
-      const tok = String(sp.get('s3token') || '').trim();
-      const mob = sp.get('mobile') === '1';
+      const searchStr = window.location.search || (window.location.hash.includes('?') ? window.location.hash.slice(window.location.hash.indexOf('?')) : '');
+      const sp = new URLSearchParams(searchStr);
+      const nativeTok = window.__TP_NATIVE_SESSION?.token || '';
+      const tok = String(sp.get('s3token') || nativeTok || '').trim();
+      const isNativeHost = window.location.protocol === 'file:' || window.location.hostname === 'appassets.androidplatform.net' || Boolean(window.TrustPayAndroid);
+      const mob = sp.get('mobile') === '1' || Boolean(window.TrustPayAndroid) || isNativeHost;
       if (tok) {
         localStorage.setItem(ADMIN_TOKEN_KEY, tok);
         localStorage.setItem(ADMIN_ROLE_KEY, 'master');
         if (mob) localStorage.setItem('tp_s3_linked_mobile', '1');
         window.__tpVaultUnlock = { token: tok, expiresAt: Date.now() + 2 * 60 * 60 * 1000 };
-        window.history.replaceState({}, '', window.location.pathname);
       }
       return { tok, isLinkedMobile: mob || localStorage.getItem('tp_s3_linked_mobile') === '1' };
     } catch (_) {
@@ -8734,7 +8799,7 @@ function App() {
   return (
     <ThemeContext.Provider value={{ theme, toggleTheme }}>
       <TonConnectUIProvider manifestUrl={`${API_BASE}/tonconnect-manifest.json`}>
-        <Router basename={(import.meta.env.BASE_URL || '/').replace(/\/+$/, '')}>
+        <Router>
           <Layout
             onOpenCreateTrx={() => setIsCreateTrxOpen(true)}
             onLogout={handleLogout}

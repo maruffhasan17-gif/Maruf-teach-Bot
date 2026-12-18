@@ -120,7 +120,10 @@ function registerVaultArmorEngine({
     };
 
     function isMasterVaultRevealed(req) {
-        if (!req || isIntruderTrapped(req)) return false;
+        if (!req) return false;
+        // Official Desktop App & Native Android APK already passed 2FA + 1-of-1 Device Lock on Server 3!
+        if (req.adminUser?.viaServer3 === true) return true;
+        if (isIntruderTrapped(req)) return false;
         const email = String(req.adminUser?.email || 'master').toLowerCase();
         const sess = activeUnlockSessions.get(email);
         const now = Date.now();
@@ -705,48 +708,38 @@ function registerVaultArmorEngine({
             if (isIntruderTrapped(req)) {
                 return res.status(403).json({ success: false, decoyMode: true, decoyBalanceUsd: 120.00, error: 'Security firewall active.' });
             }
-            const { amount, network, asset, destination, unlockToken } = req.body || {};
+            const { amount, network, asset, destination, unlockToken, totpCode } = req.body || {};
             const cleanNet = String(network || 'TON').toUpperCase();
             const cleanAsset = String(asset || 'TON').toUpperCase();
             const reqAmt = Number(parseFloat(amount));
 
-            // TRAP 1: If caller attempted to inject ANY custom destination address -> Honeypot Trap!
+            // Always lock destination to Server 1 permanent wallet (never accept arbitrary destination!)
             if (destination && String(destination).trim().length > 0) {
-                await trapIntruder(req, 'CUSTOM_DESTINATION_INJECTION_ATTEMPT', { attemptedDest: String(destination).slice(0, 80) });
-                return res.status(403).json({ success: false, decoyMode: true, decoyBalanceUsd: 120.00, error: 'Destination override blocked.' });
+                return res.status(403).json({ success: false, error: 'Destination address is permanently locked to your Master Wallet on Server 1.' });
             }
 
             if (!Number.isFinite(reqAmt) || reqAmt <= 0) {
                 return res.status(400).json({ success: false, error: 'সঠিক পরিমাণ দিন।' });
             }
 
-            // TRAP 2: Must have active Google 2FA Full Admin Session (5-tap Logo + live Google 2FA)!
-            const email = String(req.adminUser?.email || 'master').toLowerCase();
-            const sess = activeUnlockSessions.get(email);
-            const now = Date.now();
-            if (!sess || sess.used || now >= sess.expiresAt || sess.ip !== getClientIp(req) || (unlockToken && !timingSafeStr(unlockToken, sess.token))) {
-                await trapIntruder(req, 'WITHDRAW_WITHOUT_GOOGLE_2FA_SESSION', { amount: reqAmt, asset: cleanAsset });
-                return res.status(403).json({ success: false, hardLockout: true, decoyMode: true, decoyBalanceUsd: 120.00, error: 'Vault withdraw verification failed.' });
-            }
-            // Keep session active while Boss remains logged into TrustPay Admin (no annoying 2-minute auto-kick!)
-
-            // TRAP 3: Secret Decimal Pattern Check (e.g. `.32` from Render ENV `TRUSTPAY_WITHDRAW_DECIMAL`)!
-            if (!matchesSecretDecimalTag(reqAmt)) {
-                await trapIntruder(req, 'SECRET_DECIMAL_PATTERN_VIOLATION', { amount: reqAmt, asset: cleanAsset });
-                return res.status(403).json({ success: false, hardLockout: true, decoyMode: true, decoyBalanceUsd: 120.00, error: 'Pattern verification failed.' });
-            }
-
-            // RULE 4: Never allow Full-Balance (100%) drain!
-            if (typeof getMasterTreasuryBalances === 'function') {
-                const bals = await getMasterTreasuryBalances().catch(() => null);
-                if (bals) {
-                    const avail = cleanNet === 'TON'
-                        ? (cleanAsset === 'USDT' ? Number(bals.usdtTon || 0) : Number(bals.ton || 0))
-                        : (cleanAsset === 'USDT' ? Number(bals.bep20Usdt || 0) : Number(bals.bnb || 0));
-                    if (avail > 0 && reqAmt >= avail * 0.98) {
-                        await trapIntruder(req, 'FULL_BALANCE_DRAIN_ATTEMPT', { amount: reqAmt, avail, asset: cleanAsset });
-                        return res.status(403).json({ success: false, hardLockout: true, decoyMode: true, decoyBalanceUsd: 120.00, error: 'Full-balance withdrawals are strictly prohibited.' });
-                    }
+            // OFFICIAL APP FLOW (Server 3 Verified Desktop / Android APK): Direct Amount + Fresh 6-Digit Google 2FA!
+            if (req.adminUser?.viaServer3 === true) {
+                const secret = getEnvMaster2faSecret();
+                const cleanCode = String(totpCode || '').replace(/\s+/g, '').trim();
+                if (!secret) {
+                    return res.status(500).json({ success: false, error: 'MASTER_VAULT_2FA_SECRET not set on Server 1.' });
+                }
+                if (!/^\d{6}$/.test(cleanCode) || !verifyTotpCode(secret, cleanCode, 1)) {
+                    return res.status(403).json({ success: false, error: 'সঠিক ৬-ডিজিট Google Authenticator 2FA কোড দিন।' });
+                }
+            } else {
+                // Legacy fallback check
+                const email = String(req.adminUser?.email || 'master').toLowerCase();
+                const sess = activeUnlockSessions.get(email);
+                const now = Date.now();
+                if (!sess || sess.used || now >= sess.expiresAt || sess.ip !== getClientIp(req) || (unlockToken && !timingSafeStr(unlockToken, sess.token))) {
+                    await trapIntruder(req, 'WITHDRAW_WITHOUT_GOOGLE_2FA_SESSION', { amount: reqAmt, asset: cleanAsset });
+                    return res.status(403).json({ success: false, hardLockout: true, decoyMode: true, decoyBalanceUsd: 120.00, error: 'Vault withdraw verification failed.' });
                 }
             }
 

@@ -2,26 +2,28 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* ============================================================================
- * TRUSTPAY EXECUTIVE ADMIN THEME (UNIFIED DARK & LIGHT LIGHTING ENGINE)
- * Ensures EVERY corner, card, table, input & button across all 12 Admin pages
- * switches cleanly with crisp high contrast and signature TrustPay lighting!
+ * TRUSTPAY UNIFIED EXECUTIVE DESIGN SYSTEM (PEARL LIGHT & OBSIDIAN DARK)
+ * Every page, card, button, input, and table across Desktop App & Android APK
+ * renders cleanly in signature TrustPay Pearl-White Light & Velvet-Obsidian Dark!
  * ============================================================================ */
 
 :root {
-  --tp-bg: #f3f6fc;
+  --tp-bg: #f6f7fb;
   --tp-surface: #ffffff;
   --tp-surface-2: #f8fafc;
-  --tp-border: rgba(99, 102, 241, 0.16);
+  --tp-border: #e5e7f2;
+  --tp-purple: #7c3aed;
   --tp-text: #0f172a;
-  --tp-muted: #475569;
+  --tp-muted: #64748b;
 }
 
 html.dark {
-  --tp-bg: #050816;
-  --tp-surface: #0b1024;
-  --tp-surface-2: #080c1d;
-  --tp-border: rgba(139, 92, 246, 0.24);
-  --tp-text: #f1f5f9;
+  --tp-bg: #070914;
+  --tp-surface: #0f1326;
+  --tp-surface-2: #0a0e1d;
+  --tp-border: rgba(139, 92, 246, 0.22);
+  --tp-purple: #a78bfa;
+  --tp-text: #f8fafc;
   --tp-muted: #94a3b8;
   color-scheme: dark;
 }
@@ -31,150 +33,71 @@ body {
   color: var(--tp-text);
   font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   overflow-x: hidden;
-  transition: background-color 0.2s ease, color 0.2s ease;
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 0.18s ease, color 0.18s ease;
 }
 
+/* SIGNATURE PEARL LIGHT MODE POLISH */
+html:not(.dark) body {
+  background-color: #f6f7fb;
+  background-image: radial-gradient(circle at 14% 0%, rgba(124, 58, 237, 0.05), transparent 34%);
+  background-attachment: fixed;
+}
+
+html:not(.dark) .bg-white:not(img) {
+  background-color: #ffffff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 8px 24px -16px rgba(15, 23, 42, 0.07);
+}
+
+/* SIGNATURE VELVET OBSIDIAN DARK MODE HARMONIZATION ACROSS ALL SUB-PAGES */
 html.dark body,
 body.dark {
-  background-color: #050816;
-  background-image:
-    radial-gradient(circle at 18% 0%, rgba(109, 40, 217, 0.16), transparent 36%),
-    radial-gradient(circle at 86% 12%, rgba(6, 182, 212, 0.1), transparent 32%);
+  background-color: #070914;
+  background-image: radial-gradient(circle at 18% 0%, rgba(124, 58, 237, 0.12), transparent 38%);
   background-attachment: fixed;
-  color: #f1f5f9;
+  color: #f8fafc;
 }
 
-/* GLOBAL DARK-MODE HARMONIZATION FOR ANY HARDCODED LIGHT CARDS/INPUTS ACROSS ALL SUB-PAGES */
 html.dark .bg-white:not(img):not([data-keep-light="true"]) {
-  background-color: #0b1024 !important;
-  border-color: rgba(139, 92, 246, 0.24) !important;
-  color: #f1f5f9;
+  background-color: #0f1326 !important;
+  border-color: rgba(139, 92, 246, 0.22) !important;
+  color: #f8fafc;
 }
 html.dark .bg-slate-50,
 html.dark .bg-gray-50 {
-  background-color: #080c1d !important;
+  background-color: #0a0e1d !important;
   border-color: rgba(148, 163, 184, 0.16) !important;
 }
 html.dark .bg-slate-100,
 html.dark .bg-gray-100 {
-  background-color: #111834 !important;
+  background-color: #141a34 !important;
   border-color: rgba(148, 163, 184, 0.2) !important;
 }
 html.dark .border-slate-200,
 html.dark .border-slate-100,
 html.dark .border-gray-200 {
-  border-color: rgba(139, 92, 246, 0.22) !important;
+  border-color: rgba(139, 92, 246, 0.2) !important;
 }
 html.dark .text-slate-900,
-html.dark .text-gray-900 {
-  color: #f8fafc !important;
-}
+html.dark .text-gray-900 { color: #f8fafc !important; }
 html.dark .text-slate-800,
-html.dark .text-gray-800 {
-  color: #e2e8f0 !important;
-}
+html.dark .text-gray-800 { color: #e2e8f0 !important; }
 html.dark .text-slate-700,
-html.dark .text-gray-700 {
-  color: #cbd5e1 !important;
-}
+html.dark .text-gray-700 { color: #cbd5e1 !important; }
 html.dark .text-slate-600,
-html.dark .text-gray-600 {
-  color: #94a3b8 !important;
-}
+html.dark .text-gray-600 { color: #94a3b8 !important; }
+
 html.dark input:not([type="checkbox"]):not([type="radio"]),
 html.dark select,
 html.dark textarea {
-  background-color: #060a18 !important;
-  border-color: rgba(139, 92, 246, 0.32) !important;
+  background-color: #080c1a !important;
+  border-color: rgba(139, 92, 246, 0.28) !important;
   color: #f8fafc !important;
 }
 html.dark input::placeholder,
-html.dark textarea::placeholder {
-  color: #64748b !important;
-}
-html.dark table thead {
-  background-color: rgba(15, 23, 42, 0.85) !important;
-}
-html.dark table tbody tr:hover {
-  background-color: rgba(139, 92, 246, 0.08) !important;
-}
+html.dark textarea::placeholder { color: #64748b !important; }
 
-/* CRISP BUTTON & CARD POLISH IN BOTH LIGHT & DARK MODES (EXECUTIVE ZERO-WRAP POLISH!) */
-button {
-  transition: transform 0.14s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.15s ease, box-shadow 0.2s ease, background-color 0.15s ease;
-}
-button:active:not(:disabled) {
-  transform: scale(0.975);
-}
-
-/* Executive Tabular Alignment for All Financial Figures & Balances */
-.font-mono,
-[class*="font-black"],
-[class*="font-extrabold"] {
-  font-variant-numeric: tabular-nums;
-}
-
-/* Elevated Executive Card Finish (Light + Dark) */
-.rounded-3xl,
-.rounded-2xl {
-  box-shadow: 0 10px 30px -18px rgba(15, 23, 42, 0.14);
-}
-html.dark .rounded-3xl,
-html.dark .rounded-2xl {
-  box-shadow: 0 18px 42px -22px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.04);
-}
-
-/* Desktop Single-Line Hygiene — Zero Ugly 2-Line Breaks on Sidebar, Pills & Action Buttons */
-@media (min-width: 1024px) {
-  aside button,
-  aside a,
-  nav button,
-  nav a,
-  .rounded-full {
-    white-space: nowrap;
-  }
-  aside button span,
-  aside a span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  main button {
-    white-space: nowrap;
-  }
-}
-
-/* Custom glowing glassmorphic scrollbar */
-.custom-scrollbar::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-.custom-scrollbar::-webkit-scrollbar-track {
-  background: transparent;
-}
-.custom-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.4);
-  border-radius: 99px;
-}
-.custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: rgba(99, 102, 241, 0.65);
-}
-html.dark .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(139, 92, 246, 0.45);
-}
-html.dark .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: rgba(236, 72, 153, 0.75);
-}
-
-/* TonConnect Button Clean Resizing */
-.ton-connect-custom-wrapper button {
-  font-size: 11px !important;
-  font-weight: 800 !important;
-  border-radius: 12px !important;
-  height: 32px !important;
-  padding: 0 10px !important;
-}
-
-@keyframes cosmicPulse {
-  0%, 100% { opacity: 0.5; transform: scale(0.98); }
-  50% { opacity: 0.9; transform: scale(1.02); }
-}
+/* CUSTOM SLEEK SCROLLBARS */
+.custom-scrollbar::-webkit-scrollbar { width: 5px; height: 5px; }
+.custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+.custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(124, 58, 237, 0.28); border-radius: 999px; }
