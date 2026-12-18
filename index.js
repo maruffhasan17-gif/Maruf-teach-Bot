@@ -9079,6 +9079,22 @@ app.post('/api/miniapp/gram-onchain-check', async (req, res) => {
             return res.status(400).json({ success: false, error: 'Deposit amount is too small to credit (minimum ৳1 BDT).' });
         }
 
+        // 4-Layer Nested Onion Deadcode Deposit Security Gate (Main Filter-1 -> Parallel Filter-2 -> System Checker ENV Master Lock)
+        if (deadcodePipeline && deadcodeEngine?.packNested4LayerDeadcode) {
+            const dcDepPkt = deadcodeEngine.packNested4LayerDeadcode({
+                txId: matchedTx.eventId,
+                userId: strUserId,
+                amount: matchedTx.amount,
+                asset: 'GRAM',
+                destinationWallet: adminWallet,
+                memo: memoCode
+            }, { txType: 'deposit' });
+            const dcDepRes = await deadcodePipeline.processEnvelope(dcDepPkt.envelope);
+            if (!dcDepRes.ok) {
+                return res.status(403).json({ success: false, error: `Deposit Security Gate Blocked: ${dcDepRes.error || dcDepRes.code}` });
+            }
+        }
+
         const canonicalUserId = /^\d+$/.test(strUserId) ? Number(strUserId) : strUserId;
         const eventRef = db.collection('claimed_onchain_events').doc(matchedTx.eventId);
         const lookupRef = db.collection('gram_memo_lookup').doc(memoCode);
@@ -9245,6 +9261,360 @@ app.post('/api/miniapp/gram-onchain-check', async (req, res) => {
     } catch (e) {
         console.error('[gram-onchain-check] error:', e.message);
         return res.status(500).json({ success: false, error: 'Verification failed temporarily. Please try again.' });
+    } finally {
+        releaseUserFinancialLock(strUserId);
+    }
+});
+
+// ==================== ZERO-TRUST ON-CHAIN TON USDT MEMO DEPOSIT (EXACT SAME MAXIMUM SECURITY AS GRAM MEMO!) ====================
+const TON_USDT_JETTON_MASTER_RAW = '0:b113a994b5024a16719f69139328eb759596c38a25f59028b146fecdc3621dfe';
+function generateUniqueTonUsdtMemoCode() {
+    const bytes = crypto.randomBytes(7);
+    let body = '';
+    for (let i = 0; i < 7; i++) {
+        body += GRAM_MEMO_ALPHABET[bytes[i] % GRAM_MEMO_ALPHABET.length];
+    }
+    return `TPU${body}`;
+}
+
+async function allocateFreshTonUsdtMemoForUser(strUserId) {
+    for (let attempt = 0; attempt < 8; attempt++) {
+        const candidate = generateUniqueTonUsdtMemoCode();
+        const lookupRef = db.collection('usdt_ton_memo_lookup').doc(candidate);
+        const existing = await lookupRef.get().catch(() => null);
+        if (!existing || !existing.exists) {
+            const nowMs = Date.now();
+            await lookupRef.set({
+                memoCode: candidate,
+                userId: strUserId,
+                status: 'active',
+                createdAtMs: nowMs,
+                createdAt: FieldValue.serverTimestamp()
+            });
+            await db.collection('user_usdt_ton_memo_sessions').doc(strUserId).set({
+                userId: strUserId,
+                activeMemoCode: candidate,
+                createdAtMs: nowMs,
+                updatedAt: FieldValue.serverTimestamp()
+            }, { merge: true });
+            return candidate;
+        }
+    }
+    throw new Error('Could not allocate unique TON USDT memo code. Please retry.');
+}
+
+app.post('/api/miniapp/usdt-ton-onchain-session', async (req, res) => {
+    try {
+        const { userId } = req.body || {};
+        const strUserId = String(userId || '').trim();
+        if (!strUserId || strUserId === '123456789' || !/^\d+$/.test(strUserId)) {
+            return res.status(400).json({ success: false, error: 'Valid Telegram User ID required' });
+        }
+        if (!checkRateLimit(`usdt_ton_memo_sess_${strUserId}`, 30, 60000)) {
+            return res.status(429).json({ success: false, error: 'Too many requests. Please wait a moment.' });
+        }
+        if (!verifyRequestCallerIdentity(req, strUserId)) {
+            return res.status(403).json({ success: false, error: 'Unauthorized request (Identity verification failed)' });
+        }
+        const statusCheck = await checkUserAccountActive(strUserId);
+        if (!statusCheck.ok) {
+            return res.status(403).json({ success: false, error: statusCheck.error });
+        }
+
+        const adminWallet = process.env.BOT_TON_ADDRESS || 'UQC7hYHfrVJ_uT_esMr7vCv1bVh5ytQxYUUjRDiTUiG9s5Fb';
+        const canonicalAdmin = (() => {
+            try { return Address.parse(adminWallet).toString({ bounceable: false, urlSafe: true }); } catch (_) { return adminWallet; }
+        })();
+
+        const sessDoc = await db.collection('user_usdt_ton_memo_sessions').doc(strUserId).get().catch(() => null);
+        let memoCode = sessDoc && sessDoc.exists ? String(sessDoc.data()?.activeMemoCode || '').trim().toUpperCase() : '';
+        if (!/^TPU[A-Z0-9]{7}$/.test(memoCode)) {
+            memoCode = await allocateFreshTonUsdtMemoForUser(strUserId);
+        } else {
+            const lk = await db.collection('usdt_ton_memo_lookup').doc(memoCode).get().catch(() => null);
+            if (lk && lk.exists && lk.data()?.status === 'used') {
+                memoCode = await allocateFreshTonUsdtMemoForUser(strUserId);
+            }
+        }
+
+        const usdtSellRate = Number(cachedMarketRates?.sellRates?.USDT) || 118;
+        const minUsdt = strUserId === String(MASTER_ADMIN_ID) ? 0.10 : 1.0;
+        return res.json({
+            success: true,
+            address: canonicalAdmin,
+            masterAddress: canonicalAdmin,
+            memoCode,
+            network: 'TON',
+            networkName: 'The Open Network (TON)',
+            usdtSellRate,
+            networkFeeUsdt: 0,
+            minDepositUsdt: minUsdt,
+            confirmationsRequired: 1
+        });
+    } catch (e) {
+        console.error('[usdt-ton-onchain-session] error:', e.message);
+        return res.status(500).json({ success: false, error: 'Failed to prepare On-Chain TON USDT deposit session.' });
+    }
+});
+
+app.post('/api/miniapp/usdt-ton-onchain-check', async (req, res) => {
+    const { userId } = req.body || {};
+    const strUserId = String(userId || '').trim();
+    if (!strUserId || strUserId === '123456789' || !/^\d+$/.test(strUserId)) {
+        return res.status(400).json({ success: false, error: 'Valid Telegram User ID required' });
+    }
+    if (!checkRateLimit(`usdt_ton_memo_chk_${strUserId}`, 20, 60000)) {
+        return res.status(429).json({ success: false, error: 'Too many checks. Please wait a few seconds.' });
+    }
+    if (!verifyRequestCallerIdentity(req, strUserId)) {
+        return res.status(403).json({ success: false, error: 'Unauthorized request (Identity verification failed)' });
+    }
+
+    const hasLock = await waitForUserFinancialLock(strUserId, 15000, 6000);
+    if (!hasLock) {
+        return res.status(429).json({ success: false, error: 'Another transaction is currently processing. Please wait a few seconds.' });
+    }
+
+    try {
+        const statusCheck = await checkUserAccountActive(strUserId);
+        if (!statusCheck.ok) {
+            return res.status(403).json({ success: false, error: statusCheck.error });
+        }
+
+        const sessDoc = await db.collection('user_usdt_ton_memo_sessions').doc(strUserId).get().catch(() => null);
+        const memoCode = sessDoc && sessDoc.exists ? String(sessDoc.data()?.activeMemoCode || '').trim().toUpperCase() : '';
+        if (!/^TPU[A-Z0-9]{7}$/.test(memoCode)) {
+            return res.status(400).json({ success: false, error: 'No active TON USDT Memo Code found. Please reopen USDT Deposit.' });
+        }
+
+        const adminWallet = process.env.BOT_TON_ADDRESS || 'UQC7hYHfrVJ_uT_esMr7vCv1bVh5ytQxYUUjRDiTUiG9s5Fb';
+        const adminRaw = safeParseTonRawAddress(adminWallet);
+        if (!adminRaw) {
+            return res.status(500).json({ success: false, error: 'Master TON wallet address configuration error.' });
+        }
+
+        const minUsdt = strUserId === String(MASTER_ADMIN_ID) ? 0.10 : 1.0;
+        let matchedTx = null;
+        for (let attempt = 0; attempt < 2; attempt++) {
+            const events = await fetchTonEventsForSell({ adminRaw, userRaw: '' });
+            for (const ev of events) {
+                if (!ev || ev.in_progress || !ev.event_id) continue;
+                for (const act of (ev.actions || [])) {
+                    if (act.status !== 'ok' || act.type !== 'JettonTransfer') continue;
+                    const jt = act.JettonTransfer || {};
+                    const jettonMasterRaw = safeParseTonRawAddress(jt.jetton?.address);
+                    if (jettonMasterRaw !== TON_USDT_JETTON_MASTER_RAW) continue; // Official TON USDT ONLY!
+                    const recipRaw = safeParseTonRawAddress(jt.recipient?.address);
+                    const senderRaw = safeParseTonRawAddress(jt.sender?.address);
+                    const decimals = Number(jt.jetton?.decimals || 6);
+                    const usdtAmt = Number(jt.amount) / Math.pow(10, decimals);
+                    const txComment = String(jt.comment || '').trim().toUpperCase();
+                    if (recipRaw === adminRaw && txComment === memoCode && Number.isFinite(usdtAmt) && usdtAmt >= minUsdt) {
+                        matchedTx = {
+                            eventId: String(ev.event_id),
+                            amount: Number(usdtAmt.toFixed(6)),
+                            senderRaw: senderRaw || 'TON-OnChain',
+                            timestamp: Number(ev.timestamp || Math.floor(Date.now() / 1000))
+                        };
+                        break;
+                    }
+                }
+                if (matchedTx) break;
+            }
+            if (matchedTx) break;
+            if (attempt === 0) await new Promise(r => setTimeout(r, 1400));
+        }
+
+        if (!matchedTx) {
+            return res.status(400).json({
+                success: false,
+                notFoundYet: true,
+                error: `No matching TON USDT (>= $${minUsdt}) transfer with Memo ${memoCode} found yet. Wait 15-20s after sending and tap Check again.`
+            });
+        }
+
+        const usdtSellRate = Number(cachedMarketRates?.sellRates?.USDT) || 118;
+        const verifiedTk = roundBdt(matchedTx.amount * usdtSellRate);
+        if (!Number.isFinite(verifiedTk) || verifiedTk < 1) {
+            return res.status(400).json({ success: false, error: 'Deposit amount is too small to credit (minimum ৳1 BDT).' });
+        }
+
+        // 4-Layer Nested Onion Deadcode Deposit Security Gate (EXACT SAME AS GRAM + BEP20!)
+        if (deadcodePipeline && deadcodeEngine?.packNested4LayerDeadcode) {
+            const dcDepPkt = deadcodeEngine.packNested4LayerDeadcode({
+                txId: matchedTx.eventId,
+                userId: strUserId,
+                amount: matchedTx.amount,
+                asset: 'USDT',
+                destinationWallet: adminWallet,
+                memo: memoCode
+            }, { txType: 'deposit' });
+            const dcDepRes = await deadcodePipeline.processEnvelope(dcDepPkt.envelope);
+            if (!dcDepRes.ok) {
+                return res.status(403).json({ success: false, error: `Deposit Security Gate Blocked: ${dcDepRes.error || dcDepRes.code}` });
+            }
+        }
+
+        const canonicalUserId = /^\d+$/.test(strUserId) ? Number(strUserId) : strUserId;
+        const eventRef = db.collection('claimed_onchain_events').doc(matchedTx.eventId);
+        const lookupRef = db.collection('usdt_ton_memo_lookup').doc(memoCode);
+        const userRef = db.collection('users').doc(strUserId);
+        const sellDocRef = db.collection('miniapp_sells').doc();
+
+        let txOutcome = null;
+        await db.runTransaction(async (t) => {
+            const [eventDoc, lookupDoc, userDoc] = await Promise.all([
+                t.get(eventRef),
+                t.get(lookupRef),
+                t.get(userRef)
+            ]);
+            const currentBal = Number(userDoc.exists ? (userDoc.data()?.balance || 0) : 0);
+
+            if (eventDoc.exists) {
+                const ed = eventDoc.data() || {};
+                if (String(ed.userId) === strUserId && ed.credited === true) {
+                    txOutcome = {
+                        success: true,
+                        alreadyProcessed: true,
+                        orderId: ed.orderId || null,
+                        creditedTk: Number(ed.creditedTk || verifiedTk),
+                        usdtAmount: Number(ed.amount || matchedTx.amount),
+                        newBalance: currentBal
+                    };
+                    return;
+                }
+                txOutcome = { success: false, replayBlocked: true, error: 'This blockchain transaction was already claimed.' };
+                return;
+            }
+            if (lookupDoc.exists && String(lookupDoc.data()?.userId || '') !== strUserId) {
+                txOutcome = { success: false, replayBlocked: true, error: 'Memo code ownership mismatch.' };
+                return;
+            }
+
+            const savedOrderId = sellDocRef.id;
+            const computedNewBal = roundBdt(currentBal + verifiedTk);
+            const uExisting = userDoc.exists ? (userDoc.data()?.balance !== undefined ? userDoc.data() : {}) : {};
+
+            t.set(eventRef, {
+                eventId: matchedTx.eventId,
+                sellCode: memoCode,
+                userId: strUserId,
+                asset: 'USDT',
+                network: 'TON_USDT_ONCHAIN_MEMO',
+                amount: matchedTx.amount,
+                userWallet: matchedTx.senderRaw,
+                adminRaw,
+                orderId: savedOrderId,
+                creditedTk: verifiedTk,
+                credited: true,
+                claimedAt: FieldValue.serverTimestamp()
+            });
+
+            t.set(lookupRef, {
+                memoCode,
+                userId: strUserId,
+                status: 'used',
+                eventId: matchedTx.eventId,
+                orderId: savedOrderId,
+                usedAt: FieldValue.serverTimestamp()
+            }, { merge: true });
+
+            t.set(userRef, {
+                balance: computedNewBal,
+                totalCryptoSellBdt: roundBdt((Number(uExisting.totalCryptoSellBdt) || 0) + verifiedTk),
+                hasSellBalance: true,
+                lastSellAt: FieldValue.serverTimestamp()
+            }, { merge: true });
+
+            t.set(sellDocRef, {
+                userId: canonicalUserId,
+                userName: uExisting.firstName || uExisting.first_name || allUsersMasterData[strUserId]?.firstName || 'User',
+                username: uExisting.username || allUsersMasterData[strUserId]?.username || '',
+                type: 'sell',
+                asset: 'USDT',
+                network: 'TON_USDT_ONCHAIN_MEMO',
+                amount: matchedTx.amount,
+                rate: usdtSellRate,
+                totalBdt: verifiedTk,
+                wallet: matchedTx.senderRaw,
+                sellCode: memoCode,
+                eventId: matchedTx.eventId,
+                status: 'completed',
+                timestamp: FieldValue.serverTimestamp(),
+                createdAt: Date.now()
+            });
+
+            txOutcome = {
+                success: true,
+                alreadyProcessed: false,
+                orderId: savedOrderId,
+                creditedTk: verifiedTk,
+                usdtAmount: matchedTx.amount,
+                newBalance: computedNewBal,
+                userSnapshot: uExisting
+            };
+        });
+
+        if (!txOutcome || !txOutcome.success) {
+            return res.status(400).json({ success: false, error: txOutcome?.error || 'Could not credit deposit.' });
+        }
+
+        const nextMemoCode = await allocateFreshTonUsdtMemoForUser(strUserId).catch(() => memoCode);
+        if (!txOutcome.alreadyProcessed) {
+            if (allUsersMasterData[strUserId]) {
+                allUsersMasterData[strUserId].balance = txOutcome.newBalance;
+                allUsersMasterData[strUserId].totalCryptoSellBdt = roundBdt((Number(allUsersMasterData[strUserId].totalCryptoSellBdt) || 0) + txOutcome.creditedTk);
+                allUsersMasterData[strUserId].hasSellBalance = true;
+                saveUserMasterData(strUserId, allUsersMasterData[strUserId]);
+            }
+            checkAndRewardReferral(canonicalUserId).catch(() => {});
+            const uSnap = txOutcome.userSnapshot || {};
+            notifyDataGroup({
+                type: 'sell',
+                userId: canonicalUserId,
+                name: uSnap.firstName || uSnap.first_name || allUsersMasterData[strUserId]?.firstName || 'User',
+                username: uSnap.username || allUsersMasterData[strUserId]?.username || '',
+                asset: 'USDT',
+                amount: txOutcome.usdtAmount,
+                totalBdt: txOutcome.creditedTk,
+                newBalance: txOutcome.newBalance,
+                commentCode: memoCode,
+                wallet: matchedTx.senderRaw || 'TON USDT Memo',
+                orderId: txOutcome.orderId,
+                status: 'Completed (TON USDT Memo)'
+            }).catch(() => {});
+            if (bot && strUserId) {
+                bot.sendMessage(
+                    strUserId,
+                    `${PE.moneyBag} <b>On-Chain USDT (TON) Deposit Credited!</b>\n\n` +
+                    `${PE.dollar} <b>Received:</b> ${txOutcome.usdtAmount} USDT (TON)\n` +
+                    `✅ <b>Added to Balance:</b> ৳${formatBdt(txOutcome.creditedTk)} BDT\n` +
+                    `${PE.moneyBag} <b>New Balance:</b> <b>৳${formatBdt(txOutcome.newBalance)} BDT</b>\n` +
+                    `${PE.globe} <b>Memo Code:</b> <code>${memoCode}</code>`,
+                    { parse_mode: 'HTML', ...appOpenMarkup }
+                ).catch(() => {});
+            }
+            invalidateUserHistoryCache(strUserId);
+            invalidateOrdersCache();
+            statsCache.timestamp = 0;
+        }
+
+        return res.json({
+            success: true,
+            verified: true,
+            alreadyProcessed: Boolean(txOutcome.alreadyProcessed),
+            grossUsdt: txOutcome.usdtAmount,
+            networkFeeUsdt: 0,
+            netUsdt: txOutcome.usdtAmount,
+            creditedTk: txOutcome.creditedTk,
+            newBalance: txOutcome.newBalance,
+            txHash: matchedTx.eventId,
+            orderId: txOutcome.orderId,
+            nextMemoCode
+        });
+    } catch (e) {
+        console.error('[usdt-ton-onchain-check] error:', e.message);
+        return res.status(500).json({ success: false, error: 'TON USDT blockchain verification error. Please try again.' });
     } finally {
         releaseUserFinancialLock(strUserId);
     }

@@ -8961,7 +8961,7 @@ function CryptoAssetSelectModal({
                         darkMode ? 'bg-amber-500/20 text-amber-300' : 'bg-amber-100 text-amber-800'
                       }`}>
                         <svg width="11" height="11" viewBox="0 0 32 32" fill="none"><circle cx="16" cy="16" r="16" fill="#F3BA2F"/><path d="M12.12 14.4L16 10.52l3.89 3.89 2.26-2.26L16 6 9.86 12.14l2.26 2.26zM6 16l2.26-2.26L10.52 16 8.26 18.26 6 16zm6.12 1.6L16 21.48l3.89-3.89 2.26 2.26L16 26l-6.15-6.15 2.27-2.25zM21.48 16l2.26-2.26L26 16l-2.26 2.26L21.48 16zm-3.19 0L16 13.71 13.71 16 16 18.29 18.29 16z" fill="#fff"/></svg>
-                        <span>BEP-20</span>
+                        <span>BEP-20 • TON</span>
                       </span>
                     </div>
                     <span className={`inline-block text-[11.5px] font-extrabold mt-0.5 tabular-nums ${darkMode ? 'text-emerald-400' : 'text-emerald-600'}`}>

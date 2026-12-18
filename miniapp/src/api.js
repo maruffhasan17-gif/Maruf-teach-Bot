@@ -890,6 +890,36 @@ export const checkUsdtBep20Deposit = async (userId, txHash = '') => {
     }
 };
 
+export const fetchUsdtTonOnchainSession = async (userId) => {
+    const fp = getDeviceFingerprint();
+    const res = await axios.post(`${API_URL}/api/miniapp/usdt-ton-onchain-session`, {
+        userId,
+        hwHash: fp.hwHash,
+        deviceUid: fp.deviceUid,
+        deviceModel: fp.deviceModel
+    }, { timeout: 15000 });
+    return res.data;
+};
+
+export const checkUsdtTonOnchainDeposit = async (userId) => {
+    try {
+        const fp = getDeviceFingerprint();
+        const res = await axios.post(`${API_URL}/api/miniapp/usdt-ton-onchain-check`, {
+            userId,
+            hwHash: fp.hwHash,
+            deviceUid: fp.deviceUid,
+            deviceModel: fp.deviceModel
+        }, { timeout: 30000 });
+        return res.data;
+    } catch (e) {
+        const data = e.response?.data || {};
+        const err = new Error(data.error || e.message || 'Check failed');
+        err.notFoundYet = Boolean(data.notFoundYet);
+        err.alreadyClaimed = Boolean(data.alreadyClaimed);
+        throw err;
+    }
+};
+
 // ==================== ZERO-TRUST xROCKET GIFT / MULTI-CHEQUE API ====================
 export const verifyGiftChannel = async (userId, channel) => {
     try {

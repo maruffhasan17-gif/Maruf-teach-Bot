@@ -12,7 +12,12 @@ import {
   Info,
   Hash
 } from 'lucide-react';
-import { fetchUsdtBep20Session, checkUsdtBep20Deposit } from '../api';
+import {
+  fetchUsdtBep20Session,
+  checkUsdtBep20Deposit,
+  fetchUsdtTonOnchainSession,
+  checkUsdtTonOnchainDeposit
+} from '../api';
 import { SnowClaimCelebration } from './TrustPayWinter';
 import lotusLineArt from '../assets/lotus-line-art.webp';
 
@@ -35,9 +40,12 @@ export default function UsdtBep20SellPage({
   reloadData
 }) {
   const uid = user?.id || 123456789;
+  const [selectedNetwork, setSelectedNetwork] = useState('BEP20'); // 'BEP20' | 'TON'
   const [loadingSession, setLoadingSession] = useState(true);
   const [sessionError, setSessionError] = useState('');
   const [depositAddress, setDepositAddress] = useState('');
+  const [tonMemoCode, setTonMemoCode] = useState('');
+  const [copiedMemo, setCopiedMemo] = useState(false);
   const [usdtRate, setUsdtRate] = useState(Number(sellRates?.USDT || 118));
   const [networkFee, setNetworkFee] = useState(0.05);
   const [minDeposit, setMinDeposit] = useState(1.0);
@@ -54,43 +62,50 @@ export default function UsdtBep20SellPage({
   const [creditResult, setCreditResult] = useState(null);
   const [snowEvent, setSnowEvent] = useState(null);
 
-  const loadSession = useCallback(async () => {
+  const loadSession = useCallback(async (targetNet = selectedNetwork) => {
     setLoadingSession(true);
     setSessionError('');
+    setCheckNotice(null);
+    setShowTxHashInput(false);
     try {
-      const res = await fetchUsdtBep20Session(uid);
+      const res = targetNet === 'TON'
+        ? await fetchUsdtTonOnchainSession(uid)
+        : await fetchUsdtBep20Session(uid);
       if (res?.success) {
-        setDepositAddress(res.address || '');
+        setDepositAddress(res.address || res.masterAddress || '');
+        setTonMemoCode(targetNet === 'TON' ? String(res.memoCode || '') : '');
         if (res.usdtSellRate) setUsdtRate(Number(res.usdtSellRate));
         if (res.networkFeeUsdt !== undefined) setNetworkFee(Number(res.networkFeeUsdt));
         if (res.minDepositUsdt !== undefined) setMinDeposit(Number(res.minDepositUsdt));
         if (res.confirmationsRequired) setConfirmationsReq(Number(res.confirmationsRequired));
         if (Array.isArray(res.recentDeposits)) setRecentDeposits(res.recentDeposits);
       } else {
-        setSessionError(res?.error || (lang === 'bn' ? 'অ্যাড্রেস লোড করা যায়নি।' : 'Failed to load BEP-20 address.'));
+        setSessionError(res?.error || (lang === 'bn' ? 'অ্যাড্রেস লোড করা যায়নি।' : 'Failed to load deposit address.'));
       }
     } catch (e) {
       setSessionError(
         e?.response?.data?.error ||
-        (lang === 'bn' ? 'অ্যাড্রেস লোড করতে সমস্যা হয়েছে। আবার চেষ্টা করুন।' : 'Could not load BEP-20 deposit address.')
+        (lang === 'bn' ? 'অ্যাড্রেস লোড করতে সমস্যা হয়েছে। আবার চেষ্টা করুন।' : 'Could not load deposit address.')
       );
     } finally {
       setLoadingSession(false);
     }
-  }, [uid, lang]);
+  }, [uid, lang, selectedNetwork]);
 
   useEffect(() => {
-    loadSession();
-  }, [loadSession]);
+    loadSession(selectedNetwork);
+  }, [loadSession, selectedNetwork]);
 
-  // Silent live auto-detection every 15s while user stays on Deposit screen (server also auto-credits in background!)
+  // Silent live auto-detection every 15s while user stays on Deposit screen (BEP-20 + TON!)
   useEffect(() => {
     if (!depositAddress || loadingSession || creditResult) return;
     let active = true;
     const iv = setInterval(async () => {
       if (!active || checking) return;
       try {
-        const res = await checkUsdtBep20Deposit(uid, '');
+        const res = selectedNetwork === 'TON'
+          ? await checkUsdtTonOnchainDeposit(uid)
+          : await checkUsdtBep20Deposit(uid, '');
         if (!active) return;
         if (res?.success && res?.verified) {
           setCreditResult({
@@ -119,7 +134,21 @@ export default function UsdtBep20SellPage({
       } catch (_) {}
     }, 15000);
     return () => { active = false; clearInterval(iv); };
-  }, [depositAddress, loadingSession, creditResult, checking, uid, lang, loadSession, reloadData]);
+  }, [depositAddress, loadingSession, creditResult, checking, uid, lang, loadSession, reloadData, selectedNetwork]);
+
+  const handleCopyMemo = () => {
+    if (!tonMemoCode) return;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(tonMemoCode);
+      }
+      if (typeof window !== 'undefined' && typeof window.playAppSound === 'function') {
+        window.playAppSound('copy');
+      }
+    } catch (_) {}
+    setCopiedMemo(true);
+    setTimeout(() => setCopiedMemo(false), 1800);
+  };
 
   const handleCopyAddress = () => {
     if (!depositAddress) return;
@@ -157,7 +186,9 @@ export default function UsdtBep20SellPage({
     } catch (_) {}
 
     try {
-      const res = await checkUsdtBep20Deposit(uid, showTxHashInput ? txHashInput.trim() : '');
+      const res = selectedNetwork === 'TON'
+        ? await checkUsdtTonOnchainDeposit(uid)
+        : await checkUsdtBep20Deposit(uid, showTxHashInput ? txHashInput.trim() : '');
       if (res?.success && res?.verified) {
         try {
           if (window.Telegram?.WebApp?.HapticFeedback) {
@@ -371,6 +402,36 @@ export default function UsdtBep20SellPage({
         </span>
       </div>
 
+      {/* 1.5 Network Selector Pill (BEP-20 vs TON Network Memo) */}
+      <div className={`relative z-10 grid grid-cols-2 gap-2 p-1.5 rounded-2xl border mb-4 ${
+        darkMode ? 'bg-[#0F172A]/90 border-white/10' : 'bg-white border-violet-200/80 shadow-2xs'
+      }`}>
+        <button
+          type="button"
+          onClick={() => { setCreditResult(null); setSelectedNetwork('BEP20'); }}
+          className={`h-10 rounded-xl text-[12px] font-black flex items-center justify-center gap-1.5 transition cursor-pointer ${
+            selectedNetwork === 'BEP20'
+              ? 'bg-gradient-to-r from-amber-500 to-yellow-500 text-slate-950 shadow-md'
+              : (darkMode ? 'text-slate-300 hover:bg-white/5' : 'text-slate-600 hover:bg-slate-50')
+          }`}
+        >
+          <BscNetworkLogo size={14} />
+          <span>BEP-20 (BSC)</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => { setCreditResult(null); setSelectedNetwork('TON'); }}
+          className={`h-10 rounded-xl text-[12px] font-black flex items-center justify-center gap-1.5 transition cursor-pointer ${
+            selectedNetwork === 'TON'
+              ? 'bg-gradient-to-r from-sky-500 to-indigo-600 text-white shadow-md'
+              : (darkMode ? 'text-slate-300 hover:bg-white/5' : 'text-slate-600 hover:bg-slate-50')
+          }`}
+        >
+          <span className="inline-flex w-3.5 h-3.5 rounded-full bg-sky-400/20 border border-white/50 items-center justify-center text-[9px]">💎</span>
+          <span>TON Network</span>
+        </button>
+      </div>
+
       {/* 2. Open Card-less Hero Header */}
       <div className="relative z-10 px-1 mb-5">
         <div className="flex items-center gap-3">
@@ -384,20 +445,24 @@ export default function UsdtBep20SellPage({
           <div>
             <div className="flex items-center gap-2">
               <span className={`text-[15px] font-black ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
-                BNB Smart Chain
+                {selectedNetwork === 'TON' ? 'The Open Network' : 'BNB Smart Chain'}
               </span>
               <span className={`inline-flex items-center gap-1 pl-1 pr-2 py-0.5 rounded-full text-[9.5px] font-black uppercase ${
-                darkMode ? 'bg-amber-500/20 text-amber-300' : 'bg-amber-100/90 text-amber-800'
+                selectedNetwork === 'TON'
+                  ? (darkMode ? 'bg-sky-500/20 text-sky-300' : 'bg-sky-100 text-sky-800')
+                  : (darkMode ? 'bg-amber-500/20 text-amber-300' : 'bg-amber-100/90 text-amber-800')
               }`}>
-                <BscNetworkLogo size={13} />
-                <span>BEP-20</span>
+                {selectedNetwork === 'BEP20' && <BscNetworkLogo size={13} />}
+                <span>{selectedNetwork === 'TON' ? 'TON • MEMO' : 'BEP-20'}</span>
               </span>
             </div>
             <p className={`text-[12px] font-medium mt-0.5 flex items-center gap-1.5 ${
               darkMode ? 'text-slate-400' : 'text-slate-500'
             }`}>
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              {lang === 'bn' ? 'পাঠালেই অটো ক্রেডিট • কোনো Memo লাগবে না' : 'Auto-credits on arrival • No memo needed'}
+              {selectedNetwork === 'TON'
+                ? (lang === 'bn' ? '০ ফি • অবশ্যই Memo কোডসহ USDT (TON) পাঠান' : '$0 Fee • Must include your unique Memo code')
+                : (lang === 'bn' ? 'পাঠালেই অটো ক্রেডিট • কোনো Memo লাগবে না' : 'Auto-credits on arrival • No memo needed')}
             </p>
           </div>
         </div>
@@ -426,7 +491,7 @@ export default function UsdtBep20SellPage({
             </div>
             {creditResult.txHash && (
               <a
-                href={`https://bscscan.com/tx/${creditResult.txHash}`}
+                href={selectedNetwork === 'TON' ? `https://tonviewer.com/transaction/${creditResult.txHash}` : `https://bscscan.com/tx/${creditResult.txHash}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold flex items-center gap-1 border ${
@@ -476,11 +541,17 @@ export default function UsdtBep20SellPage({
             {/* Personal Address */}
             <div className="flex items-center justify-between mb-2">
               <span className={`text-[11.5px] font-bold ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                {lang === 'bn' ? 'আপনার BEP-20 ডিপোজিট অ্যাড্রেস' : 'Personal BEP-20 Address'}
+                {selectedNetwork === 'TON'
+                  ? (lang === 'bn' ? 'TON USDT মাস্টার ডিপোজিট অ্যাড্রেস' : 'TON USDT Master Address')
+                  : (lang === 'bn' ? 'আপনার BEP-20 ডিপোজিট অ্যাড্রেস' : 'Personal BEP-20 Address')}
               </span>
-              <span className={`inline-flex items-center gap-1 text-[10.5px] font-extrabold ${darkMode ? 'text-amber-300' : 'text-amber-700'}`}>
-                <BscNetworkLogo size={12} />
-                <span>BEP-20</span>
+              <span className={`inline-flex items-center gap-1 text-[10.5px] font-extrabold ${
+                selectedNetwork === 'TON'
+                  ? (darkMode ? 'text-sky-300' : 'text-sky-700')
+                  : (darkMode ? 'text-amber-300' : 'text-amber-700')
+              }`}>
+                {selectedNetwork === 'BEP20' && <BscNetworkLogo size={12} />}
+                <span>{selectedNetwork === 'TON' ? 'TON' : 'BEP-20'}</span>
               </span>
             </div>
 
@@ -512,6 +583,41 @@ export default function UsdtBep20SellPage({
                   : (lang === 'bn' ? 'অ্যাড্রেস কপি করুন' : 'Copy Address')}
               </span>
             </button>
+
+            {/* TON Network Unique Mandatory Memo Code Block */}
+            {selectedNetwork === 'TON' && tonMemoCode && (
+              <div className={`mt-3.5 p-3.5 rounded-2xl border ${
+                darkMode ? 'bg-sky-950/35 border-sky-400/35' : 'bg-sky-50/90 border-sky-200'
+              }`}>
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className={`text-[11px] font-black uppercase ${darkMode ? 'text-sky-300' : 'text-sky-700'}`}>
+                    {lang === 'bn' ? '🔑 আপনার ইউনিক Memo / Comment (বাধ্যতামূলক!)' : '🔑 Unique Memo / Comment (Required!)'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <code className={`text-[16px] font-mono font-black tracking-widest ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+                    {tonMemoCode}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={handleCopyMemo}
+                    className={`px-3.5 h-8 rounded-full text-[11px] font-black flex items-center gap-1 cursor-pointer transition active:scale-95 ${
+                      copiedMemo
+                        ? 'bg-emerald-500 text-white'
+                        : 'bg-sky-600 text-white hover:bg-sky-500'
+                    }`}
+                  >
+                    {copiedMemo ? <Check size={12} /> : <Copy size={12} />}
+                    <span>{copiedMemo ? (lang === 'bn' ? 'কপি হয়েছে!' : 'Copied!') : (lang === 'bn' ? 'Memo কপি' : 'Copy Memo')}</span>
+                  </button>
+                </div>
+                <p className={`text-[10.5px] font-semibold mt-1.5 ${darkMode ? 'text-amber-300/90' : 'text-amber-700'}`}>
+                  {lang === 'bn'
+                    ? '⚠️ TON নেটওয়ার্কে USDT পাঠানোর সময় অবশ্যই এই Memo কোডটি দিন — না দিলে অটো ক্রেডিট হবে না।'
+                    : '⚠️ Always paste this Memo when sending USDT on TON network for instant credit.'}
+                </p>
+              </div>
+            )}
 
             {/* Clean Hairline Divider + Minimalist Open Specs Row */}
             <div className={`my-4 border-t border-dashed ${darkMode ? 'border-white/10' : 'border-slate-200'}`} />
