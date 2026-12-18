@@ -1700,9 +1700,9 @@ function registerNcIntelEngine({
             const idleMs = Date.now() - lastUserTrafficAt;
             if (!isDedicatedWorker && idleMs < 20000) return;
             try {
-                // Respect Boss's Global AI Pause / Barrier Playground Mode!
+                // Respect Boss's Global AI Pause / Barrier Playground Mode (default PAUSED until Boss resumes)!
                 const pSnap = await db.collection('settings').doc('ai_playground_control').get().catch(() => null);
-                if (pSnap && pSnap.exists && pSnap.data()?.paused === true) {
+                if (!pSnap || !pSnap.exists || pSnap.data()?.paused !== false) {
                     return; // ALL routine AI background jobs paused while inside Barrier Playground!
                 }
                 // 0A. 2.5-Minute Unresponsive System Watchdog -> Priority-1 AI Auto-Rescue!

@@ -887,19 +887,32 @@ function registerNcMonitorOrchestrator({
     }
 
     // Global Routine AI Pause Check (persisted in Supabase `settings/ai_playground_control` so ALL servers respect Barrier Playground Mode!)
-    let cachedPauseFlag = { paused: false, mode: 'NORMAL', reason: '', checkedAt: 0 };
+    // Default is PAUSED (BARRIER_PLAYGROUND) per Boss Maruf's command until Boss clicks Resume!
+    let cachedPauseFlag = { paused: true, mode: 'BARRIER_PLAYGROUND', reason: 'Boss ordered ALL AI routine tasks OFF — Barrier Red-vs-Blue Playground Mode (Fake Amounts Only)', checkedAt: 0 };
     async function getRoutineAiControl(force = false) {
         if (!force && Date.now() - cachedPauseFlag.checkedAt < 10000) return cachedPauseFlag;
         try {
             const snap = await db.collection('settings').doc('ai_playground_control').get();
-            const d = (snap && snap.exists) ? (snap.data() || {}) : {};
-            cachedPauseFlag = {
-                paused: Boolean(d.paused),
-                mode: String(d.mode || (d.paused ? 'BARRIER_PLAYGROUND' : 'NORMAL')),
-                reason: String(d.reason || ''),
-                updatedAt: Number(d.updatedAt || 0),
-                checkedAt: Date.now()
-            };
+            if (snap && snap.exists) {
+                const d = snap.data() || {};
+                cachedPauseFlag = {
+                    paused: d.paused !== false,
+                    mode: String(d.mode || (d.paused !== false ? 'BARRIER_PLAYGROUND' : 'NORMAL')),
+                    reason: String(d.reason || ''),
+                    updatedAt: Number(d.updatedAt || 0),
+                    checkedAt: Date.now()
+                };
+            } else {
+                // Seed default PAUSED state in Supabase so both Server 1 & Server 2 stay cleanly paused in Barrier Playground!
+                const seed = {
+                    paused: true,
+                    mode: 'BARRIER_PLAYGROUND',
+                    reason: 'Boss ordered ALL AI routine tasks OFF — Barrier Red-vs-Blue Playground Mode (Fake Amounts Only)',
+                    updatedAt: Date.now()
+                };
+                await db.collection('settings').doc('ai_playground_control').set(seed, { merge: true }).catch(() => {});
+                cachedPauseFlag = { ...seed, checkedAt: Date.now() };
+            }
         } catch (_) {}
         return cachedPauseFlag;
     }
