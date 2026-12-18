@@ -443,6 +443,7 @@ function getAdminDeviceFp() {
 // =========================================================================
 function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLogout, adminRole = 'master', mobileOpen = false, onCloseMobile }) {
   const location = useLocation();
+  const navigate = useNavigate();
   useEffect(() => {
     if (mobileOpen && onCloseMobile) onCloseMobile();
   }, [location.pathname]);
@@ -747,7 +748,7 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
       <div className={`p-4 border-b flex items-center justify-between shrink-0 ${
         isDark ? 'border-purple-900/20' : 'border-slate-100'
       }`}>
-        <Link to="/" className="flex items-center gap-3 group min-w-0 select-none">
+        <button type="button" onClick={() => navigate('/')} className="flex items-center gap-3 group min-w-0 select-none text-left cursor-pointer">
           <div className="relative shrink-0">
             <img 
               src={brandLogo} 
@@ -768,7 +769,7 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
               <span>Node Active</span>
             </div>
           </div>
-        </Link>
+        </button>
       </div>
 
       {/* 2. TonConnect Wallet Integration Card */}
@@ -803,14 +804,15 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
             {operationsNav.map(item => {
               const isActive = location.pathname === item.path;
               return (
-                <Link
+                <button
                   key={item.path}
-                  to={item.path}
-                  className={`group flex items-center justify-between px-2.5 py-2 rounded-xl transition-all cursor-pointer ${
+                  type="button"
+                  onClick={() => navigate(item.path)}
+                  className={`w-full text-left group flex items-center justify-between px-2.5 py-2 rounded-xl transition-all cursor-pointer ${
                     isActive
                       ? isDark
                         ? 'bg-gradient-to-r from-purple-600/30 to-indigo-600/30 text-white border border-purple-500/40 shadow-xs'
-                        : 'bg-indigo-50 border border-indigo-200/90 text-indigo-700 shadow-2xs'
+                        : 'bg-purple-50 border border-purple-200/90 text-purple-700 shadow-2xs'
                       : isDark
                         ? 'text-slate-400 hover:text-white hover:bg-purple-950/30'
                         : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
@@ -819,15 +821,15 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-transform group-hover:scale-105 ${
                       isActive
-                        ? isDark ? 'bg-purple-600 text-white shadow-sm' : 'bg-indigo-600 text-white shadow-sm'
-                        : isDark ? 'bg-purple-950/40 text-purple-300' : 'bg-slate-100 text-slate-600 group-hover:bg-indigo-100 group-hover:text-indigo-600'
+                        ? isDark ? 'bg-purple-600 text-white shadow-sm' : 'bg-purple-600 text-white shadow-sm'
+                        : isDark ? 'bg-purple-950/40 text-purple-300' : 'bg-slate-100 text-slate-600 group-hover:bg-purple-100 group-hover:text-purple-600'
                     }`}>
                       {item.icon}
                     </div>
                     <div className="min-w-0">
                       <span className={`text-xs font-black block leading-tight truncate ${
                         isActive 
-                          ? isDark ? 'text-white' : 'text-indigo-950' 
+                          ? isDark ? 'text-white' : 'text-purple-950' 
                           : isDark ? 'text-slate-300' : 'text-slate-800'
                       }`}>
                         {item.name}
@@ -843,7 +845,7 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
                       {item.badge}
                     </span>
                   )}
-                </Link>
+                </button>
               );
             })}
           </div>
@@ -858,14 +860,15 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
             {systemNav.map(item => {
               const isActive = location.pathname === item.path;
               return (
-                <Link
+                <button
                   key={item.path}
-                  to={item.path}
-                  className={`group flex items-center justify-between px-2.5 py-2 rounded-xl transition-all cursor-pointer ${
+                  type="button"
+                  onClick={() => navigate(item.path)}
+                  className={`w-full text-left group flex items-center justify-between px-2.5 py-2 rounded-xl transition-all cursor-pointer ${
                     isActive
                       ? isDark
                         ? 'bg-gradient-to-r from-purple-600/30 to-indigo-600/30 text-white border border-purple-500/40 shadow-xs'
-                        : 'bg-indigo-50 border border-indigo-200/90 text-indigo-700 shadow-2xs'
+                        : 'bg-purple-50 border border-purple-200/90 text-purple-700 shadow-2xs'
                       : isDark
                         ? 'text-slate-400 hover:text-white hover:bg-purple-950/30'
                         : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
@@ -874,15 +877,15 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-transform group-hover:scale-105 ${
                       isActive
-                        ? isDark ? 'bg-purple-600 text-white shadow-sm' : 'bg-indigo-600 text-white shadow-sm'
-                        : isDark ? 'bg-purple-950/40 text-purple-300' : 'bg-slate-100 text-slate-600 group-hover:bg-indigo-100 group-hover:text-indigo-600'
+                        ? isDark ? 'bg-purple-600 text-white shadow-sm' : 'bg-purple-600 text-white shadow-sm'
+                        : isDark ? 'bg-purple-950/40 text-purple-300' : 'bg-slate-100 text-slate-600 group-hover:bg-purple-100 group-hover:text-purple-600'
                     }`}>
                       {item.icon}
                     </div>
                     <div className="min-w-0">
                       <span className={`text-xs font-black block leading-tight truncate ${
                         isActive 
-                          ? isDark ? 'text-white' : 'text-indigo-950' 
+                          ? isDark ? 'text-white' : 'text-purple-950' 
                           : isDark ? 'text-slate-300' : 'text-slate-800'
                       }`}>
                         {item.name}
@@ -898,7 +901,7 @@ function Sidebar({ onOpenCreateTrx, pendingBuysCount, pendingWithdrawCount, onLo
                       {item.badge}
                     </span>
                   )}
-                </Link>
+                </button>
               );
             })}
           </div>
@@ -1092,7 +1095,7 @@ function Layout({ children, onOpenCreateTrx, onLogout, adminRole = 'master' }) {
         onCloseMobile={() => setMobileMenuOpen(false)}
       />
 
-      <main className="flex-1 ml-0 lg:ml-64 px-3.5 pt-[70px] pb-24 lg:p-8 transition-colors duration-200 overflow-x-hidden min-w-0 w-full">
+      <main className="flex-1 ml-0 lg:ml-64 px-3.5 pt-[70px] pb-24 lg:p-8 overflow-x-hidden min-w-0 w-full">
         <div className="max-w-[1850px] w-full mx-auto">
           {children}
         </div>
@@ -2619,411 +2622,262 @@ function BotWallet() {
       )}
 
       {/* ================================================================ */}
-      {/* 1. WALLET-SPECIFIC HEADER WITH LIVE ACTIONS (API, DEPOSIT & WITHDRAW) */}
+      {/* 1. CLEAN TRUSTPAY EXECUTIVE HEADER (SINGLE ALIGNED ACTION ROW) */}
       {/* ================================================================ */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className={`p-5 rounded-3xl border flex flex-col md:flex-row md:items-center justify-between gap-4 ${
+        isDark ? 'bg-[#0f1326] border-purple-500/20' : 'bg-white border-slate-200/90 shadow-xs'
+      }`}>
         <div>
-          <div className="flex items-center gap-2 text-xs font-bold text-purple-400 uppercase tracking-widest mb-1">
-            <Wallet size={14} /> Bot Treasury • Multi-Chain Reserve Vault
+          <div className="flex items-center gap-2 text-[11px] font-extrabold text-purple-600 dark:text-purple-400 uppercase tracking-wider mb-1">
+            <Wallet size={13} /> TrustPay Treasury Vault
+            <span className={`px-2 py-0.5 rounded-full text-[9.5px] font-black ${
+              isDark ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-600'
+            }`}>AUTO-SWAP OFF</span>
           </div>
-          <h2 className={`text-3xl font-black ${isDark ? 'text-white' : 'text-slate-900'}`}>
-            Treasury & Crypto Reserves
+          <h2 className={`text-2xl font-black tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
+            Treasury &amp; Crypto Reserves
           </h2>
-          <p className={`text-xs mt-1 font-medium ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-            Direct on-chain treasury reserves, multi-network exchange deposits & instant user settlements (Auto-Swap: OFF).
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            {lastUpdated ? `Last synced ${lastUpdated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : 'Live on-chain liquidity'} · Multi-network settlements
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          {/* ZERO-TRUST CRYPTO AUTO-PAYOUT API PAGE TRIGGER BUTTON */}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => handleOpenDeposit('USDT', 'exchange', selectedDashNetwork)}
+            className="h-10 px-4 rounded-xl text-xs font-black bg-purple-600 hover:bg-purple-700 text-white shadow-sm shadow-purple-600/25 inline-flex items-center gap-1.5 cursor-pointer transition-all active:scale-95"
+          >
+            <ArrowDownToLine size={14} /> Deposit
+          </button>
+          <button
+            type="button"
+            onClick={() => handleOpenWithdraw('USDT', 'TON')}
+            className={`h-10 px-4 rounded-xl text-xs font-black inline-flex items-center gap-1.5 cursor-pointer transition-all active:scale-95 ${
+              isDark ? 'bg-emerald-600 hover:bg-emerald-500 text-white' : 'bg-slate-900 hover:bg-slate-800 text-white'
+            }`}
+          >
+            <ArrowUpRight size={14} /> Withdraw
+          </button>
           <button
             type="button"
             onClick={() => navigate('/api-management')}
-            className="px-4 py-2 rounded-2xl text-xs font-black bg-gradient-to-r from-indigo-600 via-purple-600 to-fuchsia-600 hover:from-indigo-500 hover:to-fuchsia-500 text-white shadow-lg shadow-purple-600/35 border border-white/20 flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
-          >
-            <ShieldCheck size={15} />
-            <span>API</span>
-          </button>
-          {/* On-Demand Data Status Indicator (Quota Protected) */}
-          <div className={`px-3 py-1.5 rounded-2xl border text-xs font-bold flex items-center gap-1.5 shadow-sm ${
-            isDark ? 'bg-purple-950/40 border-purple-500/30 text-purple-300' : 'bg-purple-50 border-purple-200 text-purple-800'
-          }`} title="Firestore quota safe: Data loads on-demand">
-            <span className="w-2 h-2 rounded-full bg-purple-400"></span>
-            <span>{lastUpdated ? `আপডেট: ${lastUpdated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : 'অন-ডিমান্ড'}</span>
-          </div>
-
-          {/* Live Auto-Swap Engine Status */}
-          <div className={`px-3.5 py-2 rounded-2xl border text-xs font-bold flex items-center gap-2 shadow-sm ${
-            isDark ? 'bg-[#121036] border-slate-700 text-slate-300' : 'bg-white border-slate-200 text-slate-700'
-          }`}>
-            <Repeat size={14} className="text-slate-400" />
-            <span className="w-2 h-2 rounded-full bg-amber-400"></span>
-            <span>Auto-Swap: <b className="text-amber-500 dark:text-amber-400">OFF (Disabled)</b></span>
-          </div>
-
-          {/* Live Gas Reserve Status */}
-          <div className={`px-3.5 py-2 rounded-2xl border text-xs font-bold flex items-center gap-2 shadow-sm ${
-            isDark ? 'bg-[#0f1738] border-cyan-500/30 text-cyan-300' : 'bg-white border-cyan-200 text-cyan-800'
-          }`}>
-            <Fuel size={14} className="text-cyan-400" />
-            <span className="w-2 h-2 rounded-full bg-cyan-400 animate-ping"></span>
-            <span>Gas: <b>{tonGasVal.toFixed(3)} GRAM</b></span>
-            <span className={`text-[10px] px-2 py-0.5 rounded-full font-black ${
-              tonGasVal >= 0.16 ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
-            }`}>
-              {tonGasVal >= 0.16 ? 'READY' : 'LOW'}
-            </span>
-          </div>
-
-          {/* MULTI-NETWORK EXCHANGE / WALLET DEPOSIT TRIGGER BUTTON */}
-          <button
-            onClick={() => handleOpenDeposit('USDT', 'exchange', selectedDashNetwork)}
-            className="px-4 py-2 rounded-2xl text-xs font-black bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white shadow-lg shadow-emerald-600/30 flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
-          >
-            <ArrowDownToLine size={15} /> Deposit (Exchange / Wallet)
-          </button>
-
-          {/* 1-CLICK RE-LOCK TO SHOW-OFF MIRAGE MODE */}
-          <button
-            type="button"
-            onClick={async () => {
-              try {
-                await fetch(`${API_BASE}/api/admin/vault-armor/lock`, {
-                  method: 'POST',
-                  headers: { 'X-TP-Device-Fp': getAdminDeviceFp() }
-                });
-              } catch (_) {}
-              window.__tpVaultUnlock = null;
-              setVaultArmor(prev => ({ ...prev, unlocked: false, realVaultRevealed: false }));
-              if (typeof refresh === 'function') refresh(true);
-            }}
-            className="px-3.5 py-2 rounded-2xl text-xs font-black bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 border border-rose-500/35 flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
-          >
-            <Lock size={14} /> Lock Vault
-          </button>
-
-          {/* ON-CHAIN WITHDRAW TRIGGER BUTTON */}
-          <button
-            onClick={() => handleOpenWithdraw('USDT', 'TON')}
-            className="px-4 py-2 rounded-2xl text-xs font-black bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white shadow-lg shadow-cyan-600/30 flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
-          >
-            <ArrowUpRight size={15} /> Withdraw Funds
-          </button>
-
-          {/* Tonviewer Explorer */}
-          <a
-            href={`https://tonviewer.com/${data.tonAddress}`}
-            target="_blank"
-            rel="noreferrer"
-            className={`px-3.5 py-2 rounded-2xl border text-xs font-bold flex items-center gap-1.5 transition-all ${
-              isDark 
-                ? 'bg-slate-900/60 border-slate-700/60 text-slate-300 hover:text-white hover:bg-slate-800' 
-                : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100 shadow-sm'
+            className={`h-10 px-3.5 rounded-xl border text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer ${
+              isDark ? 'bg-[#080c1b] border-purple-500/25 text-purple-300 hover:bg-purple-950/40' : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
             }`}
           >
-            <ExternalLink size={13} />
-            <span>Tonviewer</span>
-          </a>
-
+            <ShieldCheck size={14} /> APIs
+          </button>
           <button
+            type="button"
             onClick={() => { refresh(); refreshOrders(); }}
             disabled={refreshing || ordersRefreshing}
-            className={`px-3.5 py-2 rounded-2xl border text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
-              isDark ? 'bg-purple-950/50 border-purple-700/60 text-purple-200 hover:bg-purple-900/60' : 'bg-white border-purple-200 text-purple-800 hover:bg-purple-50 shadow-sm'
-            } active:scale-95`}
+            className={`h-10 w-10 rounded-xl border inline-flex items-center justify-center cursor-pointer ${
+              isDark ? 'bg-[#080c1b] border-purple-500/25 text-slate-200 hover:bg-purple-950/40' : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+            }`}
+            title="Live Refresh"
           >
-            <RefreshCw size={13} className={(refreshing || ordersRefreshing) ? 'animate-spin text-purple-400' : ''} />
-            <span>{(refreshing || ordersRefreshing) ? 'লোড হচ্ছে...' : 'রিফ্রেশ (Live Refresh)'}</span>
+            <RefreshCw size={15} className={(refreshing || ordersRefreshing) ? 'animate-spin text-purple-500' : ''} />
           </button>
         </div>
       </div>
 
       {/* ================================================================ */}
-      {/* 2. LIQUIDITY MASTER HUB & SMART GAS FUEL STATION (HERO DUO) */}
+      {/* 2. UNIFORM 3-COLUMN KPI STRIP (EXACT EQUAL HEIGHT & ALIGNMENT) */}
       {/* ================================================================ */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        
-        {/* CARD 1: MASTER LIQUIDITY VAULT (7 COLS) */}
-        <div className={`lg:col-span-7 p-7 rounded-[2.5rem] border relative overflow-hidden flex flex-col justify-between transition-all duration-300 hover:shadow-2xl ${
-          isDark 
-            ? 'bg-gradient-to-br from-[#15123d] via-[#0f1131] to-[#090b20] border-purple-500/30 shadow-[0_20px_60px_rgba(124,58,237,0.15)]' 
-            : 'bg-gradient-to-br from-purple-50 via-indigo-50 to-white border-purple-200 shadow-xl'
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
+        {/* KPI 1: COMBINED LIQUIDITY */}
+        <div className={`p-5 rounded-3xl border flex flex-col justify-between ${
+          isDark ? 'bg-[#0f1326] border-purple-500/20' : 'bg-white border-slate-200/90 shadow-xs'
         }`}>
-          <div className="absolute -right-20 -top-20 w-80 h-80 bg-purple-600/15 blur-[90px] rounded-full pointer-events-none"></div>
-
-          <div className="relative z-10 space-y-5">
-            {/* Top Status */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <div className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></div>
-                <span className="text-[11px] font-black uppercase tracking-wider text-purple-400">
-                  TON + EVM MULTI-NETWORK • DIRECT RESERVE MODE
-                </span>
-              </div>
-              <span className="px-3 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider bg-slate-800 text-slate-300 border border-slate-700 flex items-center gap-1.5">
-                <ShieldCheck size={13} className="text-emerald-400" /> AUTO-SWAP OFF
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Combined Liquidity
+            </span>
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-purple-600/12 text-purple-600 dark:text-purple-300">
+              LIVE
+            </span>
+          </div>
+          <div className="my-3">
+            <div className="flex items-baseline gap-1.5">
+              <span className={`text-3xl font-black tracking-tight tabular-nums ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                ৳{totalVaultBdt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </span>
+              <span className="text-xs font-extrabold text-purple-600 dark:text-purple-400">BDT</span>
             </div>
-
-            {/* Total Valuation */}
-            <div>
-              <div className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1 flex items-center justify-between">
-                <span>COMBINED TREASURY LIQUIDITY (LIVE USER BUY RATES)</span>
-                <span className="text-[10px] font-black uppercase text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 rounded-full">
-                  LIVE BUY: GRAM ৳{liveGramBdt.toFixed(0)} • USDT ৳{liveUsdtBdt.toFixed(0)}
-                </span>
-              </div>
-              <div className="flex items-baseline gap-3">
-                <span className={`text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight font-mono ${
-                  isDark ? 'text-white' : 'text-slate-900'
-                }`}>
-                  ৳{totalVaultBdt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </span>
-                <span className="text-2xl font-black bg-clip-text text-transparent bg-gradient-to-r from-purple-400 via-pink-400 to-indigo-400">
-                  BDT
-                </span>
-              </div>
-              <div className="text-xs font-bold text-slate-400 mt-1 flex flex-wrap items-center gap-2">
-                <span>≈ ${(totalVaultBdt / (liveUsdtBdt || 130.00)).toFixed(2)} USD</span>
-                <span className="w-1 h-1 rounded-full bg-slate-500"></span>
-                <span className={isDark ? "text-purple-300" : "text-purple-800 font-semibold"}>
-                  Reserves: {gramBalanceVal.toFixed(2)} GRAM + {tonUsdtVal.toFixed(2)} USDT
-                </span>
-              </div>
+            <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 mt-1">
+              ≈ ${(totalVaultBdt / (liveUsdtBdt || 130.00)).toFixed(2)} USD · {gramBalanceVal.toFixed(2)} GRAM + ${tonUsdtVal.toFixed(2)} USDT
             </div>
-
-            {/* Profit Margin Telemetry Strip */}
-            <div className={`p-4 rounded-2xl border transition-all ${
-              isDark 
-                ? 'bg-gradient-to-r from-emerald-950/40 via-[#0e1f2b]/50 to-purple-950/40 border-emerald-500/30 shadow-lg shadow-emerald-950/20' 
-                : 'bg-gradient-to-r from-emerald-50 via-teal-50 to-purple-50 border-emerald-200 shadow-sm'
-            }`}>
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center border border-emerald-500/40 shadow-sm shadow-emerald-500/20">
-                    <TrendingUp size={20} />
-                  </div>
-                  <div>
-                    <div className="text-[10px] font-black uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
-                      <Sparkles size={12} /> ট্রেজারি স্টক আনুমানিক নিট প্রফিট (Estimated Profit)
-                    </div>
-                    <div className="flex items-baseline gap-2 mt-0.5">
-                      <span className={`text-xl sm:text-2xl font-black font-mono ${isDark ? "text-emerald-300" : "text-emerald-800"}`}>
-                        +৳{totalInventoryProfitBdt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </span>
-                      <span className="text-xs font-bold text-emerald-400">BDT</span>
-                      <span className="text-xs font-bold text-slate-400 ml-1">
-                        (≈ ${(totalInventoryProfitBdt / (liveUsdtBdt || 130.00)).toFixed(2)} USD)
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <div className={`px-3 py-1.5 rounded-xl border font-bold flex items-center gap-1.5 ${isDark ? "bg-purple-500/15 border-purple-500/30 text-purple-300" : "bg-purple-100 border-purple-200 text-purple-800"}`} title={`GRAM Buy: ৳${liveGramBdt.toFixed(0)} vs Sell: ৳${liveGramSellBdt.toFixed(0)} = ৳${gramProfitMargin.toFixed(0)} Profit/Unit`}>
-                    <span className="w-2 h-2 rounded-full bg-purple-400"></span>
-                    <span>GRAM লাভ: <b>+৳{gramProfitMargin.toFixed(0)}</b>/টি <span className="text-purple-400 font-mono">(+৳{gramInventoryProfit.toFixed(0)})</span></span>
-                  </div>
-                  <div className={`px-3 py-1.5 rounded-xl border font-bold flex items-center gap-1.5 ${isDark ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-300" : "bg-emerald-100 border-emerald-200 text-emerald-800"}`} title={`USDT Buy: ৳${liveUsdtBdt.toFixed(0)} vs Sell: ৳${liveUsdtSellBdt.toFixed(0)} = ৳${usdtProfitMargin.toFixed(0)} Profit/Unit`}>
-                    <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
-                    <span>USDT লাভ: <b>+৳{usdtProfitMargin.toFixed(0)}</b>/টি <span className="text-emerald-400 font-mono">(+৳{usdtInventoryProfit.toFixed(0)})</span></span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Asset Allocation Gradient Progress Strip */}
-            <div className="space-y-2 pt-2">
-              <div className="flex items-center justify-between text-xs font-bold text-slate-400">
-                <span>Asset Allocation (Auto-Rebalanced on Demand)</span>
-                <span>{gramPercent}% GRAM / {usdtPercent}% USDT</span>
-              </div>
-
-              <div className={`w-full h-3 rounded-full p-0.5 flex overflow-hidden border ${isDark ? 'bg-slate-800/80 border-slate-700/50' : 'bg-slate-200 border-slate-300'}`}>
-
-                <div 
-                  style={{ width: `${Math.max(10, Math.min(90, gramPercent))}%` }} 
-                  className="h-full rounded-l-full bg-gradient-to-r from-purple-500 to-indigo-500 transition-all duration-500" 
-                  title={`GRAM: ${gramPercent}%`}
-                />
-                <div 
-                  style={{ width: `${Math.max(10, Math.min(90, usdtPercent))}%` }} 
-                  className="h-full rounded-r-full bg-gradient-to-r from-emerald-400 to-teal-400 transition-all duration-500" 
-                  title={`USDT: ${usdtPercent}%`}
-                />
-              </div>
-
-              {/* Allocation Legend */}
-              <div className="flex flex-wrap items-center gap-3 pt-1 text-xs font-bold">
-                <div className={`flex items-center gap-1.5 ${isDark ? "text-purple-300" : "text-purple-800"}`}>
-                  <span className="w-2.5 h-2.5 rounded-full bg-purple-500"></span>
-                  <span>GRAM Pool: <b>{gramBalanceVal.toFixed(3)}</b> (৳{gramBdtVal.toFixed(0)} @ ৳{liveGramBdt.toFixed(0)})</span>
-                </div>
-                <div className={`flex items-center gap-1.5 ${isDark ? "text-emerald-300" : "text-emerald-800"}`}>
-                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
-                  <span>TON USDT: <b>${tonUsdtVal.toFixed(2)}</b> (৳{(tonUsdtVal * liveUsdtBdt).toFixed(0)} @ ৳{liveUsdtBdt.toFixed(0)})</span>
-                </div>
-                <div className={`flex items-center gap-1.5 ${isDark ? "text-amber-300" : "text-amber-800"}`}>
-                  <span className="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
-                  <span>EVM Chains USDT: <b>${evmUsdtVal.toFixed(2)}</b> (৳{(evmUsdtVal * liveUsdtBdt).toFixed(0)} @ ৳{liveUsdtBdt.toFixed(0)})</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Quick Action Button Hub */}
-            <div className="pt-2 flex flex-wrap items-center gap-2.5">
-              <button
-                onClick={() => handleOpenDeposit('USDT', 'exchange', 'TON')}
-                className="py-2.5 px-4 rounded-xl text-xs font-black bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white shadow-md shadow-emerald-600/30 flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
-              >
-                <ArrowDownToLine size={14} /> Deposit (Binance / Bybit / Wallet)
-              </button>
-
-              <button
-                onClick={() => handleOpenWithdraw('USDT', 'TON')}
-                className="py-2.5 px-4 rounded-xl text-xs font-black bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-400 text-white shadow-md shadow-cyan-600/30 flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
-              >
-                <ArrowUpRight size={14} /> Withdraw to Wallet
-              </button>
-
-              <button
-                onClick={() => copyAddress(data.tonAddress, 'TON Mainnet')}
-                className={`py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
-                  isDark ? 'bg-slate-900/60 border-slate-700/60 text-slate-300 hover:text-white' : 'bg-white border-slate-200 text-slate-700'
-                }`}
-              >
-                <Copy size={12} /> Copy TON Addr
-              </button>
-
-              <button
-                onClick={() => copyAddress(data.evmAddress, 'BEP20 / Arbitrum / AVAX-C')}
-                className={`py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
-                  isDark ? 'bg-slate-900/60 border-slate-700/60 text-amber-300 hover:text-white' : 'bg-white border-slate-200 text-slate-700'
-                }`}
-              >
-                <Copy size={12} /> Copy EVM Addr
-              </button>
-
-              <button
-                onClick={() => setInfoModalOpen(true)}
-                className={`py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
-                  isDark ? 'bg-slate-900/60 border-slate-700/60 text-slate-300 hover:text-white' : 'bg-white border-slate-200 text-slate-700'
-                }`}
-              >
-                <QrCode size={12} /> All Addresses & QR
-              </button>
-            </div>
+          </div>
+          <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/80 text-[11px] font-bold text-slate-500 dark:text-slate-400 flex items-center justify-between">
+            <span>Buy Rates</span>
+            <span className="text-slate-800 dark:text-slate-200 font-mono">GRAM ৳{liveGramBdt.toFixed(0)} · USDT ৳{liveUsdtBdt.toFixed(0)}</span>
           </div>
         </div>
 
-        {/* CARD 2: SMART GAS FUEL STATION (5 COLS) */}
-        <div className={`lg:col-span-5 p-7 rounded-[2.5rem] border relative overflow-hidden flex flex-col justify-between transition-all duration-300 hover:shadow-2xl ${
-          isDark 
-            ? 'bg-gradient-to-br from-[#0c1f38] via-[#09172c] to-[#050e1a] border-cyan-500/30 shadow-[0_20px_60px_rgba(6,182,212,0.12)]' 
-            : 'bg-gradient-to-br from-cyan-50 via-sky-50 to-white border-cyan-200 shadow-xl'
+        {/* KPI 2: ESTIMATED NET PROFIT */}
+        <div className={`p-5 rounded-3xl border flex flex-col justify-between ${
+          isDark ? 'bg-[#0f1326] border-purple-500/20' : 'bg-white border-slate-200/90 shadow-xs'
         }`}>
-          <div className="absolute -right-16 -top-16 w-64 h-64 bg-cyan-600/15 blur-[80px] rounded-full pointer-events-none"></div>
-
-          <div className="relative z-10 space-y-5">
-            {/* Header */}
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-2xl bg-cyan-500/20 text-cyan-400 flex items-center justify-center border border-cyan-500/30 shadow-lg shadow-cyan-500/20">
-                  <Fuel size={20} />
-                </div>
-                <div>
-                  <span className="text-xs font-black uppercase tracking-wider text-cyan-400">
-                    Network Gas Reserve
-                  </span>
-                  <div className="text-[11px] font-bold text-slate-400">
-                    On-Chain Blockchain Transfer Gas
-                  </div>
-                </div>
-              </div>
-
-              <span className={`px-2.5 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider border flex items-center gap-1.5 ${
-                tonGasVal >= 0.05 
-                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' 
-                  : 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-              }`}>
-                <span className={`w-2 h-2 rounded-full ${tonGasVal >= 0.05 ? 'bg-emerald-400' : 'bg-amber-400 animate-ping'}`}></span>
-                {tonGasVal >= 0.05 ? 'GAS SUFFICIENT' : 'REFILL NEEDED'}
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Estimated Net Profit
+            </span>
+            <span className="w-7 h-7 rounded-xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+              <TrendingUp size={15} />
+            </span>
+          </div>
+          <div className="my-3">
+            <div className="flex items-baseline gap-1.5">
+              <span className="text-3xl font-black tracking-tight tabular-nums text-emerald-600 dark:text-emerald-400">
+                +৳{totalInventoryProfitBdt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </span>
+              <span className="text-xs font-extrabold text-emerald-600 dark:text-emerald-400">BDT</span>
             </div>
-
-            {/* Circular Gas Meter SVG Visualizer */}
-            <div className="flex items-center justify-center py-2">
-              <div className="relative w-40 h-40 flex items-center justify-center">
-                <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
-                  <circle
-                    cx="50"
-                    cy="50"
-                    r="40"
-                    stroke={isDark ? '#1a2942' : '#e2e8f0'}
-                    strokeWidth="8"
-                    fill="transparent"
-                  />
-                  <circle
-                    cx="50"
-                    cy="50"
-                    r="40"
-                    stroke="url(#cyanGasGradient)"
-                    strokeWidth="8"
-                    strokeDasharray={251.2}
-                    strokeDashoffset={251.2 - (251.2 * Math.min(100, Math.max(10, (tonGasVal / 2) * 100))) / 100}
-                    strokeLinecap="round"
-                    fill="transparent"
-                    className="transition-all duration-1000 ease-out"
-                  />
-                  <defs>
-                    <linearGradient id="cyanGasGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-                      <stop offset="0%" stopColor="#06b6d4" />
-                      <stop offset="100%" stopColor="#3b82f6" />
-                    </linearGradient>
-                  </defs>
-                </svg>
-
-                <div className="absolute text-center">
-                  <div className={`text-3xl font-black font-mono tracking-tight ${isDark ? "text-cyan-300" : "text-cyan-900"}`}>
-                    {tonGasVal.toFixed(2)}
-                  </div>
-                  <div className="text-[10px] font-black uppercase text-slate-400 tracking-wider">
-                    GRAM / TON
-                  </div>
-                </div>
-              </div>
+            <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 mt-1">
+              ≈ ${(totalInventoryProfitBdt / (liveUsdtBdt || 130.00)).toFixed(2)} USD net spread margin
             </div>
+          </div>
+          <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/80 text-[11px] font-bold flex items-center justify-between gap-2">
+            <span className="text-purple-600 dark:text-purple-400">GRAM +৳{gramProfitMargin.toFixed(0)}/u</span>
+            <span className="text-emerald-600 dark:text-emerald-400">USDT +৳{usdtProfitMargin.toFixed(0)}/u</span>
+          </div>
+        </div>
 
-            {/* Remaining Dispatches & Capacity */}
-            <div className="space-y-2">
-              <div className={`p-3 rounded-2xl border text-xs font-bold flex items-center justify-between ${
-                isDark ? 'bg-slate-900/60 border-cyan-900/40 text-slate-300' : 'bg-white border-slate-200 text-slate-700'
-              }`}>
-                <span className={`flex items-center gap-1.5 ${isDark ? "text-cyan-300" : "text-cyan-800"}`}>
-                  <Zap size={14} /> Estimated Capacity
-                </span>
-                <span className="font-mono font-black text-cyan-400">
-                  ~{estimatedTx} On-Chain Dispatches
-                </span>
-              </div>
-
-              <p className="text-[11px] text-slate-400 leading-relaxed">
-                {tonGasVal >= 0.16 
-                  ? ` মাত্র 0.16+ GRAM/TON থাকলেই সিস্টেম নিজে থেকে USDT সোয়াপ করে GRAM বানিয়ে ইউজারকে পাঠাতে পারবে (বর্তমান গ্যাস: ${tonGasVal.toFixed(3)} TON)।` 
-                  : '⚠️ অটো-সোয়াপ সচল রাখতে ওয়ালেটে অন্তত 0.20 TON/GRAM গ্যাস রাখুন।'}
-              </p>
+        {/* KPI 3: NETWORK GAS RESERVE */}
+        <div className={`p-5 rounded-3xl border flex flex-col justify-between ${
+          isDark ? 'bg-[#0f1326] border-purple-500/20' : 'bg-white border-slate-200/90 shadow-xs'
+        }`}>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Network Gas Reserve
+            </span>
+            <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+              tonGasVal >= 0.16
+                ? 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400'
+                : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+            }`}>
+              {tonGasVal >= 0.16 ? 'READY' : 'REFILL'}
+            </span>
+          </div>
+          <div className="my-3">
+            <div className="flex items-baseline gap-1.5">
+              <span className={`text-3xl font-black tracking-tight tabular-nums ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                {tonGasVal.toFixed(3)}
+              </span>
+              <span className="text-xs font-extrabold text-slate-500 dark:text-slate-400">GRAM / TON</span>
             </div>
-
-            {/* Quick Refill Button */}
+            <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden mt-2.5">
+              <div
+                style={{ width: `${Math.min(100, Math.max(8, (tonGasVal / 2) * 100))}%` }}
+                className="h-full rounded-full bg-gradient-to-r from-purple-600 to-indigo-500"
+              />
+            </div>
+          </div>
+          <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/80 text-[11px] font-bold flex items-center justify-between">
+            <span className="text-slate-500 dark:text-slate-400">~{estimatedTx} Dispatches</span>
             <button
+              type="button"
               onClick={() => handleOpenDeposit('GRAM', 'exchange', 'TON')}
-              className="w-full py-2.5 px-4 rounded-xl text-xs font-bold bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer shadow-md"
+              className="text-purple-600 dark:text-purple-400 font-extrabold hover:underline cursor-pointer"
             >
-              <Fuel size={14} /> Refill GRAM Pool (Exchange or Tonkeeper)
+              Refill Gas →
             </button>
           </div>
         </div>
+      </div>
 
+      {/* ================================================================ */}
+      {/* 3. EQUAL-HEIGHT 2-COLUMN ASSET ALLOCATION & QUICK VAULT TOOLS */}
+      {/* ================================================================ */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        {/* LEFT (7 COLS): ASSET ALLOCATION & POOL BREAKDOWN */}
+        <div className={`lg:col-span-7 p-5 rounded-3xl border flex flex-col justify-between gap-4 ${
+          isDark ? 'bg-[#0f1326] border-purple-500/20' : 'bg-white border-slate-200/90 shadow-xs'
+        }`}>
+          <div className="flex items-center justify-between">
+            <h3 className={`text-sm font-black ${isDark ? 'text-white' : 'text-slate-900'}`}>Asset Pool Breakdown</h3>
+            <span className="text-[11px] font-extrabold text-slate-500 dark:text-slate-400">
+              {gramPercent}% GRAM · {usdtPercent}% USDT
+            </span>
+          </div>
+
+          <div className="w-full h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden flex">
+            <div style={{ width: `${Math.max(4, Math.min(96, gramPercent))}%` }} className="h-full bg-purple-600" />
+            <div style={{ width: `${Math.max(4, Math.min(96, usdtPercent))}%` }} className="h-full bg-emerald-500" />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className={`p-3.5 rounded-2xl border ${isDark ? 'bg-[#080c1b] border-purple-500/15' : 'bg-slate-50 border-slate-200/80'}`}>
+              <div className="text-[10.5px] font-extrabold text-purple-600 dark:text-purple-400">GRAM Pool</div>
+              <div className="text-base font-black font-mono mt-0.5">{gramBalanceVal.toFixed(3)}</div>
+              <div className="text-[10.5px] text-slate-500 dark:text-slate-400">৳{gramBdtVal.toFixed(0)}</div>
+            </div>
+            <div className={`p-3.5 rounded-2xl border ${isDark ? 'bg-[#080c1b] border-purple-500/15' : 'bg-slate-50 border-slate-200/80'}`}>
+              <div className="text-[10.5px] font-extrabold text-emerald-600 dark:text-emerald-400">TON USDT</div>
+              <div className="text-base font-black font-mono mt-0.5">${tonUsdtVal.toFixed(2)}</div>
+              <div className="text-[10.5px] text-slate-500 dark:text-slate-400">৳{(tonUsdtVal * liveUsdtBdt).toFixed(0)}</div>
+            </div>
+            <div className={`p-3.5 rounded-2xl border ${isDark ? 'bg-[#080c1b] border-purple-500/15' : 'bg-slate-50 border-slate-200/80'}`}>
+              <div className="text-[10.5px] font-extrabold text-amber-600 dark:text-amber-400">EVM / BEP-20</div>
+              <div className="text-base font-black font-mono mt-0.5">${evmUsdtVal.toFixed(2)}</div>
+              <div className="text-[10.5px] text-slate-500 dark:text-slate-400">৳{(evmUsdtVal * liveUsdtBdt).toFixed(0)}</div>
+            </div>
+          </div>
+        </div>
+
+        {/* RIGHT (5 COLS): CLEAN 2x2 QUICK VAULT TOOLS */}
+        <div className={`lg:col-span-5 p-5 rounded-3xl border flex flex-col justify-between gap-3 ${
+          isDark ? 'bg-[#0f1326] border-purple-500/20' : 'bg-white border-slate-200/90 shadow-xs'
+        }`}>
+          <h3 className={`text-sm font-black ${isDark ? 'text-white' : 'text-slate-900'}`}>Quick Vault Addresses &amp; Tools</h3>
+          <div className="grid grid-cols-2 gap-2.5 flex-1">
+            <button
+              type="button"
+              onClick={() => copyAddress(data.tonAddress, 'TON Mainnet')}
+              className={`p-3 rounded-2xl border text-left flex flex-col justify-between cursor-pointer transition-all hover:border-purple-500/50 ${
+                isDark ? 'bg-[#080c1b] border-purple-500/15 text-slate-200' : 'bg-slate-50 border-slate-200/80 text-slate-800'
+              }`}
+            >
+              <Copy size={15} className="text-purple-600 dark:text-purple-400 mb-2" />
+              <div className="text-xs font-black">Copy TON Addr</div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => copyAddress(data.evmAddress, 'BEP20 / EVM')}
+              className={`p-3 rounded-2xl border text-left flex flex-col justify-between cursor-pointer transition-all hover:border-purple-500/50 ${
+                isDark ? 'bg-[#080c1b] border-purple-500/15 text-slate-200' : 'bg-slate-50 border-slate-200/80 text-slate-800'
+              }`}
+            >
+              <Copy size={15} className="text-amber-500 mb-2" />
+              <div className="text-xs font-black">Copy EVM Addr</div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setInfoModalOpen(true)}
+              className={`p-3 rounded-2xl border text-left flex flex-col justify-between cursor-pointer transition-all hover:border-purple-500/50 ${
+                isDark ? 'bg-[#080c1b] border-purple-500/15 text-slate-200' : 'bg-slate-50 border-slate-200/80 text-slate-800'
+              }`}
+            >
+              <QrCode size={15} className="text-indigo-500 mb-2" />
+              <div className="text-xs font-black">All QR Codes</div>
+            </button>
+
+            <a
+              href={`https://tonviewer.com/${data.tonAddress}`}
+              target="_blank"
+              rel="noreferrer"
+              className={`p-3 rounded-2xl border text-left flex flex-col justify-between transition-all hover:border-purple-500/50 ${
+                isDark ? 'bg-[#080c1b] border-purple-500/15 text-slate-200' : 'bg-slate-50 border-slate-200/80 text-slate-800'
+              }`}
+            >
+              <ExternalLink size={15} className="text-emerald-500 mb-2" />
+              <div className="text-xs font-black">Tonviewer ↗</div>
+            </a>
+          </div>
+        </div>
       </div>
 
       {/* ================================================================ */}
