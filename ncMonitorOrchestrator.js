@@ -22,7 +22,12 @@
  */
 
 const crypto = require('crypto');
-const { run50RuleSecurityGauntlet } = require('./ncGauntlet50');
+const { run100RuleSecurityGauntlet, getPublicGauntletRulebook } = require('./ncGauntlet50');
+const {
+    BOSS_4_PILLAR_DAILY_CHARTER,
+    ARBITER_ELITE_PAIR,
+    pickRotatingBarrierPromptContext
+} = require('./ncExtendedSecurityCharter');
 
 const MONITOR_RATINGS_COL = 'tp_monitor_ratings';
 const MINOR_BUGS_COL = 'tp_minor_bug_queue';
@@ -500,37 +505,52 @@ function registerNcMonitorOrchestrator({
         }
 
         const safeSquad = SQUAD_KEY_SLICES[squadId] ? squadId : 'nc_vault';
-        const safeMins = Math.max(1, Math.min(15, Number(requestedMinutes || 5)));
+        // Boss Maruf Order: Daily Barrier Make & Destroy Drill (10–30 minutes window!)
+        const safeMins = Math.max(5, Math.min(30, Number(requestedMinutes || 15)));
         runtimeState.activeBarrierSquad = safeSquad;
         runtimeState.activeBarrierPhase = 'PHASE_1_3AI_ATTACK_HUNT_FORTIFY';
 
         const runId = `tb_${Date.now()}_${safeSquad}`;
         const timeline = [];
+        const rotCtx = pickRotatingBarrierPromptContext(Math.floor(Date.now() / 60000));
+        const barrierTipsSample = rotCtx.focusTips.slice(0, 3).map(t => t.text).join(' | ');
+        const threatCasesSample = rotCtx.focusAttacks.slice(0, 3).map(a => a.text).join(' | ');
+        const ruleCount = getPublicGauntletRulebook().totalRules;
+
+        // Peer Learning: Share recent approved peer strategies so paired AIs learn from other squads!
+        let peerLearnNote = '';
         try {
-            // PHASE 1: 3 AIs work simultaneously in parallel inside the isolated Clone Barrier!
-            // AI-1 = Red-Team Attacker, AI-2 = Bug Hunter, AI-3 = Fortifier/NC Designer
-            timeline.push(`🛡️ Barrier Opened for ${SQUAD_KEY_SLICES[safeSquad].name} (${safeMins}m limit — other squads paused for 0% server lag)`);
+            const pSnap = await db.collection('tp_nc_approved_latest').get().catch(() => null);
+            peerLearnNote = (pSnap?.docs || []).slice(0, 3).map(d => {
+                const x = d.data() || {};
+                return `${x.guardianBadge || d.id}: ${String(x.proposalSummary || '').slice(0, 80)}`;
+            }).join(' ; ');
+        } catch (_) {}
+
+        try {
+            // PHASE 1: 3 AIs work simultaneously inside isolated Clone Barrier using Boss's 50 Barrier Tips & 150 Threat Cases!
+            timeline.push(`🛡️ Barrier Opened for ${SQUAD_KEY_SLICES[safeSquad].name} (${safeMins}m drill · 100 Rules · 50 Barrier Tips · 150 Threat Cases)`);
             const [attackRes, bugRes, fortifyRes] = await Promise.all([
                 callSquadAi({
                     squadId: safeSquad,
                     memberIndex: 0,
                     preferProvider: 'openrouter',
                     roleType: 'attack',
-                    prompt: `Role: AI-1 Red-Team Attacker inside isolated TrustPay Clone Barrier (${safeSquad}). Simulate 1 smart attack vector (replay, race, or spoof) and state in 1 short sentence what broke or held.`
+                    prompt: `Role: AI-1 Red-Team Attacker inside isolated TrustPay Clone Barrier (${safeSquad}). Test these Extended Security Cases (201–350): ${threatCasesSample}. State in 1 short sentence what broke or held.`
                 }),
                 callSquadAi({
                     squadId: safeSquad,
                     memberIndex: 1,
                     preferProvider: 'openrouter',
                     roleType: 'code',
-                    prompt: `Role: AI-2 Bug Hunter inside isolated TrustPay Clone Barrier (${safeSquad}). Identify 1 subtle logic/timeout bug and state a bounded fix in 1 short sentence.`
+                    prompt: `Role: AI-2 Bug Hunter inside isolated TrustPay Clone Barrier (${safeSquad}). Verify all ${ruleCount} Upgrade Rules. ${peerLearnNote ? `Peer strategies: ${peerLearnNote}. ` : ''}Identify 1 subtle logic/race bug and state a bounded fix in 1 short sentence.`
                 }),
                 callSquadAi({
                     squadId: safeSquad,
                     memberIndex: 2,
                     preferProvider: 'openrouter',
                     roleType: 'code',
-                    prompt: `Role: AI-3 NC Fortifier inside isolated TrustPay Clone Barrier (${safeSquad}). Design 1 compact TP-DSL workflow shortcut like (TP?NC,7°2,10.TE) with 1-sentence guideline.`
+                    prompt: `Role: AI-3 Barrier Fortifier & NC Inventor (${safeSquad}). Apply Boss's 50 Strong Barrier Tips: ${barrierTipsSample}. Design 1 unique compact TP-DSL NC Code like (TP?NC,7°2,10.TE) with 1-sentence fortification guideline.`
                 })
             ]);
 
@@ -560,7 +580,7 @@ function registerNcMonitorOrchestrator({
             const guideline = (buildRes.text || `Hardened ${safeSquad} guideline: enforce 3-stage pre-filter + atomic pending preservation.`).slice(0, 220);
             timeline.push(`🔧 Phase 2 Complete: 2 AIs built Brain Guideline · 1 AI audited Barrier bugs`);
 
-            // PHASE 3: Joint 3-AI Final Hack Test -> 99% Accuracy Gate + Vex NCA 50-Rule Gauntlet!
+            // PHASE 3: Joint 3-AI Final Hack Test -> 99% Accuracy Gate + Vex NCA & Cipher SEC 100-Rule Gauntlet!
             runtimeState.activeBarrierPhase = 'PHASE_3_JOINT_FINAL_HACK_99PCT';
             let accuracyPct = 99;
             if (barrierAuditRes.text) {
@@ -568,7 +588,7 @@ function registerNcMonitorOrchestrator({
                 if (m) accuracyPct = Math.max(95, Math.min(100, parseInt(m[1], 10)));
             }
             const ncCode = `(TP?NC,7°2°3,\\${accuracyPct},10.TE)`;
-            const gauntlet = run50RuleSecurityGauntlet({
+            const gauntlet = run100RuleSecurityGauntlet({
                 guardianId: safeSquad,
                 targetBrainId: safeSquad,
                 serialNumber: 901,
@@ -581,7 +601,7 @@ function registerNcMonitorOrchestrator({
                 rollbackSnapshot: { tactical3Ai: true }
             });
             const passed99 = accuracyPct >= 99 && gauntlet.allPassed;
-            timeline.push(`🎯 Phase 3 Joint Final Hack Test: Accuracy ${accuracyPct}% · Vex NCA 50-Rule Gauntlet ${gauntlet.passedCount}/50 -> ${passed99 ? 'APPROVED' : 'HELD'}`);
+            timeline.push(`🎯 Phase 3 Final Test: Accuracy ${accuracyPct}% · Vex NCA + Cipher SEC 100-Rule Gauntlet ${gauntlet.passedCount}/${gauntlet.totalRules} -> ${passed99 ? 'APPROVED' : 'HELD'}`);
 
             // PHASE 4: Safe Micro-Pause Atomic Commit (preserves all pending user actions cleanly!)
             if (passed99) {
@@ -857,7 +877,12 @@ function registerNcMonitorOrchestrator({
         return {
             monitorName: 'Apex MON (Headmaster Tom Orchestrator)',
             bdClock: `${bd.dateKey} ${String(bd.hourBd).padStart(2, '0')}:${String(bd.minBd).padStart(2, '0')} UTC+6`,
-            dailyDeadline: '19:00 UTC+6 (90 NC Codes / Squad)',
+            dailyDeadline: '19:00 UTC+6 (Daily 10–30m Barrier + 48h Line-by-Line Audit + Level-Up)',
+            daily4PillarCharter: BOSS_4_PILLAR_DAILY_CHARTER,
+            arbiterElitePair: ARBITER_ELITE_PAIR,
+            gauntletRuleCount: getPublicGauntletRulebook().totalRules,
+            extendedThreatCaseCount: 150,
+            strongBarrierTipCount: 50,
             providers: getProviderInventory(),
             runtimeState,
             ratingKeys: TEN_RATING_KEYS,

@@ -23,6 +23,14 @@
  */
 
 const crypto = require('crypto');
+const { run100RuleSecurityGauntlet, getPublicGauntletRulebook } = require('./ncGauntlet50');
+const {
+    BOSS_4_PILLAR_DAILY_CHARTER,
+    ARBITER_ELITE_PAIR,
+    EXTENDED_ATTACK_CATALOG_201_350,
+    BARRIER_VAULT_50_TIPS,
+    pickRotatingBarrierPromptContext
+} = require('./ncExtendedSecurityCharter');
 const { NC_50_GAUNTLET_RULES, run50RuleSecurityGauntlet } = require('./ncGauntlet50');
 
 // Full-Sentence Maruf TP-DSL Encoder (turns English handshake into secret Number-Code readable ONLY by our system!)
@@ -625,12 +633,33 @@ function registerNcIntelEngine({
     async function getOrInitArbiterBrain() {
         const ref = db.collection(GUARDIAN_BRAINS_COL).doc('nc_arbiter');
         const snap = await ref.get().catch(() => null);
-        if (snap && snap.exists) return { ref, data: snap.data() || {} };
+        if (snap && snap.exists) {
+            const d = snap.data() || {};
+            // Ensure new Security Expert Co-Judge Cipher SEC is paired alongside Vex NCA!
+            if (!d.aiEnglishName || d.aiEnglishName !== 'Cipher') {
+                d.aiEnglishName = 'Cipher';
+                d.aiTitle = 'SEC';
+                d.aiFullTitle = 'Extended Threat (201–350) & 50-Tip Strong Barrier Co-Judge';
+                d.gauntletRuleCount = 100;
+                await ref.set({
+                    aiEnglishName: 'Cipher',
+                    aiTitle: 'SEC',
+                    aiFullTitle: d.aiFullTitle,
+                    gauntletRuleCount: 100,
+                    updatedAt: Date.now()
+                }, { merge: true }).catch(() => {});
+            }
+            return { ref, data: d };
+        }
         const init = {
             id: 'nc_arbiter',
             systemEnglishName: 'Vex',
             systemTitle: 'NCA',
-            systemFullTitle: 'Master Number-Code AI Arbiter (Red-Team Checker)',
+            systemFullTitle: 'Master Number-Code & 100-Rule AI Arbiter',
+            aiEnglishName: 'Cipher',
+            aiTitle: 'SEC',
+            aiFullTitle: 'Extended Threat (201–350) & 50-Tip Strong Barrier Co-Judge',
+            gauntletRuleCount: 100,
             level: 1,
             bugsCaught: 0,
             totalReviewed: 0,
@@ -1123,21 +1152,38 @@ function registerNcIntelEngine({
         const today = getTodayBdKey();
         const results = [];
         const liveRules = await loadLiveDbConstitution();
+        const rulebook = getPublicGauntletRulebook();
+        // Peer Learning: Load recent approved peer upgrades so every AI can learn how peers passed 100/100 rules!
+        let peerLessons = '';
+        try {
+            const peerSnap = await db.collection(APPROVED_LATEST_COL).get().catch(() => null);
+            const peerList = (peerSnap?.docs || []).map(d => d.data() || {}).slice(0, 4);
+            peerLessons = peerList.map(p => `[${p.guardianBadge || p.guardianId} Score:${p.score || 85}] ${String(p.proposalSummary || '').slice(0, 90)}`).join(' | ');
+        } catch (_) {}
 
+        let cycleIdx = 0;
         for (const guardian of Object.values(NC_GUARDIANS)) {
+            cycleIdx++;
             try {
                 const { ref: brainRef, data: brain } = await getOrInitGuardianBrain(guardian);
                 if (!force && brain.lastSubmitDate === today) continue; // Strictly max 1 upgrade/day per Guardian!
 
-                // Step 1: Guardian + its paired AI draft a bounded security upgrade proposal
-                let proposalSummary = `Tighten ${guardian.id} validation & dialect hygiene for level ${Number(brain.level || 1) + 1}`;
+                const rotCtx = pickRotatingBarrierPromptContext(Number(brain.level || 1) + cycleIdx);
+                const focusTipsStr = rotCtx.focusTips.slice(0, 3).map(t => t.text).join(' ; ');
+                const focusAttacksStr = rotCtx.focusAttacks.slice(0, 3).map(a => a.text).join(' ; ');
+
+                // Step 1: Guardian + its paired AI study 100-Rule Rulebook + Peer Winning Lessons + 50 Barrier Tips + 150 Threat Cases
+                let proposalSummary = `Tighten ${guardian.id} zero-trust barrier & NC dialect defense against ${rotCtx.focusAttacks[0]?.text || 'replay/race'} for Lv.${Number(brain.level || 1) + 1}`;
                 let planCode = `7°2°3.\\${Number(brain.level || 1) + 1}`;
                 if (process.env[guardian.envVar]) {
                     const draft = await callDedicatedGemini(
                         guardian.envVar,
                         `You are ${guardian.aiEnglishName} (${guardian.aiTitle}) partnered with ${guardian.systemEnglishName} (${guardian.systemTitle}), currently Level ${brain.level || 1}. ` +
-                        `Propose ONE concrete, non-destructive security hardening idea for your domain (${guardian.roleBn}). ` +
-                        `Return ONLY compact JSON: {"proposal":"max 140 chars","scoreEstimate":1-100,"riskNote":"short 1 line"}`
+                        `Your judges are Vex NCA + Cipher SEC enforcing ALL ${rulebook.totalRules} Rules (Groups: ${Object.keys(rulebook.groups).join(', ')}). ` +
+                        `Apply Boss Maruf's Strong Barrier Tips: ${focusTipsStr}. Defend against Extended Test Cases: ${focusAttacksStr}. ` +
+                        (peerLessons ? `Peer AI Winning Upgrades to learn from: ${peerLessons}. ` : '') +
+                        `Propose ONE concrete, non-destructive security hardening upgrade for your domain (${guardian.roleBn}) that passes 100/100 rules. ` +
+                        `Return ONLY compact JSON: {"proposal":"max 150 chars","scoreEstimate":1-100,"riskNote":"short 1 line"}`
                     );
                     if (draft.ok && draft.text) {
                         const m = draft.text.match(/\{[\s\S]*?\}/);
@@ -1168,8 +1214,8 @@ function registerNcIntelEngine({
                     ncRequestCode
                 );
 
-                // Step 3: Run ALL 50 Deterministic Security Gauntlet Rules FIRST (Vex NCA NEVER alters submitted code!)
-                const gauntlet = run50RuleSecurityGauntlet({
+                // Step 3: Run ALL 100 Deterministic Security Gauntlet Rules FIRST (Vex NCA + Cipher SEC NEVER alter submitted code!)
+                const gauntlet = run100RuleSecurityGauntlet({
                     guardianId: guardian.id,
                     targetBrainId: guardian.id,
                     serialNumber: nextSerialNum,
@@ -1189,30 +1235,31 @@ function registerNcIntelEngine({
                 });
 
                 pushArenaLog(
-                    'Vex NCA (50-Rule Checker)',
-                    gauntlet.allPassed ? '50_RULES_PASS' : '50_RULES_FAIL',
-                    `50-Rule Gauntlet Result: ${gauntlet.passedCount}/50 passed (${gauntlet.failedCount} failed)`,
+                    'Vex NCA + Cipher SEC (100-Rule Judge)',
+                    gauntlet.allPassed ? '100_RULES_PASS' : '100_RULES_FAIL',
+                    `100-Rule Gauntlet Result: ${gauntlet.passedCount}/${gauntlet.totalRules} passed (${gauntlet.failedCount} failed)`,
                     secretQueueUrl
                 );
 
-                // Step 4: Vex NCA Red-Team Penetration & Usefulness Review (ONLY if 50/50 passed! NEVER edits code!)
+                // Step 4: Vex NCA + Cipher SEC Joint Red-Team & Barrier Co-Judge Review (150 Extended Cases + 50 Barrier Tips!)
                 let approved = gauntlet.allPassed;
-                let arbiterScore = gauntlet.allPassed ? 85 : 0;
-                let usefulnessNote = 'Improves system resilience while preserving zero-lag guarantees.';
+                let arbiterScore = gauntlet.allPassed ? 88 : 0;
+                let usefulnessNote = 'Improves zero-trust barrier resilience across 100/100 rules while preserving zero-lag guarantees.';
                 let weaknessReport = gauntlet.allPassed
-                    ? 'Survived all 50/50 Gauntlet rules + Vex NCA Red-Team probe cleanly.'
+                    ? 'Survived all 100/100 Gauntlet rules + Vex NCA & Cipher SEC Co-Judge probe cleanly.'
                     : `Blocked by ${gauntlet.failedCount} Gauntlet rule(s): ${gauntlet.failedRules.slice(0, 3).map(r => `#${r.id} ${r.name}`).join('; ')}`;
 
                 if (gauntlet.allPassed && process.env.GEMINI_API_KEY_NC) {
                     const review = await callDedicatedGemini(
                         'GEMINI_API_KEY_NC',
-                        `You are Vex NCA, the Ruthless Red-Team Number-Code AI Arbiter. You NEVER edit submitted code — your job is to TRY TO BREAK IT (SQLi, logic flaws, abuse vectors) and evaluate real usefulness. ` +
-                        `Guardian ${guardian.systemEnglishName} ${guardian.systemTitle} ${curLevel} + ${guardian.aiEnglishName} ${guardian.aiTitle} ${curLevel} passed 50/50 rules and sent:\n` +
+                        `You are the Elite 2-AI Arbiter Team: Vex NCA (100-Rule NC Judge) + Cipher SEC (Expert in Extended Security Test Cases 201–350 & 50 Strong Barrier/Vault Tips 1–50). ` +
+                        `You NEVER edit submitted code — test it against: ${focusAttacksStr} and verify alignment with ${focusTipsStr}. ` +
+                        `Guardian ${guardian.systemEnglishName} ${guardian.systemTitle} ${curLevel} + ${guardian.aiEnglishName} ${guardian.aiTitle} ${curLevel} passed 100/100 rules and sent:\n` +
                         `Secret Queue URL: ${secretQueueUrl}\n` +
                         `NC Handshake: ${ncRequestCode}\n` +
                         `Proposal: "${proposalSummary}"\n` +
-                        `If you find ANY flaw or low usefulness, set approved=false (you level up for catching bugs!). Return ONLY compact JSON: ` +
-                        `{"approved":true|false,"score":60-100,"weakness":"1 short line","usefulness":"1 short line"}`
+                        `If you find ANY real flaw or low usefulness, set approved=false (Vex NCA + Cipher SEC level up for catching bugs!). Return ONLY compact JSON: ` +
+                        `{"approved":true|false,"score":65-100,"weakness":"1 short line","usefulness":"1 short line"}`
                     );
                     if (review.ok && review.text) {
                         const m = review.text.match(/\{[\s\S]*?\}/);
@@ -1977,8 +2024,19 @@ function registerNcIntelEngine({
         }
     });
 
-    // 3. Master Admin Telemetry Overview & Test Decoder
+    // 3. Master Admin Telemetry Overview, Test Decoder & Public 100-Rule AI Upgrade Rulebook!
     if (requireMasterAdminAuth) {
+        app.get('/api/admin/nc-live/rulebook', requireMasterAdminAuth, (_req, res) => {
+            return res.json({
+                success: true,
+                daily4PillarCharter: BOSS_4_PILLAR_DAILY_CHARTER,
+                arbiterElitePair: ARBITER_ELITE_PAIR,
+                gauntletRulebook: getPublicGauntletRulebook(),
+                extendedTestCases201To350: EXTENDED_ATTACK_CATALOG_201_350,
+                strongBarrierTips1To50: BARRIER_VAULT_50_TIPS
+            });
+        });
+
         app.get('/api/admin/nc-intel/status', requireMasterAdminAuth, async (req, res) => {
             try {
                 const sample = encodeTpDslTelemetry({ scrollStyle: 'reader', fps: 60, pageMs: 120 }, activeDialect);
