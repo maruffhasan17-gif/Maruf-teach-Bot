@@ -810,6 +810,55 @@ export default function Boardroom3DStage({
     holoBorder.position.set(0, 1.005, 0.06);
     scene.add(holoBorder);
 
+    // 4B. BOSS MARUF'S 3+1 SPHERICAL FOOTBALL BARRIER FORTRESS + DISTANT WIDE LAYER-0 OBSERVATION HALO!
+    // 3 Closed Concentric Geodesic Football Spheres (Strongest Shell #1 ALWAYS on the outside!)
+    const footballCenter = new THREE.Vector3(0.46, 1.24, -0.02);
+    const footballShell1 = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(0.96, 1),
+      new THREE.MeshBasicMaterial({ color: 0xf59e0b, wireframe: true, transparent: true, opacity: 0.34 })
+    );
+    footballShell1.position.copy(footballCenter);
+    scene.add(footballShell1);
+
+    const footballShell2 = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(0.76, 1),
+      new THREE.MeshBasicMaterial({ color: 0x22d3ee, wireframe: true, transparent: true, opacity: 0.30 })
+    );
+    footballShell2.position.copy(footballCenter);
+    scene.add(footballShell2);
+
+    const footballShell3 = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(0.56, 1),
+      new THREE.MeshBasicMaterial({ color: 0x10b981, wireframe: true, transparent: true, opacity: 0.36 })
+    );
+    footballShell3.position.copy(footballCenter);
+    scene.add(footballShell3);
+
+    // LAYER 0 — DISTANT WIDE-PERIMETER LIGHT OBSERVATION HALO (Detached FAR OUTSIDE the 3 Football Shells!)
+    const distantHaloRing = new THREE.Mesh(
+      new THREE.TorusGeometry(2.06, 0.014, 6, 48),
+      new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.42 })
+    );
+    distantHaloRing.rotation.x = Math.PI / 2;
+    distantHaloRing.scale.set(1.14, 0.88, 1);
+    distantHaloRing.position.set(0, 1.32, 0.04);
+    scene.add(distantHaloRing);
+
+    const distantHaloDome = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(2.06, 1),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true, transparent: true, opacity: 0.08 })
+    );
+    distantHaloDome.scale.set(1.14, 0.52, 0.88);
+    distantHaloDome.position.set(0, 1.32, 0.04);
+    scene.add(distantHaloDome);
+
+    // 2 Lightweight AI Observer Drones orbiting the Distant Wide Layer-0 Halo classifying Legit vs Hacker traffic!
+    const observerDroneGeo = new THREE.OctahedronGeometry(0.055, 0);
+    const observerDrone1 = new THREE.Mesh(observerDroneGeo, new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+    const observerDrone2 = new THREE.Mesh(observerDroneGeo, new THREE.MeshBasicMaterial({ color: 0xfbbf24 }));
+    scene.add(observerDrone1);
+    scene.add(observerDrone2);
+
     const clickableMeshes = [];
     const nodePosMap = {};
     const buildingSpinners = [];
@@ -979,10 +1028,17 @@ export default function Boardroom3DStage({
       const t = now * 0.001;
       const wallNow = Date.now();
 
-      // Rotate Hologram Crystals & Rings smoothly
+      // Rotate Hologram Crystals, 3 Football Barrier Shells & Distant Layer-0 Observer Drones smoothly
       for (let i = 0; i < buildingSpinners.length; i++) {
         buildingSpinners[i].rotation.y = t * 1.15;
       }
+      footballShell1.rotation.y = t * 0.16;
+      footballShell1.rotation.x = t * 0.07;
+      footballShell2.rotation.y = -t * 0.22;
+      footballShell3.rotation.y = t * 0.30;
+      distantHaloDome.rotation.y = -t * 0.05;
+      observerDrone1.position.set(Math.cos(t * 0.65) * 2.34, 1.36 + Math.sin(t * 2.1) * 0.04, 0.04 + Math.sin(t * 0.65) * 1.81);
+      observerDrone2.position.set(Math.cos(t * 0.65 + Math.PI) * 2.34, 1.36 + Math.cos(t * 2.1) * 0.04, 0.04 + Math.sin(t * 0.65 + Math.PI) * 1.81);
 
       // Animate Live Flying 3D API / Accepted / USD / Admin Packets!
       for (let i = 0; i < packetActors.length; i++) {
@@ -1613,7 +1669,8 @@ export default function Boardroom3DStage({
         <div className="pointer-events-auto flex items-center gap-3 px-3.5 py-1 rounded-full bg-[#0b1024]/88 border border-white/10 text-[9.5px] font-bold text-slate-300">
           <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-sky-400" /> API O4</span>
           <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-400" /> Accepted</span>
-          <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-400" /> USD/GRAM</span>
+          <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-400" /> ⚽ 3 Football Shells</span>
+          <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-sky-300" /> 🛸 Far Layer-0 Veil</span>
           <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-fuchsia-400" /> Admin 2FA</span>
         </div>
 

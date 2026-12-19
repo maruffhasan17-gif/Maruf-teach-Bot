@@ -20,10 +20,10 @@ const BOSS_4_PILLAR_DAILY_CHARTER = [
     },
     {
         id: 2,
-        code: 'DAILY_BARRIER_DRILL',
-        schedule: 'Daily 10–30 Minutes',
-        titleBn: 'ডেইলি ব্যারিয়ার মেক ও ডেস্ট্রয় ড্রিল (প্রতিদিন ১০–৩০ মিনিট)',
-        detail: 'Construct isolated Clone Barrier following the 50 Strong Barrier Tips (1–50), stress-test against Extended Test Cases (201–350), commit approved upgrades, and permanently destroy the barrier.'
+        code: 'DAILY_BARRIER_FORGE_AND_CHALLENGE',
+        schedule: 'Daily 10–30 Minutes · Max 2 Spherical Promotions / Week',
+        titleBn: 'ডেইলি ব্যারিয়ার ফোর্জ, অল-AI অ্যাটাক চ্যালেঞ্জ ও ৩-শেল ফুটবল প্রোমোশন (সপ্তাহে সর্বোচ্চ ২টা)',
+        detail: 'Build candidate barrier using the 50 Strong Barrier Tips (1–50), then invite ALL other AIs + Vex NCA + Cipher SEC to attack it with all 150 Extended Cases (201–350). If ANY AI breaks it -> Destroy. If ALL AIs fail to break it -> DO NOT destroy; promote it into the 3-Shell Closed Football Sphere Fortress (Strongest ALWAYS Shell #1, max 2/week) behind the Far-Perimeter Light Observation Halo!'
     },
     {
         id: 3,

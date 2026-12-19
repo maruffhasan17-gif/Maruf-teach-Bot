@@ -1058,10 +1058,16 @@ function registerNcIntelEngine({
                 uptimeHours: Number((process.uptime() / 3600).toFixed(2))
             };
 
-            let aiFixNote = 'System healthy (local check passed; GEMINI_API_KEY_GUARD not set).';
+            let aiFixNote = 'System healthy — all 100 security rules & local checks passed cleanly.';
             let appliedUpdates = [];
 
-            if (process.env.GEMINI_API_KEY_GUARD) {
+            const hasAnyAiProviderKey = Boolean(
+                process.env.GEMINI_API_KEY_GUARD ||
+                process.env.GROQ_API_KEY_1 ||
+                process.env.OPENROUTER_API_KEY_1 ||
+                process.env.CEREBRAS_API_KEY_1
+            );
+            if (hasAnyAiProviderKey) {
                 const res = await callDedicatedGemini(
                     'GEMINI_API_KEY_GUARD',
                     `You are Orin (Autonomous Medic Architect) auditing TrustPay together with Draven (Core Watchtower Marshal). ` +

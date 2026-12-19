@@ -20,6 +20,8 @@ const deadcodeEngine = require('./deadcodeEngine');
 const ncMindEngine = require('./ncMindEngine');
 const { registerVaultArmorEngine } = require('./vaultArmorEngine');
 const { register15AiCodeAuditSystem } = require('./aiCodeAuditEngine');
+const { createFootballBarrierManager } = require('./footballBarrierArchitecture');
+const edgeFootballBarrier = createFootballBarrierManager({});
 let ncIntelInstance = null;
 let vaultArmorInstance = null;
 let deadcodePipeline = null;
@@ -1920,6 +1922,10 @@ app.use(express.json({
         if (buf && buf.length) req.rawBody = buf.toString('utf8');
     }
 }));
+// LAYER 0 — FAR-PERIMETER LIGHT OBSERVATION HALO (Detached wide ring outside the 3 Strong Football Shells!)
+// Observes every incoming request gently to classify Legit System Request vs Hacker Probe and pre-arm Shell #1!
+app.use(edgeFootballBarrier.createDistantObservationMiddleware());
+
 // Run SQLi / Prototype Pollution / Null-byte guard + Global 3-Stage Microsecond Virus Filter AFTER express.json()!
 // Protects EVERY TrustPay Official Link, Gift Link, MiniApp API, Merchant API & Admin API automatically!
 app.use(runInputSanitizationGuard);
@@ -18542,6 +18548,22 @@ try {
         requireMasterAdminAuth,
         rootDir: __dirname,
         enableScheduler: true
+    });
+
+    // 3+1 Spherical Football Barrier Fortress & Distant Light Observation Halo Status API
+    app.get('/api/admin/football-barrier/status', requireAdminIpWhitelist, requireMasterAdminAuth, async (_req, res) => {
+        try {
+            const snap = ncMonitorInstance?.footballBarrier
+                ? ncMonitorInstance.footballBarrier.getSnapshot()
+                : edgeFootballBarrier.getSnapshot();
+            return res.json({
+                success: true,
+                footballFortress: snap,
+                edgeObservation: edgeFootballBarrier.getSnapshot().distantObservationVeil
+            });
+        } catch (e) {
+            return res.status(500).json({ success: false, error: 'Failed to load Football Barrier status.' });
+        }
     });
 
     // Protected Live NC Arena Test Lab endpoints on Main Server (IP-Whitelisted + Master Auth!)

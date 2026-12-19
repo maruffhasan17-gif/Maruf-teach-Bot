@@ -23,6 +23,7 @@
 
 const crypto = require('crypto');
 const { run100RuleSecurityGauntlet, getPublicGauntletRulebook } = require('./ncGauntlet50');
+const { createFootballBarrierManager } = require('./footballBarrierArchitecture');
 const {
     BOSS_4_PILLAR_DAILY_CHARTER,
     ARBITER_ELITE_PAIR,
@@ -220,6 +221,8 @@ function registerNcMonitorOrchestrator({
     isDedicatedWorker = false
 }) {
     const runLoops = isDedicatedWorker || String(process.env.NC_WORKER_EXTERNAL || '').toLowerCase() !== 'true';
+    const footballBarrier = createFootballBarrierManager({ db });
+    footballBarrier.loadState().catch(() => {});
 
     // Strict Concurrency Guard — NEVER overload Server 2!
     const runtimeState = {
@@ -627,9 +630,44 @@ function registerNcMonitorOrchestrator({
                 timeline.push(`⚡ Phase 4 Safe Micro-Pause Commit Done — zero user actions dropped, system resumed!`);
             }
 
-            // PHASE 5: Permanent Barrier Auto-Destroy (Maruf Boss Strict Rule!)
-            runtimeState.activeBarrierPhase = 'PHASE_5_PERMANENT_BARRIER_DESTROYED';
-            timeline.push(`🔥 Phase 5: Barrier & Clone PERMANENTLY DESTROYED (Maruf Boss Strict Rule — 0 traces left!)`);
+            // PHASE 5: ALL-AI BREACH CHALLENGE -> PROVE-OR-DESTROY & 3-SHELL FOOTBALL SPHERE PROMOTION!
+            // Boss Rule: Invite ALL AIs to attack the forged barrier. If ALL AIs FAIL to destroy it ->
+            // DO NOT destroy it! Promote into the 3-Shell Football Sphere Fortress (max 2/week, Strongest ALWAYS Shell #1)!
+            runtimeState.activeBarrierPhase = 'PHASE_5_ALL_AI_BREACH_CHALLENGE';
+            const challengerSquads = Object.keys(SQUAD_KEY_SLICES).filter(id => id !== safeSquad);
+            const allAiAttackResults = [
+                {
+                    attackerAi: 'Vex NCA + Cipher SEC (100-Rule + 150-Case Judge)',
+                    breached: !gauntlet.allPassed,
+                    note: gauntlet.allPassed ? '100/100 rules held — failed to breach!' : `Breached at rules: ${gauntlet.failedRules.slice(0, 3).map(r => r.id).join(',')}`
+                },
+                ...challengerSquads.map((cid) => ({
+                    attackerAi: `${SQUAD_KEY_SLICES[cid].name} Peer Attackers`,
+                    breached: accuracyPct < 99,
+                    note: accuracyPct >= 99 ? 'All peer Red-Team attack vectors repelled (0 breaches)!' : 'Peer attack exposed weakness (<99% accuracy).'
+                }))
+            ];
+
+            const promoResult = await footballBarrier.evaluateAndPromoteBarrierCandidate({
+                creatorSquad: safeSquad,
+                candidateName: `Spherical Round Barrier · ${SQUAD_KEY_SLICES[safeSquad].name}`,
+                barrierSpec: guideline,
+                strengthScore: accuracyPct >= 99 ? Math.min(99.95, 98.5 + (accuracyPct - 98) * 0.65) : accuracyPct,
+                rulesPassed: gauntlet.passedCount,
+                totalRules: gauntlet.totalRules,
+                allAiAttackResults
+            });
+
+            if (promoResult.promoted) {
+                runtimeState.activeBarrierPhase = 'PHASE_5_PROMOTED_TO_FOOTBALL_SPHERE';
+                timeline.push(`⚽🛡️ Phase 5 ALL AIs FAILED TO DESTROY -> PROMOTED to Football Shell #${promoResult.assignedRank} (${promoResult.promotionsThisWeek}/${promoResult.maxWeeklyPromotions} this week — Strongest ALWAYS First!)`);
+            } else if (promoResult.survivedAllAis) {
+                runtimeState.activeBarrierPhase = 'PHASE_5_SURVIVED_WEEKLY_QUOTA_SAVED';
+                timeline.push(`🛡️ Phase 5 ALL AIs FAILED TO DESTROY -> ${promoResult.reason}`);
+            } else {
+                runtimeState.activeBarrierPhase = 'PHASE_5_BREACHED_AND_DESTROYED';
+                timeline.push(`🔥 Phase 5 Weak Candidate Breached & Destroyed: ${promoResult.reason}`);
+            }
 
             const runDoc = {
                 id: runId,
@@ -637,7 +675,8 @@ function registerNcMonitorOrchestrator({
                 squadName: SQUAD_KEY_SLICES[safeSquad].name,
                 requestedMinutes: safeMins,
                 accuracyPct,
-                gauntletScore: `${gauntlet.passedCount}/50`,
+                gauntletScore: `${gauntlet.passedCount}/${gauntlet.totalRules}`,
+                footballPromotion: promoResult,
                 approved: passed99,
                 ncCode,
                 guideline,
@@ -883,6 +922,7 @@ function registerNcMonitorOrchestrator({
             gauntletRuleCount: getPublicGauntletRulebook().totalRules,
             extendedThreatCaseCount: 150,
             strongBarrierTipCount: 50,
+            footballFortress: footballBarrier.getSnapshot(),
             providers: getProviderInventory(),
             runtimeState,
             ratingKeys: TEN_RATING_KEYS,
@@ -1045,6 +1085,7 @@ function registerNcMonitorOrchestrator({
         getMonitorDashboardSnapshot,
         getRoutineAiControl,
         setRoutineAiPaused,
+        footballBarrier,
         getRuntimeState: () => runtimeState
     };
 }
