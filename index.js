@@ -18566,10 +18566,8 @@ try {
         }
     });
 
-    // Protected Live NC Arena Test Lab endpoints on Main Server (IP-Whitelisted + Master Auth!)
-    app.get(`${ADMIN_SECRET_PATH}/nc-arena`, requireAdminIpWhitelist, (_req, res) => {
-        res.sendFile(path.join(__dirname, 'ncArenaLab.html'));
-    });
+    // Retired public/web test lab pages (/nc-arena, /nc-live) -> strict 404 (Apps-only architecture!)
+    app.get(`${ADMIN_SECRET_PATH}/nc-arena`, (_req, res) => res.status(404).type('text/plain').send('404 Not Found'));
     app.get('/api/admin/nc-arena/state', requireAdminIpWhitelist, requireMasterAdminAuth, async (_req, res) => {
         try {
             const data = await ncIntelInstance.getArenaLiveState();
@@ -18607,9 +18605,7 @@ try {
         }
         return next();
     };
-    app.get(`${ADMIN_SECRET_PATH}/nc-live`, requireAdminIpWhitelist, (_req, res) => {
-        res.sendFile(path.join(__dirname, 'ncLiveTracker.html'));
-    });
+    app.get(`${ADMIN_SECRET_PATH}/nc-live`, (_req, res) => res.status(404).type('text/plain').send('404 Not Found'));
     app.get('/api/admin/nc-live/state', requireAdminIpWhitelist, requireMasterAdminAuth, requireVault2faUnlocked, async (_req, res) => {
         try {
             const data = await ncIntelInstance.getLiveTrackerState();
@@ -18858,56 +18854,15 @@ try {
         }
     });
 
-    // Legacy + 4-Layer Unified Gateway + NC_MIND Luxury Storefront & Supabase Sync
-    app.get('/nc-commerce-lab', (_req, res) => {
-        res.sendFile(path.join(__dirname, 'ncCommerceLab.html'));
-    });
-    let cachedNcMindRegistryResp = null;
-    let cachedNcMindRegistryAt = 0;
-    app.get('/api/nc-mind/registry', (_req, res) => {
-        const now = Date.now();
-        if (!cachedNcMindRegistryResp || now - cachedNcMindRegistryAt > 5 * 60 * 1000) {
-            const pressureReport = ncMindEngine.run15AiAutoClickerScrollPressureLab({ autoClicks: 15000, scrollEvents: 15000 });
-            const decodedProducts = ncMindEngine.NC_MIND_SCRAMBLED_PRODUCTS.map(p => ncMindEngine.decodeScrambledNcMindProduct(p.ncCode, p.id));
-            cachedNcMindRegistryResp = {
-                success: true,
-                name: 'NC_MIND',
-                totalCodes: ncMindEngine.NC_MIND_SERIAL_REGISTRY.length,
-                registry: ncMindEngine.NC_MIND_SERIAL_REGISTRY,
-                scrambledProducts: ncMindEngine.NC_MIND_SCRAMBLED_PRODUCTS,
-                decodedProducts,
-                pressureReport
-            };
-            cachedNcMindRegistryAt = now;
-        }
-        return res.json(cachedNcMindRegistryResp);
+    // Retired public test storefront & lab routes -> strict 404 (keeps background NC_MIND Supabase sync!)
+    app.get(['/nc-commerce-lab', '/api/nc-mind/registry', '/api/nc-commerce/seed', '/api/nc-commerce/sprint-report'], (_req, res) => {
+        return res.status(404).type('text/plain').send('404 Not Found');
     });
     setTimeout(() => {
         ncMindEngine.syncNcMindToSupabase(db).then(r => {
             if (r?.synced) console.log(`[NC_MIND] ✅ Synced ${r.totalCodes} unique serial codes & 15-AI Pressure Report to Supabase settings/nc_mind!`);
         }).catch(() => {});
     }, 3500).unref?.();
-    app.get('/api/nc-commerce/seed', (_req, res) => {
-        return res.json({
-            success: true,
-            version: 1,
-            vexApproved: true,
-            ncLines: deadcodeEngine.NC_COMMERCE_SEED_LINES
-        });
-    });
-    let cachedSprintReport = null;
-    let cachedSprintReportAt = 0;
-    app.get('/api/nc-commerce/sprint-report', (_req, res) => {
-        const now = Date.now();
-        if (!cachedSprintReport || now - cachedSprintReportAt > 5 * 60 * 1000) {
-            cachedSprintReport = {
-                success: true,
-                report: deadcodeEngine.run15AiCollaborativeNcSprint({ opsBenchmarkCount: 100000 })
-            };
-            cachedSprintReportAt = now;
-        }
-        return res.json(cachedSprintReport);
-    });
 
     app.post('/api/deadcode/gateway', requireAdminIpWhitelist, requireMasterAdminAuth, async (req, res) => {
         const rawEnvelope = String(req.body?.deadcode || req.headers['x-tp-deadcode'] || '').trim();
