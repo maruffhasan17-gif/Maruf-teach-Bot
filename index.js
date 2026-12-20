@@ -13472,6 +13472,22 @@ async function handleIncomingSmsWebhook(req, res) {
             return res.status(404).send(REAL_404_HTML);
         }
 
+        // PAY LINKER SAFE 0-BDT TEST TrxID HANDLER (Zero real balance ever added!)
+        if (req.body?.isTest === true) {
+            const testTrx = String(req.body?.trxId || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 18) || 'PLTEST0000';
+            const testProv = String(req.body?.provider || req.body?.sender || 'bKash').trim().slice(0, 16);
+            console.log(`[PayLinker Test] ✅ 0 BDT Test TrxID verified: ${testProv} ${testTrx} (0 BDT added)`);
+            return res.status(200).json({
+                success: true,
+                isTest: true,
+                trxId: testTrx,
+                provider: testProv,
+                amount: 0,
+                amountAdded: 0,
+                message: `Test ${testProv} TrxID ${testTrx} received — ৳0.00 added (Safe Test Verified!)`
+            });
+        }
+
         let rawMessage = req.body?.message || 
                          req.body?.sms_message ||
                          req.body?.text || 
@@ -13645,6 +13661,80 @@ app.post('/api/macrodroid/webhook', handleIncomingSmsWebhook);
 app.post('/api/webhook', handleIncomingSmsWebhook);
 app.post('/webhook', handleIncomingSmsWebhook);
 app.post('/api/sms', handleIncomingSmsWebhook);
+
+// ==================== PAY LINKER MODE 2: SIMPLE API KEY PUSH & VERIFY ====================
+// Isolated per-API-Key store (NEVER touches TrustPay verified_trx!) so external users can integrate via API Key!
+const payLinkerApiStore = new Map(); // apiKeyHash -> Map(trxId -> record)
+app.post('/api/paylinker/push', (req, res) => {
+    try {
+        const ip = getClientIp(req);
+        if (!checkRateLimit(`pl_push_${ip}`, 45, 60000)) {
+            return res.status(429).json({ success: false, error: 'Rate limit exceeded' });
+        }
+        const apiKey = String(req.headers['x-api-key'] || '').trim();
+        if (!/^plk_live_[a-f0-9]{24,64}$/i.test(apiKey)) {
+            return res.status(401).json({ success: false, error: 'Invalid Pay Linker API Key.' });
+        }
+        const trxId = String(req.body?.trxId || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 20);
+        const provider = String(req.body?.provider || 'bKash').trim().slice(0, 16);
+        const isTest = Boolean(req.body?.isTest);
+        const amount = isTest ? 0 : Math.max(0, Number(req.body?.amount || 0));
+        if (!trxId) return res.status(400).json({ success: false, error: 'Missing trxId' });
+
+        const keyHash = crypto.createHash('sha256').update(apiKey).digest('hex').slice(0, 24);
+        if (payLinkerApiStore.size > 500) {
+            const oldest = payLinkerApiStore.keys().next().value;
+            if (oldest) payLinkerApiStore.delete(oldest);
+        }
+        let bucket = payLinkerApiStore.get(keyHash);
+        if (!bucket) {
+            bucket = new Map();
+            payLinkerApiStore.set(keyHash, bucket);
+        }
+        if (bucket.size > 300) {
+            const oldestTrx = bucket.keys().next().value;
+            if (oldestTrx) bucket.delete(oldestTrx);
+        }
+        const rec = {
+            trxId,
+            provider,
+            amount,
+            isTest,
+            senderPhone: String(req.body?.senderPhone || '').slice(0, 20),
+            receivedAt: Date.now()
+        };
+        bucket.set(trxId, rec);
+        return res.status(200).json({
+            success: true,
+            isTest,
+            trxId,
+            provider,
+            amountAdded: isTest ? 0 : amount,
+            message: isTest ? `Pay Linker API Key ৳0.00 Test OK (${trxId})` : `Captured ${provider} ${trxId} (৳${amount})`
+        });
+    } catch (_) {
+        return res.status(500).json({ success: false, error: 'Pay Linker push error' });
+    }
+});
+
+app.get('/api/paylinker/verify', (req, res) => {
+    try {
+        const ip = getClientIp(req);
+        if (!checkRateLimit(`pl_verify_${ip}`, 60, 60000)) {
+            return res.status(429).json({ success: false, error: 'Rate limit exceeded' });
+        }
+        const apiKey = String(req.headers['x-api-key'] || '').trim();
+        const trxId = String(req.query?.trxId || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (!/^plk_live_[a-f0-9]{24,64}$/i.test(apiKey) || !trxId) {
+            return res.status(400).json({ success: false, found: false, error: 'Valid X-API-Key header and trxId required.' });
+        }
+        const keyHash = crypto.createHash('sha256').update(apiKey).digest('hex').slice(0, 24);
+        const rec = payLinkerApiStore.get(keyHash)?.get(trxId) || null;
+        return res.json({ success: true, found: Boolean(rec), transaction: rec });
+    } catch (_) {
+        return res.status(500).json({ success: false, found: false });
+    }
+});
 
 
 
