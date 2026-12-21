@@ -782,7 +782,7 @@ function SantaFallOverlay() {
           {ctx.speechText}
         </div>
       )}
-      <div className="w-[164px] h-[164px]">
+      <div className="w-[106px] h-[106px]">
         <video
           ref={fallVidRef}
           src={fallUrl}
