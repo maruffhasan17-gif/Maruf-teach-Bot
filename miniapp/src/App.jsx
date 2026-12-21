@@ -6855,11 +6855,11 @@ export default function App() {
     }
   };
 
-  // Smoothly fade out the HTML #splash-loader after the 8s Christmas Santa animation completes (or immediately if user clicked Skip)
+  // Safety fallback: index.html dismisses #splash-loader on exact video 'ended' event (or user Skip); this guarantees cleanup if slow net delays load
   useEffect(() => {
     const startedAt = typeof window !== 'undefined' && window.__TP_SPLASH_START__ ? window.__TP_SPLASH_START__ : Date.now();
-    const minDisplayMs = 8250;
-    const remainingMs = Math.max(450, minDisplayMs - (Date.now() - startedAt));
+    const maxDisplayMs = 11600;
+    const remainingMs = Math.max(600, maxDisplayMs - (Date.now() - startedAt));
     const timer = setTimeout(() => {
       if (typeof window !== 'undefined' && typeof window.__TP_DISMISS_SPLASH__ === 'function') {
         window.__TP_DISMISS_SPLASH__(false);

@@ -9,7 +9,7 @@
     <meta http-equiv="Expires" content="0" />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#f8fafc" />
-    <link rel="preload" as="video" href="./christmas-santa-splash.webm" type="video/webm" fetchpriority="high" />
+    <link rel="preload" as="video" href="./christmas-santa-splash.webm?v=2" type="video/webm" fetchpriority="high" />
     <script>
       window.__TP_SPLASH_START__ = Date.now();
       (function() {
@@ -189,10 +189,34 @@
         display: block;
         user-select: none;
         -webkit-user-drag: none;
-        filter: drop-shadow(0 12px 24px rgba(15, 23, 42, 0.16));
+        transform: translateZ(0);
+        will-change: transform;
       }
-      html.dark .tp-santa-img {
-        filter: drop-shadow(0 14px 28px rgba(0, 0, 0, 0.55));
+      .tp-splash-sound {
+        position: absolute;
+        top: max(16px, env(safe-area-inset-top));
+        left: 16px;
+        z-index: 10;
+        padding: 7px 13px;
+        border-radius: 9999px;
+        border: 1px solid rgba(124, 58, 237, 0.28);
+        background: rgba(255, 255, 255, 0.88);
+        color: #334155;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        transition: opacity 0.25s ease, transform 0.15s ease;
+      }
+      html.dark .tp-splash-sound {
+        background: rgba(15, 23, 42, 0.85);
+        border-color: rgba(167, 139, 250, 0.35);
+        color: #f1f5f9;
+      }
+      .tp-splash-sound:active {
+        transform: scale(0.95);
       }
       .tp-splash-skip {
         position: absolute;
@@ -389,34 +413,39 @@
       <div class="tp-snow-layer" id="tp-snow-layer" aria-hidden="true"></div>
       <div class="tp-xmas-snowdrift" aria-hidden="true"></div>
 
+      <!-- Sound Toggle / Tap-to-Unmute Pill -->
+      <button id="tp-splash-sound" class="tp-splash-sound" type="button">
+        🔊 Sound On
+      </button>
+
       <!-- Optional Skip Pill (appears smoothly once app is ready) -->
       <button id="tp-splash-skip" class="tp-splash-skip" type="button" onclick="if(window.__TP_DISMISS_SPLASH__)window.__TP_DISMISS_SPLASH__(true)">
         Skip →
       </button>
 
-      <!-- Transparent HD 24 FPS Cartoon Santa + TrustPay Logo Stage (< 1 MB VP9 Alpha WebM + WebP fallback) -->
+      <!-- Transparent HD 24 FPS Square-Logo Santa + Spliced Opus Audio (787 KB total, low-device smooth) -->
       <div class="tp-xmas-stage">
         <div class="tp-xmas-aura"></div>
         <video
           id="tp-santa-video"
           class="tp-santa-img"
-          autoplay
-          muted
           playsinline
+          webkit-playsinline
           preload="auto"
           disablepictureinpicture
           disableremoteplayback
           aria-label="Trust Pay Christmas"
         >
-          <source src="./christmas-santa-splash.webm" type="video/webm" />
+          <source src="./christmas-santa-splash.webm?v=2" type="video/webm" />
         </video>
         <img
           id="tp-santa-fallback"
           class="tp-santa-img"
-          src="./christmas-santa-splash.webp"
+          src="./christmas-santa-splash.webp?v=2"
           alt="Trust Pay Christmas"
           style="display:none;"
         />
+        <audio id="tp-santa-audio-fb" preload="none" src="./christmas-santa-splash.mp3?v=2"></audio>
       </div>
 
       <div class="splash-title">Trust Pay</div>
@@ -448,53 +477,135 @@
           }
         } catch (e) {}
 
-        // Generate 24 ultra-light GPU snowflakes (zero JS per-frame loop!)
+        // Generate 16 ultra-light GPU snowflakes (smooth 60 FPS even on low-end budget phones!)
         var snowWrap = document.getElementById('tp-snow-layer');
         if (snowWrap) {
-          for (var i = 0; i < 24; i++) {
+          for (var i = 0; i < 16; i++) {
             var f = document.createElement('span');
             f.className = 'tp-snowflake';
-            var size = (4 + (i % 5) * 2.2).toFixed(1);
-            var left = ((i * 37 + 11) % 98);
-            var dur = (5.2 + (i % 6) * 1.15).toFixed(2);
-            var delay = (-((i * 1.37) % 8)).toFixed(2);
-            var drift = (((i % 2 === 0 ? 1 : -1) * (14 + (i % 4) * 9))) + 'px';
-            var op = (0.45 + (i % 4) * 0.14).toFixed(2);
+            var size = (4 + (i % 4) * 2.2).toFixed(1);
+            var left = ((i * 41 + 9) % 96);
+            var dur = (5.4 + (i % 5) * 1.15).toFixed(2);
+            var delay = (-((i * 1.45) % 8)).toFixed(2);
+            var drift = (((i % 2 === 0 ? 1 : -1) * (14 + (i % 4) * 8))) + 'px';
+            var op = (0.48 + (i % 4) * 0.13).toFixed(2);
             f.style.cssText = 'left:' + left + '%;width:' + size + 'px;height:' + size + 'px;--dur:' + dur + 's;--delay:' + delay + 's;--drift:' + drift + ';--op:' + op + ';';
             snowWrap.appendChild(f);
           }
+        }
+
+        var splashEl = document.getElementById('splash-loader');
+        var vid = document.getElementById('tp-santa-video');
+        var fb = document.getElementById('tp-santa-fallback');
+        var audioFb = document.getElementById('tp-santa-audio-fb');
+        var soundBtn = document.getElementById('tp-splash-sound');
+        var usingFallback = false;
+
+        function updateSoundLabel(isMuted) {
+          if (!soundBtn) return;
+          soundBtn.textContent = isMuted ? '🔇 Tap for Sound' : '🔊 Sound On';
         }
 
         window.__TP_DISMISS_SPLASH__ = function(immediate) {
           var splash = document.getElementById('splash-loader');
           if (!splash || splash.dataset.closing === '1') return;
           splash.dataset.closing = '1';
+          try { if (vid) { vid.pause(); } } catch (e) {}
+          try { if (audioFb) { audioFb.pause(); } } catch (e) {}
           splash.style.opacity = '0';
           splash.style.pointerEvents = 'none';
           setTimeout(function() {
             if (splash && splash.parentNode) splash.parentNode.removeChild(splash);
-          }, immediate ? 260 : 460);
+          }, immediate ? 240 : 440);
         };
 
-        // Ensure smooth HD VP9 Alpha playback, auto-fallback to WebP on iOS/unsupported browsers
-        var vid = document.getElementById('tp-santa-video');
-        var fb = document.getElementById('tp-santa-fallback');
+        // Hardware-synced HD VP9 Alpha + Opus Audio playback, with automatic unmuted attempt & instant tap-unlock
         function useFallback() {
+          if (usingFallback) return;
+          usingFallback = true;
           if (vid) vid.style.display = 'none';
           if (fb) fb.style.display = 'block';
+          if (audioFb) {
+            audioFb.currentTime = 0;
+            var ap = audioFb.play();
+            if (ap && typeof ap.then === 'function') {
+              ap.then(function() { updateSoundLabel(false); }).catch(function() { updateSoundLabel(true); });
+            }
+          }
+          setTimeout(function() {
+            if (window.__TP_DISMISS_SPLASH__) window.__TP_DISMISS_SPLASH__(false);
+          }, 8250);
         }
+
+        function unlockAudio() {
+          if (usingFallback) {
+            if (audioFb && audioFb.paused) {
+              audioFb.play().then(function() { updateSoundLabel(false); }).catch(function() {});
+            }
+            return;
+          }
+          if (vid && vid.muted) {
+            vid.muted = false;
+            vid.volume = 1.0;
+            updateSoundLabel(false);
+          }
+        }
+
+        if (soundBtn) {
+          soundBtn.addEventListener('click', function(ev) {
+            ev.stopPropagation();
+            if (usingFallback && audioFb) {
+              if (audioFb.paused) {
+                audioFb.play().then(function() { updateSoundLabel(false); }).catch(function() {});
+              } else {
+                audioFb.muted = !audioFb.muted;
+                updateSoundLabel(audioFb.muted);
+              }
+              return;
+            }
+            if (vid) {
+              vid.muted = !vid.muted;
+              vid.volume = 1.0;
+              updateSoundLabel(vid.muted);
+            }
+          });
+        }
+
+        if (splashEl) {
+          splashEl.addEventListener('pointerdown', function() { unlockAudio(); }, { once: true });
+        }
+
         if (vid) {
-          var canPlayVp9 = typeof vid.canPlayType === 'function' && vid.canPlayType('video/webm; codecs="vp9"');
+          var canPlayVp9 = typeof vid.canPlayType === 'function' && vid.canPlayType('video/webm; codecs="vp9, opus"');
           var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
           if (isIOS || !canPlayVp9) {
             useFallback();
           } else {
-            vid.muted = true;
             vid.addEventListener('error', useFallback);
-            var playProm = vid.play();
-            if (playProm && typeof playProm.catch === 'function') {
-              playProm.catch(useFallback);
+            vid.addEventListener('ended', function() {
+              // Hold the floating glowing TP logo briefly (300ms) then smoothly enter app
+              setTimeout(function() {
+                if (window.__TP_DISMISS_SPLASH__) window.__TP_DISMISS_SPLASH__(false);
+              }, 300);
+            });
+            // Try playing WITH sound first; if browser/WebView requires gesture, immediately play muted & unlock on first tap
+            vid.muted = false;
+            vid.volume = 1.0;
+            var p = vid.play();
+            if (p && typeof p.then === 'function') {
+              p.then(function() {
+                updateSoundLabel(false);
+              }).catch(function() {
+                vid.muted = true;
+                updateSoundLabel(true);
+                var p2 = vid.play();
+                if (p2 && typeof p2.catch === 'function') p2.catch(useFallback);
+              });
             }
+            // Safety cap on ultra-slow networks so splash never hangs forever
+            setTimeout(function() {
+              if (window.__TP_DISMISS_SPLASH__) window.__TP_DISMISS_SPLASH__(false);
+            }, 11500);
           }
         }
 
