@@ -189,10 +189,11 @@
         var audioFb = document.getElementById('tp-santa-audio-fb');
         var soundBtn = document.getElementById('tp-splash-sound');
         var usingFallback = false;
+        var userExplicitlyMuted = false;
 
         function updateSoundLabel(isMuted) {
           if (!soundBtn) return;
-          soundBtn.textContent = isMuted ? '🔇 Tap for Sound' : '🔊 Sound On';
+          soundBtn.textContent = isMuted ? '🔇 Sound Off' : '🔊 Sound On';
         }
 
         window.__TP_DISMISS_SPLASH__ = function(immediate) {
@@ -208,13 +209,15 @@
           }, immediate ? 240 : 440);
         };
 
-        // Hardware-synced HD VP9 Alpha + Opus Audio playback, with automatic unmuted attempt & instant tap-unlock
+        // Hardware-synced HD VP9 Alpha + Opus Audio playback — DEFAULT SOUND ON!
         function useFallback() {
           if (usingFallback) return;
           usingFallback = true;
           if (vid) vid.style.display = 'none';
           if (fb) fb.style.display = 'block';
-          if (audioFb) {
+          if (audioFb && !userExplicitlyMuted) {
+            audioFb.muted = false;
+            audioFb.volume = 1.0;
             audioFb.currentTime = 0;
             var ap = audioFb.play();
             if (ap && typeof ap.then === 'function') {
@@ -226,17 +229,35 @@
           }, 8250);
         }
 
-        function unlockAudio() {
+        function tryAutoUnmute() {
+          if (userExplicitlyMuted) return;
+          try {
+            var AC = window.AudioContext || window.webkitAudioContext;
+            if (AC) {
+              var ctx = new AC();
+              if (ctx.state === 'suspended') ctx.resume().catch(function() {});
+            }
+          } catch (e) {}
           if (usingFallback) {
-            if (audioFb && audioFb.paused) {
-              audioFb.play().then(function() { updateSoundLabel(false); }).catch(function() {});
+            if (audioFb) {
+              audioFb.muted = false;
+              audioFb.volume = 1.0;
+              if (audioFb.paused) {
+                audioFb.play().then(function() { updateSoundLabel(false); }).catch(function() {});
+              } else {
+                updateSoundLabel(false);
+              }
             }
             return;
           }
-          if (vid && vid.muted) {
+          if (vid) {
             vid.muted = false;
             vid.volume = 1.0;
-            updateSoundLabel(false);
+            if (vid.paused) {
+              vid.play().then(function() { updateSoundLabel(false); }).catch(function() {});
+            } else {
+              updateSoundLabel(false);
+            }
           }
         }
 
@@ -244,24 +265,59 @@
           soundBtn.addEventListener('click', function(ev) {
             ev.stopPropagation();
             if (usingFallback && audioFb) {
-              if (audioFb.paused) {
+              if (audioFb.paused || audioFb.muted) {
+                userExplicitlyMuted = false;
+                audioFb.muted = false;
+                audioFb.volume = 1.0;
                 audioFb.play().then(function() { updateSoundLabel(false); }).catch(function() {});
               } else {
-                audioFb.muted = !audioFb.muted;
-                updateSoundLabel(audioFb.muted);
+                userExplicitlyMuted = true;
+                audioFb.muted = true;
+                updateSoundLabel(true);
               }
               return;
             }
             if (vid) {
-              vid.muted = !vid.muted;
+              var nextMuted = !vid.muted;
+              userExplicitlyMuted = nextMuted;
+              vid.muted = nextMuted;
               vid.volume = 1.0;
+              if (!nextMuted && vid.paused) vid.play().catch(function() {});
               updateSoundLabel(vid.muted);
             }
           });
         }
 
-        if (splashEl) {
-          splashEl.addEventListener('pointerdown', function() { unlockAudio(); }, { once: true });
+        // Auto-unlock sound on ANY user interaction anywhere if browser policy temporarily muted autoplay
+        ['pointerdown', 'touchstart', 'click', 'keydown'].forEach(function(evt) {
+          window.addEventListener(evt, function() {
+            if (!userExplicitlyMuted && ((vid && vid.muted) || (audioFb && audioFb.paused))) {
+              tryAutoUnmute();
+            }
+          }, { capture: true, passive: true });
+        });
+
+        function startSantaVideo(forceRestart) {
+          if (!vid) return;
+          if (forceRestart) {
+            try { vid.currentTime = 0; } catch (e) {}
+          }
+          vid.defaultMuted = false;
+          vid.muted = userExplicitlyMuted;
+          vid.volume = 1.0;
+          var p = vid.play();
+          if (p && typeof p.then === 'function') {
+            p.then(function() {
+              updateSoundLabel(vid.muted);
+            }).catch(function() {
+              // Browser strict autoplay policy blocked unmuted play before first tap:
+              // play muted immediately so animation never stalls, and auto-unmute on first touch!
+              vid.muted = true;
+              updateSoundLabel(true);
+              var p2 = vid.play();
+              if (p2 && typeof p2.catch === 'function') p2.catch(useFallback);
+            });
+          }
         }
 
         if (vid) {
@@ -272,25 +328,15 @@
           } else {
             vid.addEventListener('error', useFallback);
             vid.addEventListener('ended', function() {
-              // Hold the floating glowing TP logo briefly (300ms) then smoothly enter app
               setTimeout(function() {
                 if (window.__TP_DISMISS_SPLASH__) window.__TP_DISMISS_SPLASH__(false);
               }, 300);
             });
-            // Try playing WITH sound first; if browser/WebView requires gesture, immediately play muted & unlock on first tap
-            vid.muted = false;
-            vid.volume = 1.0;
-            var p = vid.play();
-            if (p && typeof p.then === 'function') {
-              p.then(function() {
-                updateSoundLabel(false);
-              }).catch(function() {
-                vid.muted = true;
-                updateSoundLabel(true);
-                var p2 = vid.play();
-                if (p2 && typeof p2.catch === 'function') p2.catch(useFallback);
-              });
-            }
+            startSantaVideo(false);
+            // Retry unmuted start right when media data is ready (helps Telegram Android WebView!)
+            vid.addEventListener('canplay', function() {
+              if (!userExplicitlyMuted && vid.paused) startSantaVideo(false);
+            }, { once: true });
             // Safety cap on ultra-slow networks so splash never hangs forever
             setTimeout(function() {
               if (window.__TP_DISMISS_SPLASH__) window.__TP_DISMISS_SPLASH__(false);
@@ -315,7 +361,16 @@
             try { localStorage.setItem('tp_theme_mode', isDark ? 'dark' : 'light'); } catch (e) {}
           };
           window.__TP_REPLAY_SANTA__ = function() {
-            window.location.reload();
+            var existing = document.getElementById('splash-loader');
+            if (!existing) {
+              window.location.reload();
+              return;
+            }
+            userExplicitlyMuted = false;
+            existing.dataset.closing = '0';
+            existing.style.opacity = '1';
+            existing.style.pointerEvents = 'auto';
+            startSantaVideo(true);
           };
         }
       })();
