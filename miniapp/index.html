@@ -435,17 +435,13 @@
           disablepictureinpicture
           disableremoteplayback
           aria-label="Trust Pay Christmas"
-        >
-          <source src="./christmas-santa-splash.webm?v=2" type="video/webm" />
-        </video>
+        ></video>
         <img
           id="tp-santa-fallback"
           class="tp-santa-img"
-          src="./christmas-santa-splash.webp?v=2"
           alt="Trust Pay Christmas"
           style="display:none;"
         />
-        <audio id="tp-santa-audio-fb" preload="none" src="./christmas-santa-splash.mp3?v=2"></audio>
       </div>
 
       <div class="splash-title">Trust Pay</div>
@@ -494,101 +490,160 @@
           }
         }
 
+        var VIDEO_URL = './christmas-santa-splash.webm?v=2';
+        var WEBP_URL = './christmas-santa-splash.webp?v=2';
+        var MP3_URL = './christmas-santa-splash.mp3?v=2';
+        var CACHE_NAME = 'tp-santa-splash-v2';
+
         var splashEl = document.getElementById('splash-loader');
         var vid = document.getElementById('tp-santa-video');
         var fb = document.getElementById('tp-santa-fallback');
-        var audioFb = document.getElementById('tp-santa-audio-fb');
         var soundBtn = document.getElementById('tp-splash-sound');
+
+        var closed = false;
+        var playbackStarted = false;
         var usingFallback = false;
         var userExplicitlyMuted = false;
+        var audioFb = null;
+        var activeBlobUrl = null;
+        var timers = [];
+
+        function addTimer(fn, ms) {
+          var id = setTimeout(function() {
+            if (!closed) fn();
+          }, ms);
+          timers.push(id);
+          return id;
+        }
+
+        function clearAllTimers() {
+          for (var t = 0; t < timers.length; t++) clearTimeout(timers[t]);
+          timers.length = 0;
+        }
 
         function updateSoundLabel(isMuted) {
-          if (!soundBtn) return;
+          if (!soundBtn || closed) return;
           soundBtn.textContent = isMuted ? '🔇 Sound Off' : '🔊 Sound On';
         }
 
+        function hardKillMedia() {
+          try {
+            if (vid) {
+              vid.pause();
+              vid.muted = true;
+              vid.volume = 0;
+              vid.removeAttribute('src');
+              vid.innerHTML = '';
+              vid.load();
+            }
+          } catch (e) {}
+          try {
+            if (audioFb) {
+              audioFb.pause();
+              audioFb.muted = true;
+              audioFb.volume = 0;
+              audioFb.src = '';
+              audioFb = null;
+            }
+          } catch (e) {}
+          try {
+            if (activeBlobUrl) {
+              URL.revokeObjectURL(activeBlobUrl);
+              activeBlobUrl = null;
+            }
+          } catch (e) {}
+        }
+
+        function onFirstGestureUnlock() {
+          if (closed || userExplicitlyMuted) {
+            removeGlobalListeners();
+            return;
+          }
+          if (usingFallback) {
+            if (audioFb && (audioFb.muted || audioFb.paused)) {
+              audioFb.muted = false;
+              audioFb.volume = 1.0;
+              audioFb.play().then(function() {
+                if (!closed) updateSoundLabel(false);
+                removeGestureListeners();
+              }).catch(function() {});
+            }
+            return;
+          }
+          if (vid && !vid.ended && vid.muted) {
+            vid.muted = false;
+            vid.volume = 1.0;
+            if (vid.paused) {
+              vid.play().then(function() {
+                if (!closed) updateSoundLabel(false);
+                removeGestureListeners();
+              }).catch(function() {});
+            } else {
+              updateSoundLabel(false);
+              removeGestureListeners();
+            }
+          }
+        }
+
+        function onVisibilityChange() {
+          // Immediately silence & close splash if user minimizes Telegram or switches apps
+          if (document.hidden && !closed) {
+            window.__TP_DISMISS_SPLASH__(true);
+          }
+        }
+
+        function onPageHide() {
+          if (!closed) window.__TP_DISMISS_SPLASH__(true);
+        }
+
+        var gestureEvents = ['pointerdown', 'touchstart', 'click', 'keydown'];
+        function removeGestureListeners() {
+          for (var g = 0; g < gestureEvents.length; g++) {
+            window.removeEventListener(gestureEvents[g], onFirstGestureUnlock, { capture: true });
+          }
+        }
+        function removeGlobalListeners() {
+          removeGestureListeners();
+          document.removeEventListener('visibilitychange', onVisibilityChange);
+          window.removeEventListener('pagehide', onPageHide);
+        }
+
+        for (var g = 0; g < gestureEvents.length; g++) {
+          window.addEventListener(gestureEvents[g], onFirstGestureUnlock, { capture: true, passive: true });
+        }
+        document.addEventListener('visibilitychange', onVisibilityChange);
+        window.addEventListener('pagehide', onPageHide);
+
         window.__TP_DISMISS_SPLASH__ = function(immediate) {
+          if (closed) return;
+          closed = true;
+          clearAllTimers();
+          removeGlobalListeners();
+          hardKillMedia();
           var splash = document.getElementById('splash-loader');
-          if (!splash || splash.dataset.closing === '1') return;
+          if (!splash) return;
           splash.dataset.closing = '1';
-          try { if (vid) { vid.pause(); } } catch (e) {}
-          try { if (audioFb) { audioFb.pause(); } } catch (e) {}
           splash.style.opacity = '0';
           splash.style.pointerEvents = 'none';
           setTimeout(function() {
             if (splash && splash.parentNode) splash.parentNode.removeChild(splash);
-          }, immediate ? 240 : 440);
+          }, immediate ? 200 : 380);
         };
-
-        // Hardware-synced HD VP9 Alpha + Opus Audio playback — DEFAULT SOUND ON!
-        function useFallback() {
-          if (usingFallback) return;
-          usingFallback = true;
-          if (vid) vid.style.display = 'none';
-          if (fb) fb.style.display = 'block';
-          if (audioFb && !userExplicitlyMuted) {
-            audioFb.muted = false;
-            audioFb.volume = 1.0;
-            audioFb.currentTime = 0;
-            var ap = audioFb.play();
-            if (ap && typeof ap.then === 'function') {
-              ap.then(function() { updateSoundLabel(false); }).catch(function() { updateSoundLabel(true); });
-            }
-          }
-          setTimeout(function() {
-            if (window.__TP_DISMISS_SPLASH__) window.__TP_DISMISS_SPLASH__(false);
-          }, 8250);
-        }
-
-        function tryAutoUnmute() {
-          if (userExplicitlyMuted) return;
-          try {
-            var AC = window.AudioContext || window.webkitAudioContext;
-            if (AC) {
-              var ctx = new AC();
-              if (ctx.state === 'suspended') ctx.resume().catch(function() {});
-            }
-          } catch (e) {}
-          if (usingFallback) {
-            if (audioFb) {
-              audioFb.muted = false;
-              audioFb.volume = 1.0;
-              if (audioFb.paused) {
-                audioFb.play().then(function() { updateSoundLabel(false); }).catch(function() {});
-              } else {
-                updateSoundLabel(false);
-              }
-            }
-            return;
-          }
-          if (vid) {
-            vid.muted = false;
-            vid.volume = 1.0;
-            if (vid.paused) {
-              vid.play().then(function() { updateSoundLabel(false); }).catch(function() {});
-            } else {
-              updateSoundLabel(false);
-            }
-          }
-        }
 
         if (soundBtn) {
           soundBtn.addEventListener('click', function(ev) {
             ev.stopPropagation();
+            if (closed) return;
             if (usingFallback && audioFb) {
-              if (audioFb.paused || audioFb.muted) {
-                userExplicitlyMuted = false;
-                audioFb.muted = false;
-                audioFb.volume = 1.0;
-                audioFb.play().then(function() { updateSoundLabel(false); }).catch(function() {});
-              } else {
-                userExplicitlyMuted = true;
-                audioFb.muted = true;
-                updateSoundLabel(true);
-              }
+              var nextM = !audioFb.muted && !audioFb.paused;
+              userExplicitlyMuted = nextM;
+              audioFb.muted = nextM;
+              audioFb.volume = 1.0;
+              if (!nextM && audioFb.paused) audioFb.play().catch(function() {});
+              updateSoundLabel(nextM);
               return;
             }
-            if (vid) {
+            if (vid && !vid.ended) {
               var nextMuted = !vid.muted;
               userExplicitlyMuted = nextMuted;
               vid.muted = nextMuted;
@@ -599,65 +654,79 @@
           });
         }
 
-        // Auto-unlock sound on ANY user interaction anywhere if browser policy temporarily muted autoplay
-        ['pointerdown', 'touchstart', 'click', 'keydown'].forEach(function(evt) {
-          window.addEventListener(evt, function() {
-            if (!userExplicitlyMuted && ((vid && vid.muted) || (audioFb && audioFb.paused))) {
-              tryAutoUnmute();
-            }
-          }, { capture: true, passive: true });
-        });
-
-        function attemptSafeUnmute() {
-          if (userExplicitlyMuted || !vid || !vid.muted) return;
-          try {
-            vid.muted = false;
-            vid.volume = 1.0;
-            var rp = vid.play();
-            if (rp && typeof rp.then === 'function') {
-              rp.then(function() {
-                updateSoundLabel(false);
-              }).catch(function() {
-                // Policy still blocks unmuted play — keep playing muted smoothly without freezing
-                vid.muted = true;
-                updateSoundLabel(true);
-                vid.play().catch(function() {});
-              });
-            } else {
-              updateSoundLabel(vid.muted);
-            }
-          } catch (e) {}
+        function useFallback() {
+          if (closed || usingFallback) return;
+          usingFallback = true;
+          playbackStarted = true;
+          if (vid) {
+            try { vid.pause(); vid.removeAttribute('src'); vid.load(); } catch (e) {}
+            vid.style.display = 'none';
+          }
+          if (fb) {
+            fb.src = WEBP_URL;
+            fb.style.display = 'block';
+          }
+          if (!userExplicitlyMuted) {
+            try {
+              audioFb = new Audio(MP3_URL);
+              audioFb.volume = 1.0;
+              var ap = audioFb.play();
+              if (ap && typeof ap.then === 'function') {
+                ap.then(function() {
+                  if (closed) { hardKillMedia(); return; }
+                  updateSoundLabel(false);
+                }).catch(function() {
+                  if (!closed) updateSoundLabel(true);
+                });
+              }
+            } catch (e) {}
+          }
+          addTimer(function() { window.__TP_DISMISS_SPLASH__(false); }, 8250);
         }
 
-        function startSantaVideo(forceRestart) {
-          if (!vid) return;
-          if (forceRestart) {
-            try { vid.currentTime = 0; } catch (e) {}
-          }
+        function playLoadedVideo() {
+          if (closed || !vid || playbackStarted) return;
+          playbackStarted = true;
           vid.defaultMuted = false;
           vid.muted = userExplicitlyMuted;
           vid.volume = 1.0;
           var p = vid.play();
           if (p && typeof p.then === 'function') {
             p.then(function() {
+              if (closed) { hardKillMedia(); return; }
               updateSoundLabel(vid.muted);
+              if (!vid.muted) removeGestureListeners();
+              // Clean end cap: 9.0s max from actual start of playback
+              addTimer(function() { window.__TP_DISMISS_SPLASH__(false); }, 9000);
             }).catch(function(err) {
-              var errName = (err && err.name) ? err.name : '';
-              // Only mute if browser strictly threw NotAllowedError; never mute on AbortError/loading races!
-              if (errName !== 'NotAllowedError') {
-                vid.muted = userExplicitlyMuted;
-                vid.addEventListener('canplay', function() {
-                  if (!userExplicitlyMuted && vid.paused) startSantaVideo(false);
-                }, { once: true });
-                return;
-              }
+              if (closed) return;
+              // Browser strict autoplay policy blocked unmuted play -> play muted smoothly, unlock on first tap
               vid.muted = true;
               updateSoundLabel(true);
               var p2 = vid.play();
-              if (p2 && typeof p2.catch === 'function') p2.catch(useFallback);
-              // Retry unmuting once Telegram WebView finishes settling launch gesture
-              setTimeout(attemptSafeUnmute, 220);
+              if (p2 && typeof p2.then === 'function') {
+                p2.then(function() {
+                  if (closed) { hardKillMedia(); return; }
+                  addTimer(function() { window.__TP_DISMISS_SPLASH__(false); }, 9000);
+                }).catch(useFallback);
+              }
             });
+          }
+        }
+
+        function attachAndPlay(srcUrl) {
+          if (closed || !vid) return;
+          vid.src = srcUrl;
+          vid.load();
+          vid.addEventListener('error', useFallback, { once: true });
+          vid.addEventListener('ended', function() {
+            if (!closed) addTimer(function() { window.__TP_DISMISS_SPLASH__(false); }, 250);
+          }, { once: true });
+          if (vid.readyState >= 3) {
+            playLoadedVideo();
+          } else {
+            vid.addEventListener('canplaythrough', playLoadedVideo, { once: true });
+            vid.addEventListener('canplay', playLoadedVideo, { once: true });
           }
         }
 
@@ -667,42 +736,43 @@
           if (isIOS || !canPlayVp9) {
             useFallback();
           } else {
-            vid.addEventListener('error', useFallback);
-            vid.addEventListener('ended', function() {
-              setTimeout(function() {
-                if (window.__TP_DISMISS_SPLASH__) window.__TP_DISMISS_SPLASH__(false);
-              }, 300);
-            });
-            var startedOnce = false;
-            function kickOffUnmuted() {
-              if (startedOnce) return;
-              startedOnce = true;
-              startSantaVideo(false);
-            }
-            // Wait for loadeddata/canplay so we never trigger a premature AbortError -> mute race!
-            if (vid.readyState >= 2) {
-              kickOffUnmuted();
+            // Slow-net safeguard: if video hasn't even started within 4.5s, close splash cleanly so late audio never bleeds onto Home!
+            addTimer(function() {
+              if (!playbackStarted && !closed) window.__TP_DISMISS_SPLASH__(true);
+            }, 4500);
+
+            // Cache Storage API: instant ~5ms local Blob playback after first visit (zero slow-net lag!)
+            if (typeof caches !== 'undefined' && typeof URL !== 'undefined' && URL.createObjectURL) {
+              caches.open(CACHE_NAME).then(function(cache) {
+                return cache.match(VIDEO_URL).then(function(cachedResp) {
+                  if (closed) return;
+                  if (cachedResp) {
+                    return cachedResp.blob().then(function(blob) {
+                      if (closed) return;
+                      activeBlobUrl = URL.createObjectURL(blob);
+                      attachAndPlay(activeBlobUrl);
+                    });
+                  }
+                  // First visit: play directly while saving cleanly into Cache Storage in background
+                  attachAndPlay(VIDEO_URL);
+                  fetch(VIDEO_URL).then(function(netResp) {
+                    if (netResp && netResp.ok) cache.put(VIDEO_URL, netResp.clone()).catch(function() {});
+                  }).catch(function() {});
+                });
+              }).catch(function() {
+                if (!closed) attachAndPlay(VIDEO_URL);
+              });
             } else {
-              vid.addEventListener('loadeddata', kickOffUnmuted, { once: true });
-              vid.addEventListener('canplay', kickOffUnmuted, { once: true });
-              setTimeout(kickOffUnmuted, 350);
+              attachAndPlay(VIDEO_URL);
             }
-            // If it had to start muted while buffering, attempt clean unmute once ready
-            vid.addEventListener('playing', function() {
-              if (!userExplicitlyMuted && vid.muted) setTimeout(attemptSafeUnmute, 120);
-            }, { once: true });
-            // Safety cap on ultra-slow networks so splash never hangs forever
-            setTimeout(function() {
-              if (window.__TP_DISMISS_SPLASH__) window.__TP_DISMISS_SPLASH__(false);
-            }, 11500);
           }
         }
 
-        // Show Skip pill gently after 2s
-        setTimeout(function() {
+        // Show Skip pill gently after 1.8s
+        addTimer(function() {
           var skipBtn = document.getElementById('tp-splash-skip');
           if (skipBtn) skipBtn.classList.add('visible');
-        }, 2000);
+        }, 1800);
 
         // Localhost preview controls (never active in production)
         var h = window.location.hostname;
@@ -715,16 +785,7 @@
             try { localStorage.setItem('tp_theme_mode', isDark ? 'dark' : 'light'); } catch (e) {}
           };
           window.__TP_REPLAY_SANTA__ = function() {
-            var existing = document.getElementById('splash-loader');
-            if (!existing) {
-              window.location.reload();
-              return;
-            }
-            userExplicitlyMuted = false;
-            existing.dataset.closing = '0';
-            existing.style.opacity = '1';
-            existing.style.pointerEvents = 'auto';
-            startSantaVideo(true);
+            window.location.reload();
           };
         }
       })();
