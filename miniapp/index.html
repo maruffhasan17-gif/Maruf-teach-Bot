@@ -528,6 +528,40 @@
         var MP3_URL = './christmas-santa-splash.mp3?v=2';
         var CACHE_NAME = 'tp-santa-splash-v2';
 
+        // Respect user's Santa Loading OFF or Permanent Santa Opt-Out immediately at 0ms!
+        var santaPermDisabled = false;
+        var santaLoadDisabled = false;
+        try {
+          santaPermDisabled = localStorage.getItem('tp_santa_permanently_deleted') === 'true';
+          santaLoadDisabled = localStorage.getItem('tp_santa_loading_enabled') === 'false';
+        } catch (e) {}
+        if (santaPermDisabled || santaLoadDisabled) {
+          var preEl = document.getElementById('tp-tg-preloader');
+          if (preEl) preEl.style.display = 'none';
+          var sndEl = document.getElementById('tp-splash-sound');
+          if (sndEl) sndEl.style.display = 'none';
+          var skEl = document.getElementById('tp-splash-skip');
+          if (skEl) skEl.style.display = 'none';
+          var stgEl = document.querySelector('.tp-xmas-stage');
+          if (stgEl) {
+            stgEl.style.width = '112px';
+            stgEl.style.aspectRatio = '1 / 1';
+            stgEl.innerHTML = '<div style="width:94px;height:94px;border-radius:26px;background:#090617;border:1.5px solid rgba(192,132,252,0.55);box-shadow:0 18px 40px -10px rgba(124,58,237,0.48);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:900;font-size:34px;letter-spacing:-2px;">TP</div>';
+          }
+          var subEl = document.querySelector('.splash-subtitle');
+          if (subEl) subEl.textContent = 'Instant P2P & Web3 Exchange';
+          window.__TP_DISMISS_SPLASH__ = function() {
+            var sp = document.getElementById('splash-loader');
+            if (!sp || sp.dataset.closing === '1') return;
+            sp.dataset.closing = '1';
+            sp.style.opacity = '0';
+            sp.style.pointerEvents = 'none';
+            setTimeout(function() { if (sp && sp.parentNode) sp.parentNode.removeChild(sp); }, 250);
+          };
+          setTimeout(function() { window.__TP_DISMISS_SPLASH__(); }, 650);
+          return;
+        }
+
         var splashEl = document.getElementById('splash-loader');
         var preloaderEl = document.getElementById('tp-tg-preloader');
         var vid = document.getElementById('tp-santa-video');
