@@ -528,13 +528,24 @@
         var MP3_URL = './christmas-santa-splash.mp3?v=2';
         var CACHE_NAME = 'tp-santa-splash-v2';
 
-        // Respect user's Santa Loading OFF or Permanent Santa Opt-Out immediately at 0ms!
+        // Respect user's Santa Loading OFF, Permanent Opt-Out, or 1-time post-download fast auto-refresh!
         var santaPermDisabled = false;
         var santaLoadDisabled = false;
+        var skipSplashOnce = false;
         try {
           santaPermDisabled = localStorage.getItem('tp_santa_permanently_deleted') === 'true';
           santaLoadDisabled = localStorage.getItem('tp_santa_loading_enabled') === 'false';
+          if (sessionStorage.getItem('tp_skip_splash_once') === '1') {
+            skipSplashOnce = true;
+            sessionStorage.removeItem('tp_skip_splash_once');
+          }
         } catch (e) {}
+        if (skipSplashOnce) {
+          var spFast = document.getElementById('splash-loader');
+          if (spFast && spFast.parentNode) spFast.parentNode.removeChild(spFast);
+          window.__TP_DISMISS_SPLASH__ = function() {};
+          return;
+        }
         if (santaPermDisabled || santaLoadDisabled) {
           var preEl = document.getElementById('tp-tg-preloader');
           if (preEl) preEl.style.display = 'none';

@@ -126,6 +126,21 @@ export function SantaCompanionProvider({
         if (!mounted) return;
         setClipUrls(urls);
         setPackDownloaded(true);
+        // If we just auto-refreshed after downloading Santa Pack -> greet immediately & show first fun activity quickly!
+        try {
+          if (sessionStorage.getItem('tp_santa_just_unlocked') === '1') {
+            sessionStorage.removeItem('tp_santa_just_unlocked');
+            setMood('hi');
+            setTabLandKey((k) => k + 1);
+            showBubble(
+              lang === 'bn'
+                ? `হাই ${(user?.first_name || 'বন্ধু').split(' ')[0]}! 🎅 আমি চলে এসেছি!`
+                : `Hi ${(user?.first_name || 'Friend').split(' ')[0]}! 🎅 I'm here!`,
+              3600
+            );
+            setTimeout(() => setMood('eat'), 3000);
+          }
+        } catch {}
       } else if (status.cachedCount > 0 && status.missingClips.length > 0) {
         // Smart Delta Auto-Sync: user already opted in earlier -> silently fetch ONLY newly added clips!
         try {
@@ -166,10 +181,10 @@ export function SantaCompanionProvider({
     PRIMARY_TABS.has(activeTab) &&
     fallState === 'none';
 
-  // 2. Autonomous Living Mood Cycle (full moods if pack downloaded, cute sit idle by default!)
+  // 2. Autonomous Living Mood Cycle (cycles every 6s once pack is downloaded so activities feel lively!)
   useEffect(() => {
     if (!isCompanionVisible || !packDownloaded) return;
-    const intervalMs = 7500;
+    const intervalMs = 6200;
     const id = setInterval(() => {
       setMood((prev) => {
         if (prev === 'jump' || prev === 'hi') return 'sit';
@@ -200,25 +215,26 @@ export function SantaCompanionProvider({
     if (!previewAllowed || permanentlyDeleted || !santaActivityOn) return;
     if (fallStateRef.current === 'none') {
       setFallState('dizzy');
-      showBubble(lang === 'bn' ? 'উফ্! মাথা ঘুরছে 😵‍💫' : 'Whoa! Too fast! 😵‍💫', 4500);
+      showBubble(lang === 'bn' ? 'উফ্! মাথা ঘুরছে 😵‍💫' : 'Whoa! Too fast! 😵‍💫', 6000);
       if (dizzyTimerRef.current) clearTimeout(dizzyTimerRef.current);
       dizzyTimerRef.current = setTimeout(() => {
         setFallState((cur) => {
           if (cur === 'dizzy') {
             setMood('jump');
+            setTabLandKey((k) => k + 1);
             setTimeout(() => setMood('sit'), 2200);
             return 'none';
           }
           return cur;
         });
-      }, 5000);
+      }, 6500);
     } else if (fallStateRef.current === 'dizzy') {
       if (dizzyTimerRef.current) clearTimeout(dizzyTimerRef.current);
       setFallState('flying_away');
-      showBubble(lang === 'bn' ? 'বাই বাই! উড়ে গেলাম 💨' : 'Weee! Bye bye! 💨', 1400);
+      showBubble(lang === 'bn' ? 'বাই বাই! উড়ে গেলাম 💨' : 'Weee! Bye bye! 💨', 1300);
       setTimeout(() => {
         setFallState('gone');
-      }, 1050);
+      }, 980);
     }
   }, [previewAllowed, permanentlyDeleted, santaActivityOn, lang, showBubble]);
 
@@ -294,21 +310,15 @@ export function SantaCompanionProvider({
       setSantaActivityOn(true);
       setIsDownloading(false);
       setShowInviteModal(false);
-      // Play joyful Gift Box pop-open celebration!
+      // Play joyful Gift Box pop-open celebration, then seamless instant auto-refresh (skipping 8s splash!) so all activities start immediately!
       setShowGiftUnlock(true);
       setTimeout(() => {
-        setShowGiftUnlock(false);
-        setFallState('none');
-        setMood('hi');
-        setTabLandKey((k) => k + 1);
-        showBubble(
-          lang === 'bn'
-            ? `হাই ${userName.split(' ')[0]}! 🎅 আমি এখন তোমার সাথে!`
-            : `Hi ${userName.split(' ')[0]}! 🎅 Ready to trade together!`,
-          4200
-        );
-        setTimeout(() => setMood('sit'), 3600);
-      }, 3400);
+        try {
+          sessionStorage.setItem('tp_skip_splash_once', '1');
+          sessionStorage.setItem('tp_santa_just_unlocked', '1');
+        } catch {}
+        window.location.reload();
+      }, 2900);
     } catch (e) {
       setIsDownloading(false);
       setDownloadError(lang === 'bn' ? 'ডাউনলোড ব্যর্থ হয়েছে, আবার চেষ্টা করুন।' : 'Download failed, please try again.');
@@ -417,9 +427,9 @@ export function SantaCompanionProvider({
           100% { transform: translate3d(0, 0, 0) scale(1, 1); opacity: 1; }
         }
         @keyframes tpSantaFallIn {
-          0% { transform: translate3d(0, -68vh, 0) rotate(-18deg); opacity: 0.85; }
-          72% { transform: translate3d(0, 8px, 0) rotate(4deg); opacity: 1; }
-          100% { transform: translate3d(0, 0, 0) rotate(0deg); opacity: 1; }
+          0% { transform: translate3d(0, -42vh, 0) rotate(-14deg) scale(0.88); opacity: 0.9; }
+          72% { transform: translate3d(0, 6px, 0) rotate(3deg) scale(1.04, 0.95); opacity: 1; }
+          100% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1, 1); opacity: 1; }
         }
         @keyframes tpSantaFlyOff {
           0% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); opacity: 1; }
@@ -724,38 +734,72 @@ function SantaGiftUnlockOverlay() {
 // ============================================================================
 function SantaFallOverlay() {
   const ctx = useSantaCompanion();
-  if (!ctx || (ctx.fallState !== 'dizzy' && ctx.fallState !== 'flying_away')) return null;
-  const fallUrl = ctx.clipUrls.fall || getClipNetworkUrl('fall');
+  const fallVidRef = useRef(null);
+  const isVisible = Boolean(ctx && (ctx.fallState === 'dizzy' || ctx.fallState === 'flying_away'));
+  const fallUrl = ctx ? (ctx.clipUrls.fall || getClipNetworkUrl('fall')) : '';
+  const fallbackNetUrl = getClipNetworkUrl('fall');
+
+  useEffect(() => {
+    const v = fallVidRef.current;
+    if (!v || !isVisible) return;
+    v.muted = true;
+    v.defaultMuted = true;
+    v.playsInline = true;
+    try {
+      // Jump straight to the comic plop + spinning golden stars impact at 0.55s!
+      v.currentTime = 0.55;
+    } catch {}
+    v.play().catch(() => {
+      if (v.src !== fallbackNetUrl) {
+        v.src = fallbackNetUrl;
+        v.load();
+        v.play().catch(() => {});
+      }
+    });
+  }, [isVisible, fallUrl, fallbackNetUrl]);
+
+  if (!isVisible) return null;
   const isFlying = ctx.fallState === 'flying_away';
 
   return (
     <div
-      className="fixed bottom-[84px] left-1/2 -translate-x-1/2 z-[9980] pointer-events-none flex flex-col items-center"
+      className="fixed bottom-[86px] left-1/2 -translate-x-1/2 z-[9980] pointer-events-none flex flex-col items-center"
       style={{
         animation: isFlying
-          ? 'tpSantaFlyOff 0.95s cubic-bezier(0.32, 0, 0.67, 0) forwards'
-          : 'tpSantaFallIn 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards',
+          ? 'tpSantaFlyOff 0.92s cubic-bezier(0.32, 0, 0.67, 0) forwards'
+          : 'tpSantaFallIn 0.44s cubic-bezier(0.22, 1, 0.36, 1) forwards',
+        willChange: 'transform',
       }}
     >
       {ctx.speechText && (
         <div
-          className={`mb-1 px-3 py-1 rounded-full text-[11px] font-black shadow-lg border ${
+          className={`mb-0.5 px-3 py-1 rounded-full text-[11px] font-black shadow-lg border ${
             ctx.darkMode
-              ? 'bg-slate-900/95 border-amber-400/40 text-amber-300'
+              ? 'bg-slate-900/95 border-amber-400/45 text-amber-300'
               : 'bg-white/95 border-amber-300 text-amber-700'
           }`}
         >
           {ctx.speechText}
         </div>
       )}
-      <div className="w-[148px] h-[148px]">
+      <div className="w-[164px] h-[164px]">
         <video
+          ref={fallVidRef}
           src={fallUrl}
           autoPlay
-          loop
           muted
           playsInline
-          className="w-full h-full object-contain drop-shadow-[0_12px_24px_rgba(0,0,0,0.35)]"
+          webkit-playsinline="true"
+          preload="auto"
+          onError={(e) => {
+            if (e.currentTarget && e.currentTarget.src !== fallbackNetUrl) {
+              e.currentTarget.src = fallbackNetUrl;
+              e.currentTarget.load();
+              e.currentTarget.play().catch(() => {});
+            }
+          }}
+          className="w-full h-full object-contain drop-shadow-[0_12px_24px_rgba(0,0,0,0.38)]"
+          style={{ transform: 'translateZ(0)' }}
         />
       </div>
     </div>
