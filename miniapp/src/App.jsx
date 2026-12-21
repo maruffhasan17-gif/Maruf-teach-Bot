@@ -28,7 +28,6 @@ import wisteriaCascadeArt from './assets/wisteria-cascade-art.webp';
 import roseBotanicalArt from './assets/rose-botanical-art.webp';
 import marufFrameImg from './assets/frame-maruf.png';
 import { TrustPaySnowfall, TrustPaySantaHat, SnowflakeIcon, SnowfallContext, ButtonSnowCap, TaskFrostCap, SnowClaimCelebration, TrustPaySnowNavBar } from './components/TrustPayWinter';
-import { SantaCompanionProvider, SantaButtonPerch, SantaSettingsCard, useSantaCompanion } from './components/MiniSantaCompanion';
 
 const stickerJsonCache = new Map();
 const loadedTaskPhotoUrls = new Set();
@@ -6856,11 +6855,11 @@ export default function App() {
     }
   };
 
-  // Safety fallback: index.html dismisses #splash-loader on exact video 'ended' event (or user Skip); this guarantees cleanup if slow net delays load
+  // Safety fallback: index.html dismisses #splash-loader on exact 4s video 'ended' event (or Skip); guarantees cleanup on ultra-slow net
   useEffect(() => {
     const startedAt = typeof window !== 'undefined' && window.__TP_SPLASH_START__ ? window.__TP_SPLASH_START__ : Date.now();
-    const maxDisplayMs = 11600;
-    const remainingMs = Math.max(600, maxDisplayMs - (Date.now() - startedAt));
+    const maxDisplayMs = 5800;
+    const remainingMs = Math.max(450, maxDisplayMs - (Date.now() - startedAt));
     const timer = setTimeout(() => {
       if (typeof window !== 'undefined' && typeof window.__TP_DISMISS_SPLASH__ === 'function') {
         window.__TP_DISMISS_SPLASH__(false);
@@ -7864,7 +7863,6 @@ export default function App() {
       }}
     >
       <SnowfallContext.Provider value={{ enabled: snowfallEnabled, darkMode }}>
-      <SantaCompanionProvider activeTab={activeTab} user={user} lang={lang} darkMode={darkMode}>
       <TonConnectStyles />
       <div className={`min-h-screen bg-[var(--color-bg-primary)] text-[var(--color-text-primary)] ${
         (['home', 'tasks', 'add-money', 'profile'].includes(activeTab) && !(activeTab === 'add-money' && addMoneyStep === 2))
@@ -8473,7 +8471,6 @@ export default function App() {
           darkMode={darkMode}
         />
 
-      </SantaCompanionProvider>
       </SnowfallContext.Provider>
       </TonConnectUIProvider>
   );
@@ -9804,7 +9801,6 @@ function HomePage({
 
           {/* 2. Sell Crypto Primary Luminous Pill */}
           <div className="relative">
-            <SantaButtonPerch tab="home" align="center" offsetBottom={-22} size={96} />
             <ButtonSnowCap variant="pill" />
             <button
               type="button"
@@ -10766,8 +10762,6 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
           </div>
 
           {/* SLEEK GLASSMORPHIC ORBITAL PLAY DIAL (EXACT HOMEPAGE VIOLET-INDIGO + FUCHSIA PALETTE) */}
-          <div className="relative shrink-0">
-            <SantaButtonPerch tab="tasks" align="center" offsetBottom={-20} size={80} />
           <button
             type="button"
             disabled={watchingAd || cooldownSec > 0 || adsConfig.remainingToday <= 0}
@@ -10834,7 +10828,6 @@ function TasksPage({ user, lang = 'en', darkMode = false, isActive = false, onBa
               )}
             </div>
           </button>
-          </div>
         </div>
 
         {/* 5-STEP CONNECTED PRECISION STREAK PATH (EXACT HOMEPAGE VIOLET + FUCHSIA PALETTE) */}
@@ -12602,7 +12595,6 @@ function AddMoneyPage({
                 <div className="space-y-3.5">
                     {/* 2. SCULPTED CERAMIC SLIDING PAYMENT RAIL */}
                     <div className="relative z-10 tp-ceramic-shell rounded-[24px] p-1.5">
-                        <SantaButtonPerch tab="add-money" align="right" offsetBottom={-16} size={86} />
                         <div className="tp-ceramic-well relative grid grid-cols-2 p-1 rounded-[18px]">
                             <div
                                 className={`absolute top-1 bottom-1 w-[calc(50%-4px)] rounded-[14px] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
@@ -16531,133 +16523,6 @@ function HistoryPage({ user, lang = 'en', darkMode = false, t, onBack }) {
     );
 }
 
-function SantaSettingsOrSnowfallRow({ snowfallEnabled, onToggleSnowfall, twoStepEnabled = false, twoStepLength = 4, darkMode = false, lang = 'en' }) {
-  const santaCtx = useSantaCompanion();
-  const [pinModalOpen, setPinModalOpen] = useState(false);
-  const [pinError, setPinError] = useState('');
-  const [pinSubmitting, setPinSubmitting] = useState(false);
-  const pendingActionRef = useRef(null);
-
-  const handleRequestPin = (onVerified) => {
-    pendingActionRef.current = onVerified;
-    setPinError('');
-    setPinModalOpen(true);
-  };
-
-  const handleConfirmPin = async (enteredPin) => {
-    setPinSubmitting(true);
-    setPinError('');
-    try {
-      const uid = window.Telegram?.WebApp?.initDataUnsafe?.user?.id || 123456789;
-      const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-      if (!isLocal) {
-        const res = await fetch('/api/two-step/verify', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ userId: uid, pin: enteredPin })
-        }).then(r => r.json()).catch(() => null);
-        if (res && res.success === false) {
-          setPinError(res.error || (lang === 'bn' ? 'পিন সঠিক নয়!' : 'Incorrect PIN!'));
-          setPinSubmitting(false);
-          return;
-        }
-      }
-      setPinModalOpen(false);
-      if (typeof pendingActionRef.current === 'function') {
-        pendingActionRef.current();
-        pendingActionRef.current = null;
-      }
-    } catch (_) {
-      setPinError(lang === 'bn' ? 'যাচাই করতে সমস্যা হয়েছে' : 'Verification failed');
-    } finally {
-      setPinSubmitting(false);
-    }
-  };
-
-  // If not enabled for this user (Boss-only live preview) or user permanently deleted Santa -> show classic Snowfall card!
-  if (!santaCtx || !santaCtx.previewAllowed || santaCtx.permanentlyDeleted) {
-    return (
-      <div
-        onClick={onToggleSnowfall}
-        className="p-3 rounded-2xl hover:bg-violet-50/50 dark:hover:bg-white/[0.04] flex items-center justify-between cursor-pointer active:scale-[0.99] transition-all group"
-      >
-        <div className="flex items-center gap-3 min-w-0">
-          <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border transition-colors ${
-            snowfallEnabled
-              ? (darkMode ? 'bg-violet-500/15 border-violet-400/30 text-fuchsia-300' : 'bg-violet-50 border-violet-200/80 text-violet-600')
-              : (darkMode ? 'bg-slate-800/80 border-slate-700 text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-400')
-          }`}>
-            <SnowflakeIcon size={16} />
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5 flex-nowrap">
-              <span className="font-extrabold text-slate-900 dark:text-white text-[12.5px] leading-tight truncate">
-                {lang === 'bn' ? 'স্নোফল ইফেক্ট' : 'Snowfall Effect'}
-              </span>
-              <span className={`px-2 py-0.5 rounded-full text-[9px] font-black border shrink-0 ${
-                snowfallEnabled
-                  ? 'bg-violet-500/12 text-violet-600 dark:text-fuchsia-300 border-violet-500/25'
-                  : 'bg-slate-500/10 text-slate-500 dark:text-slate-400 border-slate-500/20'
-              }`}>
-                {snowfallEnabled ? (lang === 'bn' ? 'চালু (ON)' : 'ON') : (lang === 'bn' ? 'বন্ধ (OFF)' : 'OFF')}
-              </span>
-            </div>
-            <span className="text-[10.5px] text-slate-400 dark:text-slate-500 font-medium block truncate mt-0.5">
-              {lang === 'bn' ? 'উইন্টার স্নো অ্যানিমেশন চালু বা বন্ধ করুন' : 'Toggle winter snowfall physics animation'}
-            </span>
-          </div>
-        </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={snowfallEnabled}
-          aria-label="Toggle Snowfall Effect"
-          onClick={(e) => { e.stopPropagation(); onToggleSnowfall?.(); }}
-          style={snowfallEnabled ? { background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)' } : undefined}
-          className={`relative w-[44px] h-[24px] rounded-full shrink-0 transition-all duration-300 cursor-pointer touch-manipulation ${
-            snowfallEnabled
-              ? 'shadow-[0_4px_12px_rgba(139,92,246,0.45)]'
-              : (darkMode ? 'bg-slate-700' : 'bg-slate-200')
-          }`}
-        >
-          <span
-            className={`absolute top-[3px] left-[3px] w-[18px] h-[18px] rounded-full bg-white shadow-sm transition-transform duration-300 ${
-              snowfallEnabled ? 'translate-x-[20px]' : 'translate-x-0'
-            }`}
-          />
-        </button>
-      </div>
-    );
-  }
-
-  return (
-    <>
-      <SantaSettingsCard
-        snowfallEnabled={snowfallEnabled}
-        onToggleSnowfall={onToggleSnowfall}
-        twoStepEnabled={twoStepEnabled}
-        onRequestTwoStepPin={handleRequestPin}
-        darkMode={darkMode}
-        lang={lang}
-      />
-      <TwoStepPinModal
-        isOpen={pinModalOpen}
-        onClose={() => !pinSubmitting && setPinModalOpen(false)}
-        onConfirmPin={handleConfirmPin}
-        pinLength={twoStepLength}
-        isSubmitting={pinSubmitting}
-        errorText={pinError}
-        titleBn="স্থায়ী সান্তা ডিলিট যাচাই"
-        titleEn="Verify Permanent Santa Delete"
-        subtitleBn="সান্তা চিরতরে মুছে ফেলতে আপনার ২-স্টেপ পিন দিন"
-        subtitleEn="Enter your 2-Step Security PIN to permanently remove Santa"
-        darkMode={darkMode}
-        lang={lang}
-      />
-    </>
-  );
-}
-
 function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'en', t, onSetLang, darkMode = false, onToggleDarkMode, snowfallEnabled = true, onToggleSnowfall, fiatWallet, fiatWithdrawPending, withdrawConfig, twoStepEnabled = false, twoStepLength = 4, onGoToTwoStep, onGoToSettings, onGoToNftPasses, onGoToSupport, onGoToTransfer, onGoToWithdraw, onGoToHistory, onGoToReferral, onOpenTrustPage, setFiatWallet, setIsModalOpen, reloadData }) {
   const [withdrawing, setWithdrawing] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
@@ -16985,8 +16850,6 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'en', t, 
       {/* Withdraw moved to Home Quick Actions for 1-Tap Access */}
 
       {/* Official TrustPay TON NFT Passes Showcase Card (Permanent Access Even If Home Float Dismissed) */}
-      <div className="relative">
-      <SantaButtonPerch tab="profile" align="right" offsetBottom={-16} size={86} />
       <button
         type="button"
         onClick={onGoToNftPasses}
@@ -17023,7 +16886,6 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'en', t, 
           <ChevronRight size={17} className={darkMode ? 'text-fuchsia-300 shrink-0' : 'text-purple-600 shrink-0'} />
         </div>
       </button>
-      </div>
 
       {/* =========================================================================
           3. 2-COLUMN BENTO QUICK HIGHLIGHTS (Refer & Earn + 2-Step Security)
@@ -17136,15 +16998,57 @@ function ProfilePage({ onGoToLeaderboard, user, balance, mbsId, lang = 'en', t, 
             <ChevronRight size={15} className="text-slate-400 group-hover:text-violet-500 transition-colors shrink-0" />
           </div>
 
-          {/* 0. Santa Settings (Replaces Standalone Snowfall Card; restores classic Snowfall if Santa Permanently Deleted!) */}
-          <SantaSettingsOrSnowfallRow
-            snowfallEnabled={snowfallEnabled}
-            onToggleSnowfall={onToggleSnowfall}
-            twoStepEnabled={twoStepEnabled}
-            twoStepLength={twoStepLength}
-            darkMode={darkMode}
-            lang={lang}
-          />
+          {/* 0. Snowfall Effect ON/OFF Toggle */}
+          <div
+            onClick={onToggleSnowfall}
+            className="p-3 rounded-2xl hover:bg-violet-50/50 dark:hover:bg-white/[0.04] flex items-center justify-between cursor-pointer active:scale-[0.99] transition-all group"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border transition-colors ${
+                snowfallEnabled
+                  ? (darkMode ? 'bg-violet-500/15 border-violet-400/30 text-fuchsia-300' : 'bg-violet-50 border-violet-200/80 text-violet-600')
+                  : (darkMode ? 'bg-slate-800/80 border-slate-700 text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-400')
+              }`}>
+                <SnowflakeIcon size={16} />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 flex-nowrap">
+                  <span className="font-extrabold text-slate-900 dark:text-white text-[12.5px] leading-tight truncate">
+                    {lang === 'bn' ? 'স্নোফল ইফেক্ট' : 'Snowfall Effect'}
+                  </span>
+                  <span className={`px-2 py-0.5 rounded-full text-[9px] font-black border shrink-0 ${
+                    snowfallEnabled
+                      ? 'bg-violet-500/12 text-violet-600 dark:text-fuchsia-300 border-violet-500/25'
+                      : 'bg-slate-500/10 text-slate-500 dark:text-slate-400 border-slate-500/20'
+                  }`}>
+                    {snowfallEnabled ? (lang === 'bn' ? 'চালু (ON)' : 'ON') : (lang === 'bn' ? 'বন্ধ (OFF)' : 'OFF')}
+                  </span>
+                </div>
+                <span className="text-[10.5px] text-slate-400 dark:text-slate-500 font-medium block truncate mt-0.5">
+                  {lang === 'bn' ? 'উইন্টার স্নো অ্যানিমেশন চালু বা বন্ধ করুন' : 'Toggle winter snowfall physics animation'}
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={snowfallEnabled}
+              aria-label="Toggle Snowfall Effect"
+              onClick={(e) => { e.stopPropagation(); onToggleSnowfall?.(); }}
+              style={snowfallEnabled ? { background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)' } : undefined}
+              className={`relative w-[44px] h-[24px] rounded-full shrink-0 transition-all duration-300 cursor-pointer touch-manipulation ${
+                snowfallEnabled
+                  ? 'shadow-[0_4px_12px_rgba(139,92,246,0.45)]'
+                  : (darkMode ? 'bg-slate-700' : 'bg-slate-200')
+              }`}
+            >
+              <span
+                className={`absolute top-[3px] left-[3px] w-[18px] h-[18px] rounded-full bg-white shadow-sm transition-transform duration-300 ${
+                  snowfallEnabled ? 'translate-x-[20px]' : 'translate-x-0'
+                }`}
+              />
+            </button>
+          </div>
 
           {/* 1. Language Setting */}
           <div
