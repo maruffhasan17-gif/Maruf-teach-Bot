@@ -608,6 +608,27 @@
           }, { capture: true, passive: true });
         });
 
+        function attemptSafeUnmute() {
+          if (userExplicitlyMuted || !vid || !vid.muted) return;
+          try {
+            vid.muted = false;
+            vid.volume = 1.0;
+            var rp = vid.play();
+            if (rp && typeof rp.then === 'function') {
+              rp.then(function() {
+                updateSoundLabel(false);
+              }).catch(function() {
+                // Policy still blocks unmuted play — keep playing muted smoothly without freezing
+                vid.muted = true;
+                updateSoundLabel(true);
+                vid.play().catch(function() {});
+              });
+            } else {
+              updateSoundLabel(vid.muted);
+            }
+          } catch (e) {}
+        }
+
         function startSantaVideo(forceRestart) {
           if (!vid) return;
           if (forceRestart) {
@@ -620,13 +641,22 @@
           if (p && typeof p.then === 'function') {
             p.then(function() {
               updateSoundLabel(vid.muted);
-            }).catch(function() {
-              // Browser strict autoplay policy blocked unmuted play before first tap:
-              // play muted immediately so animation never stalls, and auto-unmute on first touch!
+            }).catch(function(err) {
+              var errName = (err && err.name) ? err.name : '';
+              // Only mute if browser strictly threw NotAllowedError; never mute on AbortError/loading races!
+              if (errName !== 'NotAllowedError') {
+                vid.muted = userExplicitlyMuted;
+                vid.addEventListener('canplay', function() {
+                  if (!userExplicitlyMuted && vid.paused) startSantaVideo(false);
+                }, { once: true });
+                return;
+              }
               vid.muted = true;
               updateSoundLabel(true);
               var p2 = vid.play();
               if (p2 && typeof p2.catch === 'function') p2.catch(useFallback);
+              // Retry unmuting once Telegram WebView finishes settling launch gesture
+              setTimeout(attemptSafeUnmute, 220);
             });
           }
         }
@@ -643,10 +673,23 @@
                 if (window.__TP_DISMISS_SPLASH__) window.__TP_DISMISS_SPLASH__(false);
               }, 300);
             });
-            startSantaVideo(false);
-            // Retry unmuted start right when media data is ready (helps Telegram Android WebView!)
-            vid.addEventListener('canplay', function() {
-              if (!userExplicitlyMuted && vid.paused) startSantaVideo(false);
+            var startedOnce = false;
+            function kickOffUnmuted() {
+              if (startedOnce) return;
+              startedOnce = true;
+              startSantaVideo(false);
+            }
+            // Wait for loadeddata/canplay so we never trigger a premature AbortError -> mute race!
+            if (vid.readyState >= 2) {
+              kickOffUnmuted();
+            } else {
+              vid.addEventListener('loadeddata', kickOffUnmuted, { once: true });
+              vid.addEventListener('canplay', kickOffUnmuted, { once: true });
+              setTimeout(kickOffUnmuted, 350);
+            }
+            // If it had to start muted while buffering, attempt clean unmute once ready
+            vid.addEventListener('playing', function() {
+              if (!userExplicitlyMuted && vid.muted) setTimeout(attemptSafeUnmute, 120);
             }, { once: true });
             // Safety cap on ultra-slow networks so splash never hangs forever
             setTimeout(function() {
