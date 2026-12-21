@@ -6855,18 +6855,25 @@ export default function App() {
     }
   };
 
-  // Smoothly fade out the HTML #splash-loader once React is mounted
+  // Smoothly fade out the HTML #splash-loader after the 8s Christmas Santa animation completes (or immediately if user clicked Skip)
   useEffect(() => {
+    const startedAt = typeof window !== 'undefined' && window.__TP_SPLASH_START__ ? window.__TP_SPLASH_START__ : Date.now();
+    const minDisplayMs = 8250;
+    const remainingMs = Math.max(450, minDisplayMs - (Date.now() - startedAt));
     const timer = setTimeout(() => {
+      if (typeof window !== 'undefined' && typeof window.__TP_DISMISS_SPLASH__ === 'function') {
+        window.__TP_DISMISS_SPLASH__(false);
+        return;
+      }
       const splash = document.getElementById('splash-loader');
       if (splash) {
         splash.style.opacity = '0';
         splash.style.pointerEvents = 'none';
         setTimeout(() => {
           if (splash.parentNode) splash.parentNode.removeChild(splash);
-        }, 260);
+        }, 460);
       }
-    }, 550);
+    }, remainingMs);
     return () => clearTimeout(timer);
   }, []);
 
