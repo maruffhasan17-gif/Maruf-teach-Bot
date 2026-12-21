@@ -157,6 +157,30 @@
           opacity: 0;
         }
       }
+      /* Stage 0: Ultra-light (<2KB) Telegram-identical pulsing TP splash while Santa video & sound preload 100% */
+      #tp-tg-preloader {
+        position: absolute;
+        inset: 0;
+        z-index: 20;
+        background: #929292;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: opacity 0.28s ease;
+      }
+      html.dark #tp-tg-preloader {
+        background: #171a21;
+      }
+      .tp-tg-pulse-logo {
+        width: 118px;
+        height: 118px;
+        opacity: 0.48;
+        animation: tpTgBounce 1.15s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+      }
+      @keyframes tpTgBounce {
+        0%, 100% { transform: scale(0.93); opacity: 0.4; }
+        50% { transform: scale(1.07); opacity: 0.62; }
+      }
       .tp-xmas-stage {
         position: relative;
         z-index: 3;
@@ -409,6 +433,15 @@
   <body>
     <div id="root"></div>
     <div id="splash-loader">
+      <!-- Stage 0: 0ms Telegram-style pulsing TP preloader while 787KB Santa video+sound buffers cleanly -->
+      <div id="tp-tg-preloader" aria-hidden="true">
+        <svg class="tp-tg-pulse-logo" viewBox="0 0 120 120" fill="none">
+          <path d="M18 32H68L63 45H47V88H35V45H18V32Z" fill="rgba(255,255,255,0.55)" />
+          <path d="M55 36H83C95 36 102 43 102 53C102 64 94 71 81 71H67V88H55V36ZM67 48V59H80C86 59 89 56.8 89 53.5C89 50.2 86 48 80 48H67Z" fill="rgba(255,255,255,0.55)" />
+          <path d="M15 74C32 63 72 47 104 37C109 35.5 110 41 103 45C80 57 42 74 20 82C13 84.5 10 77.5 15 74Z" fill="rgba(255,255,255,0.42)" />
+        </svg>
+      </div>
+
       <!-- 60 FPS GPU Falling Snowflakes -->
       <div class="tp-snow-layer" id="tp-snow-layer" aria-hidden="true"></div>
       <div class="tp-xmas-snowdrift" aria-hidden="true"></div>
@@ -496,6 +529,7 @@
         var CACHE_NAME = 'tp-santa-splash-v2';
 
         var splashEl = document.getElementById('splash-loader');
+        var preloaderEl = document.getElementById('tp-tg-preloader');
         var vid = document.getElementById('tp-santa-video');
         var fb = document.getElementById('tp-santa-fallback');
         var soundBtn = document.getElementById('tp-splash-sound');
@@ -507,6 +541,16 @@
         var audioFb = null;
         var activeBlobUrl = null;
         var timers = [];
+
+        function hideTgPreloader() {
+          if (!preloaderEl) return;
+          preloaderEl.style.opacity = '0';
+          preloaderEl.style.pointerEvents = 'none';
+          setTimeout(function() {
+            if (preloaderEl && preloaderEl.parentNode) preloaderEl.parentNode.removeChild(preloaderEl);
+            preloaderEl = null;
+          }, 300);
+        }
 
         function addTimer(fn, ms) {
           var id = setTimeout(function() {
@@ -552,12 +596,22 @@
               activeBlobUrl = null;
             }
           } catch (e) {}
+          // Auto-clear splash cache as requested so zero stale media remains cached in background
+          try {
+            if (typeof caches !== 'undefined') caches.delete(CACHE_NAME).catch(function() {});
+          } catch (e) {}
         }
 
-        function onFirstGestureUnlock() {
+        function onFirstGestureUnlock(ev) {
           if (closed || userExplicitlyMuted) {
-            removeGlobalListeners();
+            removeGestureListeners();
             return;
+          }
+          // CRITICAL FIX: Never double-toggle when the user directly taps the Sound button or Skip button!
+          var skipEl = document.getElementById('tp-splash-skip');
+          if (ev && ev.target) {
+            if (soundBtn && (ev.target === soundBtn || soundBtn.contains(ev.target))) return;
+            if (skipEl && (ev.target === skipEl || skipEl.contains(ev.target))) return;
           }
           if (usingFallback) {
             if (audioFb && (audioFb.muted || audioFb.paused)) {
@@ -570,7 +624,7 @@
             }
             return;
           }
-          if (vid && !vid.ended && vid.muted) {
+          if (vid && playbackStarted && !vid.ended && vid.muted) {
             vid.muted = false;
             vid.volume = 1.0;
             if (vid.paused) {
@@ -586,7 +640,7 @@
         }
 
         function onVisibilityChange() {
-          // Immediately silence & close splash if user minimizes Telegram or switches apps
+          // Immediately silence & destroy splash media if user minimizes Telegram or switches apps
           if (document.hidden && !closed) {
             window.__TP_DISMISS_SPLASH__(true);
           }
@@ -627,7 +681,7 @@
           splash.style.pointerEvents = 'none';
           setTimeout(function() {
             if (splash && splash.parentNode) splash.parentNode.removeChild(splash);
-          }, immediate ? 200 : 380);
+          }, immediate ? 180 : 360);
         };
 
         if (soundBtn) {
@@ -641,6 +695,7 @@
               audioFb.volume = 1.0;
               if (!nextM && audioFb.paused) audioFb.play().catch(function() {});
               updateSoundLabel(nextM);
+              removeGestureListeners();
               return;
             }
             if (vid && !vid.ended) {
@@ -650,6 +705,7 @@
               vid.volume = 1.0;
               if (!nextMuted && vid.paused) vid.play().catch(function() {});
               updateSoundLabel(vid.muted);
+              removeGestureListeners();
             }
           });
         }
@@ -658,6 +714,7 @@
           if (closed || usingFallback) return;
           usingFallback = true;
           playbackStarted = true;
+          hideTgPreloader();
           if (vid) {
             try { vid.pause(); vid.removeAttribute('src'); vid.load(); } catch (e) {}
             vid.style.display = 'none';
@@ -687,6 +744,7 @@
         function playLoadedVideo() {
           if (closed || !vid || playbackStarted) return;
           playbackStarted = true;
+          hideTgPreloader();
           vid.defaultMuted = false;
           vid.muted = userExplicitlyMuted;
           vid.volume = 1.0;
@@ -696,18 +754,17 @@
               if (closed) { hardKillMedia(); return; }
               updateSoundLabel(vid.muted);
               if (!vid.muted) removeGestureListeners();
-              // Clean end cap: 9.0s max from actual start of playback
-              addTimer(function() { window.__TP_DISMISS_SPLASH__(false); }, 9000);
-            }).catch(function(err) {
+              addTimer(function() { window.__TP_DISMISS_SPLASH__(false); }, 8800);
+            }).catch(function() {
               if (closed) return;
-              // Browser strict autoplay policy blocked unmuted play -> play muted smoothly, unlock on first tap
+              // Android WebView autoplay policy requires 1 tap before unmuted audio -> play muted smoothly, unlock cleanly on 1 tap!
               vid.muted = true;
               updateSoundLabel(true);
               var p2 = vid.play();
               if (p2 && typeof p2.then === 'function') {
                 p2.then(function() {
                   if (closed) { hardKillMedia(); return; }
-                  addTimer(function() { window.__TP_DISMISS_SPLASH__(false); }, 9000);
+                  addTimer(function() { window.__TP_DISMISS_SPLASH__(false); }, 8800);
                 }).catch(useFallback);
               }
             });
@@ -720,13 +777,13 @@
           vid.load();
           vid.addEventListener('error', useFallback, { once: true });
           vid.addEventListener('ended', function() {
-            if (!closed) addTimer(function() { window.__TP_DISMISS_SPLASH__(false); }, 250);
+            if (!closed) addTimer(function() { window.__TP_DISMISS_SPLASH__(false); }, 220);
           }, { once: true });
-          if (vid.readyState >= 3) {
+          // Wait until full media is buffered cleanly (canplaythrough) while the Telegram-style TP logo pulses!
+          if (vid.readyState >= 4) {
             playLoadedVideo();
           } else {
             vid.addEventListener('canplaythrough', playLoadedVideo, { once: true });
-            vid.addEventListener('canplay', playLoadedVideo, { once: true });
           }
         }
 
@@ -736,35 +793,25 @@
           if (isIOS || !canPlayVp9) {
             useFallback();
           } else {
-            // Slow-net safeguard: if video hasn't even started within 4.5s, close splash cleanly so late audio never bleeds onto Home!
+            // Slow-net safeguard: if full video still hasn't preloaded within 5.5s, close cleanly so late audio never bleeds!
             addTimer(function() {
               if (!playbackStarted && !closed) window.__TP_DISMISS_SPLASH__(true);
-            }, 4500);
+            }, 5500);
 
-            // Cache Storage API: instant ~5ms local Blob playback after first visit (zero slow-net lag!)
-            if (typeof caches !== 'undefined' && typeof URL !== 'undefined' && URL.createObjectURL) {
-              caches.open(CACHE_NAME).then(function(cache) {
-                return cache.match(VIDEO_URL).then(function(cachedResp) {
-                  if (closed) return;
-                  if (cachedResp) {
-                    return cachedResp.blob().then(function(blob) {
-                      if (closed) return;
-                      activeBlobUrl = URL.createObjectURL(blob);
-                      attachAndPlay(activeBlobUrl);
-                    });
-                  }
-                  // First visit: play directly while saving cleanly into Cache Storage in background
-                  attachAndPlay(VIDEO_URL);
-                  fetch(VIDEO_URL).then(function(netResp) {
-                    if (netResp && netResp.ok) cache.put(VIDEO_URL, netResp.clone()).catch(function() {});
-                  }).catch(function() {});
-                });
-              }).catch(function() {
+            // Download full 787KB WebM cleanly into an in-memory Blob while pulsing TP splash shows -> ZERO mid-play lag, ZERO persistent cache!
+            fetch(VIDEO_URL)
+              .then(function(resp) {
+                if (!resp || !resp.ok) throw new Error('fetch failed');
+                return resp.blob();
+              })
+              .then(function(blob) {
+                if (closed) return;
+                activeBlobUrl = URL.createObjectURL(blob);
+                attachAndPlay(activeBlobUrl);
+              })
+              .catch(function() {
                 if (!closed) attachAndPlay(VIDEO_URL);
               });
-            } else {
-              attachAndPlay(VIDEO_URL);
-            }
           }
         }
 

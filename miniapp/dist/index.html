@@ -91,13 +91,22 @@
     </script>
     <script src="https://telegram.org/js/telegram-web-app.js" onload="if(window.__notifyTelegramReady)window.__notifyTelegramReady()"></script>
     <script src="https://sad.adsgram.ai/js/sad.min.js"></script>
-    <style>html,body{--lightningcss-light:initial;--lightningcss-dark: ;color-scheme:light;margin:0;overflow-x:hidden;background-color:#f8fafc!important}html.dark,html.dark body{--lightningcss-light: ;--lightningcss-dark:initial;color-scheme:dark;background-color:#070b14!important}#splash-loader{z-index:99999;box-sizing:border-box;text-align:center;background:linear-gradient(#f8fafc 0%,#f3f0ff 52%,#e8eeff 100%);flex-direction:column;justify-content:center;align-items:center;padding:20px;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;transition:opacity .45s cubic-bezier(.22,1,.36,1);display:flex;position:fixed;inset:0;overflow:hidden}html.dark #splash-loader{background:radial-gradient(circle at 50% 28%,#162142 0%,#0b1120 56%,#050812 100%)!important}.tp-snow-layer{pointer-events:none;z-index:1;position:absolute;inset:0;overflow:hidden}.tp-snowflake{will-change:transform;animation:tpSnowFall var(--dur,7s) linear var(--delay,0s) infinite;background:radial-gradient(circle,#8b5cf68c 0%,#a5b4fc40 60%,#0000 100%);border-radius:9999px;position:absolute;top:-14px;box-shadow:0 0 6px #7c3aed38}html.dark .tp-snowflake{background:radial-gradient(circle,#fffffff5 0%,#e0f2fe8c 62%,#0000 100%);box-shadow:0 0 8px #ffffff73}@keyframes tpSnowFall{0%{opacity:0;transform:translateY(-10vh)scale(.9)}12%{opacity:var(--op,.85)}85%{opacity:var(--op,.85)}to{transform:translate3d(var(--drift,24px), 108vh, 0) scale(1.05);opacity:0}}.tp-xmas-stage{z-index:3;aspect-ratio:16/9;justify-content:center;align-items:center;width:min(94vw,440px);margin-bottom:4px;display:flex;position:relative}.tp-xmas-aura{filter:blur(26px);pointer-events:none;background:radial-gradient(circle,#7c3aed38 0%,#ec48991a 50%,#0000 74%);border-radius:9999px;width:240px;height:150px;animation:3.2s ease-in-out infinite tpAuraBreath;position:absolute}html.dark .tp-xmas-aura{background:radial-gradient(circle,#8b5cf657 0%,#d946ef29 52%,#0000 74%)}.tp-santa-img{z-index:2;object-fit:contain;-webkit-user-select:none;user-select:none;-webkit-user-drag:none;will-change:transform;width:100%;height:100%;display:block;position:relative;transform:translateZ(0)}.tp-splash-sound{top:max(16px, env(safe-area-inset-top));z-index:10;color:#334155;cursor:pointer;background:#ffffffe0;border:1px solid #7c3aed47;border-radius:9999px;align-items:center;gap:6px;padding:7px 13px;font-size:12px;font-weight:700;transition:opacity .25s,transform .15s;display:inline-flex;position:absolute;left:16px}html.dark .tp-splash-sound{color:#f1f5f9;background:#0f172ad9;border-color:#a78bfa59}.tp-splash-sound:active{transform:scale(.95)}.tp-splash-skip{top:max(16px, env(safe-area-inset-top));z-index:10;color:#475569;cursor:pointer;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);opacity:0;pointer-events:none;background:#ffffffd9;border:1px solid #7c3aed40;border-radius:9999px;padding:7px 14px;font-size:12px;font-weight:700;transition:opacity .3s,transform .15s;position:absolute;right:16px}html.dark .tp-splash-skip{color:#e2e8f0;background:#0f172acc;border-color:#a78bfa4d}.tp-splash-skip.visible{opacity:1;pointer-events:auto}.tp-splash-skip:active{transform:scale(.95)}.tp-xmas-snowdrift{pointer-events:none;z-index:1;background:linear-gradient(#ffffffd9 0%,#eef2fff2 100%);border-radius:50% 50% 0 0/100% 100% 0 0;width:110%;height:76px;position:absolute;bottom:-18px;left:-5%;box-shadow:0 -8px 28px #7c3aed14}html.dark .tp-xmas-snowdrift{background:linear-gradient(#94a3b81f 0%,#0f172aa6 100%);box-shadow:0 -10px 30px #8b5cf61f}.tp-local-preview-bar{z-index:100001;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);background:#0f172ae0;border:1px solid #a78bfa66;border-radius:9999px;align-items:center;gap:8px;padding:6px 10px;display:none;position:fixed;bottom:18px;left:50%;transform:translate(-50%);box-shadow:0 10px 30px #00000059}.tp-local-preview-bar button{cursor:pointer;color:#f8fafc;background:#7c3aedd9;border:0;border-radius:9999px;padding:6px 12px;font-size:12px;font-weight:700}.tp-local-preview-bar button.sec{background:#ffffff24}.splash-title{color:#0f172a;letter-spacing:-.02em;z-index:3;margin-top:6px;font-size:25px;font-weight:900;position:relative}html.dark .splash-title{color:#f8fafc;text-shadow:0 2px 18px #6366f166}.splash-subtitle{text-transform:uppercase;letter-spacing:.2em;color:#7c3aede0;z-index:3;margin-top:3px;font-size:10.5px;font-weight:800;position:relative}html.dark .splash-subtitle{color:#c4b5fde6}.splash-badge{color:#334155;z-index:3;background:#ffffffeb;border:1px solid #ddd6fecc;border-radius:99px;align-items:center;gap:8px;margin-top:14px;padding:6px 16px;font-size:12px;font-weight:700;display:inline-flex;position:relative;box-shadow:0 2px 8px #0f172a0d}html.dark .splash-badge{color:#e2e8f0;background:#0f172aeb;border:1px solid #8b5cf64d}.splash-dot-ping{width:8px;height:8px;display:flex;position:relative}.splash-dot-ping-back{opacity:.75;background-color:#8b5cf6;border-radius:99px;width:100%;height:100%;animation:1s cubic-bezier(0,0,.2,1) infinite ping;display:inline-flex;position:absolute}.splash-dot-ping-front{background-color:#7c3aed;border-radius:99px;width:8px;height:8px;display:inline-flex;position:relative}html.dark .splash-dot-ping-front{background-color:#a78bfa}.splash-prog-track{z-index:3;background:#e2e8f0e6;border-radius:99px;width:176px;height:4.5px;margin-top:14px;position:relative;overflow:hidden}html.dark .splash-prog-track{background:#1e293b}.splash-prog-bar{background:linear-gradient(90deg,#7c3aed,#ec4899,#6366f1);border-radius:99px;width:96px;animation:1.35s ease-in-out infinite tpExecBarSweep;position:absolute;top:0;bottom:0}@keyframes tpAuraBreath{0%,to{opacity:.65;transform:scale(.92)}50%{opacity:1;transform:scale(1.08)}}@keyframes tpExecBarSweep{0%{transform:translate(-100%)}50%{transform:translate(15%)}to{transform:translate(115%)}}@keyframes ping{75%,to{opacity:0;transform:scale(2)}}</style>
+    <style>html,body{--lightningcss-light:initial;--lightningcss-dark: ;color-scheme:light;margin:0;overflow-x:hidden;background-color:#f8fafc!important}html.dark,html.dark body{--lightningcss-light: ;--lightningcss-dark:initial;color-scheme:dark;background-color:#070b14!important}#splash-loader{z-index:99999;box-sizing:border-box;text-align:center;background:linear-gradient(#f8fafc 0%,#f3f0ff 52%,#e8eeff 100%);flex-direction:column;justify-content:center;align-items:center;padding:20px;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;transition:opacity .45s cubic-bezier(.22,1,.36,1);display:flex;position:fixed;inset:0;overflow:hidden}html.dark #splash-loader{background:radial-gradient(circle at 50% 28%,#162142 0%,#0b1120 56%,#050812 100%)!important}.tp-snow-layer{pointer-events:none;z-index:1;position:absolute;inset:0;overflow:hidden}.tp-snowflake{will-change:transform;animation:tpSnowFall var(--dur,7s) linear var(--delay,0s) infinite;background:radial-gradient(circle,#8b5cf68c 0%,#a5b4fc40 60%,#0000 100%);border-radius:9999px;position:absolute;top:-14px;box-shadow:0 0 6px #7c3aed38}html.dark .tp-snowflake{background:radial-gradient(circle,#fffffff5 0%,#e0f2fe8c 62%,#0000 100%);box-shadow:0 0 8px #ffffff73}@keyframes tpSnowFall{0%{opacity:0;transform:translateY(-10vh)scale(.9)}12%{opacity:var(--op,.85)}85%{opacity:var(--op,.85)}to{transform:translate3d(var(--drift,24px), 108vh, 0) scale(1.05);opacity:0}}#tp-tg-preloader{z-index:20;background:#929292;justify-content:center;align-items:center;transition:opacity .28s;display:flex;position:absolute;inset:0}html.dark #tp-tg-preloader{background:#171a21}.tp-tg-pulse-logo{opacity:.48;width:118px;height:118px;animation:1.15s cubic-bezier(.45,.05,.55,.95) infinite tpTgBounce}@keyframes tpTgBounce{0%,to{opacity:.4;transform:scale(.93)}50%{opacity:.62;transform:scale(1.07)}}.tp-xmas-stage{z-index:3;aspect-ratio:16/9;justify-content:center;align-items:center;width:min(94vw,440px);margin-bottom:4px;display:flex;position:relative}.tp-xmas-aura{filter:blur(26px);pointer-events:none;background:radial-gradient(circle,#7c3aed38 0%,#ec48991a 50%,#0000 74%);border-radius:9999px;width:240px;height:150px;animation:3.2s ease-in-out infinite tpAuraBreath;position:absolute}html.dark .tp-xmas-aura{background:radial-gradient(circle,#8b5cf657 0%,#d946ef29 52%,#0000 74%)}.tp-santa-img{z-index:2;object-fit:contain;-webkit-user-select:none;user-select:none;-webkit-user-drag:none;will-change:transform;width:100%;height:100%;display:block;position:relative;transform:translateZ(0)}.tp-splash-sound{top:max(16px, env(safe-area-inset-top));z-index:10;color:#334155;cursor:pointer;background:#ffffffe0;border:1px solid #7c3aed47;border-radius:9999px;align-items:center;gap:6px;padding:7px 13px;font-size:12px;font-weight:700;transition:opacity .25s,transform .15s;display:inline-flex;position:absolute;left:16px}html.dark .tp-splash-sound{color:#f1f5f9;background:#0f172ad9;border-color:#a78bfa59}.tp-splash-sound:active{transform:scale(.95)}.tp-splash-skip{top:max(16px, env(safe-area-inset-top));z-index:10;color:#475569;cursor:pointer;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);opacity:0;pointer-events:none;background:#ffffffd9;border:1px solid #7c3aed40;border-radius:9999px;padding:7px 14px;font-size:12px;font-weight:700;transition:opacity .3s,transform .15s;position:absolute;right:16px}html.dark .tp-splash-skip{color:#e2e8f0;background:#0f172acc;border-color:#a78bfa4d}.tp-splash-skip.visible{opacity:1;pointer-events:auto}.tp-splash-skip:active{transform:scale(.95)}.tp-xmas-snowdrift{pointer-events:none;z-index:1;background:linear-gradient(#ffffffd9 0%,#eef2fff2 100%);border-radius:50% 50% 0 0/100% 100% 0 0;width:110%;height:76px;position:absolute;bottom:-18px;left:-5%;box-shadow:0 -8px 28px #7c3aed14}html.dark .tp-xmas-snowdrift{background:linear-gradient(#94a3b81f 0%,#0f172aa6 100%);box-shadow:0 -10px 30px #8b5cf61f}.tp-local-preview-bar{z-index:100001;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);background:#0f172ae0;border:1px solid #a78bfa66;border-radius:9999px;align-items:center;gap:8px;padding:6px 10px;display:none;position:fixed;bottom:18px;left:50%;transform:translate(-50%);box-shadow:0 10px 30px #00000059}.tp-local-preview-bar button{cursor:pointer;color:#f8fafc;background:#7c3aedd9;border:0;border-radius:9999px;padding:6px 12px;font-size:12px;font-weight:700}.tp-local-preview-bar button.sec{background:#ffffff24}.splash-title{color:#0f172a;letter-spacing:-.02em;z-index:3;margin-top:6px;font-size:25px;font-weight:900;position:relative}html.dark .splash-title{color:#f8fafc;text-shadow:0 2px 18px #6366f166}.splash-subtitle{text-transform:uppercase;letter-spacing:.2em;color:#7c3aede0;z-index:3;margin-top:3px;font-size:10.5px;font-weight:800;position:relative}html.dark .splash-subtitle{color:#c4b5fde6}.splash-badge{color:#334155;z-index:3;background:#ffffffeb;border:1px solid #ddd6fecc;border-radius:99px;align-items:center;gap:8px;margin-top:14px;padding:6px 16px;font-size:12px;font-weight:700;display:inline-flex;position:relative;box-shadow:0 2px 8px #0f172a0d}html.dark .splash-badge{color:#e2e8f0;background:#0f172aeb;border:1px solid #8b5cf64d}.splash-dot-ping{width:8px;height:8px;display:flex;position:relative}.splash-dot-ping-back{opacity:.75;background-color:#8b5cf6;border-radius:99px;width:100%;height:100%;animation:1s cubic-bezier(0,0,.2,1) infinite ping;display:inline-flex;position:absolute}.splash-dot-ping-front{background-color:#7c3aed;border-radius:99px;width:8px;height:8px;display:inline-flex;position:relative}html.dark .splash-dot-ping-front{background-color:#a78bfa}.splash-prog-track{z-index:3;background:#e2e8f0e6;border-radius:99px;width:176px;height:4.5px;margin-top:14px;position:relative;overflow:hidden}html.dark .splash-prog-track{background:#1e293b}.splash-prog-bar{background:linear-gradient(90deg,#7c3aed,#ec4899,#6366f1);border-radius:99px;width:96px;animation:1.35s ease-in-out infinite tpExecBarSweep;position:absolute;top:0;bottom:0}@keyframes tpAuraBreath{0%,to{opacity:.65;transform:scale(.92)}50%{opacity:1;transform:scale(1.08)}}@keyframes tpExecBarSweep{0%{transform:translate(-100%)}50%{transform:translate(15%)}to{transform:translate(115%)}}@keyframes ping{75%,to{opacity:0;transform:scale(2)}}</style>
     <script type="module" crossorigin src="/app/assets/index-Bzh8JPot.js"></script>
     <link rel="stylesheet" crossorigin href="/app/assets/index-B4fDWTvW.css">
   </head>
   <body>
     <div id="root"></div>
     <div id="splash-loader">
+      <!-- Stage 0: 0ms Telegram-style pulsing TP preloader while 787KB Santa video+sound buffers cleanly -->
+      <div id="tp-tg-preloader" aria-hidden="true">
+        <svg class="tp-tg-pulse-logo" viewBox="0 0 120 120" fill="none">
+          <path d="M18 32H68L63 45H47V88H35V45H18V32Z" fill="rgba(255,255,255,0.55)" />
+          <path d="M55 36H83C95 36 102 43 102 53C102 64 94 71 81 71H67V88H55V36ZM67 48V59H80C86 59 89 56.8 89 53.5C89 50.2 86 48 80 48H67Z" fill="rgba(255,255,255,0.55)" />
+          <path d="M15 74C32 63 72 47 104 37C109 35.5 110 41 103 45C80 57 42 74 20 82C13 84.5 10 77.5 15 74Z" fill="rgba(255,255,255,0.42)" />
+        </svg>
+      </div>
+
       <!-- 60 FPS GPU Falling Snowflakes -->
       <div class="tp-snow-layer" id="tp-snow-layer" aria-hidden="true"></div>
       <div class="tp-xmas-snowdrift" aria-hidden="true"></div>
@@ -185,6 +194,7 @@
         var CACHE_NAME = 'tp-santa-splash-v2';
 
         var splashEl = document.getElementById('splash-loader');
+        var preloaderEl = document.getElementById('tp-tg-preloader');
         var vid = document.getElementById('tp-santa-video');
         var fb = document.getElementById('tp-santa-fallback');
         var soundBtn = document.getElementById('tp-splash-sound');
@@ -196,6 +206,16 @@
         var audioFb = null;
         var activeBlobUrl = null;
         var timers = [];
+
+        function hideTgPreloader() {
+          if (!preloaderEl) return;
+          preloaderEl.style.opacity = '0';
+          preloaderEl.style.pointerEvents = 'none';
+          setTimeout(function() {
+            if (preloaderEl && preloaderEl.parentNode) preloaderEl.parentNode.removeChild(preloaderEl);
+            preloaderEl = null;
+          }, 300);
+        }
 
         function addTimer(fn, ms) {
           var id = setTimeout(function() {
@@ -241,12 +261,22 @@
               activeBlobUrl = null;
             }
           } catch (e) {}
+          // Auto-clear splash cache as requested so zero stale media remains cached in background
+          try {
+            if (typeof caches !== 'undefined') caches.delete(CACHE_NAME).catch(function() {});
+          } catch (e) {}
         }
 
-        function onFirstGestureUnlock() {
+        function onFirstGestureUnlock(ev) {
           if (closed || userExplicitlyMuted) {
-            removeGlobalListeners();
+            removeGestureListeners();
             return;
+          }
+          // CRITICAL FIX: Never double-toggle when the user directly taps the Sound button or Skip button!
+          var skipEl = document.getElementById('tp-splash-skip');
+          if (ev && ev.target) {
+            if (soundBtn && (ev.target === soundBtn || soundBtn.contains(ev.target))) return;
+            if (skipEl && (ev.target === skipEl || skipEl.contains(ev.target))) return;
           }
           if (usingFallback) {
             if (audioFb && (audioFb.muted || audioFb.paused)) {
@@ -259,7 +289,7 @@
             }
             return;
           }
-          if (vid && !vid.ended && vid.muted) {
+          if (vid && playbackStarted && !vid.ended && vid.muted) {
             vid.muted = false;
             vid.volume = 1.0;
             if (vid.paused) {
@@ -275,7 +305,7 @@
         }
 
         function onVisibilityChange() {
-          // Immediately silence & close splash if user minimizes Telegram or switches apps
+          // Immediately silence & destroy splash media if user minimizes Telegram or switches apps
           if (document.hidden && !closed) {
             window.__TP_DISMISS_SPLASH__(true);
           }
@@ -316,7 +346,7 @@
           splash.style.pointerEvents = 'none';
           setTimeout(function() {
             if (splash && splash.parentNode) splash.parentNode.removeChild(splash);
-          }, immediate ? 200 : 380);
+          }, immediate ? 180 : 360);
         };
 
         if (soundBtn) {
@@ -330,6 +360,7 @@
               audioFb.volume = 1.0;
               if (!nextM && audioFb.paused) audioFb.play().catch(function() {});
               updateSoundLabel(nextM);
+              removeGestureListeners();
               return;
             }
             if (vid && !vid.ended) {
@@ -339,6 +370,7 @@
               vid.volume = 1.0;
               if (!nextMuted && vid.paused) vid.play().catch(function() {});
               updateSoundLabel(vid.muted);
+              removeGestureListeners();
             }
           });
         }
@@ -347,6 +379,7 @@
           if (closed || usingFallback) return;
           usingFallback = true;
           playbackStarted = true;
+          hideTgPreloader();
           if (vid) {
             try { vid.pause(); vid.removeAttribute('src'); vid.load(); } catch (e) {}
             vid.style.display = 'none';
@@ -376,6 +409,7 @@
         function playLoadedVideo() {
           if (closed || !vid || playbackStarted) return;
           playbackStarted = true;
+          hideTgPreloader();
           vid.defaultMuted = false;
           vid.muted = userExplicitlyMuted;
           vid.volume = 1.0;
@@ -385,18 +419,17 @@
               if (closed) { hardKillMedia(); return; }
               updateSoundLabel(vid.muted);
               if (!vid.muted) removeGestureListeners();
-              // Clean end cap: 9.0s max from actual start of playback
-              addTimer(function() { window.__TP_DISMISS_SPLASH__(false); }, 9000);
-            }).catch(function(err) {
+              addTimer(function() { window.__TP_DISMISS_SPLASH__(false); }, 8800);
+            }).catch(function() {
               if (closed) return;
-              // Browser strict autoplay policy blocked unmuted play -> play muted smoothly, unlock on first tap
+              // Android WebView autoplay policy requires 1 tap before unmuted audio -> play muted smoothly, unlock cleanly on 1 tap!
               vid.muted = true;
               updateSoundLabel(true);
               var p2 = vid.play();
               if (p2 && typeof p2.then === 'function') {
                 p2.then(function() {
                   if (closed) { hardKillMedia(); return; }
-                  addTimer(function() { window.__TP_DISMISS_SPLASH__(false); }, 9000);
+                  addTimer(function() { window.__TP_DISMISS_SPLASH__(false); }, 8800);
                 }).catch(useFallback);
               }
             });
@@ -409,13 +442,13 @@
           vid.load();
           vid.addEventListener('error', useFallback, { once: true });
           vid.addEventListener('ended', function() {
-            if (!closed) addTimer(function() { window.__TP_DISMISS_SPLASH__(false); }, 250);
+            if (!closed) addTimer(function() { window.__TP_DISMISS_SPLASH__(false); }, 220);
           }, { once: true });
-          if (vid.readyState >= 3) {
+          // Wait until full media is buffered cleanly (canplaythrough) while the Telegram-style TP logo pulses!
+          if (vid.readyState >= 4) {
             playLoadedVideo();
           } else {
             vid.addEventListener('canplaythrough', playLoadedVideo, { once: true });
-            vid.addEventListener('canplay', playLoadedVideo, { once: true });
           }
         }
 
@@ -425,35 +458,25 @@
           if (isIOS || !canPlayVp9) {
             useFallback();
           } else {
-            // Slow-net safeguard: if video hasn't even started within 4.5s, close splash cleanly so late audio never bleeds onto Home!
+            // Slow-net safeguard: if full video still hasn't preloaded within 5.5s, close cleanly so late audio never bleeds!
             addTimer(function() {
               if (!playbackStarted && !closed) window.__TP_DISMISS_SPLASH__(true);
-            }, 4500);
+            }, 5500);
 
-            // Cache Storage API: instant ~5ms local Blob playback after first visit (zero slow-net lag!)
-            if (typeof caches !== 'undefined' && typeof URL !== 'undefined' && URL.createObjectURL) {
-              caches.open(CACHE_NAME).then(function(cache) {
-                return cache.match(VIDEO_URL).then(function(cachedResp) {
-                  if (closed) return;
-                  if (cachedResp) {
-                    return cachedResp.blob().then(function(blob) {
-                      if (closed) return;
-                      activeBlobUrl = URL.createObjectURL(blob);
-                      attachAndPlay(activeBlobUrl);
-                    });
-                  }
-                  // First visit: play directly while saving cleanly into Cache Storage in background
-                  attachAndPlay(VIDEO_URL);
-                  fetch(VIDEO_URL).then(function(netResp) {
-                    if (netResp && netResp.ok) cache.put(VIDEO_URL, netResp.clone()).catch(function() {});
-                  }).catch(function() {});
-                });
-              }).catch(function() {
+            // Download full 787KB WebM cleanly into an in-memory Blob while pulsing TP splash shows -> ZERO mid-play lag, ZERO persistent cache!
+            fetch(VIDEO_URL)
+              .then(function(resp) {
+                if (!resp || !resp.ok) throw new Error('fetch failed');
+                return resp.blob();
+              })
+              .then(function(blob) {
+                if (closed) return;
+                activeBlobUrl = URL.createObjectURL(blob);
+                attachAndPlay(activeBlobUrl);
+              })
+              .catch(function() {
                 if (!closed) attachAndPlay(VIDEO_URL);
               });
-            } else {
-              attachAndPlay(VIDEO_URL);
-            }
           }
         }
 
