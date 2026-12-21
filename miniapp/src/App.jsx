@@ -9804,7 +9804,7 @@ function HomePage({
 
           {/* 2. Sell Crypto Primary Luminous Pill */}
           <div className="relative">
-            <SantaButtonPerch tab="home" align="right" offsetBottom={-16} size={88} />
+            <SantaButtonPerch tab="home" align="center" offsetBottom={-22} size={96} />
             <ButtonSnowCap variant="pill" />
             <button
               type="button"

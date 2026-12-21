@@ -137,10 +137,19 @@ export function SantaCompanionProvider({
       } else {
         setPackDownloaded(false);
         if (!hasDismissedSantaInvite()) {
-          // Wait briefly after splash finishes before showing friendly Santa Hi popup
-          setTimeout(() => {
-            if (mounted && !isSantaPermanentlyDeleted()) setShowInviteModal(true);
-          }, 1200);
+          // Wait until #splash-loader is actually gone before popping up the friendly Santa Hi card!
+          const waitForSplash = () => {
+            if (!mounted || isSantaPermanentlyDeleted()) return;
+            const sp = document.getElementById('splash-loader');
+            if (sp && sp.dataset.closing !== '1') {
+              setTimeout(waitForSplash, 450);
+              return;
+            }
+            setTimeout(() => {
+              if (mounted && !isSantaPermanentlyDeleted()) setShowInviteModal(true);
+            }, 600);
+          };
+          setTimeout(waitForSplash, 900);
         }
       }
       setPackChecking(false);
@@ -148,18 +157,19 @@ export function SantaCompanionProvider({
     return () => { mounted = false; };
   }, [previewAllowed, permanentlyDeleted]);
 
+  // Mini Santa ALWAYS perches on the Deposit/Hero buttons by default (basic Sit + Tab Jump);
+  // downloading the full 1.27 MB pack unlocks Eat, Sleep, Exercise, Gift Box & Scroll Fall!
   const isCompanionVisible =
     previewAllowed &&
     !permanentlyDeleted &&
     santaActivityOn &&
-    packDownloaded &&
     PRIMARY_TABS.has(activeTab) &&
     fallState === 'none';
 
-  // 2. Autonomous Living Mood Cycle (sit -> eat -> sit -> exercise -> sleep...)
+  // 2. Autonomous Living Mood Cycle (full moods if pack downloaded, cute sit idle by default!)
   useEffect(() => {
-    if (!isCompanionVisible) return;
-    const intervalMs = 8500;
+    if (!isCompanionVisible || !packDownloaded) return;
+    const intervalMs = 7500;
     const id = setInterval(() => {
       setMood((prev) => {
         if (prev === 'jump' || prev === 'hi') return 'sit';
@@ -168,29 +178,29 @@ export function SantaCompanionProvider({
       });
     }, intervalMs);
     return () => clearInterval(id);
-  }, [isCompanionVisible]);
+  }, [isCompanionVisible, packDownloaded]);
 
   // 3. Tab-Switch Jump Animation across the 4 Main Bottom Navigation Pages!
   useEffect(() => {
     const prev = prevTabRef.current;
     prevTabRef.current = activeTab;
     if (prev === activeTab) return;
-    if (!permanentlyDeleted && santaActivityOn && packDownloaded && fallState === 'none' && PRIMARY_TABS.has(activeTab)) {
+    if (previewAllowed && !permanentlyDeleted && santaActivityOn && fallState === 'none' && PRIMARY_TABS.has(activeTab)) {
       setMood('jump');
       setTabLandKey((k) => k + 1);
       const t = setTimeout(() => {
         setMood((curr) => (curr === 'jump' ? 'sit' : curr));
-      }, 2800);
+      }, 2600);
       return () => clearTimeout(t);
     }
-  }, [activeTab, permanentlyDeleted, santaActivityOn, packDownloaded, fallState]);
+  }, [activeTab, previewAllowed, permanentlyDeleted, santaActivityOn, fallState]);
 
-  // 4. Hard Fast Scroll Detection -> Fall to Bottom with Dizzy Stars -> Relentless Scroll = Fly Away Until Re-Open!
+  // 4. Hard Fast Scroll Detection (BOTH scroll & mobile touch flick!) -> Fall to Bottom with Dizzy Stars -> Relentless Scroll = Fly Away!
   const triggerScrollFall = useCallback(() => {
-    if (permanentlyDeleted || !santaActivityOn || !packDownloaded) return;
+    if (!previewAllowed || permanentlyDeleted || !santaActivityOn) return;
     if (fallStateRef.current === 'none') {
       setFallState('dizzy');
-      showBubble(lang === 'bn' ? 'উফ্! মাথা ঘুরছে 😵‍💫' : 'Whoa! Too fast! 😵‍💫', 4200);
+      showBubble(lang === 'bn' ? 'উফ্! মাথা ঘুরছে 😵‍💫' : 'Whoa! Too fast! 😵‍💫', 4500);
       if (dizzyTimerRef.current) clearTimeout(dizzyTimerRef.current);
       dizzyTimerRef.current = setTimeout(() => {
         setFallState((cur) => {
@@ -201,7 +211,7 @@ export function SantaCompanionProvider({
           }
           return cur;
         });
-      }, 4800);
+      }, 5000);
     } else if (fallStateRef.current === 'dizzy') {
       if (dizzyTimerRef.current) clearTimeout(dizzyTimerRef.current);
       setFallState('flying_away');
@@ -210,11 +220,13 @@ export function SantaCompanionProvider({
         setFallState('gone');
       }, 1050);
     }
-  }, [permanentlyDeleted, santaActivityOn, packDownloaded, lang, showBubble]);
+  }, [previewAllowed, permanentlyDeleted, santaActivityOn, lang, showBubble]);
 
   useEffect(() => {
-    if (permanentlyDeleted || !santaActivityOn || !packDownloaded) return;
+    if (!previewAllowed || permanentlyDeleted || !santaActivityOn) return;
     let dizzyGraceUntil = 0;
+    let touchStartY = 0;
+    let touchStartTs = 0;
 
     const handleScroll = () => {
       if (!PRIMARY_TABS.has(activeTab)) return;
@@ -226,18 +238,48 @@ export function SantaCompanionProvider({
       lastScrollYRef.current = y;
       lastScrollTsRef.current = now;
 
-      const velocity = (dy / dt) * 1000; // px per second
-      if (fallStateRef.current === 'none' && velocity > 2200 && dy > 65) {
-        dizzyGraceUntil = now + 750;
+      const velocity = (dy / dt) * 1000;
+      if (fallStateRef.current === 'none' && velocity > 950 && dy > 28) {
+        dizzyGraceUntil = now + 700;
         triggerScrollFall();
-      } else if (fallStateRef.current === 'dizzy' && now > dizzyGraceUntil && velocity > 1650 && dy > 45) {
+      } else if (fallStateRef.current === 'dizzy' && now > dizzyGraceUntil && velocity > 850 && dy > 25) {
+        triggerScrollFall();
+      }
+    };
+
+    const handleTouchStart = (e) => {
+      const t = e.touches && e.touches[0];
+      if (!t) return;
+      touchStartY = t.clientY;
+      touchStartTs = performance.now();
+    };
+
+    const handleTouchEnd = (e) => {
+      if (!PRIMARY_TABS.has(activeTab)) return;
+      if (fallStateRef.current === 'gone' || fallStateRef.current === 'flying_away') return;
+      const t = e.changedTouches && e.changedTouches[0];
+      if (!t || !touchStartTs) return;
+      const dt = Math.max(16, performance.now() - touchStartTs);
+      const dy = Math.abs(t.clientY - touchStartY);
+      const velocity = (dy / dt) * 1000;
+      const now = performance.now();
+      if (fallStateRef.current === 'none' && velocity > 1150 && dy > 70) {
+        dizzyGraceUntil = now + 700;
+        triggerScrollFall();
+      } else if (fallStateRef.current === 'dizzy' && now > dizzyGraceUntil && velocity > 1050 && dy > 65) {
         triggerScrollFall();
       }
     };
 
     window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, [activeTab, permanentlyDeleted, santaActivityOn, packDownloaded, triggerScrollFall]);
+    window.addEventListener('touchstart', handleTouchStart, { passive: true });
+    window.addEventListener('touchend', handleTouchEnd, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+      window.removeEventListener('touchstart', handleTouchStart);
+      window.removeEventListener('touchend', handleTouchEnd);
+    };
+  }, [activeTab, previewAllowed, permanentlyDeleted, santaActivityOn, triggerScrollFall]);
 
   // 5. Actions: Download, Temporary Delete, Permanent Delete, Toggle Controls
   const startDownloadPack = useCallback(async () => {
@@ -316,11 +358,15 @@ export function SantaCompanionProvider({
   }, [onPermanentDeleteConfirmed]);
 
   const tapSantaPet = useCallback(() => {
+    if (!packDownloaded) {
+      setShowInviteModal(true);
+      return;
+    }
     const lines = getGreetingLines(userName, lang);
     const line = lines[Math.floor(Math.random() * lines.length)];
     showBubble(line, 3400);
     setMood((prev) => (prev === 'sleep' ? 'hi' : prev === 'sit' ? 'exercise' : 'sit'));
-  }, [userName, lang, showBubble]);
+  }, [packDownloaded, userName, lang, showBubble]);
 
   const value = {
     previewAllowed,
@@ -424,6 +470,7 @@ export function SantaButtonPerch({ tab = 'home', align = 'right', offsetBottom =
   }, [shouldShow]);
 
   const activeClipUrl = ctx ? (ctx.clipUrls[ctx.mood] || getClipNetworkUrl(ctx.mood)) : '';
+  const fallbackNetUrl = ctx ? getClipNetworkUrl(ctx.mood) : '';
 
   useEffect(() => {
     const v = videoRef.current;
@@ -433,6 +480,8 @@ export function SantaButtonPerch({ tab = 'home', align = 'right', offsetBottom =
       return;
     }
     v.muted = true;
+    v.defaultMuted = true;
+    v.playsInline = true;
     v.play().catch(() => {});
   }, [inView, shouldShow, activeClipUrl]);
 
@@ -503,13 +552,21 @@ export function SantaButtonPerch({ tab = 'home', align = 'right', offsetBottom =
       >
         <video
           ref={videoRef}
-          key={ctx.mood}
+          key={`${ctx.mood}-${activeClipUrl}`}
           src={activeClipUrl}
           autoPlay
           loop
           muted
           playsInline
+          webkit-playsinline="true"
           preload="auto"
+          onError={(e) => {
+            if (e.currentTarget && e.currentTarget.src !== fallbackNetUrl && fallbackNetUrl) {
+              e.currentTarget.src = fallbackNetUrl;
+              e.currentTarget.load();
+              e.currentTarget.play().catch(() => {});
+            }
+          }}
           className="w-full h-full object-contain block"
           style={{ transform: 'translateZ(0)' }}
         />
