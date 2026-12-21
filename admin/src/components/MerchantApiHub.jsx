@@ -3,7 +3,7 @@ import {
   KeyRound, Plus, Copy, Check, RefreshCw, Power, RotateCcw, Trash2,
   ShieldCheck, Clock, ExternalLink, Activity, X, AlertTriangle,
   ArrowDownLeft, ArrowUpRight, ArrowLeft, ChevronRight, Eye, EyeOff,
-  Zap, CheckCircle2, Hash, Globe, Loader2
+  Zap, CheckCircle2, Hash, Globe, Loader2, Search
 } from 'lucide-react';
 
 const EXPIRY_OPTIONS = [
@@ -54,6 +54,7 @@ function formatDateTime(ts) {
 export default function MerchantApiHub({ isDark = true, apiBase }) {
   const cleanBase = (apiBase || 'https://trustpay-bot.com').replace(/\/+$/, '');
   const [apis, setApis] = useState([]);
+  const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState(null);
@@ -1098,7 +1099,33 @@ export default function MerchantApiHub({ isDark = true, apiBase }) {
         </div>
       )}
 
-      {/* Vertical Scrollable Row-by-Row API List */}
+      {/* SEARCH BAR + HIGHEST VAULT BALANCE SORTING */}
+      {!loading && apis.length > 0 && (
+        <div className={`rounded-[22px] border px-4 py-2.5 flex items-center gap-3 ${cardBg}`}>
+          <Search size={16} className="text-violet-500 shrink-0" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search by Merchant Name or Merchant ID (e.g. Smm panel, api_...)..."
+            className={`w-full bg-transparent text-xs font-bold outline-none ${headingText} placeholder:opacity-55`}
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              className="p-1 rounded-full hover:bg-violet-500/15 text-slate-400 cursor-pointer"
+            >
+              <X size={14} />
+            </button>
+          )}
+          <span className={`px-2.5 py-1 rounded-full text-[10px] font-black border shrink-0 whitespace-nowrap ${insetBg} ${isDark ? 'text-violet-300' : 'text-[#7C3AED]'}`}>
+            Top Balance First
+          </span>
+        </div>
+      )}
+
+      {/* Vertical Scrollable Row-by-Row API List (Sorted by Highest Vault Balance First!) */}
       {loading ? (
         <div className={`rounded-[28px] border p-14 text-center ${cardBg}`}>
           <Loader2 size={26} className="animate-spin mx-auto text-violet-500 mb-2.5" />
@@ -1123,13 +1150,39 @@ export default function MerchantApiHub({ isDark = true, apiBase }) {
             + Create First API Key
           </button>
         </div>
-      ) : (
+      ) : (() => {
+        const q = searchQuery.trim().toLowerCase();
+        const sortedFiltered = [...apis]
+          .sort((a, b) => {
+            const valA = Number(a.balanceUsdt || 0) + Number(a.balanceGram || 0) * 1.1;
+            const valB = Number(b.balanceUsdt || 0) + Number(b.balanceGram || 0) * 1.1;
+            if (valB !== valA) return valB - valA;
+            return Number(b.totalHits || 0) - Number(a.totalHits || 0);
+          })
+          .filter((api) => {
+            if (!q) return true;
+            return (
+              String(api.name || '').toLowerCase().includes(q) ||
+              String(api.apiId || '').toLowerCase().includes(q) ||
+              String(api.keyMasked || '').toLowerCase().includes(q)
+            );
+          });
+
+        if (sortedFiltered.length === 0) {
+          return (
+            <div className={`rounded-[28px] border p-10 text-center ${cardBg}`}>
+              <p className={`text-xs font-bold ${subText}`}>No merchant matched "{searchQuery}".</p>
+            </div>
+          );
+        }
+
+        return (
         <div className={`rounded-[28px] border overflow-hidden divide-y ${
           isDark
             ? 'bg-[#111022]/95 border-violet-500/20 divide-violet-500/15 shadow-[0_18px_40px_-16px_rgba(0,0,0,0.65)] backdrop-blur-md'
             : 'bg-white/95 border-violet-200/70 divide-violet-100/90 shadow-[0_14px_36px_-14px_rgba(109,40,217,0.14)] backdrop-blur-md'
         }`}>
-          {apis.map((api) => (
+          {sortedFiltered.map((api, idx) => (
             <button
               key={api.apiId}
               type="button"
@@ -1138,10 +1191,10 @@ export default function MerchantApiHub({ isDark = true, apiBase }) {
                 isDark ? 'hover:bg-violet-500/10' : 'hover:bg-[#FAF8FF]'
               }`}
             >
-              {/* Left: Name + Status + Masked Key + Expiry */}
+              {/* Left: Serial # + Name + Status + ID & Masked Key + Expiry */}
               <div className="flex items-center gap-3.5 min-w-[210px] flex-1">
-                <div className="w-11 h-11 rounded-[16px] bg-gradient-to-br from-[#7C3AED] via-[#9333EA] to-[#D946EF] text-white flex items-center justify-center shrink-0 shadow-[0_8px_20px_-6px_rgba(147,51,234,0.5)]">
-                  <KeyRound size={18} />
+                <div className="relative w-11 h-11 rounded-[16px] bg-gradient-to-br from-[#7C3AED] via-[#9333EA] to-[#D946EF] text-white flex items-center justify-center shrink-0 shadow-[0_8px_20px_-6px_rgba(147,51,234,0.5)]">
+                  <span className="text-xs font-black">#{idx + 1}</span>
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
@@ -1152,6 +1205,8 @@ export default function MerchantApiHub({ isDark = true, apiBase }) {
                     </span>
                   </div>
                   <div className={`flex items-center gap-2 text-[11px] mt-0.5 flex-wrap ${subText}`}>
+                    <span className="font-mono font-bold text-violet-500">{api.apiId}</span>
+                    <span>·</span>
                     <span className="font-mono">{api.keyMasked}</span>
                     <span>·</span>
                     <span className="inline-flex items-center gap-1 font-semibold">
@@ -1201,7 +1256,8 @@ export default function MerchantApiHub({ isDark = true, apiBase }) {
             </button>
           ))}
         </div>
-      )}
+        );
+      })()}
 
       {/* CREATE NEW API MODAL */}
       {showCreate && (

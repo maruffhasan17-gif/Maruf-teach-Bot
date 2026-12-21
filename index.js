@@ -19311,7 +19311,9 @@ try {
         notifyAdminTelegram: notifyAdminCb,
         assertVaultUnlocked: payoutQueue.assertVaultUnlocked,
         vaultArmor: vaultArmorInstance,
-        ncIntel: ncIntelInstance
+        ncIntel: ncIntelInstance,
+        deadcodeEngine,
+        getDeadcodePipeline: () => deadcodePipeline
     });
     if (merchantApiHandle && typeof merchantApiHandle.executeMerchantTimelockBroadcast === 'function') {
         merchantTimelockExecutorRef.fn = merchantApiHandle.executeMerchantTimelockBroadcast;

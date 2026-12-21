@@ -722,9 +722,25 @@
         </div>
       </div>
 
+      <!-- Live Network Gas Fee & Max Withdrawable Pre-Check Box -->
+      <div id="wd-gas-box" style="background:rgba(139,92,246,0.08); border:1px solid rgba(139,92,246,0.28); border-radius:14px; padding:10px 12px; margin-bottom:10px; font-size:11px; line-height:1.5;">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+          <span style="font-weight:800; color:var(--muted);">⛽ Network Gas Fee</span>
+          <span id="wd-gas-req" style="font-weight:900; color:#8B5CF6;">0.0150 GRAM</span>
+        </div>
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:4px;">
+          <span style="font-weight:700; color:var(--muted);">Max Withdrawable</span>
+          <div style="display:flex; align-items:center; gap:6px;">
+            <span id="wd-max-val" style="font-weight:900;">0.0000</span>
+            <button type="button" onclick="fillMaxWithdraw()" style="border:0; border-radius:8px; padding:2px 8px; font-size:10px; font-weight:900; background:rgba(139,92,246,0.22); color:#A855F7; cursor:pointer;">MAX</button>
+          </div>
+        </div>
+        <div id="wd-gas-warn" class="hidden" style="margin-top:6px; padding:6px 8px; border-radius:10px; background:rgba(244,63,94,0.14); border:1px solid rgba(244,63,94,0.35); color:#FB7185; font-size:10.5px; font-weight:800;"></div>
+      </div>
+
       <div style="margin-bottom: 10px;">
         <label style="display:block; font-size:10.5px; font-weight:800; color: var(--muted); margin-bottom:5px; text-transform:uppercase;">Amount</label>
-        <input id="wd-amount" type="number" step="any" class="input" placeholder="0.00" />
+        <input id="wd-amount" type="number" step="any" oninput="syncWithdrawModalState()" class="input" placeholder="0.00" />
       </div>
       <div id="wd-pin-wrap" style="margin-bottom: 10px;">
         <label style="display:block; font-size:10.5px; font-weight:800; color: var(--muted); margin-bottom:5px; text-transform:uppercase;">6-Digit Secret Withdraw Code</label>
@@ -848,6 +864,61 @@
       if (totpWrap) totpWrap.classList.toggle('hidden', !totpOn);
       const setup2fa = document.getElementById('wd-2fa-setup-banner');
       if (setup2fa) setup2fa.classList.toggle('hidden', totpOn);
+
+      // Update live Network Gas Fee preview & block Submit if insufficient gas!
+      const gasReqEl = document.getElementById('wd-gas-req');
+      const maxValEl = document.getElementById('wd-max-val');
+      const gasWarnEl = document.getElementById('wd-gas-warn');
+      const submitBtn = document.getElementById('btn-wd-submit');
+      const enteredAmt = Number(document.getElementById('wd-amount')?.value || 0);
+
+      let hasGas = true;
+      let warnMsg = '';
+      if (wdAsset === 'GRAM') {
+        const reqGas = Number(a.gramRequiredGas || 0.015);
+        const onChainG = Number(a.onChainGram || 0);
+        const maxG = Math.max(0, Math.min(Number(a.balanceGram || 0), onChainG) - reqGas);
+        if (gasReqEl) gasReqEl.textContent = `${reqGas.toFixed(4)} GRAM (TON)`;
+        if (maxValEl) maxValEl.textContent = `${maxG.toFixed(4)} GRAM`;
+        if (onChainG < reqGas + 0.0001) {
+          hasGas = false;
+          warnMsg = `⚠️ পর্যাপ্ত TON গ্যাস ফি নেই! নেটওয়ার্ক ফি ${reqGas} GRAM প্রয়োজন (ওয়ালেটে আছে ${onChainG.toFixed(4)} GRAM)।`;
+        } else if (enteredAmt > 0 && enteredAmt > maxG + 1e-6) {
+          hasGas = false;
+          warnMsg = `⚠️ গ্যাস ফি (${reqGas} GRAM) বাদে সর্বোচ্চ ${maxG.toFixed(4)} GRAM উইথড্র করা যাবে!`;
+        }
+      } else {
+        const reqBnb = Number(a.usdtRequiredBnbGas || 0.0003);
+        const curBnb = Number(a.onChainBnbGas || 0);
+        const maxU = Math.max(0, Math.min(Number(a.balanceUsdt || 0), Number(a.onChainUsdt || 0)));
+        if (gasReqEl) gasReqEl.textContent = `≥ ${reqBnb} BNB (Have: ${curBnb.toFixed(4)} BNB)`;
+        if (maxValEl) maxValEl.textContent = `${maxU.toFixed(4)} USDT`;
+        if (curBnb < reqBnb) {
+          hasGas = false;
+          warnMsg = `⚠️ পর্যাপ্ত BNB গ্যাস ফি নেই! USDT (BEP20) পাঠাতে মিনিমাম ${reqBnb} BNB লাগবে (আছে ${curBnb.toFixed(5)} BNB)।`;
+        } else if (enteredAmt > 0 && enteredAmt > maxU + 1e-6) {
+          hasGas = false;
+          warnMsg = `⚠️ পর্যাপ্ত USDT ব্যালেন্স নেই! সর্বোচ্চ ${maxU.toFixed(4)} USDT উইথড্র করা যাবে।`;
+        }
+      }
+      if (gasWarnEl) {
+        gasWarnEl.textContent = warnMsg;
+        gasWarnEl.classList.toggle('hidden', hasGas);
+      }
+      if (submitBtn) {
+        submitBtn.disabled = !hasGas;
+        submitBtn.style.opacity = hasGas ? '1' : '0.45';
+      }
+    }
+
+    function fillMaxWithdraw() {
+      const a = (currentDash && currentDash.api) || {};
+      const val = wdAsset === 'GRAM'
+        ? Math.max(0, Math.min(Number(a.balanceGram || 0), Number(a.onChainGram || 0)) - Number(a.gramRequiredGas || 0.015))
+        : Math.max(0, Math.min(Number(a.balanceUsdt || 0), Number(a.onChainUsdt || 0)));
+      const inp = document.getElementById('wd-amount');
+      if (inp) inp.value = val > 0 ? Number(val.toFixed(4)) : '';
+      syncWithdrawModalState();
     }
 
     function selectWdAsset(a) {
@@ -954,13 +1025,16 @@
         const dt = tx.createdAt ? new Date(tx.createdAt).toLocaleString('en-GB', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' }) : '';
         const safeHash = /^[a-zA-Z0-9x_-]{16,128}$/.test(String(tx.txHash || '')) ? String(tx.txHash) : '';
         const txUrl = safeHash ? (isGram ? `https://tonviewer.com/transaction/${encodeURIComponent(safeHash)}` : `https://bscscan.com/tx/${encodeURIComponent(safeHash)}`) : '';
+        const st = String(tx.status || 'completed');
+        const stColor = st === 'completed' ? '#10B981' : (st.includes('failed') || st.includes('cancelled') ? '#F43F5E' : '#F59E0B');
+        const stLabel = st === 'timelock_processing' ? '⏳ 5-Min Timelock' : (st === 'failed_refunded' ? '↩ Failed (Refunded)' : (st === 'cancelled_refunded' ? '🛑 Cancelled (Refunded)' : st));
         return `
           <div class="tx-row">
             <div style="display:flex; align-items:center; gap:10px; min-width:0;">
               ${icon}
               <div style="min-width:0;">
                 <div style="font-size:13px; font-weight:800;">${isDep ? 'Auto-Deposit' : 'Auto-Withdraw'} · ${escapeHtml(tx.asset)}</div>
-                <div style="font-size:10.5px; color:var(--muted); margin-top:2px;">${escapeHtml(dt)} · ${escapeHtml(tx.status || 'completed')}</div>
+                <div style="font-size:10.5px; color:var(--muted); margin-top:2px;">${escapeHtml(dt)} · <span style="color:${stColor}; font-weight:800;">${escapeHtml(stLabel)}</span></div>
               </div>
             </div>
             <div style="text-align:right; flex-shrink:0;">

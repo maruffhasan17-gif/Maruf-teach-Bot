@@ -351,6 +351,7 @@ function registerVaultArmorEngine({
         actorEmail = 'master',
         actorIp = '',
         merchantApiId = '',
+        merchantTxDocId = '',
         merchantOwnerTgId = '',
         merchantName = ''
     }) {
@@ -367,6 +368,7 @@ function registerVaultArmorEngine({
             actorEmail: String(actorEmail || ''),
             actorIp: String(actorIp || ''),
             merchantApiId: String(merchantApiId || ''),
+            merchantTxDocId: String(merchantTxDocId || ''),
             merchantOwnerTgId: String(merchantOwnerTgId || ''),
             merchantName: String(merchantName || ''),
             status: 'processing', // processing | cancelled | completed | failed
@@ -423,6 +425,22 @@ function registerVaultArmorEngine({
                     return bot.answerCallbackQuery(q.id, { text: `Already ${job.status}.` }).catch(() => {});
                 }
                 await ref.set({ status: 'cancelled', cancelledAt: Date.now(), cancelReason: 'Master DM 1-Tap Cancel' }, { merge: true });
+                // If this was a merchant_owner withdrawal, atomically refund isolated merchant balance & update TX status!
+                if (job.kind === 'merchant_owner' && job.merchantApiId && job.merchantTxDocId) {
+                    try {
+                        const balField = String(job.asset || '').toUpperCase() === 'GRAM' ? 'balanceGram' : 'balanceUsdt';
+                        const mRef = db.collection('tp_merchant_apis').doc(job.merchantApiId);
+                        const txRef = db.collection('tp_merchant_txs').doc(job.merchantTxDocId);
+                        await db.runTransaction(async (t) => {
+                            const [mSnap, tSnap] = await Promise.all([t.get(mRef), t.get(txRef)]);
+                            if (tSnap.exists && tSnap.data()?.status === 'timelock_processing') {
+                                const curBal = Number(mSnap.data()?.[balField] || 0);
+                                t.set(mRef, { [balField]: Number((curBal + Number(job.amount || 0)).toFixed(6)) }, { merge: true });
+                                t.set(txRef, { status: 'cancelled_refunded', cancelledAt: Date.now(), error: 'Cancelled by Master DM' }, { merge: true });
+                            }
+                        }, `merchant:${job.merchantApiId}`);
+                    } catch (_) {}
+                }
                 if (payoutQueue?.setVaultHardFreeze) {
                     await payoutQueue.setVaultHardFreeze(true, `Cancelled Timelock ${jobId} via Master DM`);
                 }

@@ -68,29 +68,29 @@ export default function FloatingAiBuddy({ apiBase, isDark }) {
     const txt = raw.trim();
     if (!txt || sending) return;
     if (typeof overrideText !== 'string') setInput('');
+    const historySnapshot = chats.slice(-8).map((c) => ({ from: c.from, text: c.text }));
     setChats((prev) => [...prev, { id: 'u_' + Date.now(), from: 'boss', text: txt }]);
     setSending(true);
     try {
-      const r = await fetch(`${apiBase}/api/admin/community/group-send`, {
+      const r = await fetch(`${apiBase}/api/admin/tom-buddy-chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: txt })
+        body: JSON.stringify({ text: txt, history: historySnapshot, currentPath: location.pathname })
       });
       const j = await r.json();
-      const firstReply = j?.aiReplies?.[0];
       setChats((prev) => [
         ...prev,
         {
           id: 'a_' + Date.now(),
           from: 'ai',
-          name: firstReply?.senderName || 'Tom AI',
-          text: firstReply?.text || 'জি বস! আমি আপনার কথাটা বুঝেছি — বলুন আর কী করতে পারি?'
+          name: 'Tom',
+          text: j?.reply || 'বস, কানেকশনটা একটু ধীর লাগছে — আরেকবার বলুন তো!'
         }
       ]);
     } catch (_) {
       setChats((prev) => [
         ...prev,
-        { id: 'a_' + Date.now(), from: 'ai', name: 'Tom AI', text: 'বস, আমি আছি! বলুন কী খুঁজছেন বা কী নিয়ে কথা বলব?' }
+        { id: 'a_' + Date.now(), from: 'ai', name: 'Tom', text: 'বস, নেটওয়ার্কের কারণে উত্তর আনতে পারিনি — একটু পর আবার বলুন!' }
       ]);
     } finally {
       setSending(false);
