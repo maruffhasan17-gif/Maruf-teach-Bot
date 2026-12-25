@@ -17,6 +17,7 @@ import DailyBonusPage from './components/DailyBonusPage';
 import SettingsPage from './components/SettingsPage';
 import NftPassesPage from './components/NftPassesPage';
 import HoldToConfirmButton from './components/HoldToConfirmButton';
+import SearchExpand from './components/SearchExpand';
 import { isHapticEnabled, isSoundEnabled, installGlobalHapticGuard, applyGraphicsModeToDom } from './utils/appPreferences';
 import { installMindControlGuide, notifyMindControlPageSwitch } from './utils/mindControlGuide';
 import splashBrandIcon from './assets/trustpay-splash-icon.jpg';
@@ -5589,59 +5590,63 @@ function TransferMoneyPage({
             </div>
           </div>
 
-          {/* 1. Elevated Royal Violet Search Pill */}
+          {/* 1. Elevated Royal Violet Search Expand Pill */}
           <div className="space-y-1.5">
-            <div className={`relative flex items-center rounded-full border transition-all px-4 h-[50px] ${
+            <div className={`relative flex items-center rounded-full border transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] px-4 h-[50px] ${
               darkMode
-                ? 'bg-[#0D1322]/90 border-white/[0.1] focus-within:border-violet-400 shadow-[0_10px_24px_-12px_rgba(0,0,0,0.7)]'
-                : 'bg-white border-violet-100 focus-within:border-violet-400 shadow-[0_10px_24px_-14px_rgba(109,40,217,0.22)]'
+                ? 'bg-[#0D1322]/90 border-white/[0.1] focus-within:bg-[#090F1D] focus-within:border-violet-400 focus-within:shadow-[0_0_0_1px_rgba(139,92,246,0.3),0_12px_30px_-10px_rgba(124,58,237,0.55)] shadow-[0_10px_24px_-12px_rgba(0,0,0,0.7)]'
+                : 'bg-white border-violet-100 focus-within:border-violet-400 focus-within:shadow-[0_0_0_1px_rgba(124,58,237,0.18),0_12px_28px_-12px_rgba(109,40,217,0.32)] shadow-[0_10px_24px_-14px_rgba(109,40,217,0.22)]'
             }`}>
-              <Search size={17} className="text-violet-500 dark:text-violet-400 mr-2.5 shrink-0" />
+              <Search size={17} className="text-violet-500 dark:text-violet-400 mr-2.5 shrink-0 transition-transform duration-300" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
                 placeholder={lang === 'bn' ? 'TrustPay ID বা নাম লিখুন...' : 'Enter TrustPay ID or name...'}
                 style={{ color: darkMode ? '#ffffff' : '#0f172a' }}
-                className="w-full bg-transparent text-xs sm:text-sm font-bold outline-none pr-20 placeholder:text-slate-400 placeholder:font-medium"
+                className="flex-1 min-w-0 bg-transparent text-xs sm:text-sm font-bold outline-none pr-2 placeholder:text-slate-400 placeholder:font-medium"
               />
 
-              <div className="absolute right-1.5 flex items-center gap-1">
-                {searchQuery ? (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery('')}
-                    className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-300 flex items-center justify-center text-xs hover:bg-slate-200 cursor-pointer transition-colors"
-                  >
-                    <X size={13} strokeWidth={2.5} />
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handlePasteSearch}
-                    style={pastedFeedback ? undefined : {
-                      background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)',
-                      boxShadow: '0 6px 14px -4px rgba(139, 92, 246, 0.55)'
-                    }}
-                    className={`flex items-center gap-1 px-3.5 h-[36px] rounded-full text-[11px] font-black transition-all cursor-pointer active:scale-95 ${
-                      pastedFeedback
-                        ? 'bg-emerald-600 text-white'
-                        : 'text-white'
-                    }`}
-                  >
-                    {pastedFeedback ? (
-                      <>
-                        <Check size={12} strokeWidth={3} />
-                        <span>{lang === 'bn' ? 'পেস্ট!' : 'Pasted!'}</span>
-                      </>
-                    ) : (
-                      <>
-                        <Clipboard size={12} />
-                        <span>{lang === 'bn' ? 'পেস্ট' : 'Paste'}</span>
-                      </>
-                    )}
-                  </button>
-                )}
+              <div className="flex items-center gap-1 shrink-0 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  tabIndex={searchQuery ? 0 : -1}
+                  aria-hidden={!searchQuery}
+                  aria-label={lang === 'bn' ? 'মুছুন' : 'Clear search'}
+                  className={`rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-300 flex items-center justify-center text-xs hover:bg-slate-200 cursor-pointer transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                    searchQuery ? 'w-8 h-8 opacity-100 scale-100' : 'w-0 h-8 opacity-0 scale-50 pointer-events-none'
+                  }`}
+                >
+                  <X size={13} strokeWidth={2.5} />
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePasteSearch}
+                  tabIndex={!searchQuery ? 0 : -1}
+                  aria-hidden={Boolean(searchQuery)}
+                  style={pastedFeedback ? undefined : {
+                    background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 48%, #D946EF 100%)',
+                    boxShadow: '0 6px 14px -4px rgba(139, 92, 246, 0.55)'
+                  }}
+                  className={`flex items-center justify-center gap-1 h-[36px] rounded-full text-[11px] font-black transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer active:scale-95 whitespace-nowrap overflow-hidden ${
+                    pastedFeedback ? 'bg-emerald-600 text-white' : 'text-white'
+                  } ${
+                    !searchQuery ? 'px-3.5 opacity-100 scale-100' : 'w-0 px-0 opacity-0 scale-75 pointer-events-none'
+                  }`}
+                >
+                  {pastedFeedback ? (
+                    <>
+                      <Check size={12} strokeWidth={3} />
+                      <span>{lang === 'bn' ? 'পেস্ট!' : 'Pasted!'}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Clipboard size={12} />
+                      <span>{lang === 'bn' ? 'পেস্ট' : 'Paste'}</span>
+                    </>
+                  )}
+                </button>
               </div>
             </div>
 
@@ -9407,7 +9412,30 @@ function HomePage({
   const getTxTs = (tx) => tx?.timestamp?._seconds ? tx.timestamp._seconds * 1000
     : (typeof tx?.timestamp === 'number' ? tx.timestamp : (tx?.timestamp ? new Date(tx.timestamp).getTime() : 0));
 
-  const recentTx = [...recentHistory].sort((a, b) => getTxTs(b) - getTxTs(a)).slice(0, 4);
+  const qHome = searchQuery.trim().toLowerCase();
+  const sortedHomeHistory = [...recentHistory].sort((a, b) => getTxTs(b) - getTxTs(a));
+  const filteredHomeHistory = qHome
+    ? sortedHomeHistory.filter((tx) => {
+        const hay = [
+          tx.type,
+          tx.asset,
+          tx.method,
+          tx.paymentMethod,
+          tx.trxId,
+          tx.giftCode,
+          tx.counterpartyName,
+          tx.recipientName,
+          tx.senderName,
+          tx.creatorName,
+          tx.amount,
+          tx.totalBdt,
+          tx.estimatedTk,
+          tx.status
+        ].filter(Boolean).join(' ').toLowerCase();
+        return hay.includes(qHome);
+      })
+    : sortedHomeHistory;
+  const recentTx = filteredHomeHistory.slice(0, qHome ? 8 : 4);
 
   const getTxView = (tx) => {
     const type = tx.type;
@@ -9980,174 +10008,60 @@ function HomePage({
       </div>
 
       {/* =========================================================================
-          3. UNIFIED LIVE MARKET & ACTIVITY SHEET (Matches Tasks & Profile Sheets)
+          3. UNIFIED RECENT ACTIVITY SHEET WITH "08 / 20" SEARCH EXPAND REFLOW
+          (Live Exchange Rates card removed per Boss request)
           ========================================================================= */}
       <div className={`rounded-[28px] p-4 border ${
         darkMode
           ? 'bg-[#0D1322] border-white/[0.07] shadow-[0_14px_34px_-10px_rgba(0,0,0,0.45)]'
           : 'bg-white border-violet-100/85 shadow-[0_14px_34px_-14px_rgba(109,40,217,0.14)]'
       }`}>
-        {/* Top Segmented Pill Switcher + Search Trigger */}
-        <div className="flex items-center justify-between gap-2">
-          <div className={`flex items-center gap-1 p-1 rounded-full border ${
-            darkMode ? 'bg-white/[0.03] border-white/[0.06]' : 'bg-violet-50/65 border-violet-100/90'
+        {/* Top Row: Activity Title shifts aside smoothly as SearchExpand unrolls inline */}
+        <div className="flex items-center justify-between gap-2 min-h-[36px]">
+          <div className={`flex items-center gap-2 overflow-hidden transition-all duration-[360ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            showSearch
+              ? 'max-w-0 opacity-0 -translate-x-3 pointer-events-none'
+              : 'max-w-[240px] opacity-100 translate-x-0 flex-1'
           }`}>
-            {[
-              { id: 'all', label: lang === 'bn' ? 'সব' : 'All' },
-              { id: 'coins', label: lang === 'bn' ? 'মার্কেট' : 'Markets' },
-              { id: 'activity', label: lang === 'bn' ? 'লেনদেন' : 'Activity' },
-            ].map((tab) => {
-              const isAct = activeFilter === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => { playAppSound('tap'); setActiveFilter(tab.id); }}
-                  style={isAct ? { background: 'linear-gradient(100deg, #6D28D9 0%, #8B5CF6 52%, #D946EF 100%)' } : undefined}
-                  className={`px-3.5 h-7 rounded-full text-[11.5px] font-bold transition-all cursor-pointer touch-manipulation ${
-                    isAct
-                      ? 'text-white shadow-[0_6px_14px_-4px_rgba(139,92,246,0.55)]'
-                      : (darkMode ? 'text-slate-400 hover:text-white' : 'text-slate-500 hover:text-[#6D28D9]')
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
+            <span className="w-2 h-2 rounded-full bg-violet-500 shrink-0" />
+            <h4 className={`text-[14px] font-extrabold tracking-tight whitespace-nowrap truncate ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
+              {lang === 'bn' ? 'সাম্প্রতিক লেনদেন' : 'Recent Activity'}
+            </h4>
           </div>
 
-          <button
-            type="button"
-            onClick={() => { playAppSound('tap'); setShowSearch(!showSearch); if (showSearch) setSearchQuery(''); }}
-            style={showSearch ? { background: 'linear-gradient(135deg, #6D28D9 0%, #D946EF 100%)' } : undefined}
-            className={`w-9 h-9 rounded-full flex items-center justify-center border transition active:scale-90 cursor-pointer touch-manipulation ${
-              showSearch
-                ? 'text-white border-transparent shadow-md'
-                : (darkMode
-                    ? 'bg-white/[0.04] border-white/[0.08] text-slate-300 hover:bg-white/[0.08]'
-                    : 'bg-violet-50/70 border-violet-200/70 text-[#6D28D9] hover:bg-violet-100/70')
-            }`}
-            title={lang === 'bn' ? 'খুঁজুন' : 'Search'}
-          >
-            {showSearch ? <X size={15} /> : <Search size={15} />}
-          </button>
+          <div className={`flex items-center gap-1.5 min-w-0 transition-all duration-[360ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            showSearch ? 'flex-1 justify-end' : 'shrink-0 justify-end'
+          }`}>
+            <SearchExpand
+              open={showSearch}
+              onOpenChange={setShowSearch}
+              value={searchQuery}
+              onChange={setSearchQuery}
+              darkMode={darkMode}
+              lang={lang}
+              onTapSound={() => playAppSound('tap')}
+              placeholder={lang === 'bn' ? 'লেনদেন, নাম বা পরিমাণ খুঁজুন…' : 'Search activity, name, amount…'}
+            />
+            <button
+              type="button"
+              onClick={() => { playAppSound('tap'); onGoToHistory && onGoToHistory(); }}
+              className={`inline-flex items-center justify-center gap-0.5 h-9 rounded-full text-[11px] font-bold border transition-all duration-[360ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 cursor-pointer whitespace-nowrap overflow-hidden shrink-0 ${
+                showSearch
+                  ? 'max-w-0 px-0 opacity-0 border-transparent pointer-events-none'
+                  : `max-w-[100px] px-3 opacity-100 ${
+                      darkMode
+                        ? 'bg-violet-500/12 border-violet-400/25 text-violet-200 hover:bg-violet-500/20'
+                        : 'bg-violet-50/80 border-violet-200/80 text-[#6D28D9] hover:bg-violet-100/70'
+                    }`
+              }`}
+            >
+              {lang === 'bn' ? 'সব দেখুন' : 'See all'} <ChevronRight size={13} />
+            </button>
+          </div>
         </div>
 
-        {showSearch && (
-          <input
-            autoFocus
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={lang === 'bn' ? 'কয়েন খুঁজুন… (USDT, GRAM)' : 'Search coins… (USDT, GRAM)'}
-            className={`w-full mt-3 h-10 px-4 rounded-full text-[12.5px] font-medium outline-none border transition ${
-              darkMode
-                ? 'bg-[#121A30] border-violet-400/25 text-white placeholder:text-slate-500 focus:border-violet-400'
-                : 'bg-violet-50/40 border-violet-200 text-slate-900 placeholder:text-slate-400 focus:border-violet-500'
-            }`}
-          />
-        )}
-
-        {/* Live Market Rates Cards (USDT & GRAM) */}
-        {activeFilter !== 'activity' && (
-          <div className="mt-3.5 space-y-2.5">
-            <div className="flex items-center justify-between px-1">
-              <div className="flex items-center gap-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                <span className={`text-[11px] font-extrabold uppercase tracking-wider ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-                  {lang === 'bn' ? 'লাইভ এক্সচেঞ্জ রেট' : 'Live Exchange Rates'}
-                </span>
-              </div>
-              <span className={`text-[10.5px] font-bold ${darkMode ? 'text-violet-300' : 'text-[#7C3AED]'}`}>
-                {lang === 'bn' ? 'বিক্রয় চালু' : 'Sell Instant'}
-              </span>
-            </div>
-
-            {visibleCoins.length === 0 ? (
-              <p className="text-center text-[12px] text-slate-400 py-6">{lang === 'bn' ? 'কোনো কয়েন পাওয়া যায়নি' : 'No coins found'}</p>
-            ) : visibleCoins.map((c) => (
-              <button
-                key={c.symbol}
-                type="button"
-                data-tp-fold="1"
-                onClick={() => { playAppSound('tap'); onGoToSell && onGoToSell(c.symbol); }}
-                className={`group w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-[18px] border text-left transition-all active:scale-[0.985] cursor-pointer touch-manipulation ${
-                  darkMode
-                    ? 'bg-[#121A30]/90 border-violet-400/15 hover:border-violet-400/35 hover:bg-[#15203A]'
-                    : 'bg-gradient-to-r from-white to-violet-50/45 border-violet-200/70 hover:border-violet-300 shadow-[0_6px_18px_-12px_rgba(109,40,217,0.18)]'
-                }`}
-              >
-                <div className="flex items-center gap-2.5 flex-1 min-w-0">
-                  <div className={`w-[36px] h-[36px] rounded-xl flex items-center justify-center shrink-0 border ${
-                    darkMode ? 'bg-white/[0.04] border-white/[0.08]' : 'bg-white border-violet-100 shadow-2xs'
-                  }`}>
-                    <c.Logo size={24} />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className={`text-[13.5px] font-black leading-tight tracking-tight ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
-                      {c.symbol}
-                    </p>
-                    <div className="flex items-center gap-1.5 mt-0.5 flex-nowrap min-w-0">
-                      <span className={`px-1.5 py-[1px] rounded-md text-[7.5px] font-extrabold uppercase tracking-wider whitespace-nowrap shrink-0 ${
-                        darkMode ? 'bg-violet-500/18 text-violet-300' : 'bg-violet-100/80 text-[#6D28D9]'
-                      }`}>
-                        {c.symbol === 'USDT' ? 'TRC20 / TON' : 'TON'}
-                      </span>
-                      <span className="text-[10px] font-medium text-slate-400 truncate">
-                        {c.symbol === 'USDT' ? 'Tether' : 'Gram'}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <div className="flex flex-col items-end gap-0.5 w-[88px]">
-                    <span className={`w-full inline-flex items-center justify-center px-2 py-[1.5px] rounded-full text-[10.5px] font-black tabular-nums whitespace-nowrap border ${
-                      darkMode
-                        ? 'bg-emerald-500/14 border-emerald-400/30 text-emerald-300'
-                        : 'bg-emerald-50 border-emerald-200/90 text-emerald-700'
-                    }`}>
-                      {lang === 'bn' ? 'বিক্রয়' : 'Sell'} ৳{c.sell}
-                    </span>
-                    <span className={`w-full inline-flex items-center justify-center gap-1 px-2 py-[1px] rounded-full text-[9.5px] font-bold tabular-nums whitespace-nowrap border ${
-                      appMarketRates?.buyEnabled
-                        ? (darkMode
-                            ? 'bg-violet-500/14 border-violet-400/30 text-violet-200'
-                            : 'bg-violet-50 border-violet-200/85 text-[#6D28D9]')
-                        : (darkMode
-                            ? 'bg-white/[0.03] border-white/[0.08] text-slate-400'
-                            : 'bg-slate-50 border-slate-200/80 text-slate-500')
-                    }`}>
-                      <span>{lang === 'bn' ? 'ক্রয়' : 'Buy'} ৳{c.buy}</span>
-                      {!appMarketRates?.buyEnabled && <span className="text-rose-500 font-black text-[8.5px]">OFF</span>}
-                    </span>
-                  </div>
-                  <ChevronRight size={14} className={`shrink-0 transition-transform group-hover:translate-x-0.5 ${darkMode ? 'text-slate-500' : 'text-violet-400'}`} />
-                </div>
-              </button>
-            ))}
-          </div>
-        )}
-
         {/* Recent Transactions */}
-        {activeFilter !== 'coins' && (
-          <div className={`${activeFilter === 'all' ? `mt-4 pt-4 border-t ${darkMode ? 'border-white/[0.06]' : 'border-violet-100/80'}` : 'mt-3.5'}`}>
-            <div className="flex items-center justify-between px-1 mb-2">
-              <h4 className={`text-[13.5px] font-extrabold tracking-tight ${darkMode ? 'text-white' : 'text-[#1E1B4B]'}`}>
-                {lang === 'bn' ? 'সাম্প্রতিক লেনদেন' : 'Recent Activity'}
-              </h4>
-              <button
-                type="button"
-                onClick={() => { playAppSound('tap'); onGoToHistory && onGoToHistory(); }}
-                className={`inline-flex items-center gap-0.5 px-2.5 py-1 rounded-full text-[11px] font-bold border transition active:scale-95 cursor-pointer ${
-                  darkMode
-                    ? 'bg-violet-500/12 border-violet-400/25 text-violet-200 hover:bg-violet-500/20'
-                    : 'bg-violet-50/80 border-violet-200/80 text-[#6D28D9] hover:bg-violet-100/70'
-                }`}
-              >
-                {lang === 'bn' ? 'সব দেখুন' : 'See all'} <ChevronRight size={13} />
-              </button>
-            </div>
-
+        <div className="mt-3">
             {recentTx.length === 0 ? (
               <div className={`flex flex-col items-center justify-center py-6 px-4 rounded-[20px] border text-center ${
                 darkMode ? 'bg-white/[0.02] border-white/[0.05]' : 'bg-violet-50/35 border-violet-100/80'
@@ -10155,13 +10069,17 @@ function HomePage({
                 <div className={`w-11 h-11 rounded-2xl flex items-center justify-center mb-2 border ${
                   darkMode ? 'bg-violet-500/12 border-violet-400/25 text-violet-300' : 'bg-white border-violet-200/80 text-[#7C3AED] shadow-2xs'
                 }`}>
-                  <Clock size={18} />
+                  {qHome ? <Search size={18} /> : <Clock size={18} />}
                 </div>
                 <p className={`text-[12.5px] font-bold ${darkMode ? 'text-slate-200' : 'text-[#1E1B4B]'}`}>
-                  {lang === 'bn' ? 'এখনো কোনো লেনদেন নেই' : 'No transactions yet'}
+                  {qHome
+                    ? (lang === 'bn' ? 'মিলিয়ে কোনো লেনদেন পাওয়া যায়নি' : 'No matching activity')
+                    : (lang === 'bn' ? 'এখনো কোনো লেনদেন নেই' : 'No transactions yet')}
                 </p>
                 <p className="text-[11px] text-slate-400 mt-0.5">
-                  {lang === 'bn' ? 'আপনার ডিপোজিট, ক্রয়-বিক্রয় এখানে দেখাবে' : 'Your deposits, buys & sells will appear here'}
+                  {qHome
+                    ? (lang === 'bn' ? 'অন্য নাম, পরিমাণ বা TrxID দিয়ে খুঁজুন' : 'Try another name, amount, or TrxID')
+                    : (lang === 'bn' ? 'আপনার ডিপোজিট, ক্রয়-বিক্রয় এখানে দেখাবে' : 'Your deposits, buys & sells will appear here')}
                 </p>
               </div>
             ) : (
@@ -10198,7 +10116,6 @@ function HomePage({
               </div>
             )}
           </div>
-        )}
       </div>
     </div>
   );
@@ -16166,9 +16083,11 @@ function HistoryPage({ user, lang = 'en', darkMode = false, t, onBack }) {
                     }}
                 />
 
-                {/* Top Navigation Header Row */}
-                <div className="relative z-10 flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
+                {/* Top Navigation Header Row with "08 / 20" Search Expand Layout Reflow */}
+                <div className="relative z-10 flex items-center justify-between gap-2 min-h-[40px]">
+                    <div className={`flex items-center gap-2.5 min-w-0 transition-all duration-[360ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                        showSearch ? 'flex-none' : 'flex-1'
+                    }`}>
                         <button
                             type="button"
                             onClick={() => { playAppSound('tap'); onBack && onBack(); }}
@@ -16180,9 +16099,13 @@ function HistoryPage({ user, lang = 'en', darkMode = false, t, onBack }) {
                         >
                             <ChevronRight size={18} className="rotate-180" strokeWidth={2.5} />
                         </button>
-                        <div className="min-w-0">
+                        <div className={`min-w-0 overflow-hidden transition-all duration-[360ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                            showSearch
+                                ? 'max-w-0 opacity-0 -translate-x-3 pointer-events-none'
+                                : 'max-w-[260px] opacity-100 translate-x-0'
+                        }`}>
                             <div className="flex items-center gap-2">
-                                <h2 className={`text-[17px] font-black tracking-tight leading-tight truncate ${isDark ? 'text-white' : 'text-[#1E1B4B]'}`}>
+                                <h2 className={`text-[17px] font-black tracking-tight leading-tight whitespace-nowrap truncate ${isDark ? 'text-white' : 'text-[#1E1B4B]'}`}>
                                     {t?.transactionHistory || (lang === 'bn' ? 'লেনদেনের ইতিহাস' : 'Transaction History')}
                                 </h2>
                                 <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold font-mono shrink-0 border ${
@@ -16193,36 +16116,39 @@ function HistoryPage({ user, lang = 'en', darkMode = false, t, onBack }) {
                                     {history.length}
                                 </span>
                             </div>
-                            <p className="text-[11px] text-slate-400 font-medium mt-0.5 truncate">
+                            <p className="text-[11px] text-slate-400 font-medium mt-0.5 whitespace-nowrap truncate">
                                 {lang === 'bn' ? 'আপনার সকল আয় ও ব্যয়ের বিবরণ' : 'Complete inflow & outflow ledger'}
                             </p>
                         </div>
                     </div>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                            type="button"
-                            onClick={() => { playAppSound('tap'); setShowSearch(!showSearch); if (showSearch) setSearchQuery(''); }}
-                            style={showSearch ? { background: 'linear-gradient(135deg, #6D28D9 0%, #D946EF 100%)' } : undefined}
-                            className={`w-9 h-9 rounded-full flex items-center justify-center border transition active:scale-90 cursor-pointer ${
-                                showSearch
-                                    ? 'text-white border-transparent shadow-md'
-                                    : isDark
-                                        ? 'bg-[#0D1322]/90 border-white/[0.09] text-slate-300 hover:bg-white/[0.08]'
-                                        : 'bg-white/95 border-violet-200/80 text-[#6D28D9] shadow-2xs hover:bg-violet-50'
-                            }`}
-                            title={lang === 'bn' ? 'খুঁজুন' : 'Search'}
-                        >
-                            {showSearch ? <X size={15} /> : <Search size={15} />}
-                        </button>
+                    <div className={`flex items-center gap-1.5 min-w-0 transition-all duration-[360ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                        showSearch ? 'flex-1 justify-end' : 'shrink-0'
+                    }`}>
+                        <SearchExpand
+                            open={showSearch}
+                            onOpenChange={setShowSearch}
+                            value={searchQuery}
+                            onChange={setSearchQuery}
+                            darkMode={isDark}
+                            lang={lang}
+                            expandedHeight="h-10"
+                            collapsedSize="w-9 h-9"
+                            onTapSound={() => playAppSound('tap')}
+                            placeholder={lang === 'bn' ? 'নাম, পরিমাণ বা TrxID…' : 'Search type, amount, TrxID…'}
+                        />
                         <button
                             type="button"
                             onClick={() => { playAppSound('tap'); fetchHistory(true); }}
                             disabled={isRefreshing}
-                            className={`w-9 h-9 rounded-full flex items-center justify-center border transition active:scale-90 cursor-pointer ${
-                                isDark
-                                    ? 'bg-[#0D1322]/90 border-white/[0.09] text-slate-300 hover:bg-white/[0.08]'
-                                    : 'bg-white/95 border-violet-200/80 text-[#6D28D9] shadow-2xs hover:bg-violet-50'
+                            className={`rounded-full flex items-center justify-center border transition-all duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-90 cursor-pointer shrink-0 overflow-hidden ${
+                                showSearch
+                                    ? 'w-0 h-9 opacity-0 scale-75 border-transparent pointer-events-none'
+                                    : `w-9 h-9 opacity-100 scale-100 ${
+                                        isDark
+                                            ? 'bg-[#0D1322]/90 border-white/[0.09] text-slate-300 hover:bg-white/[0.08]'
+                                            : 'bg-white/95 border-violet-200/80 text-[#6D28D9] shadow-2xs hover:bg-violet-50'
+                                    }`
                             }`}
                             title="Refresh"
                         >
@@ -16274,23 +16200,6 @@ function HistoryPage({ user, lang = 'en', darkMode = false, t, onBack }) {
                     </div>
                 </div>
             </section>
-
-            {/* Expandable Search Input */}
-            {showSearch && (
-                <div className="animate-in fade-in slide-in-from-top-1 duration-200">
-                    <input
-                        autoFocus
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder={lang === 'bn' ? 'নাম, পরিমাণ বা TrxID দিয়ে খুঁজুন…' : 'Search by type, amount, name or TrxID…'}
-                        className={`w-full h-10 px-4 rounded-full text-[12.5px] font-medium outline-none border transition ${
-                            isDark
-                                ? 'bg-[#0D1322] border-violet-400/30 text-white placeholder:text-slate-500 focus:border-violet-400'
-                                : 'bg-white border-violet-200 text-slate-900 placeholder:text-slate-400 focus:border-violet-500 shadow-2xs'
-                        }`}
-                    />
-                </div>
-            )}
 
             {/* =========================================================================
                 2. ROYAL VIOLET -> FUCHSIA SEGMENTED FILTER PILLS
