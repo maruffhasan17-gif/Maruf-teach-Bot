@@ -6855,11 +6855,11 @@ export default function App() {
     }
   };
 
-  // Safety fallback: index.html dismisses #splash-loader on exact 4s video 'ended' event (or Skip); guarantees cleanup on ultra-slow net
+  // Safety fallback: index.html dismisses #splash-loader cleanly after the ~2.5s SVG Logo Draw reveal (or Skip)
   useEffect(() => {
     const startedAt = typeof window !== 'undefined' && window.__TP_SPLASH_START__ ? window.__TP_SPLASH_START__ : Date.now();
-    const maxDisplayMs = 5800;
-    const remainingMs = Math.max(450, maxDisplayMs - (Date.now() - startedAt));
+    const maxDisplayMs = 3400;
+    const remainingMs = Math.max(300, maxDisplayMs - (Date.now() - startedAt));
     const timer = setTimeout(() => {
       if (typeof window !== 'undefined' && typeof window.__TP_DISMISS_SPLASH__ === 'function') {
         window.__TP_DISMISS_SPLASH__(false);
