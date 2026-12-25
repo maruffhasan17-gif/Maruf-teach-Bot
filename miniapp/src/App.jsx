@@ -16,6 +16,7 @@ import StandaloneGiftClaimPage from './components/StandaloneGiftClaimPage';
 import DailyBonusPage from './components/DailyBonusPage';
 import SettingsPage from './components/SettingsPage';
 import NftPassesPage from './components/NftPassesPage';
+import HoldToConfirmButton from './components/HoldToConfirmButton';
 import { isHapticEnabled, isSoundEnabled, installGlobalHapticGuard, applyGraphicsModeToDom } from './utils/appPreferences';
 import { installMindControlGuide, notifyMindControlPageSwitch } from './utils/mindControlGuide';
 import splashBrandIcon from './assets/trustpay-splash-icon.jpg';
@@ -2456,29 +2457,20 @@ function ConnectedWalletModal({ isOpen, onClose, userTonAddress, onDisconnect, l
           </button>
         </div>
 
-        {/* Sculpted Full-Pill Disconnect Button */}
-        <button
-          type="button"
-          onClick={handleDisconnectClick}
-          disabled={isDisconnecting}
-          className={`w-full h-11 px-4 rounded-full border font-extrabold text-[12.5px] flex items-center justify-center gap-2 active:scale-[0.97] transition-all cursor-pointer disabled:opacity-50 ${
-            isDark
-              ? 'bg-rose-500/14 border-rose-500/35 text-rose-300 hover:bg-rose-500/22'
-              : 'bg-rose-50 border-rose-200/90 text-rose-600 hover:bg-rose-100/80'
-          }`}
-        >
-          {isDisconnecting ? (
-            <>
-              <Loader2 size={15} className="animate-spin text-rose-500" />
-              <span>{lang === 'bn' ? 'ডিসকানেক্ট হচ্ছে...' : 'Disconnecting...'}</span>
-            </>
-          ) : (
-            <>
-              <LogOut size={15} strokeWidth={2.4} />
-              <span>{lang === 'bn' ? 'ওয়ালেট ডিসকানেক্ট করুন' : 'Disconnect Wallet'}</span>
-            </>
-          )}
-        </button>
+        {/* Sculpted Full-Pill Hold-to-Confirm Disconnect Button */}
+        <HoldToConfirmButton
+          variant="full"
+          showMeta={true}
+          durationMs={1100}
+          darkMode={isDark}
+          lang={lang}
+          icon={LogOut}
+          size={15}
+          loading={isDisconnecting}
+          label={lang === 'bn' ? 'ধরে ওয়ালেট ডিসকানেক্ট করুন' : 'Hold to Disconnect Wallet'}
+          completedLabel={lang === 'bn' ? 'ডিসকানেক্ট হচ্ছে...' : 'Disconnected'}
+          onConfirm={handleDisconnectClick}
+        />
 
         {/* Clean Close Link */}
         <button
@@ -5035,13 +5027,17 @@ function SupportPage({
                   {lang === 'bn' ? 'স্ক্রিনশট / ছবি (ঐচ্ছিক)' : 'Screenshot (Optional)'}
                 </label>
                 {supportImagePreview && (
-                  <button
-                    type="button"
-                    onClick={() => setSupportImagePreview(null)}
-                    className="text-[10.5px] font-bold text-rose-500 hover:underline cursor-pointer"
-                  >
-                    {lang === 'bn' ? 'মুছে ফেলুন' : 'Remove'}
-                  </button>
+                  <HoldToConfirmButton
+                    variant="pill"
+                    durationMs={650}
+                    darkMode={darkMode}
+                    lang={lang}
+                    size={10.5}
+                    label={lang === 'bn' ? 'ধরে মুছুন' : 'Hold to Remove'}
+                    completedLabel={lang === 'bn' ? 'মুছেছে' : 'Removed'}
+                    className="h-6 px-2.5 text-[10px]"
+                    onConfirm={() => setSupportImagePreview(null)}
+                  />
                 )}
               </div>
 
@@ -5062,13 +5058,17 @@ function SupportPage({
                       {lang === 'bn' ? 'সাবমিট করলে সরাসরি সাপোর্ট টিমে যাবে' : 'Will be sent directly to support team'}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setSupportImagePreview(null)}
-                    className="w-7 h-7 rounded-full bg-rose-500 text-white flex items-center justify-center shrink-0 cursor-pointer active:scale-90 transition-transform"
-                  >
-                    <X size={14} strokeWidth={2.5} />
-                  </button>
+                  <HoldToConfirmButton
+                    variant="icon"
+                    durationMs={650}
+                    darkMode={darkMode}
+                    lang={lang}
+                    icon={X}
+                    size={13.5}
+                    label={lang === 'bn' ? 'ছবি মুছুন' : 'Remove screenshot'}
+                    className="w-8 h-8 rounded-full"
+                    onConfirm={() => setSupportImagePreview(null)}
+                  />
                 </div>
               ) : (
                 <label className={`w-full py-3 px-3 rounded-2xl border border-dashed flex items-center justify-center gap-2 text-xs font-bold cursor-pointer transition-all ${

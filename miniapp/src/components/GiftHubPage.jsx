@@ -44,6 +44,7 @@ import {
 } from '../api';
 import { SnowClaimCelebration } from './TrustPayWinter';
 import GiftShareStudio from './GiftShareStudio';
+import HoldToConfirmButton from './HoldToConfirmButton';
 import wisteriaCascadeArt from '../assets/wisteria-cascade-art.webp';
 import lotusLineArt from '../assets/lotus-line-art.webp';
 
@@ -147,9 +148,7 @@ export default function GiftHubPage({
   const [loadingMine, setLoadingMine] = useState(false);
   const [mineLoadedOnce, setMineLoadedOnce] = useState(false);
   const [cancellingCode, setCancellingCode] = useState('');
-  const [confirmCancelCode, setConfirmCancelCode] = useState('');
   const [deletingCode, setDeletingCode] = useState('');
-  const [confirmDeleteCode, setConfirmDeleteCode] = useState('');
   const [revealedPwCode, setRevealedPwCode] = useState('');
   const [sharingCode, setSharingCode] = useState('');
   const [shareStudioGift, setShareStudioGift] = useState(null);
@@ -552,7 +551,6 @@ export default function GiftHubPage({
       const res = await cancelGiftCheque(uid, code);
       if (res?.success) {
         playSound('success');
-        setConfirmCancelCode('');
         await loadMyGifts();
         if (typeof reloadData === 'function') reloadData();
         if (typeof window.reloadGlobalData === 'function') window.reloadGlobalData();
@@ -572,7 +570,6 @@ export default function GiftHubPage({
       const res = await deleteGiftChequeHistory(uid, code);
       if (res?.success) {
         playSound('success');
-        setConfirmDeleteCode('');
         setMyGifts((prev) => prev.filter((item) => item.code !== code));
       }
     } catch (err) {
@@ -1502,13 +1499,21 @@ export default function GiftHubPage({
                                   {row.verifying ? <Loader2 size={11} className="animate-spin" /> : row.verifiedChannel ? <Check size={11} /> : <ShieldCheck size={11} />}
                                   <span>{row.verifiedChannel ? 'OK' : (lang === 'bn' ? 'চেক' : 'Verify')}</span>
                                 </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleRemoveTaskRow(row.id)}
-                                  className="w-8 h-8.5 rounded-lg bg-rose-500/15 text-rose-500 flex items-center justify-center shrink-0 cursor-pointer active:scale-90"
-                                >
-                                  <Trash2 size={12.5} />
-                                </button>
+                                <HoldToConfirmButton
+                                  variant="icon"
+                                  durationMs={700}
+                                  darkMode={darkMode}
+                                  lang={lang}
+                                  icon={Trash2}
+                                  size={12.5}
+                                  label={lang === 'bn' ? 'টাস্ক মুছুন' : 'Remove task'}
+                                  ariaLabel={lang === 'bn' ? 'চ্যানেল টাস্ক মুছতে চেপে ধরে রাখুন' : 'Hold to remove channel task'}
+                                  className="w-8 h-8.5 rounded-lg"
+                                  onConfirm={() => {
+                                    playSound('tap');
+                                    handleRemoveTaskRow(row.id);
+                                  }}
+                                />
                               </div>
                               {row.verifiedChannel && (
                                 <p className="text-[10px] font-bold text-emerald-500 px-0.5 truncate">
@@ -1636,8 +1641,6 @@ export default function GiftHubPage({
           ) : (
             myGifts.map((g) => {
               const pct = Math.min(100, Math.round(((g.claimedCount || 0) / Math.max(1, g.maxUsers || 1)) * 100));
-              const isConfirming = confirmCancelCode === g.code;
-              const isConfirmingDelete = confirmDeleteCode === g.code;
               const canPermanentDelete = g.status === 'completed' || g.status === 'cancelled';
               return (
                 <div key={g.code} className={`rounded-[22px] border p-3.5 space-y-2.5 animate-in fade-in duration-150 ${cardSurface}`}>
@@ -1691,56 +1694,23 @@ export default function GiftHubPage({
                       </span>
 
                       {canPermanentDelete && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            playSound('tap');
-                            setConfirmDeleteCode(isConfirmingDelete ? '' : g.code);
-                          }}
-                          aria-label={lang === 'bn' ? 'স্থায়ীভাবে ডিলিট করুন' : 'Delete permanently'}
-                          className={`w-7 h-7 rounded-full border flex items-center justify-center cursor-pointer active:scale-90 transition ${
-                            isConfirmingDelete
-                              ? 'bg-rose-600 border-rose-500 text-white shadow-sm'
-                              : (darkMode ? 'bg-rose-500/12 border-rose-500/25 text-rose-300 hover:bg-rose-500/20' : 'bg-rose-50 border-rose-200 text-rose-500 hover:bg-rose-100')
-                          }`}
-                        >
-                          <Trash2 size={12.5} />
-                        </button>
+                        <HoldToConfirmButton
+                          variant="pill"
+                          durationMs={1050}
+                          darkMode={darkMode}
+                          lang={lang}
+                          icon={Trash2}
+                          size={11}
+                          loading={deletingCode === g.code}
+                          label={lang === 'bn' ? 'ডিলিট' : 'Delete'}
+                          completedLabel={lang === 'bn' ? 'মুছেছে' : 'Deleted'}
+                          ariaLabel={lang === 'bn' ? 'স্থায়ীভাবে ডিলিট করতে চেপে ধরে রাখুন' : 'Hold to delete permanently'}
+                          className="h-7 px-2.5 text-[10px]"
+                          onConfirm={() => handleDeleteMyGiftHistory(g.code)}
+                        />
                       )}
                     </div>
                   </div>
-
-                  {canPermanentDelete && isConfirmingDelete && (
-                    <div className={`p-2 rounded-xl border flex items-center justify-between gap-2 animate-in fade-in duration-150 ${
-                      darkMode ? 'bg-rose-950/40 border-rose-500/35' : 'bg-rose-50 border-rose-200'
-                    }`}>
-                      <span className={`text-[10.5px] font-bold leading-tight ${darkMode ? 'text-rose-200' : 'text-rose-800'}`}>
-                        {lang === 'bn'
-                          ? 'স্থায়ীভাবে ডিলিট করবেন? আর ফিরিয়ে আনা যাবে না।'
-                          : 'Delete permanently? Cannot be undone.'}
-                      </span>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => { playSound('tap'); setConfirmDeleteCode(''); }}
-                          className={`px-2.5 h-7 rounded-full text-[10px] font-bold cursor-pointer ${
-                            darkMode ? 'bg-white/10 text-slate-300' : 'bg-white text-slate-600 border border-slate-200'
-                          }`}
-                        >
-                          {lang === 'bn' ? 'না' : 'No'}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={deletingCode === g.code}
-                          onClick={() => handleDeleteMyGiftHistory(g.code)}
-                          className="px-3 h-7 rounded-full bg-rose-600 text-white text-[10.5px] font-black flex items-center gap-1 cursor-pointer active:scale-95 disabled:opacity-60"
-                        >
-                          {deletingCode === g.code ? <Loader2 size={11} className="animate-spin" /> : <Trash2 size={11} />}
-                          <span>{lang === 'bn' ? 'ডিলিট' : 'Delete'}</span>
-                        </button>
-                      </div>
-                    </div>
-                  )}
 
                   <div>
                     <div className="flex items-center justify-between text-[10.5px] font-bold mb-1">
@@ -1797,16 +1767,21 @@ export default function GiftHubPage({
                             <span>{lang === 'bn' ? 'পাস' : 'Pass'}</span>
                           </button>
                         )}
-                        <button
-                          type="button"
-                          onClick={() => { playSound('tap'); setConfirmCancelCode(isConfirming ? '' : g.code); }}
-                          className={`h-8 rounded-full text-[10.5px] font-extrabold flex items-center justify-center gap-1 border cursor-pointer active:scale-95 ${
-                            darkMode ? 'bg-rose-500/12 border-rose-500/30 text-rose-300' : 'bg-rose-50 border-rose-200 text-rose-600'
-                          }`}
-                        >
-                          <XCircle size={11.5} />
-                          <span>{lang === 'bn' ? 'রিফান্ড' : 'Refund'}</span>
-                        </button>
+                        <HoldToConfirmButton
+                          variant="pill"
+                          durationMs={1100}
+                          darkMode={darkMode}
+                          lang={lang}
+                          icon={XCircle}
+                          size={11.5}
+                          loading={cancellingCode === g.code}
+                          label={lang === 'bn' ? 'রিফান্ড' : 'Refund'}
+                          holdingLabel={lang === 'bn' ? 'ধরে রাখুন' : 'Hold...'}
+                          completedLabel={lang === 'bn' ? 'রিফান্ডড' : 'Refunded'}
+                          ariaLabel={lang === 'bn' ? `৳${Number(g.remainingPoolBdt || 0).toFixed(2)} রিফান্ড করতে চেপে ধরে রাখুন` : `Hold to refund ৳${Number(g.remainingPoolBdt || 0).toFixed(2)}`}
+                          className="w-full h-8 px-2 text-[10.5px]"
+                          onConfirm={() => handleCancelMyGift(g.code)}
+                        />
                       </div>
 
                       {g.hasPassword && revealedPwCode === g.code && (
@@ -1840,27 +1815,6 @@ export default function GiftHubPage({
                               <span>{copiedKey === `pw_${g.code}` ? 'OK' : (lang === 'bn' ? 'কপি' : 'Copy')}</span>
                             </button>
                           )}
-                        </div>
-                      )}
-
-                      {isConfirming && (
-                        <div className={`p-2 rounded-xl border flex items-center justify-between gap-2 animate-in fade-in duration-150 ${
-                          darkMode ? 'bg-rose-950/35 border-rose-500/35' : 'bg-rose-50 border-rose-200'
-                        }`}>
-                          <span className={`text-[10.5px] font-bold ${darkMode ? 'text-rose-200' : 'text-rose-800'}`}>
-                            {lang === 'bn'
-                              ? `৳${Number(g.remainingPoolBdt || 0).toFixed(2)} ফেরত নেবেন?`
-                              : `Refund ৳${Number(g.remainingPoolBdt || 0).toFixed(2)}?`}
-                          </span>
-                          <button
-                            type="button"
-                            disabled={cancellingCode === g.code}
-                            onClick={() => handleCancelMyGift(g.code)}
-                            className="px-3 h-7 rounded-full bg-rose-600 text-white text-[10.5px] font-black flex items-center gap-1 cursor-pointer active:scale-95"
-                          >
-                            {cancellingCode === g.code ? <Loader2 size={11} className="animate-spin" /> : null}
-                            <span>{lang === 'bn' ? 'নিশ্চিত' : 'Confirm'}</span>
-                          </button>
                         </div>
                       )}
                     </div>
