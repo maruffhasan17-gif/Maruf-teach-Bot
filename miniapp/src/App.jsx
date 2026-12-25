@@ -6860,7 +6860,7 @@ export default function App() {
     }
   };
 
-  // Safety fallback: index.html dismisses #splash-loader cleanly after the ~2.5s SVG Logo Draw reveal (or Skip)
+  // Safety fallback: index.html dismisses #splash-loader cleanly after the ~2.5s SVG Logo Draw reveal
   useEffect(() => {
     const startedAt = typeof window !== 'undefined' && window.__TP_SPLASH_START__ ? window.__TP_SPLASH_START__ : Date.now();
     const maxDisplayMs = 3400;
@@ -6870,6 +6870,7 @@ export default function App() {
         window.__TP_DISMISS_SPLASH__(false);
         return;
       }
+      document.documentElement.classList.remove('tp-splash-active');
       const splash = document.getElementById('splash-loader');
       if (splash) {
         splash.style.opacity = '0';
