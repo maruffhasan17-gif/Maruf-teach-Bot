@@ -18,6 +18,7 @@ import SettingsPage from './components/SettingsPage';
 import NftPassesPage from './components/NftPassesPage';
 import HoldToConfirmButton from './components/HoldToConfirmButton';
 import SearchExpand from './components/SearchExpand';
+import NewYear2027Overlay from './components/NewYear2027Overlay';
 import { isHapticEnabled, isSoundEnabled, installGlobalHapticGuard, applyGraphicsModeToDom } from './utils/appPreferences';
 import { installMindControlGuide, notifyMindControlPageSwitch } from './utils/mindControlGuide';
 import splashBrandIcon from './assets/trustpay-splash-icon.jpg';
@@ -8442,6 +8443,9 @@ export default function App() {
           />
         )}
         </div>
+
+        {/* ONE-TIME NEW YEAR 2027 CELEBRATION OVERLAY (Jan 1 00:00 BD -> Jan 5 24:00 BD; repeat preview for Boss 8799135330) */}
+        <NewYear2027Overlay userId={user?.id} lang={lang} />
 
         {/* ONE-TIME ANIMATED MONEY RECEIVED POPUP CARD */}
         <MoneyReceivedPopupModal
