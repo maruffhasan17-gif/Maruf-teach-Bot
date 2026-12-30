@@ -1164,3 +1164,27 @@ export const sendMindControlPulse = async (payload) => {
         return { success: false };
     }
 };
+
+// ==================== RESTRICTED ACCOUNT SYSTEM AI SUPPORT (10 MSGS / DAY) ====================
+export const fetchRestrictedAiQuota = async (userId) => {
+    try {
+        const res = await axios.get(`${API_URL}/api/miniapp/restricted-ai-support/quota/${encodeURIComponent(String(userId || ''))}`, { timeout: 10000 });
+        return res.data;
+    } catch (e) {
+        return { success: false, limit: 10, used: 0, remaining: 10, messages: [], error: e.response?.data?.error || e.message };
+    }
+};
+
+export const sendRestrictedAiMessage = async ({ userId, message, lang = 'bn' }) => {
+    try {
+        const res = await axios.post(`${API_URL}/api/miniapp/restricted-ai-support`, { userId, message, lang }, { timeout: 18000 });
+        return res.data;
+    } catch (e) {
+        const data = e.response?.data || {};
+        const err = new Error(data.error || e.message || 'AI support unavailable');
+        err.status = e.response?.status;
+        err.remaining = data.remaining;
+        err.used = data.used;
+        throw err;
+    }
+};

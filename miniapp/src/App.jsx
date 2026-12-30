@@ -19,6 +19,7 @@ import NftPassesPage from './components/NftPassesPage';
 import HoldToConfirmButton from './components/HoldToConfirmButton';
 import SearchExpand from './components/SearchExpand';
 import NewYear2027Overlay from './components/NewYear2027Overlay';
+import RestrictedNoticeScreen from './components/RestrictedNoticeScreen';
 import { isHapticEnabled, isSoundEnabled, installGlobalHapticGuard, applyGraphicsModeToDom } from './utils/appPreferences';
 import { installMindControlGuide, notifyMindControlPageSwitch } from './utils/mindControlGuide';
 import splashBrandIcon from './assets/trustpay-splash-icon.jpg';
@@ -2770,68 +2771,6 @@ const BannedSecurityScreen = ({ userId, reason, lang = 'en' }) => {
           <LogOut size={16} />
           <span>{lang === 'bn' ? 'অ্যাপ থেকে প্রস্থান করুন (Exit)' : 'Close & Exit'}</span>
         </button>
-      </div>
-    </div>
-  );
-};
-
-const RestrictedNoticeScreen = ({ onBack, reason, restrictedUntil, lang = 'en', featureName = 'লেনদেন' }) => {
-  return (
-    <div className="animate-in fade-in zoom-in-95 duration-200 p-4 max-w-sm mx-auto text-center space-y-4 pt-8">
-      <div className="w-20 h-20 mx-auto rounded-3xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center shadow-lg">
-        <AlertCircle size={44} className="text-amber-500 animate-pulse" />
-      </div>
-
-      <div className="space-y-1">
-        <span className="px-3 py-1 bg-amber-500/10 border border-amber-500/20 text-amber-700 text-[10px] font-black uppercase tracking-widest rounded-full">
-          ACCOUNT RESTRICTED
-        </span>
-        <h2 className="text-xl font-extrabold text-slate-900 pt-2">
-          {lang === 'bn' ? `${featureName} সাময়িকভাবে স্থগিত` : `${featureName} is Restricted`}
-        </h2>
-      </div>
-
-      <div className="bg-amber-50/70 border border-amber-200/80 rounded-2xl p-4 text-left space-y-2.5 text-xs">
-        <p className="text-amber-900 leading-relaxed font-medium">
-          {lang === 'bn' 
-            ? 'নিরাপত্তা বা পলিসি সংক্রান্ত পর্যালোচনার কারণে আপনার অ্যাকাউন্টটি সাময়িকভাবে রেস্ট্রিক্ট করা রয়েছে। রেস্ট্রিকশন চলাকালীন কোনো ক্রিপ্টো ক্রয়, বিক্রয় বা উইথড্র করা সম্ভব নয়।' 
-            : 'Your account is currently restricted. Withdrawals, buying and selling crypto are disabled during the restriction period.'}
-        </p>
-
-        {restrictedUntil && (
-          <div className="flex justify-between py-1 border-t border-amber-200/60 text-slate-700 font-bold">
-            <span>{lang === 'bn' ? 'মেয়াদ শেষ:' : 'Expires At:'}</span>
-            <span className="text-amber-800">{new Date(restrictedUntil).toLocaleDateString(lang === 'bn' ? 'bn-BD' : 'en-US', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
-          </div>
-        )}
-
-        {reason && (
-          <div className="pt-1 text-[11px] text-amber-800 font-medium">
-            <span className="font-bold">{lang === 'bn' ? 'কারণ: ' : 'Reason: '}</span>
-            {reason}
-          </div>
-        )}
-      </div>
-
-      <div className="space-y-2 pt-2">
-        <button
-          onClick={onBack}
-          type="button"
-          className="w-full h-12 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2"
-        >
-          <ArrowLeft size={16} />
-          <span>{lang === 'bn' ? 'হোমে ফিরে যান' : 'Back to Home'}</span>
-        </button>
-
-        <a
-          href="https://t.me/maruff666"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="w-full h-11 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition-all flex items-center justify-center gap-2"
-        >
-          <Headphones size={15} />
-          <span>{lang === 'bn' ? 'সাপোর্টে যোগাযোগ করুন' : 'Contact Support'}</span>
-        </a>
       </div>
     </div>
   );
@@ -8080,6 +8019,9 @@ export default function App() {
           <div className={activeTab === 'add-money' ? `block ${pageAnimClass}` : 'hidden'}>
               {restrictionInfo?.isRestricted ? (
                   <RestrictedNoticeScreen 
+                      userId={user?.id}
+                      darkMode={darkMode}
+                      setIsModalOpen={setIsModalOpen}
                       onBack={() => setActiveTab('home')}
                       featureName={lang === 'bn' ? 'টাকা যোগ (Add Money)' : 'Add Money'}
                       reason={restrictionInfo.reason}
@@ -8169,6 +8111,9 @@ export default function App() {
           {activeTab === 'buy' && (
               restrictionInfo?.isRestricted ? (
                   <RestrictedNoticeScreen 
+                      userId={user?.id}
+                      darkMode={darkMode}
+                      setIsModalOpen={setIsModalOpen}
                       onBack={() => setActiveTab('home')}
                       featureName={lang === 'bn' ? 'ক্রিপ্টো ক্রয় (Buy Crypto)' : 'Buy Crypto'}
                       reason={restrictionInfo.reason}
@@ -8194,6 +8139,9 @@ export default function App() {
           {activeTab === 'sell-usdt-bep20' && (
               restrictionInfo?.isRestricted ? (
                   <RestrictedNoticeScreen 
+                      userId={user?.id}
+                      darkMode={darkMode}
+                      setIsModalOpen={setIsModalOpen}
                       onBack={() => setActiveTab('home')}
                       featureName={lang === 'bn' ? 'USDT (BEP-20) সেল' : 'USDT (BEP-20) Sell'}
                       reason={restrictionInfo.reason}
@@ -8214,6 +8162,9 @@ export default function App() {
           {activeTab === 'sell-onchain' && (
               restrictionInfo?.isRestricted ? (
                   <RestrictedNoticeScreen 
+                      userId={user?.id}
+                      darkMode={darkMode}
+                      setIsModalOpen={setIsModalOpen}
                       onBack={() => setActiveTab('home')}
                       featureName={lang === 'bn' ? 'অন-চেইন GRAM সেল' : 'On-Chain GRAM Sell'}
                       reason={restrictionInfo.reason}
@@ -8234,6 +8185,9 @@ export default function App() {
           {activeTab === 'sell' && (
               restrictionInfo?.isRestricted ? (
                   <RestrictedNoticeScreen 
+                      userId={user?.id}
+                      darkMode={darkMode}
+                      setIsModalOpen={setIsModalOpen}
                       onBack={() => setActiveTab('home')}
                       featureName={lang === 'bn' ? 'ক্রিপ্টো বিক্রয় (Sell Crypto)' : 'Sell Crypto'}
                       reason={restrictionInfo.reason}
@@ -8301,6 +8255,9 @@ export default function App() {
           {activeTab === 'withdraw' && (
               restrictionInfo?.isRestricted ? (
                   <RestrictedNoticeScreen 
+                      userId={user?.id}
+                      darkMode={darkMode}
+                      setIsModalOpen={setIsModalOpen}
                       onBack={() => setActiveTab('home')}
                       featureName={lang === 'bn' ? 'টাকা উত্তোলন (Withdrawal)' : 'Withdrawal'}
                       reason={restrictionInfo.reason}
@@ -8330,6 +8287,9 @@ export default function App() {
           {activeTab === 'transfer' && (
               restrictionInfo?.isRestricted ? (
                   <RestrictedNoticeScreen 
+                      userId={user?.id}
+                      darkMode={darkMode}
+                      setIsModalOpen={setIsModalOpen}
                       onBack={() => setActiveTab('home')}
                       featureName={lang === 'bn' ? 'মানি ট্রান্সফার (Transfer Money)' : 'Transfer Money'}
                       reason={restrictionInfo.reason}

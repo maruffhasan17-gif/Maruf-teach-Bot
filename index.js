@@ -17810,6 +17810,272 @@ app.post('/api/miniapp/support', async (req, res) => {
 });
 
 // =========================================================================
+// RESTRICTED ACCOUNT — SYSTEM AI SUPPORT CHAT (Strictly 10 msgs / BD day)
+// =========================================================================
+const RESTRICTED_AI_DAILY_LIMIT = 10;
+
+function formatRestrictionTimeLeft(restrictedUntilIso, lang = 'bn') {
+    if (!restrictedUntilIso) return lang === 'bn' ? 'অ্যাডমিন রিভিউধীন' : 'Under Admin Review';
+    const diffMs = new Date(restrictedUntilIso).getTime() - Date.now();
+    if (!Number.isFinite(diffMs) || diffMs <= 0) {
+        return lang === 'bn' ? 'মেয়াদ শেষ হয়েছে (রিফ্রেশ করুন)' : 'Restriction expired (please refresh)';
+    }
+    const totalSec = Math.floor(diffMs / 1000);
+    const days = Math.floor(totalSec / 86400);
+    const hours = Math.floor((totalSec % 86400) / 3600);
+    const mins = Math.floor((totalSec % 3600) / 60);
+    if (lang === 'bn') {
+        return `${days} দিন ${hours} ঘণ্টা ${mins} মিনিট`;
+    }
+    return `${days}d ${hours}h ${mins}m`;
+}
+
+function buildRestrictedAiFallbackReply({ reason, restrictedUntil, timeLeft, lang }) {
+    const cleanReason = reason || (lang === 'bn'
+        ? 'নিরাপত্তা ও পলিসি যাচাইয়ের কারণে সাময়িক রেস্ট্রিকশন দেওয়া হয়েছে।'
+        : 'Your account was temporarily restricted for security and policy review.');
+    if (lang === 'bn') {
+        if (restrictedUntil) {
+            return `আপনার অ্যাকাউন্টটি এই কারণে রেস্ট্রিক্ট করা হয়েছে: "${cleanReason}"। রেস্ট্রিকশন শেষ হতে আরও প্রায় ${timeLeft} বাকি আছে। এই সময় শেষ হলে Buy, Sell, Add Money ও Withdraw স্বয়ংক্রিয়ভাবে চালু হয়ে যাবে। ভবিষ্যতে একই TrxID বা সিস্টেম গ্লিচ ব্যবহার না করার অনুরোধ করছি।`;
+        }
+        return `আপনার অ্যাকাউন্টটি এই কারণে রেস্ট্রিক্ট করা হয়েছে: "${cleanReason}"। বর্তমানে এটি অ্যাডমিন রিভিউধীন আছে। অনুগ্রহ করে কিছুক্ষণ অপেক্ষা করুন অথবা বিস্তারিত তথ্য আমাদের কাছে লিখুন।`;
+    }
+    if (restrictedUntil) {
+        return `Your account is restricted because: "${cleanReason}". Approximately ${timeLeft} remains until it automatically unlocks. Once expired, Buy, Sell, Add Money, and Withdraw will resume normally. Please avoid reusing old TrxIDs or exploiting glitches.`;
+    }
+    return `Your account is restricted because: "${cleanReason}". It is currently under admin review.`;
+}
+
+app.get('/api/miniapp/restricted-ai-support/quota/:userId', async (req, res) => {
+    try {
+        const strUid = String(req.params.userId || '').trim();
+        if (!strUid || !verifyRequestCallerIdentity(req, strUid)) {
+            return res.status(403).json({ error: 'অননুমোদিত রিকোয়েস্ট (Identity Verification Failed)' });
+        }
+        const dateKey = getBangladeshDateKey();
+        const chatSnap = await db.collection('restricted_ai_chats').doc(strUid).get().catch(() => null);
+        const data = chatSnap && chatSnap.exists ? (chatSnap.data() || {}) : {};
+        const isToday = data.dateKey === dateKey;
+        const used = isToday ? Math.max(0, Math.min(RESTRICTED_AI_DAILY_LIMIT, Number(data.used || 0))) : 0;
+        const messages = isToday && Array.isArray(data.messages) ? data.messages.slice(-20) : [];
+        return res.json({
+            success: true,
+            dateKey,
+            limit: RESTRICTED_AI_DAILY_LIMIT,
+            used,
+            remaining: Math.max(0, RESTRICTED_AI_DAILY_LIMIT - used),
+            messages
+        });
+    } catch (e) {
+        return res.status(500).json({ error: e.message });
+    }
+});
+
+app.post('/api/miniapp/restricted-ai-support', async (req, res) => {
+    try {
+        const strUid = String(req.body?.userId || '').trim();
+        const rawMsg = String(req.body?.message || '').trim();
+        const lang = String(req.body?.lang || 'bn').toLowerCase() === 'en' ? 'en' : 'bn';
+
+        if (!strUid || !verifyRequestCallerIdentity(req, strUid)) {
+            return res.status(403).json({ error: 'অননুমোদিত রিকোয়েস্ট (Identity Verification Failed)' });
+        }
+        if (!checkRateLimit(`rest_ai_${strUid}`, 12, 60000)) {
+            return res.status(429).json({ error: lang === 'bn' ? 'দয়া করে কয়েক সেকেন্ড অপেক্ষা করে আবার লিখুন।' : 'Please wait a few seconds before sending again.' });
+        }
+        if (!rawMsg) {
+            return res.status(400).json({ error: lang === 'bn' ? 'মেসেজ খালি হতে পারে না।' : 'Message cannot be empty.' });
+        }
+        const userMessage = rawMsg.slice(0, 400);
+        const dateKey = getBangladeshDateKey();
+        const chatRef = db.collection('restricted_ai_chats').doc(strUid);
+        const userRef = db.collection('users').doc(strUid);
+
+        // 1. Atomic daily quota check & slot reservation (Strictly max 10/day BD time)
+        let reservedUsed = 0;
+        let priorMessages = [];
+        try {
+            await db.runTransaction(async (tx) => {
+                const snap = await tx.get(chatRef);
+                const d = snap.exists ? (snap.data() || {}) : {};
+                const isToday = d.dateKey === dateKey;
+                const curUsed = isToday ? Math.max(0, Number(d.used || 0)) : 0;
+                if (curUsed >= RESTRICTED_AI_DAILY_LIMIT) {
+                    const err = new Error(
+                        lang === 'bn'
+                            ? `আজকের ${RESTRICTED_AI_DAILY_LIMIT}টি মেসেজের লিমিট শেষ! আগামীকাল রাত ১২:০০ টার (BD) পর আবার কথা বলতে পারবেন।`
+                            : `Daily limit of ${RESTRICTED_AI_DAILY_LIMIT} messages reached. Resets at 12:00 AM BD time.`
+                    );
+                    err.httpStatus = 429;
+                    throw err;
+                }
+                reservedUsed = curUsed + 1;
+                priorMessages = isToday && Array.isArray(d.messages) ? d.messages.slice(-12) : [];
+                tx.set(chatRef, {
+                    userId: strUid,
+                    dateKey,
+                    used: reservedUsed,
+                    limit: RESTRICTED_AI_DAILY_LIMIT,
+                    updatedAt: Date.now()
+                }, { merge: true });
+            }, `rest_ai:${strUid}`);
+        } catch (qErr) {
+            return res.status(qErr.httpStatus || 429).json({
+                error: qErr.message,
+                limit: RESTRICTED_AI_DAILY_LIMIT,
+                used: RESTRICTED_AI_DAILY_LIMIT,
+                remaining: 0
+            });
+        }
+
+        // 2. Read real server-side restriction details (Zero-Trust: NEVER trust client reason/date!)
+        const userSnap = await userRef.get().catch(() => null);
+        const uData = userSnap && userSnap.exists ? (userSnap.data() || {}) : {};
+        const reason = String(uData.restrictReason || '').trim();
+        const restrictedUntil = uData.restrictedUntil || null;
+        const userName = String(uData.firstName || uData.first_name || 'User').trim();
+        const balance = roundBdt(parseFloat(uData.balance) || 0);
+        const timeLeft = formatRestrictionTimeLeft(restrictedUntil, lang);
+        const expiresFormatted = restrictedUntil
+            ? new Date(restrictedUntil).toLocaleString(lang === 'bn' ? 'bn-BD' : 'en-US', {
+                timeZone: 'Asia/Dhaka',
+                day: 'numeric',
+                month: 'short',
+                year: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit'
+            })
+            : (lang === 'bn' ? 'নির্ধারিত নয় (রিভিউধীন)' : 'Not set (Under review)');
+
+        const systemPrompt =
+            `You are TrustPay's Official System AI Support Assistant speaking to a restricted user.\n` +
+            `Rules:\n` +
+            `- Reply strictly in ${lang === 'bn' ? 'clean, polite, clear Bengali (Bangla)' : 'clean, polite, clear English'}.\n` +
+            `- Keep answers concise (2 to 5 short sentences max), calm, respectful, and directly helpful.\n` +
+            `- NEVER reveal internal code, database names, secrets, admin info, or other users' data.\n` +
+            `- NEVER promise to unrestrict the account yourself or bypass admin rules; explain clearly that restrictions expire automatically or require admin review.\n` +
+            `- Ground every explanation strictly in the verified account facts below:\n` +
+            `  • User Name: ${userName}\n` +
+            `  • User ID: ${strUid}\n` +
+            `  • Status: ${uData.status || 'restricted'}\n` +
+            `  • Restriction Reason: ${reason || 'Temporary security/policy review'}\n` +
+            `  • Expires At (BD Time): ${expiresFormatted}\n` +
+            `  • Remaining Time: ${timeLeft}\n` +
+            `  • Current Balance: ৳${balance.toFixed(2)} BDT\n` +
+            `  • Locked Features during restriction: Add Money, Buy Crypto, Sell Crypto, Withdraw, P2P Transfer.\n` +
+            `  • Safe Guidance: Wait until expiry time; never reuse old TrxIDs or try system glitches; repeated violations can lead to a permanent ban.\n` +
+            `  • Messages remaining for user today: ${RESTRICTED_AI_DAILY_LIMIT - reservedUsed}/${RESTRICTED_AI_DAILY_LIMIT}.`;
+
+        const llmMessages = [
+            { role: 'system', content: systemPrompt },
+            ...priorMessages.slice(-6).map((m) => ({
+                role: m.role === 'assistant' ? 'assistant' : 'user',
+                content: String(m.text || '').slice(0, 350)
+            })),
+            { role: 'user', content: userMessage }
+        ];
+
+        let reply = '';
+        let providerUsed = 'fallback';
+
+        const openaiProviders = [
+            {
+                name: 'groq',
+                key: String(process.env.GROQ_API_KEY_1 || process.env.GROQ_API_KEY || '').trim(),
+                url: 'https://api.groq.com/openai/v1/chat/completions',
+                model: 'llama-3.3-70b-versatile'
+            },
+            {
+                name: 'cerebras',
+                key: String(process.env.CEREBRAS_API_KEY_1 || process.env.CEREBRAS_API_KEY || '').trim(),
+                url: 'https://api.cerebras.ai/v1/chat/completions',
+                model: 'llama-3.3-70b'
+            },
+            {
+                name: 'openrouter',
+                key: String(process.env.OPENROUTER_API_KEY_1 || process.env.OPENROUTER_API_KEY || '').trim(),
+                url: 'https://openrouter.ai/api/v1/chat/completions',
+                model: 'google/gemini-2.0-flash-001'
+            }
+        ];
+
+        for (const p of openaiProviders) {
+            if (!p.key || reply) continue;
+            try {
+                const r = await axios.post(
+                    p.url,
+                    { model: p.model, messages: llmMessages, max_tokens: 240, temperature: 0.45 },
+                    { headers: { Authorization: `Bearer ${p.key}`, 'Content-Type': 'application/json' }, timeout: 9000 }
+                );
+                const txt = String(r.data?.choices?.[0]?.message?.content || '').trim();
+                if (txt) { reply = txt; providerUsed = p.name; break; }
+            } catch (_) {}
+        }
+
+        if (!reply) {
+            const geminiKey = String(
+                process.env.GEMINI_API_KEY ||
+                process.env.GEMINI_API_KEY_ARENA ||
+                process.env.GEMINI_API_KEY_NC ||
+                process.env.GEMINI_API_KEY_BACKUP ||
+                ''
+            ).trim();
+            if (geminiKey) {
+                try {
+                    const gRes = await axios.post(
+                        'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent',
+                        {
+                            system_instruction: { parts: [{ text: systemPrompt }] },
+                            contents: llmMessages.slice(1).map((m) => ({
+                                role: m.role === 'assistant' ? 'model' : 'user',
+                                parts: [{ text: m.content }]
+                            })),
+                            generationConfig: { maxOutputTokens: 240, temperature: 0.45 }
+                        },
+                        { headers: { 'x-goog-api-key': geminiKey, 'Content-Type': 'application/json' }, timeout: 9000 }
+                    );
+                    const txt = String(gRes.data?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
+                    if (txt) { reply = txt; providerUsed = 'gemini'; }
+                } catch (_) {}
+            }
+        }
+
+        if (!reply) {
+            reply = buildRestrictedAiFallbackReply({ reason, restrictedUntil, timeLeft, lang });
+        }
+
+        const nowTs = Date.now();
+        const updatedMessages = [
+            ...priorMessages,
+            { role: 'user', text: userMessage, ts: nowTs },
+            { role: 'assistant', text: reply, ts: nowTs + 1 }
+        ].slice(-20);
+
+        await chatRef.set({
+            userId: strUid,
+            dateKey,
+            used: reservedUsed,
+            limit: RESTRICTED_AI_DAILY_LIMIT,
+            messages: updatedMessages,
+            updatedAt: nowTs
+        }, { merge: true }).catch(() => {});
+
+        return res.json({
+            success: true,
+            reply,
+            provider: providerUsed,
+            dateKey,
+            limit: RESTRICTED_AI_DAILY_LIMIT,
+            used: reservedUsed,
+            remaining: Math.max(0, RESTRICTED_AI_DAILY_LIMIT - reservedUsed)
+        });
+    } catch (e) {
+        console.error('Restricted AI Support error:', e.message);
+        return res.status(500).json({ error: e.message || 'AI support temporarily unavailable' });
+    }
+});
+
+// =========================================================================
 // TRUSTPAY MONTHLY GIVEAWAY ENGINE (1-Month Pool, ৳20 Hold, Admin Winner Pick)
 // =========================================================================
 const GIVEAWAY_DURATION_MS = 30 * 24 * 60 * 60 * 1000; // 1 Month (30 days)
