@@ -773,7 +773,7 @@ async function loadConfig() {
 }
 loadConfig();
 const ALLOWED_BOT_CONFIG_KEYS = new Set([
-    'adminBkash', 'adminNagad', 'adminRocket', 'adminUpay',
+    'adminBkash', 'adminNagad', 'adminRocket', 'adminUpay', 'addMoneyEnabled',
     'adminGroupId', 'withdrawGroupId', 'payoutGroupId', 'dataGroupId', 'logGroupId',
     'withdrawEnabled', 'bkashWithdrawEnabled', 'nagadWithdrawEnabled',
     'withdrawDisabledNotice', 'bkashDisabledNotice', 'nagadDisabledNotice',
@@ -789,7 +789,7 @@ async function saveConfig(newConf) {
     const filtered = {};
     for (const [k, v] of Object.entries(newConf)) {
         if (!ALLOWED_BOT_CONFIG_KEYS.has(k)) continue;
-        if (k === 'withdrawEnabled' || k === 'bkashWithdrawEnabled' || k === 'nagadWithdrawEnabled' || k === 'maintenanceMode' || k === 'autoSwapEnabled' || k === 'autoPayoutEnabled') {
+        if (k === 'withdrawEnabled' || k === 'bkashWithdrawEnabled' || k === 'nagadWithdrawEnabled' || k === 'addMoneyEnabled' || k === 'maintenanceMode' || k === 'autoSwapEnabled' || k === 'autoPayoutEnabled') {
             filtered[k] = Boolean(v);
         } else if (typeof v === 'string') {
             filtered[k] = v.slice(0, 1000);
@@ -1644,7 +1644,12 @@ async function computeFullLedgerProvenance(strUserId, uData = {}) {
         }
     }
 
-    const sumDeposits = Math.max(sumDepositsCollection, docAddMoney);
+    const sumDeposits = (docAddMoney > sumDepositsCollection + 1)
+        ? roundBdt(sumDepositsCollection)
+        : Math.max(sumDepositsCollection, docAddMoney);
+    if (docAddMoney > sumDepositsCollection + 1) {
+        console.warn(`[ProvenanceAudit] Deposit counter mismatch for ${strUserId}: counter=৳${docAddMoney} vs verified_docs=৳${sumDepositsCollection}`);
+    }
 
     // B) Crypto Sells credited to BDT (includes BEP-20 USDT totalBdt + TON/GRAM estimatedTk/actualTk)
     const seenSellIds = new Set();
@@ -12135,9 +12140,36 @@ app.get('/api/settings', (req, res) => {
 });
 
 
+function isAddMoneyGatewayOpen(paymentMethod) {
+    const cfg = botConfig || {};
+    if (cfg.addMoneyEnabled === false) {
+        return { ok: false, error: 'অ্যাড মানি (Add Money) বর্তমানে সাময়িকভাবে বন্ধ রয়েছে।' };
+    }
+    const pm = String(paymentMethod || 'bKash').toLowerCase();
+    const validPhone = (n) => /^01[3-9]\d{8}$/.test(String(n || '').replace(/\s+/g, '').trim());
+    if (pm.includes('nagad')) {
+        const n = (!cfg.adminNagad || cfg.adminNagad === '01878580320') ? '' : String(cfg.adminNagad);
+        if (!validPhone(n)) {
+            return { ok: false, error: 'নগদ (Nagad) অ্যাড মানি বর্তমানে সাময়িকভাবে বন্ধ রয়েছে।' };
+        }
+    } else {
+        const b = String(cfg.adminBkash || '');
+        if (!validPhone(b)) {
+            return { ok: false, error: 'বিকাশ (bKash) অ্যাড মানি বর্তমানে সাময়িকভাবে বন্ধ রয়েছে।' };
+        }
+    }
+    return { ok: true };
+}
+
 app.post('/api/miniapp/add-money', async (req, res) => {
     let { userId, amount, paymentMethod, trxId } = req.body;
     if (!userId) return res.status(400).json({ error: 'User ID is required' });
+
+    // 0. Strict Backend Add-Money Off-Switch (blocks replays even when admin number is 01xxxxxxxx)
+    const addMoneyGate = isAddMoneyGatewayOpen(paymentMethod);
+    if (!addMoneyGate.ok) {
+        return res.status(403).json({ error: addMoneyGate.error });
+    }
 
     // 1. Rate Limit check (max 30 requests/min per user)
     if (!checkRateLimit(`add_money_${userId}`, 30, 60000)) {
@@ -12233,6 +12265,35 @@ app.post('/api/miniapp/add-money', async (req, res) => {
 
         // Zero-Trust: Always credit the ACTUAL verified SMS amount (prevents ±1 BDT rounding exploitation)
         amount = verifiedAmount;
+
+        // HARD DUPLICATE LOCK: Check deposits & miniapp_buys BEFORE crediting (blocks old unclaimed TrxID replays!)
+        const [existingDepSnap, existingBuySnap] = await Promise.all([
+            db.collection('deposits').doc(trxId).get().catch(() => null),
+            db.collection('miniapp_buys').doc(trxId).get().catch(() => null)
+        ]);
+        if ((existingDepSnap && existingDepSnap.exists) || (existingBuySnap && existingBuySnap.exists)) {
+            await db.collection('verified_trx').doc(trxId).set({
+                id: trxId,
+                trxId,
+                claimed: true,
+                reconciledReason: 'duplicate_blocked_on_replay_attempt',
+                lastReplayAttemptBy: String(userId),
+                lastReplayAttemptAt: Date.now()
+            }, { merge: true }).catch(() => {});
+            const mem = inMemoryVerifiedTrx.get(trxId);
+            if (mem) mem.claimed = true;
+            const alertGrp = (botConfig || {}).dataGroupId || (botConfig || {}).adminGroupId;
+            if (alertGrp && bot) {
+                bot.sendMessage(
+                    alertGrp,
+                    `🚨 <b>TrxID Replay Attempt Blocked!</b>\n👤 User: <code>${escapeHtml(userId)}</code>\n#️⃣ TrxID: <code>${escapeHtml(trxId)}</code>\n💰 Attempted: <b>৳${amount} BDT</b>\n🛡 পুরনো ব্যবহৃত TrxID ব্লক করে স্থায়ীভাবে লক করা হয়েছে।`,
+                    { parse_mode: 'HTML' }
+                ).catch(() => {});
+            }
+            return res.status(400).json({
+                error: 'এই Transaction ID টি ইতিমধ্যে ব্যবহার করা হয়েছে!'
+            });
+        }
 
         // MATCH! Claim TrxID and instantly add money to user's balance!
         await markVerifiedTrxClaimed(verifiedRecord, trxId, userId);
@@ -13181,6 +13242,11 @@ app.post('/api/miniapp/buy', async (req, res) => {
     let { userId, asset, amount, totalBdt, paymentMethod, trxId, receiveAddress } = req.body;
     if (!userId) return res.status(400).json({ error: 'User ID is required' });
 
+    const addMoneyGateBuy = isAddMoneyGatewayOpen(paymentMethod);
+    if (!addMoneyGateBuy.ok) {
+        return res.status(403).json({ error: addMoneyGateBuy.error });
+    }
+
     // 1. Rate Limit check
     if (!checkRateLimit(`buy_trx_${userId}`, 30, 60000)) {
         return res.status(429).json({ error: 'খুব বেশি রিকোয়েস্ট পাঠানো হয়েছে। দয়া করে কয়েক সেকেন্ড অপেক্ষা করুন।' });
@@ -13262,6 +13328,23 @@ app.post('/api/miniapp/buy', async (req, res) => {
         }
         // Always credit actual verified SMS amount
         totalBdt = verifiedAmount;
+
+        // HARD DUPLICATE LOCK: Block replay even if verified_trx.claimed was stale/false
+        const [existingBuyDepSnap, existingBuyDocSnap] = await Promise.all([
+            db.collection('deposits').doc(trxId).get().catch(() => null),
+            db.collection('miniapp_buys').doc(trxId).get().catch(() => null)
+        ]);
+        if ((existingBuyDepSnap && existingBuyDepSnap.exists) || (existingBuyDocSnap && existingBuyDocSnap.exists)) {
+            await db.collection('verified_trx').doc(trxId).set({
+                id: trxId,
+                trxId,
+                claimed: true,
+                reconciledReason: 'duplicate_blocked_on_buy_replay'
+            }, { merge: true }).catch(() => {});
+            const mem = inMemoryVerifiedTrx.get(trxId);
+            if (mem) mem.claimed = true;
+            return res.status(400).json({ error: "এই Transaction ID টি ইতিমধ্যে ব্যবহার করা হয়েছে!" });
+        }
 
         // MATCH!
         await markVerifiedTrxClaimed(verifiedRecord, trxId, userId);
@@ -13531,11 +13614,19 @@ async function handleIncomingSmsWebhook(req, res) {
 
         const { trxId, amount, provider, senderPhone } = parsed;
 
-        // Preserve claimed status if this TrxID was already claimed (prevents duplicate webhook retries from resetting claimed)
+        // Preserve claimed status if this TrxID was already claimed OR already exists in deposits/miniapp_buys
         const existingMem = inMemoryVerifiedTrx.get(trxId);
         const verifiedRef = db.collection('verified_trx').doc(trxId);
-        const existingDoc = await verifiedRef.get().catch(() => null);
-        const alreadyClaimed = Boolean(existingMem?.claimed || (existingDoc && existingDoc.exists && existingDoc.data()?.claimed));
+        const [existingDoc, existingDepDoc, existingBuyCheckDoc] = await Promise.all([
+            verifiedRef.get().catch(() => null),
+            db.collection('deposits').doc(trxId).get().catch(() => null),
+            db.collection('miniapp_buys').doc(trxId).get().catch(() => null)
+        ]);
+        const alreadyUsedInLedger = Boolean(
+            (existingDepDoc && existingDepDoc.exists) ||
+            (existingBuyCheckDoc && existingBuyCheckDoc.exists && ['completed', 'verified'].includes(String(existingBuyCheckDoc.data()?.status || '').toLowerCase()))
+        );
+        const alreadyClaimed = Boolean(existingMem?.claimed || (existingDoc && existingDoc.exists && existingDoc.data()?.claimed) || alreadyUsedInLedger);
 
         // 1. Save to in-memory store immediately
         const memItem = {
@@ -15153,6 +15244,7 @@ app.get('/api/miniapp/public-payouts', async (req, res) => {
             const d = doc.data() || {};
             const st = String(d.status || '').toLowerCase();
             const asset = String(d.asset || 'GRAM').toUpperCase();
+            if (d.type === 'add_money' || asset === 'BDT') continue;
             if (st === 'completed' || st === 'paid' || st === 'verified') {
                 const cryptoVal = Number(d.amount || 0);
                 const bdtVal = roundBdt(parseFloat(d.totalBdt || d.bdtAmount) || 0);
@@ -19696,7 +19788,210 @@ To receive your payout, please send your *TON Address* now:`;
     }
 }, 15000); // Check every 15 seconds
 
+// Permanent Boot-Time TrxID Replay Shield + One-Time Enforcement for 8811047621 (DK736JCEWP replay)
+async function reconcileUsedTrxAndEnforceReplayCaseOnce() {
+    // 1. ALWAYS-ON: Lock every verified_trx document that already exists in deposits or miniapp_buys
+    let lockedCount = 0;
+    try {
+        const [vtSnap, depSnap, buySnap] = await Promise.all([
+            db.collection('verified_trx').get().catch(() => ({ docs: [] })),
+            db.collection('deposits').get().catch(() => ({ docs: [] })),
+            db.collection('miniapp_buys').get().catch(() => ({ docs: [] }))
+        ]);
+
+        const usedTrxSet = new Set();
+        const usedByMap = new Map();
+        for (const d of (depSnap?.docs || [])) {
+            const data = d.data() || {};
+            const tid = normalizeTrxId(data.trxId || d.id);
+            if (tid) {
+                usedTrxSet.add(tid);
+                if (data.userId) usedByMap.set(tid, String(data.userId));
+            }
+        }
+        for (const b of (buySnap?.docs || [])) {
+            const data = b.data() || {};
+            const st = String(data.status || '').toLowerCase();
+            if (data.type === 'add_money' || st === 'completed' || st === 'verified' || st === 'pending') {
+                const tid = normalizeTrxId(data.trxId || b.id);
+                if (tid) {
+                    usedTrxSet.add(tid);
+                    if (data.userId && !usedByMap.has(tid)) usedByMap.set(tid, String(data.userId));
+                }
+            }
+        }
+
+        for (const doc of (vtSnap?.docs || [])) {
+            const d = doc.data() || {};
+            const tid = normalizeTrxId(d.trxId || doc.id);
+            if (!tid || d.claimed === true) continue;
+            if (usedTrxSet.has(tid)) {
+                await db.collection('verified_trx').doc(doc.id).set({
+                    id: doc.id,
+                    trxId: tid,
+                    claimed: true,
+                    claimedBy: d.claimedBy || usedByMap.get(tid) || 'reconciled',
+                    reconciledReason: 'boot_replay_shield_locked',
+                    reconciledAt: Date.now()
+                }, { merge: true }).catch(() => {});
+                const mem = inMemoryVerifiedTrx.get(tid);
+                if (mem) mem.claimed = true;
+                lockedCount += 1;
+            }
+        }
+        if (lockedCount > 0) {
+            console.log(`[ReplayShield] 🔒 Locked ${lockedCount} previously unclaimed already-deposited TrxID(s) in verified_trx!`);
+        }
+    } catch (err) {
+        console.warn('[ReplayShield] Boot lock error:', err.message);
+    }
+
+    // 2. ONE-TIME ENFORCEMENT: Restrict 8811047621 until Jan 1, 2027 (end of day BD) & deduct replayed ৳20.00
+    try {
+        const migRef = db.collection('config').doc('migrations');
+        const migSnap = await migRef.get().catch(() => null);
+        if (migSnap && migSnap.exists && migSnap.data()?.enforce_replay_8811047621_20261230_v1 === true) {
+            return;
+        }
+
+        const targetUid = '8811047621';
+        const deductBdt = 20;
+        const restrictedUntilIso = '2027-01-01T23:59:59+06:00';
+        const reasonBn = 'পুরনো bKash TrxID (DK736JCEWP, তারিখ ০৭/১১/২০২৬) পুনরায় ব্যবহার করে সিস্টেম গ্লিচের মাধ্যমে অতিরিক্ত ৳20.00 নেওয়ার চেষ্টার কারণে আপনার অ্যাকাউন্টটি ১ জানুয়ারি ২০২৭ পর্যন্ত রেস্ট্রিক্ট করা হয়েছে এবং অবৈধ ৳20.00 ব্যালেন্স থেকে কর্তন করা হয়েছে।';
+
+        const userRef = db.collection('users').doc(targetUid);
+        const uSnap = await userRef.get().catch(() => null);
+        if (!uSnap || !uSnap.exists) {
+            return;
+        }
+
+        // 2a. If his pending withdrawal (e.g. ৳31.1 bKash) is still pending, cancel/reject it atomically first so it is never paid out
+        let canceledPendingAmt = 0;
+        const wdSnap = await db.collection('fiat_withdrawals')
+            .where('userId', 'in', [targetUid, Number(targetUid)])
+            .get()
+            .catch(() => ({ docs: [] }));
+        for (const wDoc of (wdSnap?.docs || [])) {
+            const wData = wDoc.data() || {};
+            if (String(wData.status || '').toLowerCase() === 'pending') {
+                const rej = await doRejectWithdraw(
+                    wDoc.id,
+                    targetUid,
+                    0,
+                    'পুরনো TrxID (DK736JCEWP) পুনর্ব্যবহার করে অবৈধ ব্যালেন্স তোলার চেষ্টায় বাতিল করা হয়েছে।'
+                ).catch(() => ({ ok: false }));
+                if (rej && rej.ok) {
+                    canceledPendingAmt = roundBdt(canceledPendingAmt + (parseFloat(wData.amount) || 0));
+                }
+            }
+        }
+        const pendingFallback = uSnap.data()?.fiatWithdrawPending;
+        if (canceledPendingAmt === 0 && pendingFallback && String(pendingFallback.status || '').toLowerCase() === 'pending') {
+            const rejFb = await doRejectWithdraw(
+                pendingFallback.id || null,
+                targetUid,
+                0,
+                'পুরনো TrxID (DK736JCEWP) পুনর্ব্যবহার করে অবৈধ ব্যালেন্স তোলার চেষ্টায় বাতিল করা হয়েছে।'
+            ).catch(() => ({ ok: false }));
+            if (rejFb && rejFb.ok) {
+                canceledPendingAmt = roundBdt(canceledPendingAmt + (parseFloat(pendingFallback.amount) || 0));
+            }
+        }
+
+        // 2b. Deduct the replayed ৳20.00 & apply restriction until Jan 1, 2027 atomically
+        let prevBalance = 0;
+        let newBalance = 0;
+        let actualDeducted = 0;
+        await db.runTransaction(async (tx) => {
+            const fresh = await tx.get(userRef);
+            if (!fresh.exists) return;
+            const fd = fresh.data() || {};
+            prevBalance = roundBdt(parseFloat(fd.balance) || 0);
+            actualDeducted = roundBdt(Math.min(prevBalance, deductBdt));
+            newBalance = roundBdt(Math.max(0, prevBalance - deductBdt));
+            const curAdd = roundBdt(parseFloat(fd.totalAddMoneyBdt) || 0);
+            const nextAdd = roundBdt(Math.max(0, curAdd - deductBdt));
+            tx.set(userRef, {
+                balance: newBalance,
+                totalAddMoneyBdt: nextAdd,
+                status: 'restricted',
+                isRestricted: true,
+                restrictedUntil: restrictedUntilIso,
+                restrictReason: reasonBn,
+                statusUpdatedAt: FieldValue.serverTimestamp(),
+                lastBalanceUpdate: FieldValue.serverTimestamp()
+            }, { merge: true });
+        }, `user:${targetUid}`);
+
+        saveUserMasterData(targetUid, {
+            balance: newBalance,
+            status: 'restricted',
+            isRestricted: true,
+            restrictedUntil: restrictedUntilIso,
+            restrictReason: reasonBn
+        });
+        statsCache.timestamp = 0;
+        adminUsersCache.timestamp = 0;
+        balanceAuditCache.delete(targetUid);
+        invalidateOrdersCache();
+
+        await Promise.all([
+            migRef.set({
+                enforce_replay_8811047621_20261230_v1: true,
+                enforce_replay_8811047621_20261230_v1_at: Date.now(),
+                enforce_replay_8811047621_locked_trx_count: lockedCount,
+                enforce_replay_8811047621_prev_bal: prevBalance,
+                enforce_replay_8811047621_new_bal: newBalance,
+                enforce_replay_8811047621_canceled_pending: canceledPendingAmt
+            }, { merge: true }),
+            db.collection('security_logs').add({
+                type: 'TRX_REPLAY_ENFORCEMENT',
+                userId: targetUid,
+                trxId: 'DK736JCEWP',
+                canceledPendingBdt: canceledPendingAmt,
+                deductedBdt: deductBdt,
+                prevBalance,
+                newBalance,
+                restrictedUntil: restrictedUntilIso,
+                lockedTrxCount: lockedCount,
+                timestamp: Date.now()
+            }).catch(() => {})
+        ]);
+
+        // Notify user with clean, firm Bengali note
+        if (bot) {
+            const userMsg =
+                `<b>⚠️ অ্যাকাউন্ট রেস্ট্রিক্টেড ও ব্যালেন্স সমন্বয়!</b>\n\n` +
+                `<blockquote>` +
+                `📌 <b>কারণ:</b> ${escapeHtml(reasonBn)}\n` +
+                `💵 <b>কর্তনকৃত পরিমাণ:</b> <b>-৳${deductBdt.toFixed(2)} BDT</b>\n` +
+                `💰 <b>বর্তমান ব্যালেন্স:</b> <b>৳${newBalance.toFixed(2)} BDT</b>\n` +
+                `⏳ <b>রেস্ট্রিকশন শেষ:</b> <b>১ জানুয়ারি ২০২৭ (রাত ১১:৫৯ PM)</b>` +
+                `</blockquote>\n\n` +
+                `<i>ভবিষ্যতে ট্রাস্টপের কোনো গ্লিচ বা পুরনো TrxID ব্যবহারের চেষ্টা করলে অ্যাকাউন্টটি স্থায়ীভাবে ব্যান করা হবে। কোনো প্রশ্ন থাকলে সাপোর্টে যোগাযোগ করুন।</i>`;
+            bot.sendMessage(targetUid, userMsg, { parse_mode: 'HTML', ...appOpenMarkup }).catch(() => {});
+
+            const alertGrp = (botConfig || {}).dataGroupId || (botConfig || {}).adminGroupId;
+            if (alertGrp) {
+                const adminSummary =
+                    `<blockquote><b>🛡️ Replay Shield &amp; Penalty Applied!</b>\n\n` +
+                    `🔒 <b>Locked Old TrxIDs:</b> <b>${lockedCount}</b>\n` +
+                    `👤 <b>Restricted User:</b> <code>${targetUid}</code> (Nazmul Hasan)\n` +
+                    `#️⃣ <b>Replayed TrxID:</b> <code>DK736JCEWP</code> (Nov 7, 2026)\n` +
+                    `🚫 <b>Pending Withdraw Canceled:</b> <b>৳${canceledPendingAmt.toFixed(2)} BDT</b>\n` +
+                    `💸 <b>Deducted:</b> <b>-৳${deductBdt.toFixed(2)} BDT</b> (Bal: ৳${prevBalance.toFixed(2)} → ৳${newBalance.toFixed(2)})\n` +
+                    `⏳ <b>Restricted Until:</b> <code>2027-01-01 23:59 BD</code></blockquote>`;
+                bot.sendMessage(alertGrp, adminSummary, { parse_mode: 'HTML' }).catch(() => {});
+            }
+        }
+        console.log(`[ReplayShield] ✅ Enforced restriction until 2027-01-01 & deducted ৳${deductBdt} (actual ৳${actualDeducted}) from ${targetUid}`);
+    } catch (err) {
+        console.warn('[ReplayShield] Enforcement warning:', err.message);
+    }
+}
+
 setTimeout(() => { reconcilePendingTonSellIntents().catch(() => {}); }, 15000);
+setTimeout(() => { reconcileUsedTrxAndEnforceReplayCaseOnce().catch(() => {}); }, 18000);
 setTimeout(() => { reconcileFalselyRestrictedUsersOnce().catch(() => {}); }, 25000);
 setInterval(reconcilePendingTonSellIntents, 45000);
 

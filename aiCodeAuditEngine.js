@@ -110,6 +110,23 @@ const SCAN_RULES = [
         regex: /headers\['x-forwarded-for'\][^\n]*\.split\(\s*['"],['"]\s*\)\[0\]/,
         detailBn: '`x-forwarded-for`-এর বামদিকের (`[0]`) IP নেওয়া হয়েছে যা ক্লায়েন্ট স্পুফ করতে পারে!',
         fixHintBn: 'প্রক্সি-যুক্ত ডানদিকের রিয়েল IP (`getClientIp(req)`) ব্যবহার করুন।'
+    },
+    {
+        id: 'BLIND_DEPOSIT_COUNTER_MAX',
+        severity: 'HIGH',
+        category: 'ATTACK_SURFACE',
+        regex: /const\s+sumDeposits\s*=\s*Math\.max\s*\(\s*sumDepositsCollection\s*,\s*docAddMoney\s*\)/,
+        detailBn: '`Math.max(sumDepositsCollection, docAddMoney)` ডাবল-ক্রেডিট বা TrxID Replay আড়াল করতে পারে!',
+        fixHintBn: 'প্রকৃত `deposits` কালেকশনের যোগফল (`sumDepositsCollection`) ব্যবহার করে অসঙ্গতি লগ করুন।'
+    },
+    {
+        id: 'UNGUARDED_ADD_MONEY_OVERWRITE',
+        severity: 'CRITICAL',
+        category: 'ATTACK_SURFACE',
+        regex: /db\.collection\(['"]deposits['"]\)\.doc\(trxId\)\.set\(/,
+        ignoreRegex: /existingDepSnap|existingBuyDepSnap|replay|duplicate_blocked/i,
+        detailBn: '`deposits/{trxId}.set(...)` সরাসরি ওভাররাইট করছে — আগে থেকে ডকুমেন্ট আছে কি না তা নিশ্চিত করতে হবে!',
+        fixHintBn: 'অ্যাড-মানি/বাই ক্লেইমের আগে `deposits/{trxId}` ও `miniapp_buys/{trxId}` অস্তিত্ব চেক করে ব্লক করুন।'
     }
 ];
 
