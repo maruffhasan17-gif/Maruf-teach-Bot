@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, ShieldAlert, Clock, Send, X, Bot, Loader2, FileText } from 'lucide-react';
+import { ArrowLeft, ShieldAlert, Send, X, Bot, Loader2, ChevronRight, Lock, Sparkles, CalendarClock } from 'lucide-react';
 import { fetchRestrictedAiQuota, sendRestrictedAiMessage } from '../api';
 
 function computeCountdown(restrictedUntil) {
@@ -11,6 +11,7 @@ function computeCountdown(restrictedUntil) {
   const totalSec = Math.floor(diff / 1000);
   return {
     expired: diff <= 0,
+    totalSec,
     days: Math.floor(totalSec / 86400),
     hours: Math.floor((totalSec % 86400) / 3600),
     minutes: Math.floor((totalSec % 3600) / 60),
@@ -58,11 +59,14 @@ export default function RestrictedNoticeScreen({
     };
   }, [chatOpen, setIsModalOpen]);
 
+  // Fetch quota softly on mount so the AI Support card shows live remaining count
   useEffect(() => {
-    if (!chatOpen || !userId) return;
+    if (!userId) return;
     let alive = true;
-    setLoadingQuota(true);
-    setChatError('');
+    if (chatOpen) {
+      setLoadingQuota(true);
+      setChatError('');
+    }
     fetchRestrictedAiQuota(userId)
       .then((res) => {
         if (!alive) return;
@@ -73,7 +77,7 @@ export default function RestrictedNoticeScreen({
         }
       })
       .finally(() => {
-        if (alive) setLoadingQuota(false);
+        if (alive && chatOpen) setLoadingQuota(false);
       });
     return () => { alive = false; };
   }, [chatOpen, userId]);
@@ -127,178 +131,320 @@ export default function RestrictedNoticeScreen({
     }
   };
 
-  // Explicit inline colors so global html.dark amber/slate overrides NEVER ruin contrast
-  const surfaceBg = darkMode ? 'rgba(20, 22, 36, 0.92)' : 'rgba(255, 255, 255, 0.96)';
-  const surfaceBorder = darkMode ? 'rgba(148, 163, 184, 0.16)' : 'rgba(15, 23, 42, 0.08)';
-  const tileBg = darkMode ? 'rgba(30, 33, 52, 0.95)' : 'rgba(241, 245, 249, 0.95)';
-  const tileBorder = darkMode ? 'rgba(148, 163, 184, 0.18)' : 'rgba(15, 23, 42, 0.07)';
+  // Smooth circular ring progress (ticks visibly on seconds + hours window)
+  const ringRadius = 62;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const secProgress = countdown && !countdown.expired ? (countdown.seconds / 60) : 0;
+  const ringDashOffset = ringCircumference * (1 - Math.max(0.06, secProgress));
+
+  // Explicit colors immune to global html.dark overrides
+  const outerBorder = darkMode ? 'rgba(167, 139, 250, 0.22)' : 'rgba(109, 40, 217, 0.14)';
+  const bodySurface = darkMode ? '#131524' : '#FFFFFF';
+  const bodyText = darkMode ? '#E2E8F0' : '#1E293B';
   const textPrimary = darkMode ? '#F8FAFC' : '#0F172A';
   const textSecondary = darkMode ? '#94A3B8' : '#64748B';
-  const textBody = darkMode ? '#E2E8F0' : '#334155';
+  const seamBg = darkMode ? '#090B14' : '#F6F4FF';
+  const dashColor = darkMode ? 'rgba(148, 163, 184, 0.20)' : 'rgba(100, 116, 139, 0.20)';
+  const tileBg = darkMode ? 'rgba(30, 33, 52, 0.96)' : '#F4F5F9';
+  const tileBorder = darkMode ? 'rgba(148, 163, 184, 0.16)' : 'rgba(15, 23, 42, 0.07)';
   const accentViolet = '#7C3AED';
-  const statusBg = darkMode ? 'rgba(244, 63, 94, 0.14)' : 'rgba(244, 63, 94, 0.09)';
-  const statusBorder = darkMode ? 'rgba(251, 113, 133, 0.30)' : 'rgba(225, 29, 72, 0.22)';
+  const statusBg = darkMode ? 'rgba(244, 63, 94, 0.16)' : 'rgba(244, 63, 94, 0.10)';
+  const statusBorder = darkMode ? 'rgba(251, 113, 133, 0.30)' : 'rgba(225, 29, 72, 0.20)';
   const statusText = darkMode ? '#FDA4AF' : '#BE123C';
 
   return (
-    <div className="px-4 pt-6 pb-8 max-w-sm mx-auto space-y-4">
-      {/* Compact Header */}
-      <div className="text-center space-y-2.5">
-        <div
-          className="w-14 h-14 mx-auto rounded-2xl flex items-center justify-center"
-          style={{
-            background: statusBg,
-            border: `1px solid ${statusBorder}`,
-            boxShadow: darkMode ? '0 10px 28px rgba(0,0,0,0.35)' : '0 8px 24px rgba(190,18,60,0.08)'
-          }}
-        >
-          <ShieldAlert size={28} style={{ color: statusText }} />
-        </div>
+    <div className="px-4 pt-3 pb-10 max-w-sm mx-auto space-y-3.5">
+      <style>{`
+        @keyframes tpRestPulse {
+          0%, 100% { transform: scale(1); opacity: 1; }
+          50% { transform: scale(1.45); opacity: 0.45; }
+        }
+        @keyframes tpRestShimmer {
+          0% { transform: translateX(-110%) skewX(-18deg); }
+          100% { transform: translateX(220%) skewX(-18deg); }
+        }
+      `}</style>
 
-        <div>
-          <span
-            className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase"
-            style={{
-              background: statusBg,
-              border: `1px solid ${statusBorder}`,
-              color: statusText
-            }}
-          >
-            {isBn ? 'অ্যাকাউন্ট রেস্ট্রিক্টেড' : 'ACCOUNT RESTRICTED'}
-          </span>
-          <h2
-            className="text-[19px] font-extrabold tracking-tight mt-2"
-            style={{ color: textPrimary }}
-          >
-            {isBn ? `${featureName} স্থগিত` : `${featureName} Paused`}
-          </h2>
-        </div>
-      </div>
-
-      {/* HIGHLIGHT CARD 1: Countdown Timer */}
+      {/* UNIFIED VAULT STATUS PASS */}
       <div
-        className="rounded-2xl p-4 space-y-3"
+        className="rounded-[28px] overflow-hidden relative"
         style={{
-          background: surfaceBg,
-          border: `1px solid ${surfaceBorder}`,
-          boxShadow: darkMode ? '0 12px 32px rgba(0,0,0,0.32)' : '0 10px 30px rgba(15,23,42,0.06)'
+          border: `1px solid ${outerBorder}`,
+          boxShadow: darkMode
+            ? '0 22px 50px rgba(0, 0, 0, 0.50), 0 0 0 1px rgba(124, 58, 237, 0.10)'
+            : '0 20px 44px rgba(91, 33, 182, 0.14), 0 4px 14px rgba(15, 23, 42, 0.04)'
         }}
       >
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-1.5">
-            <Clock size={14} style={{ color: accentViolet }} />
-            <span className="text-[11px] font-bold uppercase tracking-wide" style={{ color: textSecondary }}>
-              {isBn ? 'আনলক হতে বাকি' : 'Unlocks In'}
-            </span>
-          </div>
-          {formattedExpiry && (
-            <span className="text-[11px] font-semibold" style={{ color: textPrimary }}>
-              {formattedExpiry}
-            </span>
-          )}
-        </div>
+        {/* TOP HERO STAGE — Signature Deep Royal Violet Pass */}
+        <div
+          className="relative px-5 pt-4 pb-6 overflow-hidden"
+          style={{
+            background: 'radial-gradient(120% 90% at 15% 0%, #6D28D9 0%, #2E1065 48%, #130926 100%)'
+          }}
+        >
+          {/* Subtle Ambient Light Orbs */}
+          <div
+            className="pointer-events-none absolute -top-12 -right-10 w-36 h-36 rounded-full"
+            style={{ background: 'radial-gradient(circle, rgba(244,63,94,0.34) 0%, transparent 70%)' }}
+          />
+          <div
+            className="pointer-events-none absolute -bottom-16 -left-12 w-40 h-40 rounded-full"
+            style={{ background: 'radial-gradient(circle, rgba(167,139,250,0.28) 0%, transparent 70%)' }}
+          />
 
-        {countdown && !countdown.expired ? (
-          <div className="grid grid-cols-4 gap-2">
-            {[
-              { label: isBn ? 'দিন' : 'DAYS', value: pad2(countdown.days) },
-              { label: isBn ? 'ঘণ্টা' : 'HRS', value: pad2(countdown.hours) },
-              { label: isBn ? 'মিনিট' : 'MIN', value: pad2(countdown.minutes) },
-              { label: isBn ? 'সেকেন্ড' : 'SEC', value: pad2(countdown.seconds) }
-            ].map((item) => (
+          {/* Top Bar */}
+          <div className="relative flex items-center justify-between">
+            <div
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full"
+              style={{
+                background: 'rgba(244, 63, 94, 0.18)',
+                border: '1px solid rgba(251, 113, 133, 0.35)'
+              }}
+            >
+              <span
+                className="w-1.5 h-1.5 rounded-full"
+                style={{ background: '#FB7185', animation: 'tpRestPulse 1.8s ease-in-out infinite' }}
+              />
+              <span className="text-[9.5px] font-extrabold uppercase tracking-widest" style={{ color: '#FFE4E6' }}>
+                {isBn ? 'সিকিউরিটি হোল্ড' : 'SECURITY HOLD'}
+              </span>
+            </div>
+
+            <div
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[9.5px] font-bold"
+              style={{
+                background: 'rgba(255, 255, 255, 0.10)',
+                border: '1px solid rgba(255, 255, 255, 0.14)',
+                color: '#DDD6FE'
+              }}
+            >
+              <Lock size={10} />
+              <span>{countdown && !countdown.expired ? (isBn ? 'অটো আনলক' : 'AUTO-UNLOCK') : (isBn ? 'রিভিউধীন' : 'REVIEW')}</span>
+            </div>
+          </div>
+
+          {/* Center Circular Countdown Dial */}
+          <div className="relative flex flex-col items-center mt-5">
+            <div className="relative w-[156px] h-[156px] flex items-center justify-center">
+              <svg width="156" height="156" viewBox="0 0 156 156" className="-rotate-90">
+                <defs>
+                  <linearGradient id="tpRestRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stopColor="#C4B5FD" />
+                    <stop offset="55%" stopColor="#A855F7" />
+                    <stop offset="100%" stopColor="#FB7185" />
+                  </linearGradient>
+                </defs>
+                <circle
+                  cx="78"
+                  cy="78"
+                  r={ringRadius}
+                  fill="rgba(255,255,255,0.04)"
+                  stroke="rgba(255,255,255,0.12)"
+                  strokeWidth="7"
+                />
+                <circle
+                  cx="78"
+                  cy="78"
+                  r={ringRadius}
+                  fill="none"
+                  stroke="url(#tpRestRingGrad)"
+                  strokeWidth="7"
+                  strokeLinecap="round"
+                  strokeDasharray={ringCircumference}
+                  strokeDashoffset={countdown && !countdown.expired ? ringDashOffset : ringCircumference * 0.25}
+                  style={{ transition: 'stroke-dashoffset 0.85s cubic-bezier(0.22, 1, 0.36, 1)' }}
+                />
+              </svg>
+
+              {/* Center Dial Readout */}
+              <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-3">
+                {countdown && !countdown.expired ? (
+                  <>
+                    <div className="flex items-center gap-1 leading-none">
+                      <span className="text-[28px] font-black tracking-tight tabular-nums" style={{ color: '#FFFFFF' }}>
+                        {pad2(countdown.days)}
+                      </span>
+                      <span className="text-[11px] font-bold uppercase" style={{ color: '#C4B5FD' }}>
+                        {isBn ? 'দিন' : 'd'}
+                      </span>
+                    </div>
+                    <div
+                      className="mt-1.5 text-[15px] font-extrabold tabular-nums tracking-wider"
+                      style={{ color: '#F5F3FF' }}
+                    >
+                      {pad2(countdown.hours)}:{pad2(countdown.minutes)}:{pad2(countdown.seconds)}
+                    </div>
+                    <span className="mt-1 text-[9px] font-bold uppercase tracking-widest" style={{ color: '#C4B5FD' }}>
+                      {isBn ? 'সময় বাকি' : 'REMAINING'}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <ShieldAlert size={28} style={{ color: '#FDA4AF' }} />
+                    <span className="mt-2 text-[11px] font-extrabold" style={{ color: '#FFFFFF' }}>
+                      {countdown?.expired
+                        ? (isBn ? 'মেয়াদ শেষ' : 'EXPIRED')
+                        : (isBn ? 'রিভিউ চলছে' : 'IN REVIEW')}
+                    </span>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {/* Feature Title & Expiry Pill */}
+            <h2 className="mt-3 text-[18px] font-extrabold tracking-tight text-center" style={{ color: '#FFFFFF' }}>
+              {isBn ? `${featureName} সাময়িক স্থগিত` : `${featureName} Paused`}
+            </h2>
+
+            {formattedExpiry && (
               <div
-                key={item.label}
-                className="rounded-xl py-2.5 text-center"
+                className="mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold"
                 style={{
-                  background: tileBg,
-                  border: `1px solid ${tileBorder}`
+                  background: 'rgba(255, 255, 255, 0.10)',
+                  border: '1px solid rgba(255, 255, 255, 0.16)',
+                  color: '#EDE9FE'
                 }}
               >
-                <div
-                  className="text-xl font-extrabold leading-none tabular-nums"
-                  style={{ color: textPrimary }}
-                >
-                  {item.value}
-                </div>
-                <div
-                  className="text-[9px] font-bold uppercase tracking-wider mt-1"
-                  style={{ color: textSecondary }}
-                >
-                  {item.label}
-                </div>
+                <CalendarClock size={12} style={{ color: '#C4B5FD' }} />
+                <span>{isBn ? `আনলক: ${formattedExpiry}` : `Unlocks ${formattedExpiry}`}</span>
               </div>
-            ))}
+            )}
           </div>
-        ) : (
+        </div>
+
+        {/* PERFORATED TICKET SEAM */}
+        <div className="relative h-5 flex items-center" style={{ background: bodySurface }}>
           <div
-            className="rounded-xl py-2.5 px-3 text-center text-xs font-bold"
-            style={{ background: tileBg, border: `1px solid ${tileBorder}`, color: textPrimary }}
-          >
-            {countdown?.expired
-              ? (isBn ? 'মেয়াদ শেষ হয়েছে — অ্যাপ রিফ্রেশ করুন' : 'Restriction ended — please refresh')
-              : (isBn ? 'অ্যাডমিন পর্যালোচনাধীন' : 'Under Admin Review')}
+            className="absolute -left-2.5 w-5 h-5 rounded-full"
+            style={{ background: seamBg, border: `1px solid ${outerBorder}` }}
+          />
+          <div
+            className="w-full mx-4"
+            style={{ borderTop: `1.5px dashed ${dashColor}` }}
+          />
+          <div
+            className="absolute -right-2.5 w-5 h-5 rounded-full"
+            style={{ background: seamBg, border: `1px solid ${outerBorder}` }}
+          />
+        </div>
+
+        {/* LOWER SECTION — Crisp High-Contrast Reason Card */}
+        <div className="px-5 pt-2 pb-5 space-y-3.5" style={{ background: bodySurface }}>
+          <div className="flex items-start gap-3">
+            <div
+              className="w-1 self-stretch rounded-full shrink-0 mt-0.5"
+              style={{ background: 'linear-gradient(180deg, #7C3AED 0%, #FB7185 100%)' }}
+            />
+            <div className="space-y-1 min-w-0">
+              <div className="text-[10px] font-extrabold uppercase tracking-widest" style={{ color: textSecondary }}>
+                {isBn ? 'রেস্ট্রিকশনের কারণ' : 'POLICY NOTICE'}
+              </div>
+              <p className="text-[13px] leading-[1.6] font-medium" style={{ color: bodyText }}>
+                {reason || (isBn
+                  ? 'নিরাপত্তা যাচাইয়ের কারণে আপনার লেনদেন সাময়িকভাবে স্থগিত রাখা হয়েছে।'
+                  : 'Transactions are temporarily paused for security review.')}
+              </p>
+            </div>
           </div>
-        )}
+
+          {/* Mini Two-Column Status Strip */}
+          <div
+            className="grid grid-cols-2 rounded-2xl overflow-hidden"
+            style={{ background: tileBg, border: `1px solid ${tileBorder}` }}
+          >
+            <div className="px-3 py-2.5" style={{ borderRight: `1px solid ${tileBorder}` }}>
+              <div className="text-[9.5px] font-bold uppercase tracking-wider" style={{ color: textSecondary }}>
+                {isBn ? 'অবস্থা' : 'STATUS'}
+              </div>
+              <div className="text-[12px] font-extrabold mt-0.5" style={{ color: statusText }}>
+                {isBn ? 'সাময়িক সীমিত' : 'Temporary Hold'}
+              </div>
+            </div>
+            <div className="px-3 py-2.5">
+              <div className="text-[9.5px] font-bold uppercase tracking-wider" style={{ color: textSecondary }}>
+                {isBn ? 'পুনরায় চালু' : 'RESOLUTION'}
+              </div>
+              <div className="text-[12px] font-extrabold mt-0.5" style={{ color: textPrimary }}>
+                {countdown && !countdown.expired ? (isBn ? 'স্বয়ংক্রিয়' : 'Auto-Resume') : (isBn ? 'অ্যাডমিন রিভিউ' : 'Admin Review')}
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
 
-      {/* HIGHLIGHT CARD 2: Restriction Reason */}
-      <div
-        className="rounded-2xl p-4 space-y-2"
+      {/* SIGNATURE AI SUPPORT CONCIERGE CARD */}
+      <button
+        type="button"
+        onClick={() => setChatOpen(true)}
+        className="w-full rounded-2xl p-3 flex items-center gap-3 text-left active:scale-[0.985] transition-transform"
         style={{
-          background: surfaceBg,
-          border: `1px solid ${surfaceBorder}`,
-          boxShadow: darkMode ? '0 12px 32px rgba(0,0,0,0.32)' : '0 10px 30px rgba(15,23,42,0.06)'
+          background: bodySurface,
+          border: `1px solid ${outerBorder}`,
+          boxShadow: darkMode ? '0 10px 26px rgba(0,0,0,0.32)' : '0 8px 22px rgba(109,40,217,0.08)'
         }}
       >
-        <div className="flex items-center gap-1.5">
-          <FileText size={14} style={{ color: statusText }} />
-          <span className="text-[11px] font-bold uppercase tracking-wide" style={{ color: textSecondary }}>
-            {isBn ? 'রেস্ট্রিকশনের কারণ' : 'Reason'}
-          </span>
-        </div>
-        <p className="text-[13px] leading-relaxed font-medium" style={{ color: textBody }}>
-          {reason || (isBn
-            ? 'নিরাপত্তা যাচাইয়ের কারণে আপনার লেনদেন সাময়িকভাবে বন্ধ রাখা হয়েছে।'
-            : 'Transactions are temporarily paused for security review.')}
-        </p>
-      </div>
-
-      {/* Clean Actions */}
-      <div className="space-y-2.5 pt-1">
-        <button
-          onClick={onBack}
-          type="button"
-          className="w-full h-12 rounded-2xl font-bold text-sm active:scale-[0.98] transition-transform flex items-center justify-center gap-2"
+        <div
+          className="relative w-11 h-11 rounded-2xl flex items-center justify-center shrink-0"
           style={{
-            background: 'linear-gradient(135deg, #7C3AED 0%, #5B21B6 100%)',
+            background: 'linear-gradient(135deg, #7C3AED 0%, #4F46E5 100%)',
             color: '#FFFFFF',
-            boxShadow: '0 8px 20px rgba(124, 58, 237, 0.28)'
+            boxShadow: '0 6px 16px rgba(124,58,237,0.32)'
           }}
         >
-          <ArrowLeft size={16} />
-          <span>{isBn ? 'হোমে ফিরে যান' : 'Back to Home'}</span>
-        </button>
+          <Bot size={21} />
+          <span
+            className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full"
+            style={{ background: '#10B981', border: `2px solid ${bodySurface}` }}
+          />
+        </div>
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-1.5">
+            <span className="text-[13.5px] font-extrabold truncate" style={{ color: textPrimary }}>
+              {isBn ? 'TrustPay AI সাপোর্ট' : 'TrustPay AI Support'}
+            </span>
+            <Sparkles size={12} style={{ color: '#8B5CF6' }} />
+          </div>
+          <div className="text-[11px] font-medium truncate mt-0.5" style={{ color: textSecondary }}>
+            {isBn
+              ? `কারণ ও সময় জানুন • আজ ${remaining}/${limit} বাকি`
+              : `Ask why & unlock info • ${remaining}/${limit} left`}
+          </div>
+        </div>
+        <div
+          className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
+          style={{ background: tileBg, color: textPrimary }}
+        >
+          <ChevronRight size={17} />
+        </div>
+      </button>
 
-        <button
-          onClick={() => setChatOpen(true)}
-          type="button"
-          className="w-full h-11 rounded-2xl font-bold text-xs active:scale-[0.98] transition-transform flex items-center justify-center gap-2"
+      {/* PRIMARY BACK ACTION */}
+      <button
+        onClick={onBack}
+        type="button"
+        className="relative overflow-hidden w-full h-12 rounded-2xl font-bold text-sm active:scale-[0.985] transition-transform flex items-center justify-center gap-2"
+        style={{
+          background: 'linear-gradient(135deg, #7C3AED 0%, #5B21B6 100%)',
+          color: '#FFFFFF',
+          boxShadow: '0 10px 24px rgba(124, 58, 237, 0.30)'
+        }}
+      >
+        <span
+          className="pointer-events-none absolute inset-y-0 left-0 w-16"
           style={{
-            background: surfaceBg,
-            border: `1px solid ${surfaceBorder}`,
-            color: textPrimary
+            background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.22), transparent)',
+            animation: 'tpRestShimmer 3.6s ease-in-out infinite'
           }}
-        >
-          <Bot size={16} style={{ color: accentViolet }} />
-          <span>{isBn ? 'সাপোর্ট AI-এর সাথে কথা বলুন' : 'Ask TrustPay AI Support'}</span>
-        </button>
-      </div>
+        />
+        <ArrowLeft size={16} />
+        <span>{isBn ? 'হোমে ফিরে যান' : 'Back to Home'}</span>
+      </button>
 
-      {/* Integrated System AI Support Chat Sheet */}
+      {/* INTEGRATED SYSTEM AI SUPPORT CHAT SHEET */}
       {chatOpen && typeof document !== 'undefined' && createPortal(
         <div
           className="fixed inset-0 z-[9999] flex items-end sm:items-center justify-center"
-          style={{ background: 'rgba(2, 6, 23, 0.68)', backdropFilter: 'blur(6px)' }}
+          style={{ background: 'rgba(2, 6, 23, 0.70)', backdropFilter: 'blur(7px)' }}
           onClick={(e) => { if (e.target === e.currentTarget) setChatOpen(false); }}
         >
           <div
@@ -306,28 +452,31 @@ export default function RestrictedNoticeScreen({
             style={{
               height: 'min(82vh, 620px)',
               background: darkMode ? '#0F111E' : '#FFFFFF',
-              border: `1px solid ${surfaceBorder}`,
-              boxShadow: '0 -12px 40px rgba(0,0,0,0.35)'
+              border: `1px solid ${outerBorder}`,
+              boxShadow: '0 -14px 42px rgba(0,0,0,0.40)'
             }}
           >
-            {/* Header */}
+            {/* Chat Header */}
             <div
               className="px-4 py-3.5 flex items-center justify-between"
-              style={{ borderBottom: `1px solid ${surfaceBorder}` }}
+              style={{
+                background: 'linear-gradient(135deg, #4C1D95 0%, #2E1065 100%)',
+                borderBottom: '1px solid rgba(255,255,255,0.10)'
+              }}
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 <div
-                  className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
-                  style={{ background: 'linear-gradient(135deg, #7C3AED 0%, #5B21B6 100%)', color: '#FFFFFF' }}
+                  className="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0"
+                  style={{ background: 'rgba(255,255,255,0.16)', border: '1px solid rgba(255,255,255,0.22)', color: '#FFFFFF' }}
                 >
-                  <Bot size={19} />
+                  <Bot size={20} />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-sm font-extrabold truncate" style={{ color: textPrimary }}>
+                  <div className="text-sm font-extrabold truncate" style={{ color: '#FFFFFF' }}>
                     {isBn ? 'TrustPay সাপোর্ট AI' : 'TrustPay AI Support'}
                   </div>
-                  <div className="text-[11px] font-medium flex items-center gap-1.5" style={{ color: textSecondary }}>
-                    <span className="w-1.5 h-1.5 rounded-full" style={{ background: '#10B981' }} />
+                  <div className="text-[11px] font-medium flex items-center gap-1.5" style={{ color: '#DDD6FE' }}>
+                    <span className="w-1.5 h-1.5 rounded-full" style={{ background: '#34D399' }} />
                     <span>{isBn ? `আজ বাকি: ${remaining}/${limit}` : `${remaining}/${limit} left today`}</span>
                   </div>
                 </div>
@@ -336,7 +485,7 @@ export default function RestrictedNoticeScreen({
                 type="button"
                 onClick={() => setChatOpen(false)}
                 className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
-                style={{ background: tileBg, color: textPrimary }}
+                style={{ background: 'rgba(255,255,255,0.14)', color: '#FFFFFF' }}
                 aria-label="Close"
               >
                 <X size={16} />
@@ -344,22 +493,18 @@ export default function RestrictedNoticeScreen({
             </div>
 
             {/* Messages */}
-            <div className="flex-1 overflow-y-auto px-4 py-3 space-y-2.5">
+            <div className="flex-1 overflow-y-auto px-4 py-3.5 space-y-3">
               {/* Welcome Message */}
               <div className="flex items-end justify-start gap-2">
                 <div
                   className="w-7 h-7 rounded-xl flex items-center justify-center shrink-0"
-                  style={{ background: 'linear-gradient(135deg, #7C3AED 0%, #5B21B6 100%)', color: '#FFFFFF' }}
+                  style={{ background: 'linear-gradient(135deg, #7C3AED 0%, #4F46E5 100%)', color: '#FFFFFF' }}
                 >
                   <Bot size={15} />
                 </div>
                 <div
                   className="max-w-[82%] rounded-2xl rounded-bl-md px-3.5 py-2.5 text-[12.5px] leading-relaxed"
-                  style={{
-                    background: tileBg,
-                    border: `1px solid ${tileBorder}`,
-                    color: textBody
-                  }}
+                  style={{ background: tileBg, border: `1px solid ${tileBorder}`, color: bodyText }}
                 >
                   {isBn
                     ? `হ্যালো! আমি TrustPay AI। আপনার রেস্ট্রিকশনের কারণ ও সময়সীমা আমার কাছে আছে — নিচে প্রশ্ন করুন (দিনে সর্বোচ্চ ${limit}টি মেসেজ)।`
@@ -380,7 +525,7 @@ export default function RestrictedNoticeScreen({
                     {!isUser && (
                       <div
                         className="w-7 h-7 rounded-xl flex items-center justify-center shrink-0"
-                        style={{ background: 'linear-gradient(135deg, #7C3AED 0%, #5B21B6 100%)', color: '#FFFFFF' }}
+                        style={{ background: 'linear-gradient(135deg, #7C3AED 0%, #4F46E5 100%)', color: '#FFFFFF' }}
                       >
                         <Bot size={15} />
                       </div>
@@ -395,7 +540,7 @@ export default function RestrictedNoticeScreen({
                         : {
                             background: tileBg,
                             border: `1px solid ${tileBorder}`,
-                            color: textBody
+                            color: bodyText
                           }}
                     >
                       {m.text}
@@ -408,12 +553,12 @@ export default function RestrictedNoticeScreen({
                 <div className="flex items-end justify-start gap-2">
                   <div
                     className="w-7 h-7 rounded-xl flex items-center justify-center shrink-0"
-                    style={{ background: 'linear-gradient(135deg, #7C3AED 0%, #5B21B6 100%)', color: '#FFFFFF' }}
+                    style={{ background: 'linear-gradient(135deg, #7C3AED 0%, #4F46E5 100%)', color: '#FFFFFF' }}
                   >
                     <Bot size={15} />
                   </div>
                   <div
-                    className="rounded-2xl rounded-tl-md px-3.5 py-2.5 flex items-center gap-2 text-xs font-medium"
+                    className="rounded-2xl rounded-bl-md px-3.5 py-2.5 flex items-center gap-2 text-xs font-medium"
                     style={{ background: tileBg, border: `1px solid ${tileBorder}`, color: textSecondary }}
                   >
                     <Loader2 size={13} className="animate-spin" style={{ color: accentViolet }} />
@@ -458,7 +603,7 @@ export default function RestrictedNoticeScreen({
             {/* Input Bar */}
             <div
               className="px-3 py-3"
-              style={{ borderTop: `1px solid ${surfaceBorder}`, paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}
+              style={{ borderTop: `1px solid ${tileBorder}`, paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}
             >
               {remaining <= 0 ? (
                 <div
