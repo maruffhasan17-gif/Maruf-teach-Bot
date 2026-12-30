@@ -17830,40 +17830,46 @@ function formatRestrictionTimeLeft(restrictedUntilIso, lang = 'bn') {
     return `${days}d ${hours}h ${mins}m`;
 }
 
+function detectUserReplyLang(userMessage, appLang = 'bn') {
+    const s = String(userMessage || '').trim();
+    if (/[\u0980-\u09FF]/.test(s)) return 'bn';
+    if (/\b(hi|hello|hey|help|why|when|what|who|how|balance|unlock|sorry|please|thanks|thank you|good|ok|okay)\b/i.test(s) &&
+        !/\b(keno|kokhon|kivabe|amake|amar|taka|korbo|hobe|accha|bhai|vai|assalam|salam)\b/i.test(s)) {
+        return 'en';
+    }
+    return appLang === 'en' ? 'en' : 'bn';
+}
+
 function buildRestrictedAiFallbackReply({ userMessage = '', reason, restrictedUntil, timeLeft, balance = 0, lang }) {
     const cleanReason = reason || (lang === 'bn'
         ? 'নিরাপত্তা ও পলিসি যাচাইয়ের কারণে সাময়িক রেস্ট্রিকশন দেওয়া হয়েছে।'
         : 'Your account was temporarily restricted for security and policy review.');
-    const q = String(userMessage || '').toLowerCase();
+    const q = String(userMessage || '').trim().toLowerCase();
+    const isGreeting = /^(hi+|hello+|hey+|yo+|salam|assalam|assalamu\s*alaikum|হাই|হ্যালো|সালাম|আসসালামু\s*আলাইকুম|ওই|নমস্কার)[\s!.,?]*$/i.test(q);
+    const isWhy = /কেন|কারণ|কি\s*হইসে|কি\s*হয়েছে|কিসের|why|reason|cause|keno|karon|ki\s*hoise|what\s*happened/.test(q);
+    const isWhen = /কখন|কত|সময়|টাইম|unlock|expire|when|time|date|tarikh|kokhon|kobe|how\s*long/.test(q);
+    const isBal = /ব্যালেন্স|টাকা|balance|money|taka|amount|fund|kat|কাট/.test(q);
+    const isAppeal = /sorry|মাফ|ভুল|appeal|খুলে|আনলক|please|plz|unban|remove|lift|khule/.test(q);
+
     if (lang === 'bn') {
-        if (/কখন|কত|সময়|টাইম|unlock|expire|when|time|date|tarikh/.test(q)) {
-            return restrictedUntil
-                ? `আপনার রেস্ট্রিকশন শেষ হতে আরও প্রায় ${timeLeft} বাকি আছে। নির্ধারিত সময় পার হলেই আপনার অ্যাকাউন্ট স্বয়ংক্রিয়ভাবে আনলক হয়ে যাবে।`
-                : 'বর্তমানে কোনো নির্দিষ্ট মেয়াদ সেট করা নেই — আপনার অ্যাকাউন্টটি অ্যাডমিন পর্যালোচনাধীন রয়েছে।';
-        }
-        if (/ব্যালেন্স|টাকা|balance|money|taka|amount|kat|কাট/.test(q)) {
-            return `আপনার অ্যাকাউন্টে বর্তমান ব্যালেন্স ৳${Number(balance || 0).toFixed(2)} BDT। রেস্ট্রিকশন চলাকালীন লেনদেন স্থগিত থাকলেও এই ব্যালেন্স নিরাপদ থাকবে।`;
-        }
-        if (/sorry|মাফ|ভুল|appeal|খুলে|আনলক|please|help|plz/.test(q)) {
-            return `আপনার অনুরোধটি বুঝতে পেরেছি। আমি নিজে রেস্ট্রিকশন সরাতে পারি না — এটি স্বয়ংক্রিয়ভাবে ${restrictedUntil ? `${timeLeft} পর` : 'অ্যাডমিন রিভিউ শেষে'} খুলে যাবে। ভবিষ্যতে একই TrxID বা সিস্টেম গ্লিচ এড়িয়ে চললে অ্যাকাউন্ট সম্পূর্ণ নিরাপদ থাকবে।`;
-        }
-        if (/hi|hello|হাই|হ্যালো|assalam|সালাম|oi|ওই/.test(q)) {
-            return `হ্যালো! আমি TrustPay সাপোর্ট AI। আপনার অ্যাকাউন্ট রেস্ট্রিকশন, আনলকের সময় (${restrictedUntil ? timeLeft : 'রিভিউধীন'}) বা ব্যালেন্স সম্পর্কে যা জানতে চান জিজ্ঞাসা করুন।`;
-        }
-        return `রেস্ট্রিকশনের কারণ: "${cleanReason}"। ${restrictedUntil ? `আরও প্রায় ${timeLeft} পর অ্যাকাউন্টটি স্বাভাবিকভাবে চালু হবে।` : 'এটি অ্যাডমিন রিভিউধীন রয়েছে।'} অন্য কোনো প্রশ্ন থাকলে লিখুন।`;
+        if (isGreeting) return 'হ্যালো! আমি TrustPay সাপোর্ট AI। বলুন, কীভাবে সাহায্য করতে পারি?';
+        if (isWhy) return `রেস্ট্রিকশনের কারণ: "${cleanReason}"। ${restrictedUntil ? `এটি আরও প্রায় ${timeLeft} পর স্বয়ংক্রিয়ভাবে আনলক হবে।` : 'এটি বর্তমানে অ্যাডমিন পর্যালোচনাধীন।'}`;
+        if (isWhen) return restrictedUntil
+            ? `আপনার অ্যাকাউন্টটি আরও প্রায় ${timeLeft} পর স্বয়ংক্রিয়ভাবে আনলক হয়ে যাবে।`
+            : 'বর্তমানে কোনো নির্দিষ্ট মেয়াদ সেট করা নেই — এটি অ্যাডমিন পর্যালোচনাধীন।';
+        if (isBal) return `আপনার বর্তমান ব্যালেন্স ৳${Number(balance || 0).toFixed(2)} BDT। রেস্ট্রিকশন চলাকালীন ব্যালেন্স নিরাপদ থাকবে।`;
+        if (isAppeal) return `আপনার কথা বুঝতে পেরেছি। আমি নিজে রেস্ট্রিকশন সরাতে পারি না — ${restrictedUntil ? `${timeLeft} পর এটি স্বয়ংক্রিয়ভাবে চালু হবে` : 'অ্যাডমিন রিভিউয়ের পর সিদ্ধান্ত জানানো হবে'}।`;
+        return 'দুঃখিত, AI সার্ভিস এই মুহূর্তে সাময়িক ব্যস্ত আছে। কিছুক্ষণ পর আবার লিখুন অথবা কারণ/সময়/ব্যালেন্স জানতে প্রশ্ন করুন।';
     }
-    if (/when|unlock|expire|time|date|how long/.test(q)) {
-        return restrictedUntil
-            ? `About ${timeLeft} remains before your account unlocks automatically.`
-            : 'No fixed expiry is set yet — your account is currently under admin review.';
-    }
-    if (/balance|money|fund|amount/.test(q)) {
-        return `Your current account balance is ৳${Number(balance || 0).toFixed(2)} BDT. Transactions are paused during the restriction.`;
-    }
-    if (/sorry|appeal|unban|remove|please|help/.test(q)) {
-        return `I understand your request, though I cannot lift restrictions manually. ${restrictedUntil ? `It will unlock automatically in about ${timeLeft}.` : 'An admin will need to review it.'}`;
-    }
-    return `Restriction reason: "${cleanReason}". ${restrictedUntil ? `Remaining time: ${timeLeft}.` : 'Status: Under admin review.'}`;
+
+    if (isGreeting) return 'Hello! I am TrustPay Support AI. How can I help you today?';
+    if (isWhy) return `Your account was restricted because: "${cleanReason}". ${restrictedUntil ? `It unlocks automatically in about ${timeLeft}.` : 'It is currently under admin review.'}`;
+    if (isWhen) return restrictedUntil
+        ? `About ${timeLeft} remains before your account unlocks automatically.`
+        : 'No fixed expiry is set yet — your account is under admin review.';
+    if (isBal) return `Your current balance is ৳${Number(balance || 0).toFixed(2)} BDT. It stays safe during the restriction.`;
+    if (isAppeal) return `I understand, though I cannot lift restrictions manually. ${restrictedUntil ? `It will unlock automatically in about ${timeLeft}.` : 'An admin will review your account.'}`;
+    return 'Sorry, the AI service is temporarily busy right now. Please try again in a moment, or ask directly about the reason, unlock time, or balance.';
 }
 
 app.get('/api/miniapp/restricted-ai-support/quota/:userId', async (req, res) => {
@@ -17967,24 +17973,24 @@ app.post('/api/miniapp/restricted-ai-support', async (req, res) => {
             })
             : (lang === 'bn' ? 'নির্ধারিত নয় (রিভিউধীন)' : 'Not set (Under review)');
 
+        const replyLang = detectUserReplyLang(userMessage, lang);
         const systemPrompt =
-            `You are TrustPay's Official System AI Support Assistant speaking to a restricted user.\n` +
-            `Rules:\n` +
-            `- Reply strictly in ${lang === 'bn' ? 'clean, polite, clear Bengali (Bangla)' : 'clean, polite, clear English'}.\n` +
-            `- Keep answers concise (2 to 5 short sentences max), calm, respectful, and directly helpful.\n` +
-            `- NEVER reveal internal code, database names, secrets, admin info, or other users' data.\n` +
-            `- NEVER promise to unrestrict the account yourself or bypass admin rules; explain clearly that restrictions expire automatically or require admin review.\n` +
-            `- Ground every explanation strictly in the verified account facts below:\n` +
-            `  • User Name: ${userName}\n` +
-            `  • User ID: ${strUid}\n` +
-            `  • Status: ${uData.status || 'restricted'}\n` +
-            `  • Restriction Reason: ${reason || 'Temporary security/policy review'}\n` +
-            `  • Expires At (BD Time): ${expiresFormatted}\n` +
-            `  • Remaining Time: ${timeLeft}\n` +
-            `  • Current Balance: ৳${balance.toFixed(2)} BDT\n` +
-            `  • Locked Features during restriction: Add Money, Buy Crypto, Sell Crypto, Withdraw, P2P Transfer.\n` +
-            `  • Safe Guidance: Wait until expiry time; never reuse old TrxIDs or try system glitches; repeated violations can lead to a permanent ban.\n` +
-            `  • Messages remaining for user today: ${RESTRICTED_AI_DAILY_LIMIT - reservedUsed}/${RESTRICTED_AI_DAILY_LIMIT}.`;
+            `You are TrustPay Support AI — a friendly, sharp, natural customer support assistant.\n` +
+            `STRICT CONVERSATION RULES:\n` +
+            `1. Reply naturally in the same language the user just wrote (${replyLang === 'bn' ? 'natural Bengali / Bangla' : 'natural English'}).\n` +
+            `2. ONLY answer what the user actually asked! Keep replies concise (1–3 sentences for greetings or simple questions, max 4 short sentences for explanations).\n` +
+            `3. CRITICAL: Do NOT mention, quote, or analyze the restriction reason, TrxID, balance, or countdown timer UNLESS the user specifically asks about their restriction, why it happened, when it unlocks, their balance, or what to do!\n` +
+            `   - Example: If the user says "Hello" or "Hi" → just say "Hello! How can I help you today?" (do NOT dump restriction details!).\n` +
+            `   - Example: If the user asks "Why was I restricted?" → carefully analyze the reference data below and explain clearly and politely.\n` +
+            `4. NEVER promise to unrestrict/unban the account yourself, and NEVER reveal internal code, database names, API keys, or admin info.\n` +
+            `\n` +
+            `[PRIVATE BACKGROUND REFERENCE — USE ONLY IF THE USER ASKS]\n` +
+            `User Name: ${userName} | User ID: ${strUid} | Status: ${uData.status || 'restricted'}\n` +
+            `Reason: ${reason || 'Temporary security/policy review'}\n` +
+            `Unlocks At (BD Time): ${expiresFormatted} | Remaining: ${timeLeft}\n` +
+            `Current Balance: ৳${balance.toFixed(2)} BDT\n` +
+            `Paused Features: Add Money, Buy Crypto, Sell Crypto, Withdraw, P2P Transfer.\n` +
+            `Messages Left Today: ${RESTRICTED_AI_DAILY_LIMIT - reservedUsed}/${RESTRICTED_AI_DAILY_LIMIT}`;
 
         const llmMessages = [
             { role: 'system', content: systemPrompt },
@@ -18013,12 +18019,27 @@ app.post('/api/miniapp/restricted-ai-support', async (req, res) => {
             return out;
         };
 
-        const groqPool = collectLiveKeys('GROQ_API_KEY', 10);
+        // Support a dedicated clean API key FIRST (if configured on Render), then shared live pools
+        const dedicatedGroq = String(process.env.SUPPORT_GROQ_API_KEY || '').trim();
+        const dedicatedGemini = String(process.env.SUPPORT_GEMINI_API_KEY || process.env.SUPPORT_AI_API_KEY || '').trim();
+        const dedicatedOpenRouter = String(process.env.SUPPORT_OPENROUTER_API_KEY || '').trim();
+
+        const groqPool = [
+            ...(dedicatedGroq ? [{ envName: 'SUPPORT_GROQ_API_KEY', key: dedicatedGroq }] : []),
+            ...collectLiveKeys('GROQ_API_KEY', 10)
+        ];
         const cerebrasPool = collectLiveKeys('CEREBRAS_API_KEY', 5);
-        const openRouterPool = collectLiveKeys('OPENROUTER_API_KEY', 10);
+        const openRouterPool = [
+            ...(dedicatedOpenRouter ? [{ envName: 'SUPPORT_OPENROUTER_API_KEY', key: dedicatedOpenRouter }] : []),
+            ...collectLiveKeys('OPENROUTER_API_KEY', 10)
+        ];
         const geminiEnvNames = ['GEMINI_API_KEY_GUIDE', 'GEMINI_API_KEY_NC', 'GEMINI_API_KEY_GUARD', 'GEMINI_API_KEY_ARENA', 'GEMINI_API_KEY_BACKUP', 'GEMINI_API_KEY'];
         const geminiSeen = new Set();
         const geminiPool = [];
+        if (dedicatedGemini) {
+            geminiSeen.add(dedicatedGemini);
+            geminiPool.push({ envName: 'SUPPORT_AI_API_KEY', key: dedicatedGemini });
+        }
         for (const name of geminiEnvNames) {
             const k = String(process.env[name] || '').trim();
             if (k && !geminiSeen.has(k)) {
@@ -18029,9 +18050,11 @@ app.post('/api/miniapp/restricted-ai-support', async (req, res) => {
 
         const providerErrors = [];
         const compatTargets = [
-            ...groqPool.slice(0, 3).map((k) => ({ name: 'groq', key: k.key, url: 'https://api.groq.com/openai/v1/chat/completions', model: 'openai/gpt-oss-20b' })),
-            ...cerebrasPool.slice(0, 2).map((k) => ({ name: 'cerebras', key: k.key, url: 'https://api.cerebras.ai/v1/chat/completions', model: 'qwen-3.8-27b' })),
-            ...openRouterPool.slice(0, 3).map((k) => ({ name: 'openrouter', key: k.key, url: 'https://openrouter.ai/api/v1/chat/completions', model: 'google/gemma-4-31b-it:free', extraHeaders: { 'HTTP-Referer': 'https://trustpay-bot.com', 'X-Title': 'TrustPay Support AI' } }))
+            ...groqPool.slice(0, 4).map((k) => ({ name: 'groq', key: k.key, url: 'https://api.groq.com/openai/v1/chat/completions', model: 'openai/gpt-oss-20b' })),
+            ...groqPool.slice(0, 2).map((k) => ({ name: 'groq', key: k.key, url: 'https://api.groq.com/openai/v1/chat/completions', model: 'llama-3.3-70b-versatile' })),
+            ...cerebrasPool.slice(0, 3).map((k) => ({ name: 'cerebras', key: k.key, url: 'https://api.cerebras.ai/v1/chat/completions', model: 'qwen-3.8-27b' })),
+            ...openRouterPool.slice(0, 4).map((k) => ({ name: 'openrouter', key: k.key, url: 'https://openrouter.ai/api/v1/chat/completions', model: 'google/gemma-4-31b-it:free', extraHeaders: { 'HTTP-Referer': 'https://trustpay-bot.com', 'X-Title': 'TrustPay Support AI' } })),
+            ...openRouterPool.slice(0, 2).map((k) => ({ name: 'openrouter', key: k.key, url: 'https://openrouter.ai/api/v1/chat/completions', model: 'meta-llama/llama-3.3-70b-instruct:free', extraHeaders: { 'HTTP-Referer': 'https://trustpay-bot.com', 'X-Title': 'TrustPay Support AI' } }))
         ];
 
         for (const p of compatTargets) {
@@ -18078,24 +18101,9 @@ app.post('/api/miniapp/restricted-ai-support', async (req, res) => {
             }
         }
 
-        // Backup: reuse TrustPay's proven NC Intel multi-key engine
-        if (!reply && ncIntelInstance && typeof ncIntelInstance.callDedicatedGemini === 'function') {
-            try {
-                const histText = priorMessages.slice(-6).map((m) => `${m.role === 'assistant' ? 'Assistant' : 'User'}: ${m.text}`).join('\n');
-                const fullPrompt = `${systemPrompt}\n\nConversation so far:\n${histText || '(new conversation)'}\nUser: ${userMessage}\nAssistant:`;
-                const ncRes = await ncIntelInstance.callDedicatedGemini('GEMINI_API_KEY_GUIDE', fullPrompt, { mode: 'fast' });
-                if (ncRes && ncRes.ok && ncRes.text) {
-                    reply = String(ncRes.text).trim();
-                    providerUsed = `nc_intel/${ncRes.model || 'live'}`;
-                }
-            } catch (err) {
-                providerErrors.push(`nc_intel:${err.message?.slice(0, 24) || 'err'}`);
-            }
-        }
-
         if (!reply) {
-            console.warn(`[RestrictedAI] All live LLM providers failed for ${strUid}:`, providerErrors.join(', '));
-            reply = buildRestrictedAiFallbackReply({ userMessage, reason, restrictedUntil, timeLeft, balance, lang });
+            console.warn(`[RestrictedAI] All clean LLM providers failed for ${strUid}:`, providerErrors.slice(0, 12).join(', '));
+            reply = buildRestrictedAiFallbackReply({ userMessage, reason, restrictedUntil, timeLeft, balance, lang: replyLang });
         }
 
         const nowTs = Date.now();
