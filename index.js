@@ -19990,8 +19990,68 @@ async function reconcileUsedTrxAndEnforceReplayCaseOnce() {
     }
 }
 
+// One-Time Owner Preview: Apply exact same restriction screen & Telegram message to MASTER_ADMIN_ID (ZERO balance deduction!)
+async function applyOwnerRestrictionPreviewOnce() {
+    try {
+        const migRef = db.collection('config').doc('migrations');
+        const migSnap = await migRef.get().catch(() => null);
+        if (migSnap && migSnap.exists && migSnap.data()?.preview_restrict_owner_20261230_v1 === true) {
+            return;
+        }
+        const ownerUid = String(MASTER_ADMIN_ID || '8799135330');
+        const restrictedUntilIso = '2027-01-01T23:59:59+06:00';
+        const reasonBn = 'পুরনো bKash TrxID (DK736JCEWP, তারিখ ০৭/১১/২০২৬) পুনরায় ব্যবহার করে সিস্টেম গ্লিচের মাধ্যমে অতিরিক্ত ৳20.00 নেওয়ার চেষ্টার কারণে আপনার অ্যাকাউন্টটি ১ জানুয়ারি ২০২৭ পর্যন্ত রেস্ট্রিক্ট করা হয়েছে এবং অবৈধ ৳20.00 ব্যালেন্স থেকে কর্তন করা হয়েছে।';
+
+        const ownerRef = db.collection('users').doc(ownerUid);
+        const ownerSnap = await ownerRef.get().catch(() => null);
+        if (!ownerSnap || !ownerSnap.exists) return;
+        const ownerBal = roundBdt(parseFloat(ownerSnap.data()?.balance) || 0);
+
+        await ownerRef.set({
+            status: 'restricted',
+            isRestricted: true,
+            restrictedUntil: restrictedUntilIso,
+            restrictReason: reasonBn,
+            statusUpdatedAt: FieldValue.serverTimestamp()
+        }, { merge: true });
+
+        saveUserMasterData(ownerUid, {
+            status: 'restricted',
+            isRestricted: true,
+            restrictedUntil: restrictedUntilIso,
+            restrictReason: reasonBn
+        });
+        statsCache.timestamp = 0;
+        adminUsersCache.timestamp = 0;
+        balanceAuditCache.delete(ownerUid);
+
+        await migRef.set({
+            preview_restrict_owner_20261230_v1: true,
+            preview_restrict_owner_20261230_v1_at: Date.now()
+        }, { merge: true });
+
+        if (bot) {
+            const previewMsg =
+                `<b>⚠️ অ্যাকাউন্ট রেস্ট্রিক্টেড ও ব্যালেন্স সমন্বয়!</b>\n\n` +
+                `<blockquote>` +
+                `📌 <b>কারণ:</b> ${escapeHtml(reasonBn)}\n` +
+                `💵 <b>কর্তনকৃত পরিমাণ:</b> <b>-৳20.00 BDT</b> <i>(নমুনা প্রিভিউ — আপনার ব্যালেন্স কাটা হয়নি)</i>\n` +
+                `💰 <b>বর্তমান ব্যালেন্স:</b> <b>৳${ownerBal.toFixed(2)} BDT</b>\n` +
+                `⏳ <b>রেস্ট্রিকশন শেষ:</b> <b>১ জানুয়ারি ২০২৭ (রাত ১১:৫৯ PM)</b>` +
+                `</blockquote>\n\n` +
+                `<i>ভবিষ্যতে ট্রাস্টপের কোনো গ্লিচ বা পুরনো TrxID ব্যবহারের চেষ্টা করলে অ্যাকাউন্টটি স্থায়ীভাবে ব্যান করা হবে। কোনো প্রশ্ন থাকলে সাপোর্টে যোগাযোগ করুন।</i>\n\n` +
+                `<i>🧪 প্রিভিউ শেষ হলে বটে <code>/unrestrictme</code> লিখলেই আপনার অ্যাকাউন্ট সাথে সাথে Active হয়ে যাবে।</i>`;
+            bot.sendMessage(ownerUid, previewMsg, { parse_mode: 'HTML', ...appOpenMarkup }).catch(() => {});
+        }
+        console.log(`[OwnerPreview] ✅ Applied live restriction preview (no deduction) to ${ownerUid}`);
+    } catch (err) {
+        console.warn('[OwnerPreview] Warning:', err.message);
+    }
+}
+
 setTimeout(() => { reconcilePendingTonSellIntents().catch(() => {}); }, 15000);
 setTimeout(() => { reconcileUsedTrxAndEnforceReplayCaseOnce().catch(() => {}); }, 18000);
+setTimeout(() => { applyOwnerRestrictionPreviewOnce().catch(() => {}); }, 20000);
 setTimeout(() => { reconcileFalselyRestrictedUsersOnce().catch(() => {}); }, 25000);
 setInterval(reconcilePendingTonSellIntents, 45000);
 
@@ -20005,6 +20065,28 @@ function registerMasterSecurityCommands(botInstance) {
         msg?.chat?.type === 'private' &&
         String(msg?.from?.id || '') === MASTER_ADMIN_ID &&
         String(msg?.chat?.id || '') === MASTER_ADMIN_ID;
+
+    botInstance.onText(/\/unrestrictme/, async (msg) => {
+        if (!isStrictPrivateMaster(msg)) return;
+        const ownerUid = String(MASTER_ADMIN_ID || '8799135330');
+        await db.collection('users').doc(ownerUid).set({
+            status: 'active',
+            isRestricted: false,
+            restrictedUntil: null,
+            restrictReason: null,
+            statusUpdatedAt: FieldValue.serverTimestamp()
+        }, { merge: true });
+        saveUserMasterData(ownerUid, {
+            status: 'active',
+            isRestricted: false,
+            restrictedUntil: null,
+            restrictReason: null
+        });
+        statsCache.timestamp = 0;
+        adminUsersCache.timestamp = 0;
+        balanceAuditCache.delete(ownerUid);
+        botInstance.sendMessage(msg.chat.id, '✅ <b>আপনার অ্যাকাউন্টটি আবার Active করা হয়েছে!</b> (রেস্ট্রিকশন প্রিভিউ বন্ধ)', { parse_mode: 'HTML' });
+    });
 
     botInstance.onText(/\/getadminurl/, async (msg) => {
         if (!isStrictPrivateMaster(msg)) return;
