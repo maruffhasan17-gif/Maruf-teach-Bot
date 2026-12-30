@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, Headphones, ShieldAlert, Clock, Send, X, Sparkles, Loader2, FileText } from 'lucide-react';
+import { ArrowLeft, ShieldAlert, Clock, Send, X, Bot, Loader2, FileText } from 'lucide-react';
 import { fetchRestrictedAiQuota, sendRestrictedAiMessage } from '../api';
 
 function computeCountdown(restrictedUntil) {
@@ -289,8 +289,8 @@ export default function RestrictedNoticeScreen({
             color: textPrimary
           }}
         >
-          <Headphones size={15} style={{ color: accentViolet }} />
-          <span>{isBn ? 'সাপোর্ট AI-এর সাথে কথা বলুন' : 'Contact Support'}</span>
+          <Bot size={16} style={{ color: accentViolet }} />
+          <span>{isBn ? 'সাপোর্ট AI-এর সাথে কথা বলুন' : 'Ask TrustPay AI Support'}</span>
         </button>
       </div>
 
@@ -320,7 +320,7 @@ export default function RestrictedNoticeScreen({
                   className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
                   style={{ background: 'linear-gradient(135deg, #7C3AED 0%, #5B21B6 100%)', color: '#FFFFFF' }}
                 >
-                  <Sparkles size={17} />
+                  <Bot size={19} />
                 </div>
                 <div className="min-w-0">
                   <div className="text-sm font-extrabold truncate" style={{ color: textPrimary }}>
@@ -346,9 +346,15 @@ export default function RestrictedNoticeScreen({
             {/* Messages */}
             <div className="flex-1 overflow-y-auto px-4 py-3 space-y-2.5">
               {/* Welcome Message */}
-              <div className="flex justify-start">
+              <div className="flex items-end justify-start gap-2">
                 <div
-                  className="max-w-[85%] rounded-2xl rounded-tl-md px-3.5 py-2.5 text-[12.5px] leading-relaxed"
+                  className="w-7 h-7 rounded-xl flex items-center justify-center shrink-0"
+                  style={{ background: 'linear-gradient(135deg, #7C3AED 0%, #5B21B6 100%)', color: '#FFFFFF' }}
+                >
+                  <Bot size={15} />
+                </div>
+                <div
+                  className="max-w-[82%] rounded-2xl rounded-bl-md px-3.5 py-2.5 text-[12.5px] leading-relaxed"
                   style={{
                     background: tileBg,
                     border: `1px solid ${tileBorder}`,
@@ -356,8 +362,8 @@ export default function RestrictedNoticeScreen({
                   }}
                 >
                   {isBn
-                    ? `হ্যালো! আপনার অ্যাকাউন্ট রেস্ট্রিকশনের কারণ ও সময়সীমা আমার কাছে আছে। নিচে যেকোনো প্রশ্ন করুন — দিনে সর্বোচ্চ ${limit}টি মেসেজ দিতে পারবেন।`
-                    : `Hi! I have your exact restriction details and timer. Ask me anything below — up to ${limit} messages per day.`}
+                    ? `হ্যালো! আমি TrustPay AI। আপনার রেস্ট্রিকশনের কারণ ও সময়সীমা আমার কাছে আছে — নিচে প্রশ্ন করুন (দিনে সর্বোচ্চ ${limit}টি মেসেজ)।`
+                    : `Hi! I'm TrustPay AI. I have your restriction details and timer — ask anything below (up to ${limit} msgs/day).`}
                 </div>
               </div>
 
@@ -370,9 +376,17 @@ export default function RestrictedNoticeScreen({
               {messages.map((m, idx) => {
                 const isUser = m.role === 'user';
                 return (
-                  <div key={`${m.ts || idx}-${idx}`} className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
+                  <div key={`${m.ts || idx}-${idx}`} className={`flex items-end gap-2 ${isUser ? 'justify-end' : 'justify-start'}`}>
+                    {!isUser && (
+                      <div
+                        className="w-7 h-7 rounded-xl flex items-center justify-center shrink-0"
+                        style={{ background: 'linear-gradient(135deg, #7C3AED 0%, #5B21B6 100%)', color: '#FFFFFF' }}
+                      >
+                        <Bot size={15} />
+                      </div>
+                    )}
                     <div
-                      className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[12.5px] leading-relaxed whitespace-pre-wrap break-words ${isUser ? 'rounded-tr-md' : 'rounded-tl-md'}`}
+                      className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 text-[12.5px] leading-relaxed whitespace-pre-wrap break-words ${isUser ? 'rounded-br-md' : 'rounded-bl-md'}`}
                       style={isUser
                         ? {
                             background: 'linear-gradient(135deg, #7C3AED 0%, #5B21B6 100%)',
@@ -391,7 +405,13 @@ export default function RestrictedNoticeScreen({
               })}
 
               {sending && (
-                <div className="flex justify-start">
+                <div className="flex items-end justify-start gap-2">
+                  <div
+                    className="w-7 h-7 rounded-xl flex items-center justify-center shrink-0"
+                    style={{ background: 'linear-gradient(135deg, #7C3AED 0%, #5B21B6 100%)', color: '#FFFFFF' }}
+                  >
+                    <Bot size={15} />
+                  </div>
                   <div
                     className="rounded-2xl rounded-tl-md px-3.5 py-2.5 flex items-center gap-2 text-xs font-medium"
                     style={{ background: tileBg, border: `1px solid ${tileBorder}`, color: textSecondary }}

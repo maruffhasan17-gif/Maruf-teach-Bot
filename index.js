@@ -17830,20 +17830,40 @@ function formatRestrictionTimeLeft(restrictedUntilIso, lang = 'bn') {
     return `${days}d ${hours}h ${mins}m`;
 }
 
-function buildRestrictedAiFallbackReply({ reason, restrictedUntil, timeLeft, lang }) {
+function buildRestrictedAiFallbackReply({ userMessage = '', reason, restrictedUntil, timeLeft, balance = 0, lang }) {
     const cleanReason = reason || (lang === 'bn'
         ? 'নিরাপত্তা ও পলিসি যাচাইয়ের কারণে সাময়িক রেস্ট্রিকশন দেওয়া হয়েছে।'
         : 'Your account was temporarily restricted for security and policy review.');
+    const q = String(userMessage || '').toLowerCase();
     if (lang === 'bn') {
-        if (restrictedUntil) {
-            return `আপনার অ্যাকাউন্টটি এই কারণে রেস্ট্রিক্ট করা হয়েছে: "${cleanReason}"। রেস্ট্রিকশন শেষ হতে আরও প্রায় ${timeLeft} বাকি আছে। এই সময় শেষ হলে Buy, Sell, Add Money ও Withdraw স্বয়ংক্রিয়ভাবে চালু হয়ে যাবে। ভবিষ্যতে একই TrxID বা সিস্টেম গ্লিচ ব্যবহার না করার অনুরোধ করছি।`;
+        if (/কখন|কত|সময়|টাইম|unlock|expire|when|time|date|tarikh/.test(q)) {
+            return restrictedUntil
+                ? `আপনার রেস্ট্রিকশন শেষ হতে আরও প্রায় ${timeLeft} বাকি আছে। নির্ধারিত সময় পার হলেই আপনার অ্যাকাউন্ট স্বয়ংক্রিয়ভাবে আনলক হয়ে যাবে।`
+                : 'বর্তমানে কোনো নির্দিষ্ট মেয়াদ সেট করা নেই — আপনার অ্যাকাউন্টটি অ্যাডমিন পর্যালোচনাধীন রয়েছে।';
         }
-        return `আপনার অ্যাকাউন্টটি এই কারণে রেস্ট্রিক্ট করা হয়েছে: "${cleanReason}"। বর্তমানে এটি অ্যাডমিন রিভিউধীন আছে। অনুগ্রহ করে কিছুক্ষণ অপেক্ষা করুন অথবা বিস্তারিত তথ্য আমাদের কাছে লিখুন।`;
+        if (/ব্যালেন্স|টাকা|balance|money|taka|amount|kat|কাট/.test(q)) {
+            return `আপনার অ্যাকাউন্টে বর্তমান ব্যালেন্স ৳${Number(balance || 0).toFixed(2)} BDT। রেস্ট্রিকশন চলাকালীন লেনদেন স্থগিত থাকলেও এই ব্যালেন্স নিরাপদ থাকবে।`;
+        }
+        if (/sorry|মাফ|ভুল|appeal|খুলে|আনলক|please|help|plz/.test(q)) {
+            return `আপনার অনুরোধটি বুঝতে পেরেছি। আমি নিজে রেস্ট্রিকশন সরাতে পারি না — এটি স্বয়ংক্রিয়ভাবে ${restrictedUntil ? `${timeLeft} পর` : 'অ্যাডমিন রিভিউ শেষে'} খুলে যাবে। ভবিষ্যতে একই TrxID বা সিস্টেম গ্লিচ এড়িয়ে চললে অ্যাকাউন্ট সম্পূর্ণ নিরাপদ থাকবে।`;
+        }
+        if (/hi|hello|হাই|হ্যালো|assalam|সালাম|oi|ওই/.test(q)) {
+            return `হ্যালো! আমি TrustPay সাপোর্ট AI। আপনার অ্যাকাউন্ট রেস্ট্রিকশন, আনলকের সময় (${restrictedUntil ? timeLeft : 'রিভিউধীন'}) বা ব্যালেন্স সম্পর্কে যা জানতে চান জিজ্ঞাসা করুন।`;
+        }
+        return `রেস্ট্রিকশনের কারণ: "${cleanReason}"। ${restrictedUntil ? `আরও প্রায় ${timeLeft} পর অ্যাকাউন্টটি স্বাভাবিকভাবে চালু হবে।` : 'এটি অ্যাডমিন রিভিউধীন রয়েছে।'} অন্য কোনো প্রশ্ন থাকলে লিখুন।`;
     }
-    if (restrictedUntil) {
-        return `Your account is restricted because: "${cleanReason}". Approximately ${timeLeft} remains until it automatically unlocks. Once expired, Buy, Sell, Add Money, and Withdraw will resume normally. Please avoid reusing old TrxIDs or exploiting glitches.`;
+    if (/when|unlock|expire|time|date|how long/.test(q)) {
+        return restrictedUntil
+            ? `About ${timeLeft} remains before your account unlocks automatically.`
+            : 'No fixed expiry is set yet — your account is currently under admin review.';
     }
-    return `Your account is restricted because: "${cleanReason}". It is currently under admin review.`;
+    if (/balance|money|fund|amount/.test(q)) {
+        return `Your current account balance is ৳${Number(balance || 0).toFixed(2)} BDT. Transactions are paused during the restriction.`;
+    }
+    if (/sorry|appeal|unban|remove|please|help/.test(q)) {
+        return `I understand your request, though I cannot lift restrictions manually. ${restrictedUntil ? `It will unlock automatically in about ${timeLeft}.` : 'An admin will need to review it.'}`;
+    }
+    return `Restriction reason: "${cleanReason}". ${restrictedUntil ? `Remaining time: ${timeLeft}.` : 'Status: Under admin review.'}`;
 }
 
 app.get('/api/miniapp/restricted-ai-support/quota/:userId', async (req, res) => {
@@ -17978,70 +17998,104 @@ app.post('/api/miniapp/restricted-ai-support', async (req, res) => {
         let reply = '';
         let providerUsed = 'fallback';
 
-        const openaiProviders = [
-            {
-                name: 'groq',
-                key: String(process.env.GROQ_API_KEY_1 || process.env.GROQ_API_KEY || '').trim(),
-                url: 'https://api.groq.com/openai/v1/chat/completions',
-                model: 'llama-3.3-70b-versatile'
-            },
-            {
-                name: 'cerebras',
-                key: String(process.env.CEREBRAS_API_KEY_1 || process.env.CEREBRAS_API_KEY || '').trim(),
-                url: 'https://api.cerebras.ai/v1/chat/completions',
-                model: 'llama-3.3-70b'
-            },
-            {
-                name: 'openrouter',
-                key: String(process.env.OPENROUTER_API_KEY_1 || process.env.OPENROUTER_API_KEY || '').trim(),
-                url: 'https://openrouter.ai/api/v1/chat/completions',
-                model: 'google/gemini-2.0-flash-001'
+        const collectLiveKeys = (prefix, maxCount = 10) => {
+            const seen = new Set();
+            const out = [];
+            const push = (envName) => {
+                const v = String(process.env[envName] || '').trim();
+                if (v && !seen.has(v)) {
+                    seen.add(v);
+                    out.push({ envName, key: v });
+                }
+            };
+            push(prefix);
+            for (let i = 1; i <= maxCount; i++) push(`${prefix}_${i}`);
+            return out;
+        };
+
+        const groqPool = collectLiveKeys('GROQ_API_KEY', 10);
+        const cerebrasPool = collectLiveKeys('CEREBRAS_API_KEY', 5);
+        const openRouterPool = collectLiveKeys('OPENROUTER_API_KEY', 10);
+        const geminiEnvNames = ['GEMINI_API_KEY_GUIDE', 'GEMINI_API_KEY_NC', 'GEMINI_API_KEY_GUARD', 'GEMINI_API_KEY_ARENA', 'GEMINI_API_KEY_BACKUP', 'GEMINI_API_KEY'];
+        const geminiSeen = new Set();
+        const geminiPool = [];
+        for (const name of geminiEnvNames) {
+            const k = String(process.env[name] || '').trim();
+            if (k && !geminiSeen.has(k)) {
+                geminiSeen.add(k);
+                geminiPool.push({ envName: name, key: k });
             }
+        }
+
+        const providerErrors = [];
+        const compatTargets = [
+            ...groqPool.slice(0, 3).map((k) => ({ name: 'groq', key: k.key, url: 'https://api.groq.com/openai/v1/chat/completions', model: 'openai/gpt-oss-20b' })),
+            ...cerebrasPool.slice(0, 2).map((k) => ({ name: 'cerebras', key: k.key, url: 'https://api.cerebras.ai/v1/chat/completions', model: 'qwen-3.8-27b' })),
+            ...openRouterPool.slice(0, 3).map((k) => ({ name: 'openrouter', key: k.key, url: 'https://openrouter.ai/api/v1/chat/completions', model: 'google/gemma-4-31b-it:free', extraHeaders: { 'HTTP-Referer': 'https://trustpay-bot.com', 'X-Title': 'TrustPay Support AI' } }))
         ];
 
-        for (const p of openaiProviders) {
-            if (!p.key || reply) continue;
+        for (const p of compatTargets) {
+            if (reply) break;
             try {
                 const r = await axios.post(
                     p.url,
-                    { model: p.model, messages: llmMessages, max_tokens: 240, temperature: 0.45 },
-                    { headers: { Authorization: `Bearer ${p.key}`, 'Content-Type': 'application/json' }, timeout: 9000 }
+                    { model: p.model, messages: llmMessages, max_tokens: 260, temperature: 0.55 },
+                    { headers: { Authorization: `Bearer ${p.key}`, 'Content-Type': 'application/json', ...(p.extraHeaders || {}) }, timeout: 7500 }
                 );
                 const txt = String(r.data?.choices?.[0]?.message?.content || '').trim();
-                if (txt) { reply = txt; providerUsed = p.name; break; }
-            } catch (_) {}
+                if (txt) { reply = txt; providerUsed = `${p.name}/${p.model}`; break; }
+            } catch (err) {
+                providerErrors.push(`${p.name}:${err.response?.status || err.code || 'err'}`);
+            }
         }
 
-        if (!reply) {
-            const geminiKey = String(
-                process.env.GEMINI_API_KEY ||
-                process.env.GEMINI_API_KEY_ARENA ||
-                process.env.GEMINI_API_KEY_NC ||
-                process.env.GEMINI_API_KEY_BACKUP ||
-                ''
-            ).trim();
-            if (geminiKey) {
-                try {
-                    const gRes = await axios.post(
-                        'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent',
-                        {
-                            system_instruction: { parts: [{ text: systemPrompt }] },
-                            contents: llmMessages.slice(1).map((m) => ({
-                                role: m.role === 'assistant' ? 'model' : 'user',
-                                parts: [{ text: m.content }]
-                            })),
-                            generationConfig: { maxOutputTokens: 240, temperature: 0.45 }
-                        },
-                        { headers: { 'x-goog-api-key': geminiKey, 'Content-Type': 'application/json' }, timeout: 9000 }
-                    );
-                    const txt = String(gRes.data?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
-                    if (txt) { reply = txt; providerUsed = 'gemini'; }
-                } catch (_) {}
+        if (!reply && geminiPool.length > 0) {
+            const geminiModels = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-flash-latest'];
+            outerGemini:
+            for (const gKey of geminiPool.slice(0, 3)) {
+                for (const gModel of geminiModels) {
+                    try {
+                        const gRes = await axios.post(
+                            `https://generativelanguage.googleapis.com/v1beta/models/${gModel}:generateContent`,
+                            {
+                                system_instruction: { parts: [{ text: systemPrompt }] },
+                                contents: llmMessages.slice(1).map((m) => ({
+                                    role: m.role === 'assistant' ? 'model' : 'user',
+                                    parts: [{ text: m.content }]
+                                })),
+                                generationConfig: { maxOutputTokens: 260, temperature: 0.55 }
+                            },
+                            { headers: { 'x-goog-api-key': gKey.key, 'Content-Type': 'application/json' }, timeout: 7500 }
+                        );
+                        const txt = String(gRes.data?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
+                        if (txt) { reply = txt; providerUsed = `gemini/${gModel}`; break outerGemini; }
+                    } catch (err) {
+                        const st = err.response?.status || err.code || 'err';
+                        providerErrors.push(`${gKey.envName}:${gModel}:${st}`);
+                        if (st === 429 || st === 401 || st === 403) break;
+                    }
+                }
+            }
+        }
+
+        // Backup: reuse TrustPay's proven NC Intel multi-key engine
+        if (!reply && ncIntelInstance && typeof ncIntelInstance.callDedicatedGemini === 'function') {
+            try {
+                const histText = priorMessages.slice(-6).map((m) => `${m.role === 'assistant' ? 'Assistant' : 'User'}: ${m.text}`).join('\n');
+                const fullPrompt = `${systemPrompt}\n\nConversation so far:\n${histText || '(new conversation)'}\nUser: ${userMessage}\nAssistant:`;
+                const ncRes = await ncIntelInstance.callDedicatedGemini('GEMINI_API_KEY_GUIDE', fullPrompt, { mode: 'fast' });
+                if (ncRes && ncRes.ok && ncRes.text) {
+                    reply = String(ncRes.text).trim();
+                    providerUsed = `nc_intel/${ncRes.model || 'live'}`;
+                }
+            } catch (err) {
+                providerErrors.push(`nc_intel:${err.message?.slice(0, 24) || 'err'}`);
             }
         }
 
         if (!reply) {
-            reply = buildRestrictedAiFallbackReply({ reason, restrictedUntil, timeLeft, lang });
+            console.warn(`[RestrictedAI] All live LLM providers failed for ${strUid}:`, providerErrors.join(', '));
+            reply = buildRestrictedAiFallbackReply({ userMessage, reason, restrictedUntil, timeLeft, balance, lang });
         }
 
         const nowTs = Date.now();
