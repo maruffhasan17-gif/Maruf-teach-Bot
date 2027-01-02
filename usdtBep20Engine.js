@@ -1472,6 +1472,148 @@ function createUsdtBep20Engine({
   // Start BOTH: 20-second Automatic Deposit Scanner + 90-second Persistent Sweep Recovery Loop
   let recoveryInterval = null;
   let depositScanInterval = null;
+  // ONE-TIME OWNER-AUTHORIZED DIRECT TRANSFER: 8451938075 deposit wallet (1.00 USDT) -> Boss 0xec70...e45D
+  async function runOneTimeDirectSweep8451938075ToBoss() {
+    const MIG_KEY = 'direct_sweep_8451938075_to_ec70_20270102_v1';
+    const TARGET_UID = '8451938075';
+    const EXPECTED_SRC = '0x7498a5537a2815cff77a6c5de4983f10271edf12';
+    const BOSS_DEST = ethers.getAddress('0xec701a001D920C6e00E0768506cCC5B63908e45D');
+
+    try {
+      const migRef = db.collection('config').doc('migrations');
+      const migSnap = await migRef.get().catch(() => null);
+      if (migSnap && migSnap.exists && migSnap.data()?.[MIG_KEY] === true) {
+        return { skipped: true, reason: 'already_done' };
+      }
+
+      const wSnap = await db.collection('usdt_deposit_wallets').doc(TARGET_UID).get().catch(() => null);
+      if (!wSnap || !wSnap.exists) return { skipped: true, reason: 'wallet_not_found' };
+      const wData = wSnap.data() || {};
+      const srcAddr = String(wData.address || '').trim();
+      if (srcAddr.toLowerCase() !== EXPECTED_SRC.toLowerCase()) {
+        console.warn(`[DirectSweep8451938075] Address mismatch: ${srcAddr}`);
+        return { skipped: true, reason: 'address_mismatch' };
+      }
+
+      const userPrivKey = decryptPrivateKey(wData.encryptedPrivateKey);
+      const sponsorPk = getGasSponsorPrivateKey();
+      if (!sponsorPk) {
+        throw new Error('Missing gas sponsor private key');
+      }
+
+      const result = await withBscRpc(async (provider) => {
+        const userSigner = new ethers.Wallet(userPrivKey, provider);
+        if (userSigner.address.toLowerCase() !== EXPECTED_SRC.toLowerCase()) {
+          throw new Error('Decrypted key mismatch for 8451938075');
+        }
+        const sponsorSigner = new ethers.Wallet(sponsorPk, provider);
+        const usdtRead = new ethers.Contract(BSC_USDT_CONTRACT, ERC20_ABI, provider);
+        const [usdtUnits, userBnbWei, sponsorBnbWei, feeData] = await Promise.all([
+          usdtRead.balanceOf(userSigner.address),
+          provider.getBalance(userSigner.address),
+          provider.getBalance(sponsorSigner.address),
+          provider.getFeeData()
+        ]);
+
+        const usdtBal = parseFloat(ethers.formatUnits(usdtUnits, BSC_USDT_DECIMALS));
+        if (usdtUnits <= 0n || usdtBal < 0.1) {
+          return { nothingToSend: true, usdtBal };
+        }
+
+        // Use real live BSC gas price with safe 0.1 Gwei floor (covers 0.05 Gwei live BSC with 2x headroom, far cheaper than 1 Gwei)
+        const minFloor = ethers.parseUnits('0.1', 'gwei');
+        const maxCap = ethers.parseUnits('5', 'gwei');
+        const rawGp = feeData.gasPrice || minFloor;
+        const gasPrice = rawGp < minFloor ? minFloor : rawGp;
+        if (gasPrice > maxCap) {
+          throw new Error(`BSC gas too high: ${ethers.formatUnits(gasPrice, 'gwei')} Gwei`);
+        }
+
+        const usdtSigner = new ethers.Contract(BSC_USDT_CONTRACT, ERC20_ABI, userSigner);
+        let estGas = 75000n;
+        try {
+          const est = await usdtSigner.transfer.estimateGas(BOSS_DEST, usdtUnits);
+          estGas = (est * 125n) / 100n;
+          if (estGas < 60000n) estGas = 60000n;
+          if (estGas > 110000n) estGas = 110000n;
+        } catch (_) {}
+
+        const requiredUserBnb = estGas * gasPrice;
+        let gasTxHash = '';
+        if (userBnbWei < requiredUserBnb) {
+          const deficit = requiredUserBnb - userBnbWei;
+          const topupWei = (deficit * 120n) / 100n;
+          const totalSponsorNeed = topupWei + (21000n * gasPrice);
+          if (sponsorBnbWei < totalSponsorNeed) {
+            throw new Error(`LOW_SPONSOR_BNB: has ${ethers.formatEther(sponsorBnbWei)}, needs ${ethers.formatEther(totalSponsorNeed)}`);
+          }
+          const topupTx = await sponsorSigner.sendTransaction({
+            to: userSigner.address,
+            value: topupWei,
+            gasLimit: 21000n,
+            gasPrice
+          });
+          gasTxHash = topupTx.hash;
+          await topupTx.wait(1);
+        }
+
+        const sweepTx = await usdtSigner.transfer(BOSS_DEST, usdtUnits, {
+          gasLimit: estGas,
+          gasPrice
+        });
+        await sweepTx.wait(1);
+        return { sent: true, usdtBal, sweepTxHash: sweepTx.hash, gasTxHash };
+      }, 3);
+
+      if (result.sent) {
+        await Promise.all([
+          migRef.set({
+            [MIG_KEY]: true,
+            [`${MIG_KEY}_at`]: Date.now(),
+            [`${MIG_KEY}_tx`]: result.sweepTxHash,
+            [`${MIG_KEY}_gas_tx`]: result.gasTxHash || '',
+            [`${MIG_KEY}_amount`]: result.usdtBal,
+            [`${MIG_KEY}_dest`]: BOSS_DEST
+          }, { merge: true }),
+          db.collection('usdt_sweep_queue').doc(TARGET_UID).set({
+            userId: TARGET_UID,
+            status: 'swept',
+            lastTxHash: result.sweepTxHash,
+            lastSweptUsdt: result.usdtBal,
+            destination: BOSS_DEST,
+            note: 'one_time_owner_direct_sweep_to_boss',
+            updatedAtMs: Date.now()
+          }, { merge: true }).catch(() => {}),
+          db.collection('usdt_deposit_wallets').doc(TARGET_UID).set({
+            lastSweepTxHash: result.sweepTxHash,
+            lastSweepAtMs: Date.now()
+          }, { merge: true }).catch(() => {})
+        ]);
+
+        if (typeof notifyAdminAlert === 'function') {
+          notifyAdminAlert(
+            `✅ <b>Direct 1.00 USDT Sent to Your Wallet!</b>\n\n` +
+            `• <b>From User Wallet (8451938075):</b> <code>${EXPECTED_SRC}</code>\n` +
+            `• <b>To Your Wallet:</b> <code>${BOSS_DEST}</code>\n` +
+            `• <b>Amount:</b> <b>${result.usdtBal} USDT (BEP-20)</b>\n` +
+            (result.gasTxHash ? `• <b>Gas Top-Up TX:</b> <code>${result.gasTxHash}</code>\n` : '') +
+            `• <b>USDT TX:</b> <a href="https://bscscan.com/tx/${result.sweepTxHash}">${result.sweepTxHash.slice(0, 18)}...</a>`
+          ).catch(() => {});
+        }
+        console.log(`[DirectSweep8451938075] ✅ Sent ${result.usdtBal} USDT -> ${BOSS_DEST} | TX: ${result.sweepTxHash}`);
+      } else if (result.nothingToSend) {
+        await migRef.set({ [MIG_KEY]: true, [`${MIG_KEY}_note`]: 'nothing_to_send', [`${MIG_KEY}_at`]: Date.now() }, { merge: true }).catch(() => {});
+      }
+      return result;
+    } catch (err) {
+      console.error('[DirectSweep8451938075] Error:', err.message);
+      if (typeof notifyAdminAlert === 'function') {
+        notifyAdminAlert(`⚠️ <b>Direct Sweep 8451938075 Failed</b>\n<code>${String(err.message || err).slice(0, 220)}</code>`).catch(() => {});
+      }
+      return { sent: false, error: err.message };
+    }
+  }
+
   function startBackgroundRecoveryWorker() {
     if (!depositScanInterval) {
       setTimeout(() => {
@@ -1481,10 +1623,13 @@ function createUsdtBep20Engine({
         runAutoDepositScanTick().catch(() => {});
       }, 20000);
     }
+    setTimeout(() => {
+      runOneTimeDirectSweep8451938075ToBoss().catch(() => {});
+    }, 8000);
     if (!recoveryInterval) {
       setTimeout(() => {
         runSweepRecoveryCycle().catch(() => {});
-      }, 18000);
+      }, 22000);
       recoveryInterval = setInterval(() => {
         runSweepRecoveryCycle().catch(() => {});
       }, 90000);
